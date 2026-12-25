@@ -4,9 +4,10 @@ import { ENDPOINT_COPY } from '../shared/first-run-copy'
 import { endpointSource, type AccessStore, type ProbeAnswer } from './agent-access'
 
 /**
- * The endpoint form's channels. Desktop only: the companion has no route to them.
- * The key crosses once, into the secrets store, and is never sent back. An edit
- * leaves the field empty to keep it, and only for the address it was given for.
+ * The endpoint form's channels, and what its routes ask (owner-routes.ts: the owner inside a
+ * sealed session, or at the machine itself). The key crosses once, into the secrets store,
+ * and is never sent back. An edit leaves the field empty to keep it, and only for the address
+ * it was given for.
  */
 
 /** A table so tests/ipc-channels.test.ts can read what is registered. */
@@ -91,8 +92,12 @@ export function accessHandlers({ store, probe, onChange, respawn, cardOf }: Acce
   }
 }
 
-export function registerAccessIpc(ipc: Pick<IpcMain, 'handle'>, deps: AccessIpcDeps): void {
-  const handlers = accessHandlers(deps)
+export function registerAccessIpc(
+  ipc: Pick<IpcMain, 'handle'>,
+  deps: AccessIpcDeps,
+  /** The same handlers the owner's routes ask (owner-routes.ts), where they are made first. */
+  handlers: ReturnType<typeof accessHandlers> = accessHandlers(deps)
+): void {
   const [state, save, clear, simple, simpleOffer] = ACCESS_CHANNELS
   ipc.handle(state, () => handlers.state())
   ipc.handle(save, (_e, input: unknown) => handlers.save(input))

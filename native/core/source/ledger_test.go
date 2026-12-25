@@ -20,6 +20,7 @@ import (
 // What is not there yet is written here, each with the reason it differs. The test fails when
 // an operation appears on either side and is not accounted for: that is where a change made
 // for one door is caught before it is missed on the others.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 
 // Why an operation that exists on BOTH sides is not served through one implementation yet.
 // Each reason was read off the daemon: what its channel does, and what its route does.
@@ -35,13 +36,6 @@ const (
 	// A terminal's screen and keys, a browser's cast: on the link they ride its own frames,
 	// with no request per key. They move when the door carries a stream as cheaply.
 	bothTerminal = "keys and screens ride the link's own frames"
-	// TWO INDEX SPACES (main/claude-fork.ts · checkpoint-session-alignment). The window lists a
-	// card's turns from the tracker's ledger, whose numbering goes on across a compact; a device
-	// lists them from the session file's stream (stream-adapters.ts), numbered from that file.
-	// A fork, a team fork and the exact read mark (ReplyReader, the other doors' alone) are
-	// joined in the lister's space, and the ledger can miss a checkpoint the stream shows. One
-	// space first, in the daemon; then the three move together.
-	bothTurnSpaces = "TODO: the window lists a card's turns from the ledger, a device from the session file's stream"
 	// The desk is asked where the person is. The channel answers the machine's own viewer, here
 	// (MAC_VIEWER, remoteDesk.access('here')); the route answers a device away, by its
 	// credential (use-source-routes.ts: "everything here is a device somewhere else").
@@ -74,9 +68,6 @@ var ledgerBoth = map[string][]string{
 	},
 	bothTerminal: {
 		"Attach", "BrowserStill", "Input", "OpenCast", "Resize", "Seed",
-	},
-	bothTurnSpaces: {
-		"ForkTerminal", "ListTurns", "TurnHistory",
 	},
 	bothHere: {
 		"Away", "DeskAccess", "DeskRestart", "DeskSettings", "DeskWake",
@@ -118,12 +109,6 @@ const (
 	ownerAccount = "the account's, asked through the daemon that holds its session"
 	// A channel with a method here and no view that asks it. It gets a route when one does.
 	ownerUnused = "no view asks it yet"
-	// The machine has no route for it: a machine entered from another device, a phone and the
-	// console go without. Keys, money and this machine's own settings are among them (an
-	// agent's access, a shared route's budget, launch settings, notifications, telemetry), so
-	// which of them a device away may reach is the owner's to say, one by one. Each that may
-	// is a route, a method on Remote and a line in Shared.
-	ownerTodoRoute = "TODO: no route: a machine entered from another device goes without"
 )
 
 var ledgerOwnerOnly = map[string][]string{
@@ -147,13 +132,6 @@ var ledgerOwnerOnly = map[string][]string{
 	ownerUnused: {
 		"LineageSegments", "RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList",
 	},
-	ownerTodoRoute: {
-		"AccessClear", "AccessSave", "AccessState", "ClearMovedDoor", "DoorsMoved", "LaunchStatus",
-		"MagpieLive", "NotificationsOn", "RoutingAgentsPage", "SandboxShareApply", "SandboxShareList",
-		"SandboxSharePatch", "SandboxShareStart", "SaveLaunch", "SetMagpieLive", "SetNotifications",
-		"SetTelemetry", "ShareAct", "ShareIssue", "ShareList", "SimpleOffer", "TakeBackDoor",
-		"TelemetryStatus", "UseSimple",
-	},
 }
 
 // Why an operation only the other doors have (Remote) is not asked by the desktop's own window.
@@ -165,9 +143,6 @@ const (
 	// An artifact's bytes and the folders a machine shares are fetched from a machine away
 	// (the sheets a phone opens them in); its own window reads them off this disk, in its web views.
 	remoteBytes = "fetched from a machine away; its own window reads them off this disk"
-	// The exact read mark: joined in the space a device lists a card's turns in (bothTurnSpaces).
-	// The window marks a reply read by the older acknowledgement, which names no checkpoint.
-	remoteTurnSpaces = "TODO: the exact read mark, in the stream's numbering: the window lists turns from the ledger"
 	// A route with a method here and no view that asks it.
 	remoteUnused = "no view asks it yet"
 )
@@ -182,9 +157,6 @@ var ledgerRemoteOnly = map[string][]string{
 	},
 	remoteBytes: {
 		"ArtifactView", "FilesList", "FilesRaw", "FilesRoots",
-	},
-	remoteTurnSpaces: {
-		"ReplySeen",
 	},
 	remoteUnused: {
 		"SwapCrew",
@@ -319,4 +291,4 @@ func TestLedgerCounts(t *testing.T) {
 }
 
 // ledgerTwiceAtMost is how many operations were written twice when this was last lowered. It only goes down.
-const ledgerTwiceAtMost = 48
+const ledgerTwiceAtMost = 45

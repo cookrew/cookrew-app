@@ -316,15 +316,23 @@ describe('where another device reaches this Magpie', () => {
 describe('who may mint a key on the owner’s gateway', () => {
   const read = (file: string): string => readFileSync(path.join(__dirname, '../src', file), 'utf8')
 
-  it('registers the share channels through ownerOnly and nowhere else', () => {
-    expect(read('main/index.ts')).toContain('registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {\n    enabled: () => launchLive?.() ?? null,')
+  it('registers the share channels through ownerOnly', () => {
+    expect(read('main/index.ts')).toContain('registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {}, routeShare)')
+    expect(read('main/index.ts')).toContain('const routeShare = shareHandlers({\n    enabled: () => launchLive?.() ?? null,')
     expect(read('main/index.ts').match(/route:share-/g)).toBeNull()
   })
 
-  it('gives no companion or relay route to them', () => {
+  // The owner opened them to the owner's other devices (2026-12-26), with what the native phone
+  // app may do: one route, the owner's, and only inside a sealed session or at the machine itself
+  // (owner-routes.ts; tests/owner-routes.test.ts drives every one of them through the real gate).
+  it('gives them one route, the owner’s inside a sealed session, and no other', () => {
     for (const file of ['main/mobile-api.ts', 'main/mobile-server.ts', 'shared/remote-machine-calls.ts']) {
       expect(read(file)).not.toMatch(/share-(issue|list|revoke)|ShareKeys|routeShare/)
     }
+    const routes = read('main/owner-routes.ts')
+    expect(routes).toContain('const SEALED = /^\\/api\\/machine\\/(access|route-share)(\\/|$)/')
+    expect(routes).toContain("if (SEALED.test(path) && !gate.sealed) return respondJson(response, 403, { error: SEALED_ONLY }), true")
+    expect(read('main/mobile-api.ts')).toContain('sealed: mayReadRouteDiagnostics(request, ownerPairingNow),')
   })
 
   it('answers plainly when Magpie is not here', async () => {

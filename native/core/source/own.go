@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -98,4 +99,38 @@ func ownMachine(o *Owner) *Remote {
 	client.PlainRefusals = true
 	client.Enter(api.Scope{Base: OwnBase})
 	return &Remote{API: client, BodyMax: OwnBodyMax}
+}
+
+// ErrNotOwners is what a room's member is told of the owner's settings: they are not theirs.
+var ErrNotOwners = errors.New("These are the machine’s owner’s.")
+
+// ErrOlderMachine is a machine whose Cookrew has none of the owner's routes yet
+// (main/owner-routes.ts): before them, these were its own window's alone.
+var ErrOlderMachine = errors.New("Update Cookrew on that machine to use this from here.")
+
+// owned asks one of the owner's routes (/api/machine/…: what was the machine's own window's
+// alone) and answers its body as it came. A machine that has no such route says so in a
+// sentence, not as "not found".
+func (r *Remote) owned(ctx context.Context, method, path string, in any) (json.RawMessage, error) {
+	if r.RoomLoose {
+		return nil, ErrNotOwners // a room's member is not its owner: nothing is asked
+	}
+	var out json.RawMessage
+	err := r.API.Do(ctx, method, "/api/machine"+path, in, &out)
+	var wire *api.HTTPError
+	if errors.As(err, &wire) && wire.Status == http.StatusNotFound {
+		return nil, ErrOlderMachine
+	}
+	return out, err
+}
+
+// ownedAnswer is owned, read as a T (nil for a null answer).
+func ownedAnswer[T any](r *Remote, ctx context.Context, method, path string, in any) (*T, error) {
+	raw, err := r.owned(ctx, method, path, in)
+	if err != nil {
+		return nil, err
+	}
+	var value *T
+	err = json.Unmarshal(raw, &value)
+	return value, err
 }

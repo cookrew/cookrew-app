@@ -89,6 +89,7 @@ import { profileLoop, profileMsOf } from "./loop-profile";
 import { heapSites, stopHeapSites } from "./heap-sites";
 import { ROUTE_ID_RE, type CardRouteState, type RouteState } from "../shared/route";
 import { handleRouteHttp, mayReadRouteDiagnostics, routeCapable } from "./route/http";
+import { handleOwnerRoutes, isOwnerRoute, type OwnerOps } from "./owner-routes";
 import { routeHttpView } from "./route/http-view";
 import { ownerSubmit } from "./ask";
 import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./use-source-routes";
@@ -381,6 +382,11 @@ export interface MobileApiDeps {
    * made there is told as made at this Mac, as its channel told it.
    */
   secretsHere?: SecretsStore;
+  /**
+   * What only the machine's own window had, for every door of the owner's (owner-routes.ts):
+   * null until the machine has started them.
+   */
+  ownerOps?: () => OwnerOps | null;
   /**
    * The Mac's WebRTC end (rtc-peer.ts): answers a phone's offer with
    * candidates on this Mac's published addresses. Owner token only — the
@@ -1014,6 +1020,16 @@ export async function handleMobileApi(
         "Unauthorized — open the pairing URL shown on the desktop (it carries ?token=).",
     });
     return true;
+  }
+
+  // What only the machine's own window had (owner-routes.ts): the owner's on every door, and
+  // what names an endpoint or carries a key inside a sealed session alone, as the route's diagnostics.
+  if (isOwnerRoute(p)) {
+    return handleOwnerRoutes(request, response, url, deps.ownerOps?.() ?? null, {
+      owner: ownerPairing || ownerWindow,
+      sealed: mayReadRouteDiagnostics(request, ownerPairingNow),
+      here: ownerWindow,
+    });
   }
 
   // Choosing another workspace is how a phone gets out of a seat that has gone.

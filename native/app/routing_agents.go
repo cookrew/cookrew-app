@@ -137,9 +137,9 @@ func (s *Store) routingAgentRow(c *ui.Context, k Ink, w float32, page *routingAg
 			if row.Installed && row.SignedIn != nil && !*row.SignedIn && row.LoginLine != nil {
 				run("Sign in", *row.LoginLine)
 			}
-			if row.MagpieAgent != nil {
+			// Magpie's own page opens on the machine: offered where the person sits at it.
+			if backend, here := s.src.(source.AgentMagpie); here && row.MagpieAgent != nil {
 				routeBtn(c, k, "Magpie", false, false, func() {
-					backend := s.src.(source.RoutingAgents)
 					go func() {
 						ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
 						defer cancel()

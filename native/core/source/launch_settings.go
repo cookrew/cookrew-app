@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 )
 
 // Launch settings (main/launch-settings.ts) and Share with my devices
-// (main/route/share-keys.ts): the desktop owner's alone. The Magpie switches,
-// the other computers' Magpie, Cookrew Cloud models and Magpie's page are
+// (main/route/share-keys.ts): the owner's, on every door (main/owner-routes.ts), the shared
+// keys inside a sealed session or at the machine itself. The Magpie switches are
+// MagpieSwitches'; the other computers' Magpie, Cookrew Cloud models and Magpie's page are
 // MagpieGuide's (account_ways.go).
 
 // LaunchSettings is launch-settings:status and launch-settings:save.
@@ -39,8 +41,8 @@ type LaunchRefused struct{ Reason string }
 
 func (e *LaunchRefused) Error() string { return "launch settings: " + e.Reason }
 
-func (o *Owner) LaunchStatus(ctx context.Context) (*LaunchStatus, error) {
-	raw, err := o.invoke(ctx, "launch-settings:status")
+func (r *Remote) LaunchStatus(ctx context.Context) (*LaunchStatus, error) {
+	raw, err := r.owned(ctx, http.MethodGet, "/launch", nil)
 	if err != nil || string(raw) == "null" {
 		return nil, err
 	}
@@ -48,8 +50,8 @@ func (o *Owner) LaunchStatus(ctx context.Context) (*LaunchStatus, error) {
 	return &st, json.Unmarshal(raw, &st)
 }
 
-func (o *Owner) SaveLaunch(ctx context.Context, choices LaunchChoices) (*LaunchStatus, error) {
-	raw, err := o.invoke(ctx, "launch-settings:save", choices)
+func (r *Remote) SaveLaunch(ctx context.Context, choices LaunchChoices) (*LaunchStatus, error) {
+	raw, err := r.owned(ctx, http.MethodPut, "/launch", choices)
 	if err != nil {
 		return nil, err
 	}
@@ -146,8 +148,8 @@ func (a shareAnswer) err() error {
 	return errors.New("That did not go through. Try again.")
 }
 
-func (o *Owner) ShareList(ctx context.Context) (*ShareList, error) {
-	raw, err := o.invoke(ctx, "route:share-list")
+func (r *Remote) ShareList(ctx context.Context) (*ShareList, error) {
+	raw, err := r.owned(ctx, http.MethodGet, "/route-share", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -164,8 +166,8 @@ func (o *Owner) ShareList(ctx context.Context) (*ShareList, error) {
 	return &a.ShareList, nil
 }
 
-func (o *Owner) ShareIssue(ctx context.Context, device string, dailyUsd float64) (*ShareIssued, error) {
-	raw, err := o.invoke(ctx, "route:share-issue", map[string]any{"device": device, "dailyUsd": dailyUsd})
+func (r *Remote) ShareIssue(ctx context.Context, device string, dailyUsd float64) (*ShareIssued, error) {
+	raw, err := r.owned(ctx, http.MethodPost, "/route-share/issue", map[string]any{"device": device, "dailyUsd": dailyUsd})
 	if err != nil {
 		return nil, err
 	}
@@ -183,13 +185,13 @@ func (o *Owner) ShareIssue(ctx context.Context, device string, dailyUsd float64)
 	return &ShareIssued{ID: a.Shared.ID, Device: a.Shared.Device, Key: a.Key}, nil
 }
 
-func (o *Owner) ShareAct(ctx context.Context, action ShareAction, id string) error {
+func (r *Remote) ShareAct(ctx context.Context, action ShareAction, id string) error {
 	switch action {
 	case ShareRevoke, ShareResolve, ShareClear, ShareDone:
 	default:
 		return errors.New("source: unknown share action")
 	}
-	raw, err := o.invoke(ctx, "route:share-"+string(action), id)
+	raw, err := r.owned(ctx, http.MethodPost, "/route-share/"+string(action), map[string]any{"arg": id})
 	if err != nil {
 		return err
 	}

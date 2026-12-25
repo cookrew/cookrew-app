@@ -25,7 +25,7 @@ paths are known and which test holds each one.
 | --- | --- |
 | Anything a person sees in the desktop app, the browser console or the phone app | `native/` (Go, [MyGo](native/.agents/skills/mygo-maintenance/SKILL.md)). One view tree for all of them; there is no React UI any more |
 | The daemon `cookrewd`: agents, turns, cards, the local API | `src/main/`, and `src/shared/` for what both sides read |
-| Something the app asks of a machine (a read, a write, a stream) | One route in `src/main/mobile-api.ts` and one method on `source.Remote`, its interface named in `source.Shared` (`native/core/source/shared.go`). Every device asks that route, the machine's own window too |
+| Something the app asks of a machine (a read, a write, a stream) | One route in `src/main/mobile-api.ts` and one method on `source.Remote`, its interface named in `source.Shared` (`native/core/source/shared.go`). Every device asks that route, the machine's own window too. What only the owner may ask (the machine's own settings) is in `src/main/owner-routes.ts`, under its two gates |
 | What a machine's app needs from the device in hand (a picker, an ear, storage) | `app.Host` in `native/app/session.go`, handed out in `Host.Wire` |
 | The `cookrew` command agents use | `cli/`; its commands are answered in `src/main/socket-server.ts` |
 | Accounts, sign-in, cookrew.dev, the apps host | `registry/` |

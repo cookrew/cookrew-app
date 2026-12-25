@@ -46,18 +46,20 @@ type MachineCaller interface {
 	CallMachine(ctx context.Context, machineID, method, route string, body map[string]any) (int, json.RawMessage)
 }
 
-func (o *Owner) SimpleOffer(ctx context.Context, id string) (bool, error) {
-	raw, err := o.invoke(ctx, "access:simple-offer", id)
+func (r *Remote) SimpleOffer(ctx context.Context, id string) (bool, error) {
+	raw, err := r.owned(ctx, http.MethodGet, "/access/simple?terminal="+url.QueryEscape(id), nil)
 	if err != nil {
 		return false, err
 	}
-	var yes bool
-	_ = json.Unmarshal(raw, &yes)
-	return yes, nil
+	var said struct {
+		Offer bool `json:"offer"`
+	}
+	_ = json.Unmarshal(raw, &said)
+	return said.Offer, nil
 }
 
-func (o *Owner) UseSimple(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "access:simple", map[string]any{"terminalId": id})
+func (r *Remote) UseSimple(ctx context.Context, id string) (json.RawMessage, error) {
+	return r.owned(ctx, http.MethodPost, "/access/simple", map[string]any{"terminalId": id})
 }
 
 func (o *Owner) CallMachine(ctx context.Context, machineID, method, route string, body map[string]any) MachineAnswer {

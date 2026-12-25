@@ -12,9 +12,10 @@ import (
 // The shell's channels (M16): the ⋯ menu's switches (update-check, usage data,
 // notifications, sealed only), the event log's live feed (the toasts), the
 // doors that moved to another Mac (D14) and the terminals' login (old-login).
-// Each is the desktop owner's alone: the preload has these calls and a phone
-// or a served page has not, so a Remote implements none of them and the rows
-// and cards are simply not there (as in the renderer).
+// The update check, the event log's live feed and the terminals' restart button's push are the
+// desktop's own window's; the usage data and notification switches and the doors that moved
+// are the owner's on every door (main/owner-routes.ts), so their rows and cards stand
+// wherever the owner's machine is shown.
 
 const (
 	// EventLogged carries one CookrewEvent (event:new; renderer/src/event-log.ts).
@@ -114,15 +115,15 @@ func (o *Owner) OpenExternal(ctx context.Context, url string) error {
 	return err
 }
 
-func (o *Owner) TelemetryStatus(ctx context.Context) (*TelemetryStatus, error) {
-	return o.telemetry(o.invoke(ctx, "telemetry:status"))
+func (r *Remote) TelemetryStatus(ctx context.Context) (*TelemetryStatus, error) {
+	return telemetryOf(r.owned(ctx, http.MethodGet, "/telemetry", nil))
 }
 
-func (o *Owner) SetTelemetry(ctx context.Context, on bool) (*TelemetryStatus, error) {
-	return o.telemetry(o.invoke(ctx, "telemetry:set", on))
+func (r *Remote) SetTelemetry(ctx context.Context, on bool) (*TelemetryStatus, error) {
+	return telemetryOf(r.owned(ctx, http.MethodPut, "/telemetry", map[string]any{"on": on}))
 }
 
-func (o *Owner) telemetry(raw json.RawMessage, err error) (*TelemetryStatus, error) {
+func telemetryOf(raw json.RawMessage, err error) (*TelemetryStatus, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -133,23 +134,25 @@ func (o *Owner) telemetry(raw json.RawMessage, err error) (*TelemetryStatus, err
 	return st, nil
 }
 
-func (o *Owner) NotificationsOn(ctx context.Context) (*bool, error) {
-	raw, err := o.invoke(ctx, "notify:get")
+func (r *Remote) NotificationsOn(ctx context.Context) (*bool, error) {
+	raw, err := r.owned(ctx, http.MethodGet, "/notifications", nil)
 	if err != nil {
 		return nil, err
 	}
-	var on *bool
-	json.Unmarshal(raw, &on)
-	return on, nil
+	var said struct {
+		On *bool `json:"on"`
+	}
+	json.Unmarshal(raw, &said)
+	return said.On, nil
 }
 
-func (o *Owner) SetNotifications(ctx context.Context, on bool) error {
-	_, err := o.Link.Invoke(ctx, "notify:set", on)
+func (r *Remote) SetNotifications(ctx context.Context, on bool) error {
+	_, err := r.owned(ctx, http.MethodPut, "/notifications", map[string]any{"on": on})
 	return err
 }
 
-func (o *Owner) DoorsMoved(ctx context.Context) ([]MovedDoor, error) {
-	raw, err := o.invoke(ctx, "serving:moved")
+func (r *Remote) DoorsMoved(ctx context.Context) ([]MovedDoor, error) {
+	raw, err := r.owned(ctx, http.MethodGet, "/doors/moved", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -157,8 +160,8 @@ func (o *Owner) DoorsMoved(ctx context.Context) ([]MovedDoor, error) {
 	return doors, json.Unmarshal(raw, &doors)
 }
 
-func (o *Owner) TakeBackDoor(ctx context.Context, slug string) (bool, error) {
-	raw, err := o.invoke(ctx, "serving:take-back", slug)
+func (r *Remote) TakeBackDoor(ctx context.Context, slug string) (bool, error) {
+	raw, err := r.owned(ctx, http.MethodPost, "/doors/take-back", map[string]any{"slug": slug})
 	if err != nil {
 		return false, err
 	}
@@ -169,8 +172,8 @@ func (o *Owner) TakeBackDoor(ctx context.Context, slug string) (bool, error) {
 	return back.OK, nil
 }
 
-func (o *Owner) ClearMovedDoor(ctx context.Context, slug string) error {
-	_, err := o.Link.Invoke(ctx, "serving:moved-clear", slug)
+func (r *Remote) ClearMovedDoor(ctx context.Context, slug string) error {
+	_, err := r.owned(ctx, http.MethodPost, "/doors/moved-clear", map[string]any{"slug": slug})
 	return err
 }
 

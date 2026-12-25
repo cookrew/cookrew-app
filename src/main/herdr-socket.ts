@@ -19,7 +19,13 @@
 //
 // The mapping was read off herdr's own schema (`herdr api schema`, protocol
 // 22) and compared with the CLI's output command by command.
+//
+// THE QUESTION GOES IN WITH THE CONNECTION. herdr looks at a new connection
+// once, as it takes it, and after that every 100 ms. Its CLI connects and
+// writes in one go, so it never waits; a question written when the loop says
+// 'connect' waited those 100 ms nearly every time (putAtConnect).
 
+import { writeSync } from 'node:fs'
 import net from 'node:net'
 import type { AsyncCliRunner } from './herdr-host-multiplexer'
 
@@ -111,6 +117,34 @@ interface Failure extends Error {
 
 const failure = (message: string, fields: Partial<Failure>): Failure => Object.assign(new Error(message) as Failure, fields)
 
+/**
+ * Puts a question into its socket in the turn the connection was asked for,
+ * and says how many bytes went in.
+ *
+ * The connection of a unix socket stands in the kernel when connect() returns,
+ * before the loop says 'connect': a line written now is there for herdr's
+ * first look at the connection. Written at 'connect' it is late whenever the
+ * thread did anything in between, and herdr looks again only 100 ms later.
+ * Measured against herdr 0.9.5 on 2026-12-26: with 3 ms of other work after
+ * asking, every answer took 101-112 ms; written here, 0.3-3 ms. The daemon's
+ * own questions took 103-115 ms at the median (/api/health, `socket:herdr`).
+ *
+ * 0 says nothing went in, and the caller writes at 'connect' as before: a
+ * socket with no descriptor to write to (a named pipe on Windows, a socket
+ * that is not connecting yet), or a write the kernel refused.
+ */
+export function putAtConnect(socket: net.Socket, line: Buffer): number {
+  // A named pipe has no descriptor of this kind; never write to a number that might be another file's.
+  if (process.platform === 'win32') return 0
+  const fd = (socket as unknown as { _handle?: { fd?: unknown } | null })._handle?.fd
+  if (typeof fd !== 'number' || !Number.isInteger(fd) || fd < 0) return 0
+  try {
+    return writeSync(fd, line)
+  } catch {
+    return 0
+  }
+}
+
 /** The error a caller gets when the CLI itself exits on herdr's error envelope: the same words in the same places. */
 function refused(args: readonly string[], line: string): Failure {
   return failure(`Command failed: herdr ${args.join(' ')}\n${line}\n`, { code: 1, killed: false, signal: null, stdout: '', stderr: `${line}\n` })
@@ -129,6 +163,7 @@ export interface HerdrSocketOptions {
   readonly fallback: AsyncCliRunner
   /** Injectable for tests. */
   readonly connect?: (path: string) => net.Socket
+  readonly putAtConnect?: (socket: net.Socket, line: Buffer) => number
   readonly now?: () => number
   /** Told each question the socket answered and how long the answer took, for the health readout. */
   readonly observe?: (args: readonly string[], ms: number) => void
@@ -154,6 +189,7 @@ const MIN_SLICE_MS = 10
  */
 export function createSocketHerdrRunner(options: HerdrSocketOptions): AsyncCliRunner {
   const connect = options.connect ?? ((path: string) => net.createConnection(path))
+  const put = options.putAtConnect ?? putAtConnect
   const now = options.now ?? Date.now
   /** Epoch ms before which the socket is not tried. */
   let restUntil = 0
@@ -184,7 +220,12 @@ export function createSocketHerdrRunner(options: HerdrSocketOptions): AsyncCliRu
     new Promise((resolve, reject) => {
       const chunks: Buffer[] = []
       let over = false
+      asked += 1
+      const line = Buffer.from(`${JSON.stringify({ id: `cookrew:${asked}`, method, params })}\n`)
       const socket = connect(path)
+      // Nothing stands between the two: herdr's first look comes tens of microseconds after the connect, and the
+      // question has to be there (putAtConnect). The line is made before the connection for that reason.
+      const sent = put(socket, line)
       const end = (settle: () => void): void => {
         if (over) return
         over = true
@@ -218,11 +259,11 @@ export function createSocketHerdrRunner(options: HerdrSocketOptions): AsyncCliRu
       signal?.addEventListener('abort', onAbort, { once: true })
       // A question must never hold the app open.
       socket.unref?.()
-      let connected = false
+      // A line that went in was taken by a connection that stood.
+      let connected = sent > 0
       socket.on('connect', () => {
         connected = true
-        asked += 1
-        socket.write(`${JSON.stringify({ id: `cookrew:${asked}`, method, params })}\n`)
+        if (sent < line.length) socket.write(sent > 0 ? line.subarray(sent) : line)
       })
       socket.on('data', (chunk: Buffer) => {
         const at = chunk.indexOf(0x0a)

@@ -20,6 +20,7 @@ import (
 //
 // So the sources are read here. Outside session.go nothing makes a Store and nothing sets a
 // field of one that Wire hands out; a new exported field of Store says who sets it, or fails.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 
 // Who sets an exported field of Store.
 const (

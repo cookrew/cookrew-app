@@ -18,6 +18,7 @@ import (
 // handed out in Wire fails here; so does a gap that was closed and is still
 // listed. The owner's rule is that the same machine feels the same from every
 // device: this is where a difference has to be written down to exist.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 
 type sessionEar struct{}
 
@@ -127,11 +128,13 @@ const (
 	gapDevices = "the Devices level is no machine"
 	// The machine one sits at is not unlocked from afar: no connect code of it is asked or kept here.
 	gapOwnCode = "the machine is this device"
+	// A member's room keeps what is the room's, each under the room's name: the member's reads
+	// (newMemberReads) and its panes (pane_kept.go). The rest of this device's storage is its
+	// machines' (the last place stood at, a sandbox dismissed), and a room does not write there.
+	gapRoomKept = "a member's room keeps its reads and its panes, under its own name"
 
 	// NOT YET: differences with no reason but that nobody wired them. Each is a line of work.
-	todoRoomAccount = "TODO: a member's room on the console drops the account's avatar and its rows"
-	todoRoomKept    = "TODO: a member's room keeps its reads by its own road (newMemberReads)"
-	todoPageCode    = "TODO: a machine's own page keeps no connect code (it has no machine id to keep it under)"
+	todoPageCode = "TODO: a machine's own page keeps no connect code (it has no machine id to keep it under)"
 )
 
 // sessionDoors is every way into a machine there is.
@@ -170,8 +173,8 @@ var sessionGaps = map[string]map[string]string{
 		"PickFiles": gapPaths, "PickFolder": gapPaths, "PickToSend": gapRoomWords,
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachineAt": gapRoom, "MoreMachines": gapRoom, "OpenRoom": gapRoom, "Clouds": gapRoom, "Rooms": gapRoom,
-		"OpenMachine": todoRoomAccount, "Account": todoRoomAccount, "Fullscreen": todoRoomAccount,
-		"Kept": todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
+		"OpenMachine": gapRoom,
+		"Kept":        gapRoomKept, "RunKept": gapRoomKept, "KeptOfMachines": gapRoom,
 	},
 	"room-inside": {
 		"PickFiles": gapPaths, "PickFolder": gapPaths,
@@ -179,7 +182,7 @@ var sessionGaps = map[string]map[string]string{
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
 		"PickToSend": gapRoomWords,
-		"Kept":       todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
+		"Kept":       gapRoomKept, "RunKept": gapRoomKept, "KeptOfMachines": gapRoom,
 	},
 	"devices": {
 		"SchemeAuto": gapDevices, "Skin": gapDevices, "KeepSkin": gapDevices, "Native": gapDevices,

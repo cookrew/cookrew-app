@@ -10,10 +10,12 @@ import { remoteSwitchedOn } from './magpie-remote/switches'
 import type { Tailnet } from './route/tailnet'
 
 /**
- * The owner-only channels behind "Share with my devices". Registered through
- * index.ts's ownerOnly wrapper: a page the app merely renders must not be able
- * to mint a key on the owner's gateway. No companion or relay route carries any
- * of this, so the key never leaves the owner's window.
+ * The owner-only channels behind "Share with my devices", and what their route asks
+ * (owner-routes.ts). Registered through index.ts's ownerOnly wrapper: a page the app merely
+ * renders must not be able to mint a key on the owner's gateway. Away from the machine the
+ * owner reaches them inside a sealed session and by no other road (owner 2026-12-26: open
+ * them, with what the native phone app may do), so a key is read by the owner's own device
+ * and never by a relay.
  *
  * A key is made only while both Magpie switches read on, asked at the press and
  * again before the key is handed over (share-keys.ts · permitted). Revoking,
@@ -88,8 +90,12 @@ export function shareHandlers(deps: ShareIpcDeps = {}): {
   }
 }
 
-export function registerShareIpc(register: (channel: string, handler: (...args: unknown[]) => unknown) => void, deps: ShareIpcDeps = {}): void {
-  const handlers = shareHandlers(deps)
+export function registerShareIpc(
+  register: (channel: string, handler: (...args: unknown[]) => unknown) => void,
+  deps: ShareIpcDeps = {},
+  /** The same handlers the owner's routes ask (owner-routes.ts), where they are made first. */
+  handlers: ReturnType<typeof shareHandlers> = shareHandlers(deps)
+): void {
   const [list, issue, revoke, resolve, clear, done] = SHARE_CHANNELS
   register(list, () => handlers.list())
   register(issue, (input) => handlers.issue(input))
