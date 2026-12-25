@@ -31,6 +31,7 @@ import { HARNESS_BY_ID, harnessFor, type HarnessId, type HarnessWatchOptions, ty
 import type { SessionTurnParser } from './session-sync'
 import type { TurnRecord } from '../shared/turn'
 import type { WorkspaceStore } from './store'
+import { readLines } from './trace-lines'
 
 export type TraceSource = TraceKind | null
 
@@ -86,8 +87,6 @@ export interface TraceReaderOptions {
   piSessionsRootFor?: (node: TerminalNodeData) => string | undefined
   piAgentDirFor?: (node: TerminalNodeData) => string | undefined
 }
-
-const READ_CHUNK_BYTES = 256 * 1024
 
 /** M8: cap on per-file memoized trace state (block cache + segmentMemo). */
 const TRACE_FILE_MEMO_CAP = 128
@@ -169,80 +168,6 @@ export function evictOverBudget<V>(
     if (pinned?.(value) === true) break
     total -= sizeOf(value)
     map.delete(oldest.value)
-  }
-}
-
-/**
- * Read [start, start+length) and hand over COMPLETE LINES as they arrive,
- * returning the trailing partial line as bytes.
- *
- * The window used to be materialised whole and then split: for a 90MB
- * session file that is the file as chunks, again as one concatenated Buffer,
- * again concatenated with the carry, again as one ~90MB string, and finally
- * as the split array — four copies alive at once. Measured on a 90MB file:
- * a 509MB peak becomes 307MB, and on this machine's 120MB worst case 651MB
- * becomes 362MB, for ONE cold read, several of which run while a canvas warms up. That is
- * the spike that ends in "your system has run out of application memory",
- * and it is spent before a single byte is retained.
- *
- * Chunk-at-a-time costs one 256KB buffer plus the carry, whatever the file's
- * size. The carry stays BYTES so a multibyte character never tears across a
- * chunk boundary — the property the old single toString() got for free (0x0A
- * cannot occur inside a UTF-8 multibyte sequence, so cutting at a newline
- * never cuts a character). The returned remainder is safe to RETAIN: it is a
- * fresh exact-size copy, never a subarray that would pin its 256KB parent
- * inside a long-lived cache entry. A zero-length window returns the seed
- * untouched, which is a no-op by the same no-newline-in-a-remainder invariant.
- */
-async function readLines(
-  file: string,
-  start: number,
-  length: number,
-  seed: Buffer,
-  push: (line: string) => void
-): Promise<Buffer> {
-  const handle = await open(file, 'r')
-  try {
-    // The carry is a LIST, and only the chunk is searched. Concatenating the
-    // accumulated carry per chunk is O(line²): measured, one unbroken 80MB
-    // line cost 3.1GB and 10s — a worse spike than the one this function
-    // exists to remove. Searching the chunk alone is sound because a carry
-    // never contains 0x0A (it is by definition the bytes AFTER a newline),
-    // so the last newline of carry+chunk is always the chunk's own.
-    let carry: Buffer[] = seed.length > 0 ? [seed] : []
-    let carryBytes = seed.length
-    let position = start
-    let remaining = length
-    while (remaining > 0) {
-      const size = Math.min(READ_CHUNK_BYTES, remaining)
-      const buffer = Buffer.alloc(size)
-      const { bytesRead } = await handle.read(buffer, 0, size, position)
-      if (bytesRead === 0) break
-      position += bytesRead
-      remaining -= bytesRead
-      const chunk = buffer.subarray(0, bytesRead)
-      const lastNewline = chunk.lastIndexOf(0x0a)
-      if (lastNewline === -1) {
-        // The whole chunk is carry; holding it pins nothing extra.
-        carry.push(chunk)
-        carryBytes += bytesRead
-        continue
-      }
-      const head = chunk.subarray(0, lastNewline + 1)
-      const complete =
-        carryBytes > 0 ? Buffer.concat([...carry, head], carryBytes + head.length) : head
-      for (const line of complete.toString('utf8').split('\n')) {
-        if (line.length > 0) push(line)
-      }
-      // COPIED, never a subarray: a retained tail that pointed into its
-      // 256KB parent would pin the whole chunk inside a cache entry.
-      const tail = chunk.subarray(lastNewline + 1)
-      carry = tail.length > 0 ? [Buffer.from(tail)] : []
-      carryBytes = tail.length
-    }
-    return Buffer.concat(carry, carryBytes)
-  } finally {
-    await handle.close()
   }
 }
 
@@ -846,11 +771,30 @@ export class TraceReader {
       }
       // First read or a shrink (/rewind truncation): reload — streamed, so a
       // 90MB session file is never four copies of itself in flight.
-      const lines: string[] = []
-      const remainder = await readLines(file, 0, info.size, Buffer.alloc(0), (line) =>
-        lines.push(line)
+      //
+      // AND PARSED AS IT STREAMS (perf, 2026-12-25). Every line of the file
+      // was gathered first and the parser fed them in one piece: one hold of
+      // the main thread for the whole transcript (0.8 s in that day's profile
+      // of the live daemon, 1.5 s for a 142 MB file), with every line alive as
+      // a string until it ended. The parsers take lines in any chunking, so a
+      // parser nobody else holds yet is fed each chunk's lines as they are
+      // read: the same parse, in holds of a chunk, the loop turning at every
+      // read. Not for an append: its parser is the cached one, whose blocks
+      // others read, and those must not see half of what was appended.
+      let fed: Fed = { parser: this.parserFor(kind, file), lineCount: 0 }
+      let lines: string[] = []
+      const remainder = await readLines(
+        file,
+        0,
+        info.size,
+        Buffer.alloc(0),
+        (line) => lines.push(line),
+        () => {
+          fed = feedLines(fed, lines)
+          lines = []
+        }
       )
-      return this.ingest(file, kind, lines, remainder, info.size, undefined, lineageKey)
+      return this.ingest(file, kind, lines, remainder, info.size, fed, lineageKey)
     } catch (error) {
       console.error('Trace read failed:', error)
       return []
@@ -872,17 +816,12 @@ export class TraceReader {
     fresh: string[],
     remainder: Buffer,
     bytesRead: number,
-    carry?: Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes'>,
+    carry?: Fed,
     lineageKey = ''
   ): TraceBlock[] {
-    const parser = carry?.parser ?? this.parserFor(kind, file)
-    parser.feed(fresh)
+    const { parser, lineCount, tailLineBytes } = feedLines(carry ?? { parser: this.parserFor(kind, file), lineCount: 0 }, fresh)
     const blocks = parser.blocks()
     const claude = isClaudeParser(parser) ? parser : null
-    const before = carry?.lineCount ?? 0
-    const tailLineBytes = claude
-      ? tailLineBytesAfter(claude.blockLines(), before, fresh, carry?.tailLineBytes)
-      : undefined
     const tailBlockBytes =
       tailLineBytes === undefined ? undefined : tailLineBytes + remainder.length
     TraceReader.cappedSetSized(this.cache, file, {
@@ -890,7 +829,7 @@ export class TraceReader {
       bytesRead,
       touchedAt: Date.now(),
       remainder,
-      lineCount: before + fresh.length,
+      lineCount,
       ...(tailLineBytes !== undefined ? { tailLineBytes } : {}),
       blocks,
       compactMarkers: claude?.markers() ?? [],
@@ -917,6 +856,22 @@ export class TraceReader {
 /** Only Claude's parser knows compact boundaries and where each block opened. */
 function isClaudeParser(parser: TraceBlockAccumulator): parser is ClaudeTraceAccumulator {
   return typeof (parser as ClaudeTraceAccumulator).blockLines === 'function'
+}
+
+/** A parser and what it has been fed: what feeding it more goes on from (a CacheEntry carries the same three). */
+type Fed = Pick<CacheEntry, 'parser' | 'lineCount' | 'tailLineBytes'>
+
+/** Feed `fresh` to the parser; the lines fed and the last block's span move on with it (tailLineBytesAfter). */
+function feedLines(fed: Fed, fresh: string[]): Fed {
+  fed.parser.feed(fresh)
+  const tailLineBytes = isClaudeParser(fed.parser)
+    ? tailLineBytesAfter(fed.parser.blockLines(), fed.lineCount, fresh, fed.tailLineBytes)
+    : undefined
+  return {
+    parser: fed.parser,
+    lineCount: fed.lineCount + fresh.length,
+    ...(tailLineBytes !== undefined ? { tailLineBytes } : {})
+  }
 }
 
 /**
