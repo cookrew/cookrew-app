@@ -29,6 +29,9 @@ type CardArtifact struct {
 	Version int    `json:"version"`
 	// From is "remote" or "member" for an artifact that is not this machine's own agents' (src/shared/model.ts).
 	From string `json:"from,omitempty"`
+	// Opens is the game table this version's page names, read by the computer that holds the file
+	// (src/main/ticket-opens.ts). Never shown unchecked: ticketNamed takes it only as a table of the site.
+	Opens string `json:"opens,omitempty"`
 }
 
 type deskPost struct {

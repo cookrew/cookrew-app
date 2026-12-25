@@ -138,3 +138,38 @@ func TestWhereNoPageIsShownATicketOpensItsTableInATab(t *testing.T) {
 	default:
 	}
 }
+
+// A phone away from the computer's network could not fetch the ticket's bytes, and its card stood at
+// "opening" with no table (owner 12-26). The card carries the table the computer read: it shows at once,
+// before any byte of the page is here; an address that is no table of the site is not taken from a card either.
+func TestATicketShowsTheTableItsCardCarriesBeforeAnyByteIsFetched(t *testing.T) {
+	page := []byte(ticketPage(ticketTable) + "<!-- carried -->")
+	mark := func(s *Store, opens string) {
+		for i := range s.Workspace.Nodes {
+			if s.Workspace.Nodes[i].File != nil {
+				s.Workspace.Nodes[i].Artifact = &CardArtifact{ID: "a_1", Version: 1, Opens: opens}
+			}
+		}
+	}
+	s, native, _, _ := phoneFileStore(t, "ticket.html", page, page)
+	mark(s, ticketTable)
+	drawFile(s) // the fetch's answer is never taken: updates stays unread
+	if len(native.shown) == 0 {
+		t.Fatal("nothing shown before the bytes came")
+	}
+	if last := native.shown[len(native.shown)-1]; last.URL != ticketTable || last.Sealed || last.HTML != "" {
+		t.Fatalf("the card's table was not shown: %+v", last)
+	}
+
+	plain := []byte("<!doctype html><title>notes</title><p>carried elsewhere</p>")
+	s, native, _, updates := phoneFileStore(t, "notes.html", plain, plain)
+	mark(s, "https://example.com/app/table#0a1b2c3d-1111-4222-8333-444455556666/abcdef012345")
+	drawFile(s)
+	(<-updates)()
+	drawFile(s)
+	for _, shown := range native.shown {
+		if strings.Contains(shown.URL, "example.com") {
+			t.Fatalf("an address that is no table of the site was shown: %+v", shown)
+		}
+	}
+}

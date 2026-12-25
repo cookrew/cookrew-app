@@ -8,6 +8,7 @@ import type { ArtifactHandoffs } from './artifact-handoffs'
 import { runArtifactTool, toolError, type ArtifactCaller, type ArtifactHost } from './artifact-tools'
 import type { EventActor } from './event-log'
 import type { WorkspaceStore } from './store'
+import { ticketOpensOf } from './ticket-opens'
 
 /**
  * THE ARTIFACT TOOLS ON THIS MACHINE'S CANVAS (artifact-tools.ts asks; this
@@ -117,7 +118,9 @@ export function createArtifactHost(deps: ArtifactHostDeps): LocalArtifactHost {
       const held = record.meta.cardId ? store.nodeAcrossWorkspaces(record.meta.cardId) : undefined
       const was = held?.node.kind === 'browser' ? held.node.artifact?.from : undefined
       const from = artifactFrom(caller, was)
-      const artifact = { id: record.meta.id, version: version.n, ...(from ? { from } : {}) }
+      // A ticket's table is read here, where the file is, so no device has to fetch the page to learn it.
+      const opens = ticketOpensOf(file, version.name, version.size)
+      const artifact = { id: record.meta.id, version: version.n, ...(from ? { from } : {}), ...(opens ? { opens } : {}) }
       if (held && held.workspaceId === record.meta.workspaceId && held.node.kind === 'browser') {
         const node = held.node
         const active = activeBrowserTab(node)

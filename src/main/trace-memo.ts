@@ -244,6 +244,12 @@ export interface TraceMemoStats {
   readonly rereadBytes: number
   /** Entries let go to fit the budget or the cap. */
   readonly evictions: number
+  /** Files gone on with from a kept document instead (kept-documents.ts), and the bytes of them not read for it. */
+  readonly keptLoads: number
+  readonly keptLoadBytes: number
+  /** Documents written for the next daemon, and their bytes. */
+  readonly keptWrites: number
+  readonly keptWriteBytes: number
 }
 
 /** How many files' names are remembered to tell a second whole read from a first. */

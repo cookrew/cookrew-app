@@ -43,4 +43,18 @@ describe('a published artifact is wired to its agent', () => {
     expect(next.result.card_id).toBe(made.result.card_id)
     expect(lines(made.result.card_id as string)).toHaveLength(1)
   })
+
+  // A phone could not always fetch a ticket's bytes to learn its table: the card carries it (owner 12-26).
+  it('carries the table a ticket names, and drops it when the next version names none', async () => {
+    const { store, host, me, other } = world()
+    const table = `https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/${'ab'.repeat(32)}`
+    const ticket = `<!doctype html><meta charset="utf-8"><title>Dice</title><meta name="cookrew-opens" content="${table}"><p>ticket</p>`
+    const made = await host.run({ me, actor: null, tool: 'artifact_publish', input: { title: 'Dice', content: ticket } })
+    expect(made.isError).toBe(false)
+    const card = () => store.workspaceState(other).nodes.find((n) => n.id === made.result.card_id) as { artifact?: { opens?: string } }
+    expect(card().artifact?.opens).toBe(table)
+    const next = await host.run({ me, actor: null, tool: 'artifact_publish', input: { artifact_id: made.result.artifact_id, content: '<!doctype html><p>the game is over</p>' } })
+    expect(next.isError).toBe(false)
+    expect(card().artifact?.opens).toBeUndefined()
+  })
 })

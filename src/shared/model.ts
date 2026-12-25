@@ -284,6 +284,11 @@ export interface BrowserNodeData {
      * network off wherever it is shown (native/app/file_view.go · withNetworkOff).
      */
     readonly from?: 'remote' | 'member'
+    /**
+     * The game table this version's page names, when it is a ticket (main/ticket-opens.ts): the card shows
+     * that table. Read by the computer that holds the file; every device checks the address again.
+     */
+    readonly opens?: string
   }
   position: CanvasPosition
   size: CanvasSize

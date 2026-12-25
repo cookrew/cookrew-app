@@ -31,7 +31,9 @@ const READ_CHUNK_BYTES = 256 * 1024
  *
  * `chunkDone` is called after the lines of each chunk were handed over, before
  * the next read is awaited: whoever takes the lines there takes them a chunk
- * at a time, with the loop turning in between.
+ * at a time, with the loop turning in between. It is given the bytes those
+ * lines were read from, newlines and all, to look at before it returns: they
+ * are part of a buffer that is let go after.
  */
 export async function readLines(
   file: string,
@@ -39,8 +41,10 @@ export async function readLines(
   length: number,
   seed: Buffer,
   push: (line: string) => void,
-  chunkDone?: () => void
+  chunkDone?: (complete: Buffer) => void
 ): Promise<Buffer> {
+  // Nothing to read: the file is not opened for it.
+  if (length <= 0) return seed
   const handle = await open(file, 'r')
   try {
     // The carry is a LIST, and only the chunk is searched. Concatenating the
@@ -74,7 +78,7 @@ export async function readLines(
       for (const line of complete.toString('utf8').split('\n')) {
         if (line.length > 0) push(line)
       }
-      chunkDone?.()
+      chunkDone?.(complete)
       // COPIED, never a subarray: a retained tail that pointed into its
       // 256KB parent would pin the whole chunk inside a cache entry.
       const tail = chunk.subarray(lastNewline + 1)
