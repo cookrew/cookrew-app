@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { boxTaken, waitForBox, type BoxDeps } from '../src/main/box-free'
+import { boxTaken, dropOldMark, waitForBox, type BoxDeps, type OldMarkDeps } from '../src/main/box-free'
 import { cmdAsk, type SocketServerDeps } from '../src/main/socket-server'
 import { WorkspaceStore } from '../src/main/store'
 import type { CliRequest, TerminalNodeData } from '../src/shared/model'
@@ -51,6 +51,33 @@ describe('boxTaken', () => {
 
   it('is no for an empty box nobody is typing in', async () => {
     expect(await boxTaken('a', boxOf({}))).toBe(false)
+  })
+})
+
+describe('dropOldMark', () => {
+  const run = async (over: Partial<OldMarkDeps>): Promise<{ dropped: boolean; drops: number }> => {
+    let drops = 0
+    const deps: OldMarkDeps = {
+      marked: () => true, held: () => false, draft: () => false, screen: async () => EMPTY, gone: async () => false,
+      drop: () => void (drops += 1), ...over
+    }
+    return { dropped: await dropOldMark('a', deps), drops }
+  }
+
+  it('drops the mark over a box that reads empty, and over a pane that is gone', async () => {
+    expect(await run({})).toEqual({ dropped: true, drops: 1 })
+    expect(await run({ screen: async () => null, gone: async () => true })).toEqual({ dropped: true, drops: 1 })
+  })
+
+  it('keeps it over text, a box that cannot be read, counted keys and a submission on its way', async () => {
+    const kept = { dropped: false, drops: 0 }
+    expect(await run({ screen: async () => DRAFT })).toEqual(kept)
+    expect(await run({ screen: async () => '$ ls' })).toEqual(kept)
+    expect(await run({ screen: async () => null })).toEqual(kept)
+    expect(await run({ draft: () => true })).toEqual(kept)
+    expect(await run({ held: () => true })).toEqual(kept)
+    let typed = false
+    expect(await run({ draft: () => typed, screen: async () => ((typed = true), EMPTY) })).toEqual(kept)
   })
 })
 

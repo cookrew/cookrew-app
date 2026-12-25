@@ -345,7 +345,7 @@ import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry,
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
 import { StuckSends } from './stuck-send'
-import { boxTaken } from './box-free'
+import { boxTaken, dropOldMark } from './box-free'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -536,7 +536,7 @@ import { importedDoors, rememberDoor, resolveDoor } from './relay-doorbook'
 import { SERVED_SESSION_END_PATH } from '../shared/served-transcript'
 import { prepareChoresDir, trustDirectory, type TrustOutcome } from './claude-trust'
 import { ClaudeCardPrep } from './claude-card-prep'
-import { forgetDeadBox } from './dead-box'
+import { forgetBoxOfOldProcess, forgetDeadBox } from './dead-box'
 import { DoorTranscript } from './door-transcript'
 import { DoorWatch } from './door-watch'
 import { doorNameOf, transcriptSourceFor } from './transcript-source'
@@ -5222,6 +5222,7 @@ function spawnTracked(t: {
     }
   )
   const fresh = !ptys.get(t.id)
+  const spawnedAt = Date.now()
   let session: PtySession
   try {
     session = ptys.spawn(
@@ -5255,6 +5256,13 @@ function spawnTracked(t: {
     // spawn computed never reached it; the card then reads "applies on restart".
     if (route && !served && fresh && !reattached) routeService.recordEffective(t.id, route)
   })
+  if (fresh) {
+    forgetBoxOfOldProcess(defaultProducerLease(), t.id, session, {
+      since: spawnedAt,
+      bootedAt: () => multiplexer()?.lastBootAt?.(sessionNameFor(t.id)) ?? null,
+      typed: () => turns.hasDraft(t.id)
+    })
+  }
   // One producer per conversation: every owner keystroke consults the
   // tracker BEFORE the byte reaches the child; a dispatch in flight is
   // preempted durably or the write is refused (Sol r4 P0-1).
@@ -5917,6 +5925,25 @@ async function paneScreen(id: string): Promise<string | null> {
 async function boxReadsEmpty(id: string): Promise<boolean> {
   const screen = await paneScreen(id)
   return screen !== null && claudeBoxEmpty(screen)
+}
+
+/** The mark of a draft that is no longer in this agent's box, dropped (box-free.ts). */
+const dropOldDraftMark = async (id: string): Promise<boolean> => {
+  const lease = defaultProducerLease()
+  const drop = (): Promise<boolean> => dropOldMark(id, {
+    marked: (at) => lease.isOwnerEditing(at),
+    held: (at) => lease.holderOf(at) !== null,
+    draft: (at) => turns.hasDraft(at),
+    screen: paneScreen,
+    gone: (at) => liveNow().then((live) => !live.has(sessionNameFor(at)), () => false),
+    drop: (at) => lease.clearOwnerEditingProven(at)
+  })
+  if (await drop()) return true
+  // A pane kept without its agent shows a shell, no box. The message would wake it anyway, and the
+  // agent's new process is what lets the mark go (dead-box.ts).
+  if (ptys.get(id) || agentStatus(sessionNameFor(id)) !== null) return false
+  if ((await wakeAgent(id)) === undefined) return false
+  return !turns.ownerComposing(id) || (await drop())
 }
 
 /** A person's unsent text in this agent's box (box-free.ts). */
@@ -6798,6 +6825,7 @@ const dispatchService = new DispatchService({
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
   ownerWordsLeft: (agentId, screen) => turns.ownerWordsLeft(agentId, screen),
+  dropOldDraftMark,
   wake: async (agentId) => (await wakeAgent(agentId)) !== undefined,
   // Observer probation: a native-file acceptance must see its watch actually
   // reconcile; a path that never materializes interrupts at 60s, not 10min.

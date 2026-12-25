@@ -29,6 +29,33 @@ export async function boxTaken(id: string, deps: BoxDeps): Promise<boolean> {
   return screen !== null && deps.wordsLeft(id, screen)
 }
 
+export interface OldMarkDeps extends Pick<BoxDeps, 'draft' | 'screen'> {
+  /** Does a mark say the person's keys may be in this box? */
+  marked: (id: string) => boolean
+  /** Is a submission on its way into it right now? */
+  held: (id: string) => boolean
+  /** Is its pane surely gone? Not when nobody can say. */
+  gone: (id: string) => Promise<boolean>
+  drop: (id: string) => void
+}
+
+/**
+ * Drop the mark of a draft that is no longer there: its pane is gone, or its box is drawn and
+ * empty and no key of this run is counted in it. The mark never runs out by itself, and every
+ * message for that agent waited behind it for an hour and failed (30 agents, 2026-12-25). True
+ * when it was dropped. Text in the box, or a box that cannot be read, keeps it.
+ */
+export async function dropOldMark(id: string, deps: OldMarkDeps): Promise<boolean> {
+  const mayBeOld = (): boolean => deps.marked(id) && !deps.held(id) && !deps.draft(id)
+  if (!mayBeOld()) return false
+  const screen = await deps.screen(id)
+  const empty = screen !== null ? claudeBoxEmpty(screen) : await deps.gone(id)
+  // A key typed while the pane was read is counted by now.
+  if (!empty || !mayBeOld()) return false
+  deps.drop(id)
+  return true
+}
+
 export interface BoxWait {
   /** How long to wait before giving up; then nothing was typed. */
   limitMs?: number

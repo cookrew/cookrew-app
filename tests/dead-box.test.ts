@@ -6,7 +6,7 @@
 // with it, the way a proven kill does.
 import { describe, expect, it, vi } from 'vitest'
 import { ProducerLease } from '../src/main/producer-lease'
-import { forgetDeadBox } from '../src/main/dead-box'
+import { forgetBoxOfOldProcess, forgetDeadBox, type SpawnedPane } from '../src/main/dead-box'
 
 function residue(): ProducerLease {
   const lease = new ProducerLease()
@@ -44,5 +44,38 @@ describe('forgetDeadBox', () => {
     const presence = vi.fn(() => false)
     expect(forgetDeadBox(new ProducerLease(), 't1', presence)).toBe(false)
     expect(presence).not.toHaveBeenCalled()
+  })
+})
+
+// A mark that a person's draft may be in the box outlived the agent's process: slept and woken, or
+// booted again after the server came back, the agent got no message until the mark was an hour in
+// the way of each (2026-12-25).
+describe('forgetBoxOfOldProcess', () => {
+  const pane = (reattached: boolean, up = true): SpawnedPane => ({ whenPaneKnown: (tell) => tell(reattached), whenAttached: async () => up })
+  const marked = (): ProducerLease => {
+    const lease = new ProducerLease()
+    lease.markOwnerEditing('t1')
+    return lease
+  }
+  const facts = (bootedAt: number | null, typed = false) => ({ since: 100, bootedAt: () => bootedAt, typed: () => typed })
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  it('drops the draft mark for a pane just made, and for one booted again in place', async () => {
+    const made = marked()
+    forgetBoxOfOldProcess(made, 't1', pane(false), facts(null))
+    expect(made.isOwnerEditing('t1')).toBe(false)
+    const booted = marked()
+    forgetBoxOfOldProcess(booted, 't1', pane(true), facts(150))
+    await settle()
+    expect(booted.isOwnerEditing('t1')).toBe(false)
+  })
+
+  it('keeps it over an agent that only got its mirror back, and over keys typed for the new one', async () => {
+    for (const [known, seen] of [[pane(true), facts(null)], [pane(true), facts(50)], [pane(true, false), facts(150)], [pane(false), facts(null, true)]] as const) {
+      const lease = marked()
+      forgetBoxOfOldProcess(lease, 't1', known, seen)
+      await settle()
+      expect(lease.isOwnerEditing('t1')).toBe(true)
+    }
   })
 })

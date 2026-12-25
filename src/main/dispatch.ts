@@ -228,13 +228,17 @@ export interface DispatchInput {
 }
 
 /** Refusals a queued message waits out rather than reports. */
-const WAITABLE = new Set(['busy', 'owner is composing — the input box is theirs'])
+const COMPOSING = 'owner is composing — the input box is theirs'
+const WAITABLE = new Set(['busy', COMPOSING])
 
 /** A queued message older than this fails with a reason instead of waiting on. */
 const QUEUE_MAX_WAIT_MS = 60 * 60 * 1000
 
 /** How often waiting messages retry when nothing frees a slot (an owner's typing ends silently). */
 const QUEUE_RETRY_MS = 2000
+
+/** How often a box whose draft mark stands is read again for the messages waiting behind it. */
+const OLD_MARK_RETRY_MS = 10_000
 
 interface QueuedMessage {
   id: string
@@ -360,6 +364,11 @@ export interface DispatchDeps {
    * counts the Enter. Asked of the last capture before the native submission. Absent = no.
    */
   ownerWordsLeft?: (agentId: string, screen: string) => boolean
+  /**
+   * ownerComposing says yes; is that only the mark of a draft long gone (box-free.ts)? It is
+   * dropped then, and true: ask again. Only a message that queues asks. Absent = never.
+   */
+  dropOldDraftMark?: (agentId: string) => Promise<boolean>
   /**
    * Bring back an agent that is not running — slept by the idle sweep or
    * offline for any other reason (agent-wake.ts) — resolving true once its
@@ -1267,6 +1276,8 @@ export class DispatchService {
   private readonly reserved = new Map<string, string>()
   /** agentId → messages waiting for that agent's slot, oldest first. */
   private readonly waiting = new Map<string, QueuedMessage[]>()
+  /** When a box behind a draft mark was last read for the queue (oldMarkDropped). */
+  private readonly markAsked = new Map<string, number>()
   /** Queued ids that ended before admission (the agent went away, waited too long). */
   private readonly queuedEnds = new Map<string, { agentId: string; consumer?: string; error: string }>()
   private drainRun: Promise<void> | null = null
@@ -1503,8 +1514,26 @@ export class DispatchService {
     // Behind messages already waiting for this agent: order is kept.
     if (queues && (this.waiting.get(agentId)?.length ?? 0) > 0) return this.enqueue(agentId, input)
     const response = await this.admit(agentId, input)
-    if (queues && response.status === 409 && WAITABLE.has(String(response.body.error))) return this.enqueue(agentId, input)
-    return response
+    if (!queues || response.status !== 409 || !WAITABLE.has(String(response.body.error))) return response
+    // A mark that was only old holds nothing; whatever holds the slot now, the queue waits for.
+    const again = (await this.oldMarkDropped(agentId, response)) ? await this.admit(agentId, input) : response
+    return again.status === 409 && WAITABLE.has(String(again.body.error)) ? this.enqueue(agentId, input) : again
+  }
+
+  /** Was a refusal only an old draft mark, dropped just now? The pane is read at most every OLD_MARK_RETRY_MS. */
+  private async oldMarkDropped(agentId: string, refused: DispatchResponse): Promise<boolean> {
+    if (refused.body.error !== COMPOSING || !this.deps.dropOldDraftMark) return false
+    const asked = this.markAsked.get(agentId)
+    if (asked !== undefined && this.now() - asked < OLD_MARK_RETRY_MS) return false
+    this.markAsked.set(agentId, this.now())
+    try {
+      if (!(await this.deps.dropOldDraftMark(agentId))) return false
+      this.markAsked.delete(agentId)
+      return true
+    } catch (error) {
+      console.error('Reading a box with a draft mark failed:', error)
+      return false
+    }
   }
 
   private enqueue(agentId: string, input: DispatchInput): DispatchResponse {
@@ -1545,6 +1574,7 @@ export class DispatchService {
             continue
           }
           const response = await this.admit(agentId, plainInput(head.input), head.id)
+          if (await this.oldMarkDropped(agentId, response)) continue
           if (response.status === 409 && WAITABLE.has(String(response.body.error))) break
           line.shift()
           if (response.status !== 202) {
@@ -1696,7 +1726,7 @@ export class DispatchService {
     // both producers. Refused before anything is recorded; the caller
     // retries once the owner submits or clears.
     if (this.deps.ownerComposing?.(agentId) === true) {
-      return { status: 409, body: { error: 'owner is composing — the input box is theirs' } }
+      return { status: 409, body: { error: COMPOSING } }
     }
 
     // The ONLY backend question admission asks (Sol r3 P1-15): existence. The

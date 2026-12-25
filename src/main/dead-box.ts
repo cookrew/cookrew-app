@@ -22,3 +22,32 @@ export function forgetDeadBox(lease: ProducerLease, terminalId: string, presence
   lease.clearProvenanceOnDeath(terminalId)
   return true
 }
+
+/** What a spawn tells of the process behind its pane (PtySession). */
+export interface SpawnedPane {
+  whenPaneKnown: (tell: (reattached: boolean) => void) => void
+  whenAttached: () => Promise<boolean>
+}
+
+/**
+ * A NEW PROCESS HAS AN EMPTY BOX: what was typed at the one before it went with it, the mark of a
+ * person's draft too (it held every message for an agent that had slept and woken, 2026-12-25).
+ * New is a pane just made, and one the server kept without its agent that was booted since `since`.
+ * Not over keys counted in this run: they wait for this very process.
+ */
+export function forgetBoxOfOldProcess(
+  lease: ProducerLease,
+  terminalId: string,
+  pane: SpawnedPane,
+  facts: { since: number; bootedAt: () => number | null; typed: () => boolean }
+): void {
+  const forget = (): void => {
+    if (!facts.typed()) lease.clearProvenanceOnDeath(terminalId)
+  }
+  pane.whenPaneKnown((reattached) => {
+    if (!reattached) return forget()
+    void pane.whenAttached().then((up) => {
+      if (up && (facts.bootedAt() ?? -Infinity) >= facts.since) forget()
+    })
+  })
+}
