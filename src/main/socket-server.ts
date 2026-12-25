@@ -74,6 +74,8 @@ import type { TrustOutcome } from './claude-trust'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { cmdRemote, type RemoteCliDeps } from './remote-cli'
 import { cmdFtp, type FtpCliDeps } from './ftp/ftp-cli'
+import type { FleetCaller, FleetSchedule, RemoteTarget } from './fleet-schedule/schedule'
+import { ON_AUTO, ON_HERE } from '../shared/fleet-schedule'
 import { stdinPlaceholderError } from './cli-stdin'
 import { pathReports, type PathReportStore } from './path-reports'
 import { summarizePathReports } from './path-report-summary'
@@ -240,6 +242,8 @@ export interface SocketServerDeps {
   remote?: RemoteCliDeps
   /** `cookrew ftp …` (ftp/ftp-cli.ts); absent: this build has no FTP door. */
   ftp?: FtpCliDeps
+  /** `cookrew fleet`, and recruit and ask across the account's machines (fleet-schedule/schedule.ts); absent: this machine alone. */
+  fleet?: FleetSchedule
   voice: VoiceEngine
   /** Sous driving the canvas from a sentence — `cookrew sous "…"` is its CLI door. */
   sous: SousDoor
@@ -581,6 +585,9 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
     case 'ftp':
       if (!deps.ftp) throw new Error('FTP is not available in this build.')
       return cmdFtp(request, deps.ftp)
+    case 'fleet':
+      if (!deps.fleet) throw new Error('The fleet is not available in this build.')
+      return deps.fleet.cmd(request, fleetCaller(request, deps))
     case 'help':
       return HELP_TEXT
     default:
@@ -882,6 +889,29 @@ function findConnected(
   throw new Error(`${kind === 'terminal' ? 'Agent' : kind} '${name}' is not wired to you. Run 'cookrew list'.`)
 }
 
+/** No card of that name anywhere on this machine: `cookrew ask` then looks on the account's other machines. */
+export class CardNotFoundError extends Error {}
+
+/**
+ * WHO ASKS THE POOL (fleet-schedule/schedule.ts): an agent's own pane, or a plain shell on this
+ * machine. Never a served session: its agents work for a customer, and the owner's other machines
+ * are not theirs to see, to ask or to spend.
+ */
+function fleetCaller(request: CliRequest, deps: SocketServerDeps): FleetCaller {
+  if (!request.terminalId && typeof request.flags.as !== 'string') {
+    return { cardId: null, name: 'owner', workspaceName: deps.store.activeMeta().name }
+  }
+  const me = self(request, deps)
+  if (deps.isServed(me.id)) throw new Error('The owner’s other machines are not reached from a served workspace.')
+  return { cardId: me.id, name: me.name, workspaceName: deps.store.workspaceOfNode(me.id)?.name ?? null }
+}
+
+/** `--on <machine>` as it was typed; undefined when it was not given. A bare --on is refused. */
+function onFlagOf(request: CliRequest): string | undefined {
+  if (request.flags.on === true) throw new Error('--on needs a machine: its name, here, or auto. See: cookrew fleet')
+  return typeof request.flags.on === 'string' ? request.flags.on : undefined
+}
+
 /**
  * The card a teammate names: from its wires, else from its own canvas, else
  * from the one other workspace that has it (ask-reach.ts). Reaching an unwired
@@ -930,7 +960,7 @@ export function reachCard(
       .find((e) => e.active && e.name.toLowerCase() === name.toLowerCase())
     if (entry) return terminalFromRegistry(entry)
   }
-  throw new Error(
+  throw new CardNotFoundError(
     `${label} '${name}' not found in any workspace or among your connections. Run 'cookrew list --all'.`
   )
 }
@@ -1382,6 +1412,13 @@ export function cmdList(request: CliRequest, deps: SocketServerDeps): string {
   if (agents.length + notes.length + browsers.length === 0) {
     lines.push('', 'No connected agents, notes, or browsers. Connect nodes on the canvas or use `cookrew note create`.')
   }
+  // The agents this card placed on other machines of the account (fleet-schedule/schedule.ts): no
+  // cable reaches them, so without this line a recruiter's own listing would forget its recruits.
+  const placed = deps.fleet && !deps.isServed(me.id) ? deps.fleet.placedBy(me.id) : []
+  if (placed.length > 0) {
+    lines.push('', 'Agents you placed on other machines (use `cookrew ask "name" "…" --on "machine"`; `cookrew fleet agents` shows them now):')
+    for (const one of placed) lines.push(`  - name: "${one.name}", on: "${one.machineName}"`)
+  }
   // WHAT YOU ARE NOT WIRED TO still exists. An orchestrator checking whether
   // a teammate's card is there read this list, saw nothing, and made the card
   // again. The count names the gap; --canvas lists every card and its wiring.
@@ -1482,11 +1519,58 @@ function cmdListAll(deps: SocketServerDeps): string {
 /** What an asker that wants a report is told to do meanwhile. */
 const REPORT_TOLD = 'you get a message when it ends; no need to wait or look'
 
+/**
+ * WHERE THE AGENT `cookrew ask` NAMES IS (fleet-schedule/schedule.ts): on this machine, as always,
+ * unless --on names another machine of the account. A name no workspace here has is looked for on
+ * the other machines before the ask is refused, so an agent placed elsewhere is asked like any other.
+ * An agent here is answered at once, with nothing awaited: the ask joins its wake in the same tick.
+ */
+function askTargetOf(
+  request: CliRequest,
+  deps: SocketServerDeps,
+  name: string
+): { here: TerminalNodeData } | Promise<{ there: RemoteTarget; fleet: FleetSchedule }> {
+  const typed = onFlagOf(request)?.trim()
+  const on = typed === undefined || ON_AUTO.includes(typed.toLowerCase()) ? undefined : typed
+  const fleet = deps.fleet
+  if (on !== undefined && !ON_HERE.includes(on.toLowerCase())) {
+    if (!fleet) throw new Error('This build cannot ask an agent on another machine.')
+    if (request.flags.raw) throw new Error('--raw types into a terminal of this machine; an agent on another machine takes a prompt only.')
+    const caller = fleetCaller(request, deps)
+    return fleet.findAgent({ name, on, caller }).then((there) => {
+      if (there === null) throw new Error(`"${on}" is this machine: leave out --on to ask an agent here.`)
+      return { there, fleet }
+    })
+  }
+  try {
+    return { here: reachCard(request, deps, name, 'terminal', 'ask') as TerminalNodeData }
+  } catch (error) {
+    if (!(error instanceof CardNotFoundError) || !fleet || request.flags.raw || on !== undefined) throw error
+    let caller: FleetCaller
+    try {
+      caller = fleetCaller(request, deps)
+    } catch {
+      throw error
+    }
+    return fleet.findAgent({ name, on: undefined, caller }).then((there) => {
+      if (there === null) throw error
+      return { there, fleet }
+    })
+  }
+}
+
 export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name, prompt] = request.args
   if (!name) throw new Error(`Usage: cookrew ask "Agent Name" "prompt" | cookrew ask "Agent" - <<'EOF' (brief on stdin) | cookrew ask "Agent" --raw "bytes"`)
   if (!request.flags.raw && !prompt) throw new Error('Missing prompt')
-  const target = reachCard(request, deps, name, 'terminal', 'ask') as TerminalNodeData
+  const where = askTargetOf(request, deps, name)
+  if (!('here' in where)) {
+    const elsewhere = await where
+    const report = Boolean(request.flags.report)
+    if (report && !request.flags['no-wait']) throw new Error('--report goes with --no-wait: an ask that waits gets its answer here.')
+    return elsewhere.fleet.ask({ target: elsewhere.there, text: prompt, wait: !request.flags['no-wait'], report, caller: fleetCaller(request, deps) })
+  }
+  const target = where.here
   // Always join the shared wake: a mirror may exist while its resume is still
   // painting, and delivering into it then can swallow the submission.
   let session = deps.wakeAgent ? await deps.wakeAgent(target.id) : deps.ptys.get(target.id)
@@ -1660,12 +1744,15 @@ function cmdStatus(request: CliRequest, deps: SocketServerDeps): string {
  * event stream replays history on connect, so a watcher started AFTER a
  * dispatch matches the previous round and fires instantly-false.
  */
-function cmdDispatch(request: CliRequest, deps: SocketServerDeps): string {
+async function cmdDispatch(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [dispatchId] = request.args
   if (!dispatchId) throw new Error('Usage: cookrew dispatch <dispatchId>')
   if (!deps.dispatch) throw new Error('The dispatch engine is not wired')
   const result = deps.dispatch.lookup(dispatchId)
   if (result.status !== 200) {
+    // One this machine sent to another machine of the account (cookrew ask --on): asked about there.
+    const elsewhere = deps.fleet ? await deps.fleet.dispatch(dispatchId) : null
+    if (elsewhere !== null) return elsewhere
     throw new Error((result.body as { error?: string }).error ?? 'no such dispatch')
   }
   if (['done', 'failed', 'interrupted'].includes(String((result.body as { state?: unknown }).state))) heardByAsker(dispatchId, request, deps)
@@ -1987,8 +2074,10 @@ export async function cmdTrust(request: CliRequest, deps: SocketServerDeps): Pro
 }
 
 const RECRUIT_USAGE =
-  'Usage: cookrew recruit ["Name"] [--prompt "task" | --prompt - <<\'EOF\'] [--preset P] [--role R] [--dir PATH]\n' +
-  '  With --prompt and no name, the agent is named from its prompt (Sous), the way /rename titles a chat.'
+  'Usage: cookrew recruit ["Name"] [--prompt "task" | --prompt - <<\'EOF\'] [--preset P] [--role R] [--dir PATH] [--on MACHINE|here|auto]\n' +
+  '  With --prompt and no name, the agent is named from its prompt (Sous), the way /rename titles a chat.\n' +
+  '  It is made on this machine while it is idle, and on another idle machine of your account when it is busy (cookrew fleet);\n' +
+  '  --on names the machine, and --on here keeps it on this one.'
 
 /**
  * `cookrew recruit` (owner, 2026-11-01): ANY agent may make a teammate in its
@@ -2019,6 +2108,39 @@ export async function cmdRecruit(request: CliRequest, deps: SocketServerDeps): P
   if (prompt && !command.trim()) throw new Error(`The ${preset.name} preset is a bare shell; it takes no --prompt.`)
   const dirFlag = request.flags.dir ? String(request.flags.dir) : null
   const cwd = dirFlag ?? me.cwd
+  // WHERE IT IS MADE (fleet-schedule/schedule.ts): this machine while it is idle, another idle machine
+  // of the account when it is busy, or the one --on names. A folder, a command or a role given here is
+  // this machine's own, so an agent asked for with one stays here.
+  const on = onFlagOf(request)
+  let placedHere: { route: string | null; why: string; news: boolean } | null = null
+  if (deps.fleet && !deps.isServed(me.id)) {
+    const localOnly = dirFlag
+      ? '--dir names a folder of this machine'
+      : request.flags.command
+        ? '--command is a line of this machine'
+        : request.flags.role
+          ? '--role is a role saved on this machine'
+          : !command.trim()
+            ? 'A bare shell is this machine’s own'
+            : null
+    const caller = fleetCaller(request, deps)
+    const placed = await deps.fleet.placeRecruit({ on, localOnly, caller })
+    if (placed.where === 'there') {
+      return deps.fleet.recruitThere({
+        machine: placed.machine,
+        route: placed.route,
+        why: placed.why,
+        name: chosen || (prompt ? nameFromPrompt(prompt) : preset.name),
+        autoName: chosen === '' && prompt !== '',
+        preset: preset.name,
+        prompt,
+        caller
+      })
+    }
+    placedHere = placed
+  } else if (on !== undefined && !ON_HERE.includes(on.trim().toLowerCase()) && !ON_AUTO.includes(on.trim().toLowerCase())) {
+    throw new Error('This build cannot place an agent on another machine. Nothing was created.')
+  }
   // Layer 2 (cross-workspace-orch-fix-dec): --dir routes to the workspace
   // OWNING that directory; an unowned dir is auto-added to the orch home.
   // Never silently spawn with a cwd outside the owning workspace.
@@ -2056,6 +2178,8 @@ export async function cmdRecruit(request: CliRequest, deps: SocketServerDeps): P
     // The prompt is the card's BRIEF (display only, never typed on a respawn;
     // recruit-node.ts) — it goes in once, through the dispatch below.
     ...(prompt ? { brief: prompt } : {}),
+    // The pool's egress (fleet-schedule/pool.ts): its model calls leave through the machine the owner named.
+    ...(placedHere?.route ? { route: placedHere.route } : {}),
     position: {
       x: me.position.x + (siblings + 1) * (DEFAULT_TERMINAL_SIZE.width + 60),
       y: me.position.y + 120
@@ -2103,6 +2227,9 @@ export async function cmdRecruit(request: CliRequest, deps: SocketServerDeps): P
   const name = named?.ok ? named.name : added.name
 
   const lines = [`Recruited "${name}" (${preset.name}) into workspace "${wsName(plan.workspaceId)}", wired to you`]
+  // Said only when the pool had something to say: an idle machine keeping its own recruit is no news.
+  if (placedHere?.news) lines.push(`Made on this machine: ${placedHere.why}`)
+  if (placedHere?.route) lines.push(`Models: ${placedHere.route} (the egress)`)
   if (named?.ok && named.changed) lines.push(`Named from its prompt by Sous (stand-in was "${added.name}")`)
   if (plan.autoAddDir) {
     lines.push(`Added ${plan.autoAddDir} to workspace "${home.name}" (no workspace owned it)`)
@@ -2850,6 +2977,16 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew ftp connect <machine>                 A loopback FTP address for another machine of the account, sealed
   cookrew ftp send <file> <machine> [<folder>]  Send a file (a path, or a file artifact's name) there: it is a file artifact there
   cookrew ftp get <machine> <path>              Fetch a file from there into this workspace's artifacts
+  cookrew fleet                                 The machines of your account as one pool: each one's load, and where a new
+                                                agent would go now (this machine while it is idle, else another idle one)
+  cookrew fleet agents                          Every agent on every machine of your account
+  cookrew recruit … --on <machine>|here|auto    Make the agent on that machine (auto, the default: the pool decides)
+  cookrew ask "Agent" "prompt" --on <machine>   Ask an agent of another machine, by name or id (a name no workspace
+                                                here has is looked for on the other machines too)
+  cookrew fleet policy [set <key> <value>]      placement auto|local · busy-agents <n>|auto · busy-cpu <percent> ·
+                                                sandbox never|fallback|prefer|only (may a sandbox device take agents)
+  cookrew fleet cordon|uncordon <machine>       Keep the pool from placing anything new on a machine; let it again
+  cookrew fleet egress <machine> [<model>]|off  One machine every placed agent's model calls leave through
   cookrew artifact tools                        The artifact tools (JSON): what \`cookrew mcp\` serves an agent
   cookrew artifact <tool> '<json>'              Call one: artifact_publish, artifact_read, feedback_list, …
   cookrew mcp                                   This person as an MCP server over stdio (Cookrew adds it to its agents)
