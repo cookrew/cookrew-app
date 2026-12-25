@@ -63,6 +63,41 @@ describe('a single question in a 43-column Claude Code 2.1.336 pane', () => {
   })
 })
 
+// CLAUDE CODE 2.1.358 DRAWS THE TOOL ANEW (owner, 2026-12-25): "Ask · heading", no chat row.
+describe('the question tool since 2.1.358', () => {
+  const roles = (c: WaitChoice): string[] => c.options.map((o) => o.role ?? 'pick')
+  it('one question: the reply over it and its heading stay out of it, its last row takes words', () => {
+    const choice = read('claude-ask2-wide-zh')
+    expect(choice).toMatchObject({ question: '朋友的操作要送到主持的电脑那里，服务器现在不存东西。数据放哪？', sub: '数据放哪', cursor: 0 })
+    expect(labels(choice)).toEqual(['先放服务器（推荐）', '放主持人的电脑', 'Type something else'])
+    expect(roles(choice)).toEqual(['pick', 'pick', 'type'])
+    expect(answerKeys(choice, { kind: 'words', text: 'both' })).toEqual(['3', 'both', '\r'])
+    expect(menuAsksOnScreen(screen('claude-ask2-wide-zh'))).toBe(true)
+  })
+  it('several: the tabs are counted, and the words row is known once words stand in it', () => {
+    expect(read('claude-ask2-tabs-q1')).toMatchObject({ question: 'Which color do you want?', steps: { done: 0, total: 2 } })
+    const typed = read('claude-ask2-tabs-typed')
+    expect(typed).toMatchObject({ question: 'Which color do you want?', cursor: 2 })
+    expect(typed.options[2]).toMatchObject({ label: 'Teal', role: 'type' })
+  })
+  it('tabs wrapped by a narrow pane are counted whole', () => {
+    expect(read('claude-ask-narrow-tabs').steps).toEqual({ done: 0, total: 3 })
+  })
+  it('a multi-select: ticks, the words row, Next', () => {
+    const choice = read('claude-ask2-tabs-multi')
+    expect(labels(choice)).toEqual(['Summary', 'Timeline', 'Extra', 'Next'])
+    expect(roles(choice)).toEqual(['toggle', 'toggle', 'type', 'submit'])
+    expect(choice.steps).toEqual({ done: 2, total: 2 })
+    expect(choiceKeys(choice, 3)).toBe(`${DOWN}\r`)
+    expect(read('claude-ask2-tabs-next').cursor).toBe(3)
+  })
+  it('the review: each answer, and two rows that pick', () => {
+    const choice = read('claude-ask2-review')
+    expect(choice.review).toEqual([{ question: 'Color', answer: 'Teal' }, { question: 'Parts', answer: 'Summary, Extra' }])
+    expect(roles(choice)).toEqual(['pick', 'pick'])
+  })
+})
+
 describe('text left of a wider pane', () => {
   it('the rule nearest the menu sets the frame, not the most frequent one', () => {
     const old = '─'.repeat(43)

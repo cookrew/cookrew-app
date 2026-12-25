@@ -1,0 +1,45 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku · Claude Max
+ ▝▝   ▝▝   /private/tmp/probe
+
+
+❯ Use the AskUserQuestion tool now: ask which color I want,
+  header Color, options Red and Blue with one-line
+  descriptions. After my answer, say only the answer.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which color do you want? → Teal
+
+⏺ Teal
+
+✻ Baked for 5s · done 7:15 PM
+
+❯ Use AskUserQuestion once with TWO questions: 1) header
+  Color, "Which color do you want?" options Red, Blue. 2)
+  header Parts, multiSelect true, "Which parts should be
+  included?" options Summary, Timeline. One-line
+  descriptions. After, say only ok.
+
+────────────────────────────────────────────────────────────
+  Ask  Color ✔   Parts ✔   Submit
+
+  Which parts should be included?
+    1. [✔] Summary
+           A short overview of the key points.
+    2. [ ] Timeline
+           A chronological list of events.
+  ❯ 3. [✔] Extra
+       Next
+
+  enter to confirm · ctrl+g to edit in Vim · esc to cancel
+
+
+
+
+
+
+
+
+
+
+

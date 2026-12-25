@@ -20,7 +20,12 @@
  * narrow pane, so the whole screen is read here (waitChoiceOfScreen), not the
  * activity's summary tail.
  *
- * Read against real panes, Claude Code 2.1.316 and codex-cli 0.166.0
+ * Claude Code 2.1.358 draws the tool anew: "Ask · <heading>" or a tab row
+ * "Ask  Color ✔   Parts   Submit" over it, "Type something else" as its last
+ * row, no chat row, "Next" for a multi-select's Submit, and a review of
+ * "Color:  Teal" lines. Its keys are as before (measured the same way).
+ *
+ * Read against real panes, Claude Code 2.1.316 and 2.1.358 and codex-cli 0.166.0
  * (tests/fixtures/wait-choice). Pure: no DOM, no terminal.
  */
 
@@ -81,11 +86,14 @@ const QUESTION_REACH = 10
 const STOP_RE = /^\s*(?:[╌┄┈─━-]{6,}|[⏺●•☐☒]\s|[❯›]\s+(?!\d{1,2}[.)]\s))/
 /** A question tool's tab row: "←  ☒ dns-edge  ☐ scope  ✔ Submit  →". */
 const TABS_RE = /^\s*←\s.*[☐☒].*→\s*$/
-/** A multi-select's Submit: no number, its own cursor. */
-const SUBMIT_RE = /^\s*([❯›>▶►]\s*)?Submit\s*$/
+/** The head of a question tool since 2.1.358: "Ask · Color", or its tabs, "Ask  Color ✔   Parts   Submit". */
+const ASK_HEAD_RE = /^\s*Ask(?:\s+·\s+(\S.*)|\s{2,}(\S.*))$/
+/** A multi-select's Submit ("Next" before the last question): no number, its own cursor. */
+const SUBMIT_RE = /^\s*([❯›>▶►]\s*)?(Submit|Next)\s*$/
+const REVIEW_ROW_RE = /^submit answers$/i
 const TICK_RE = /^\[([ xX✔✓])\]\s+(.*)$/
 const CHAT_RE = /^chat about this\b/i
-const TYPE_RE = /^type something\.?$/i
+const TYPE_RE = /^type something(?: else)?\.?$/i
 const QUOTE_RE = /^\s*[│┃]\s?/
 /** Most lines a question tool's question runs to. */
 const TOOL_QUESTION_REACH = 16
@@ -150,7 +158,7 @@ function blocksOf(lines: readonly string[]): Array<{ rows: Row[]; end: number }>
     if (isBlank(line)) return
     const submit = SUBMIT_RE.exec(line)
     if (submit && TICK_RE.test(last.text)) {
-      open.rows.push({ at, indent: last.indent, number: last.number, cursor: submit[1] !== undefined, text: 'Submit', more: [], submit: true })
+      open.rows.push({ at, indent: last.indent, number: last.number, cursor: submit[1] !== undefined, text: submit[2], more: [], submit: true })
       open.end = at + 1
       return
     }
@@ -202,6 +210,41 @@ function tabsOver(lines: readonly string[], top: number): string | null {
   return lines.slice(Math.max(0, top - TOOL_QUESTION_REACH - 4), top).findLast((l) => TABS_RE.test(l)) ?? null
 }
 
+/** The question tool's head over the rows (2.1.358), and what it says. */
+interface AskHead {
+  readonly at: number
+  /** "Ask · Color": the one question's heading. */
+  readonly heading: string | null
+  readonly steps: { readonly done: number; readonly total: number } | null
+}
+
+function askHeadOver(lines: readonly string[], top: number): AskHead | null {
+  const from = Math.max(0, top - TOOL_QUESTION_REACH - 4)
+  const at = lines.slice(from, top).findLastIndex((l) => ASK_HEAD_RE.test(l)) + from
+  if (at < from || lines.slice(at + 1, top).some((l) => ENTRY_RE.test(l))) return null
+  const m = ASK_HEAD_RE.exec(lines[at])
+  if (m?.[1]) return { at, heading: m[1].trim(), steps: null }
+  // A narrow pane wraps the tabs: they end at Submit.
+  const cells: string[] = []
+  for (const line of [m?.[2] ?? '', ...lines.slice(at + 1, top)]) {
+    const row = line.trim().split(/\s{2,}/).filter((cell) => cell !== '')
+    const end = row.indexOf('Submit')
+    cells.push(...(end < 0 ? row : row.slice(0, end)))
+    if (end >= 0) return { at, heading: null, steps: { done: cells.filter((cell) => /[✔✓]$/.test(cell)).length, total: cells.length } }
+  }
+  return null
+}
+
+/** That tool's review: "Color:  Teal", a line per question, over "Submit answers". */
+function askReview(lines: readonly string[], from: number, top: number): WaitReview[] {
+  return lines.slice(from + 1, top).filter((l) => !isBlank(l)).reduce<WaitReview[]>((all, line) => {
+    const m = /^\s*(\S.*?):\s{2,}(\S.*)$/.exec(line)
+    if (m) return [...all, { question: m[1], answer: m[2].trim() }]
+    const last = all.at(-1)
+    return last ? [...all.slice(0, -1), { ...last, answer: joined([last.answer, line.trim()]) }] : all
+  }, [])
+}
+
 /** A question tool's question: all of it, its quote bar out, whatever it ends in. */
 function toolQuestion(lines: readonly string[], top: number): { text: string; at: number } | null {
   const said: string[] = []
@@ -209,7 +252,7 @@ function toolQuestion(lines: readonly string[], top: number): { text: string; at
   for (let i = top - 1; i >= Math.max(0, top - TOOL_QUESTION_REACH); i -= 1) {
     const line = lines[i]
     // A narrow pane's tab row has no ← ☐ →: "Ask  color  size", then "Submit" alone.
-    if (TABS_RE.test(line) || STOP_RE.test(line) || SUBMIT_RE.test(line)) break
+    if (TABS_RE.test(line) || ASK_HEAD_RE.test(line) || STOP_RE.test(line) || SUBMIT_RE.test(line)) break
     if (isBlank(line)) continue
     said.unshift(line.replace(QUOTE_RE, '').trim())
     at = i
@@ -294,8 +337,11 @@ function menuOf(lines: readonly string[]): WaitChoice | null {
 
   const top = block.rows[0].at
   const tabs = tabsOver(lines, top)
-  const tool = tabs !== null || askedByTool(lines, top, after)
-  const reviewed = tool ? reviewOver(lines, top) : null
+  const head = askHeadOver(lines, top)
+  const tool = tabs !== null || head !== null || askedByTool(lines, top, after)
+  const reviewed = head && REVIEW_ROW_RE.test(block.rows[0].text)
+    ? { asked: { text: 'Ready to submit your answers?', at: top }, review: askReview(lines, head.at, top) }
+    : tool ? reviewOver(lines, top) : null
   const asked = reviewed?.asked ?? (tool ? toolQuestion(lines, top) : null) ?? questionOver(lines, top)
   // A cursor and no menu footer: only a real question makes it a menu (a
   // prompt echo "❯ 1. rename foo" is a cursor-looking row too).
@@ -303,14 +349,14 @@ function menuOf(lines: readonly string[]): WaitChoice | null {
   if (!footed && !asked) return null
   const question = asked?.text ?? headingOver(lines, top)
   if (!question) return null
-  const options = withRoles(block.rows.map((row) => (row.submit ? { key: '', label: row.text, detail: null, role: 'submit' as const } : optionOf(row, String(row.number)))), tool)
+  const options = withRoles(block.rows.map((row) => (row.submit ? { key: '', label: row.text, detail: null, role: 'submit' as const } : optionOf(row, String(row.number)))), tool, head !== null && !reviewed)
   const marked = block.rows.findIndex((r) => /\(esc\)\s*$/i.test(r.text))
   // Claude's "No" and "Tell Claude what to change" ARE its Esc (measured on
   // 2.1.316: either one rejects and hands the prompt back to be typed in).
   const escByWord = tool ? -1 : options.map((o) => ESC_LABEL_RE.test(o.label)).lastIndexOf(true)
   const escIndex = marked >= 0 ? marked : escByWord >= 0 ? escByWord : null
-  const sub = asked ? subOver(lines, asked.at, top, lines[asked.at]) : subOver(lines, top, top, question)
-  const steps = tabs === null ? null : { done: (tabs.match(/☒/g) ?? []).length, total: (tabs.match(/[☐☒]/g) ?? []).length }
+  const sub = head ? head.heading : asked ? subOver(lines, asked.at, top, lines[asked.at]) : subOver(lines, top, top, question)
+  const steps = tabs === null ? (head?.steps ?? null) : { done: (tabs.match(/☒/g) ?? []).length, total: (tabs.match(/[☐☒]/g) ?? []).length }
   return {
     kind: 'menu',
     question,
@@ -323,13 +369,13 @@ function menuOf(lines: readonly string[]): WaitChoice | null {
   }
 }
 
-/** A question tool's last rows: the row to type in stands before Submit or the chat row, whatever words it holds. */
-function withRoles(options: readonly WaitOption[], tool: boolean): WaitOption[] {
+/** A question tool's last rows: the row to type in stands before Submit or the chat row, whatever words it holds; with neither, it is the last (typed). */
+function withRoles(options: readonly WaitOption[], tool: boolean, typedLast: boolean): WaitOption[] {
   if (!tool) return [...options]
   const chat = options.findIndex((o) => CHAT_RE.test(o.label))
   const submit = options.findIndex((o) => o.role === 'submit')
   const end = submit >= 0 ? submit : chat
-  const typed = end > 0 ? end - 1 : options.findIndex((o) => TYPE_RE.test(o.label))
+  const typed = end > 0 ? end - 1 : typedLast ? options.length - 1 : options.findIndex((o) => TYPE_RE.test(o.label))
   return options.map((option, i) => (i === chat ? { ...option, role: 'chat' } : i === typed ? { ...option, role: 'type' } : option))
 }
 
@@ -499,7 +545,7 @@ export function menuAsksOnScreen(screen: string): boolean {
   if (!menuHeldOnScreen(screen)) return false
   const choice = waitChoiceOfScreen(screen)
   if (!choice) return false
-  return /[?？]/.test(choice.question) || choice.steps !== undefined || choice.review !== undefined || choice.options.some((o) => o.role === 'chat')
+  return /[?？]/.test(choice.question) || choice.steps !== undefined || choice.review !== undefined || choice.options.some((o) => o.role === 'chat' || o.role === 'type')
 }
 
 const DOWN = '\x1b[B'

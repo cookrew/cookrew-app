@@ -207,6 +207,9 @@ func MergeActivity(known *Activity, in Activity) Activity {
 	out := *known
 	out.Mirrorless = true
 	out.Phase = in.Phase
+	// The menu is of this wait, read off the pane: kept from what was known, a question asked while
+	// no terminal was open here showed in the live look alone, or an answered one came back.
+	out.WaitChoice = in.WaitChoice
 	if working(in.Phase) {
 		out.Failure = nil // the turn it was of is over
 	}
