@@ -10,66 +10,71 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// STOP ON A RUNNING AGENT'S BLOCK (source.Stopping), for the person's own agents and for a room's
+// member; main/stop-turn.ts looks whether it stopped, and the answer is what is said.
+//
 // A ROOM MEMBER ANSWERS AN AGENT'S QUESTION AND STOPS ITS TURN, AND THE FEED SAYS WHO (L446, owner
 // 12-20: 「一群人在同一个沙箱里面控制不同的agents聊天，大家可以共同观察、自己回复」). A member's menu
 // answer goes through the room's door (source.Remote.AnswerMenu with RoomLoose); its Stop also
-// goes through the door (RoomStop), which looks whether it stopped (main/stop-turn.ts); both are
+// goes through the door (RoomStop); both are
 // checked there as an @ is. A member types no other key into a terminal (typeKeysThen). Under an agent's block the feed names the last person
 // who answered or stopped it, from the sandbox's record (source.LoosePile.Acts).
 
 // chatActFor is how long the feed keeps saying who acted on an agent.
 const chatActFor = 15 * time.Minute
 
-// memberStopButton is ■ Stop on a running agent's block, for a room member.
-func (s *Store) memberStopButton(c *ui.Context, k Ink, a FleetAgent) {
-	if s.member == nil {
+// stopButton is ■ Stop on a running agent's block: the person's own agent, or a room member's. An
+// agent only watching a monitor has no turn to stop. A menu up is answered, not stopped.
+func (s *Store) stopButton(c *ui.Context, k Ink, a FleetAgent) {
+	if _, ok := s.src.(source.Stopping); !ok {
 		return
 	}
 	if status, watching := s.chatBlockStatus(a); status != "working" || watching {
 		return
 	}
-	if s.loose.stopping == a.ID {
-		// On its way: the room checks the member first, which can take a moment (QA 0.8.195: a press
-		// that showed nothing was pressed again).
+	if s.loose.stopping[a.ID] {
+		// On its way: the agent is looked at after the key, and a room checks its member first
+		// (QA 0.8.195: a press that showed nothing was pressed again).
 		chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stopping…", false, func() {}).Label("Stopping " + a.Name).Opacity(0.6)
 		return
 	}
-	chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stop", false, func() { s.memberStop(a) }).Label("Stop " + a.Name)
+	chatActionButton(c, k, "chat-stop-"+a.ID, "stop", "Stop", false, func() { s.stopTurn(a) }).Label("Stop " + a.Name)
 }
 
 // roomStillRunning is a Stop the agent did not take (main/stop-turn.ts · still_running).
 const roomStillRunning = "Still running: it did not take the stop. Press Stop again."
 
-// memberStop sends the room's Stop for a's running turn; a refusal says the room's sentence.
-// roomStopper is a source that can send a room's Stop (source.Remote with RoomLoose).
-type roomStopper interface {
-	RoomStop(ctx context.Context, terminalID string) (sure bool, err error)
-}
-
-func (s *Store) memberStop(a FleetAgent) {
-	remote, ok := s.src.(roomStopper)
-	if r, isRemote := s.src.(*source.Remote); !ok || (isRemote && !r.RoomLoose) {
+// stopTurn sends the Stop for a's running turn and says what became of it; a room's refusal says
+// the room's sentence.
+func (s *Store) stopTurn(a FleetAgent) {
+	src, ok := s.src.(source.Stopping)
+	if !ok || s.loose.stopping[a.ID] {
 		return
 	}
 	id := a.ID
-	if s.loose.stopping != "" {
-		return // one Stop at a time
+	if s.loose.stopping == nil {
+		s.loose.stopping = map[string]bool{}
 	}
-	s.loose.stopping = id
-	cardCall(s, func(ctx context.Context) (bool, error) {
-		return remote.RoomStop(ctx, id)
-	}, func(sure bool, err error) {
-		s.loose.stopping = ""
+	s.loose.stopping[id] = true
+	cardCall(s, func(ctx context.Context) (source.StopAnswer, error) {
+		return src.StopTurn(ctx, id)
+	}, func(answer source.StopAnswer, err error) {
+		delete(s.loose.stopping, id)
 		if err != nil {
 			s.promptError(s.looseRefusal("Not stopped: ", err))
 			return
 		}
-		s.loose.at = time.Time{} // the record of who stopped it, read soon
-		if !sure {
+		s.loose.at = time.Time{} // a room's record of who stopped it, read soon
+		switch answer {
+		case source.Stopped:
+			s.leaveToast(a.Name, "stopped")
+		case source.StillRunning:
+			s.promptError(a.Name + ": " + roomStillRunning)
+		case source.NotRunning:
+			s.leaveToast(a.Name, "nothing was running to stop")
+		default:
 			s.leaveToast(a.Name, "stop sent · could not see whether it stopped")
-			return
 		}
-		s.leaveToast(a.Name, "stopped")
 	})
 }
 

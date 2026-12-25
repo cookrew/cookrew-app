@@ -36,8 +36,8 @@ type loosePile struct {
 	words []source.LooseWord
 	taken []source.LooseTake
 	acts  []source.LooseAct // who answered or stopped an agent, in a sandbox (room_turn_acts.go)
-	// stopping: the agent whose member Stop is on its way (room_turn_acts.go); its button waits.
-	stopping string
+	// stopping: the agents whose Stop is on its way (room_turn_acts.go); their buttons wait.
+	stopping map[string]bool
 	at       time.Time
 	busy     bool
 	swallow  []looseSwallow

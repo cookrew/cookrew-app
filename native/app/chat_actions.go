@@ -134,7 +134,7 @@ func (s *Store) chatActionRow(c *ui.Context, k Ink, a FleetAgent, read, reply bo
 		if read {
 			chatActionButton(c, k, "chat-got-it-"+a.ID, "check", "Got it", false, func() { s.chatGotIt(a) })
 		}
-		s.memberStopButton(c, k, a) // a room member stops a running turn here (room_turn_acts.go)
+		s.stopButton(c, k, a) // a running turn is stopped here (room_turn_acts.go)
 	})
 }
 

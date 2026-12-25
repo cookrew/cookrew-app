@@ -3708,7 +3708,7 @@ const paneRows = async (terminalId: string): Promise<string | null> => {
 /** The pane as it stands: its mirror, every byte received parsed, else what the multiplexer reads. */
 const paneNow = async (terminalId: string): Promise<string | null> => (await ptys.get(terminalId)?.settledViewport()) ?? paneRows(terminalId)
 
-/** A Stop, checked (stop-turn.ts): the room's, and another machine's or a watch's on a card here. */
+/** A Stop, checked (stop-turn.ts): from the app's own feed, a phone's, a room's, another machine's or a watch's. */
 const stopTurn = createTurnStopper({
   running: (id) => {
     const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
@@ -12639,6 +12639,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       return watchPairing.unpair()
     })
   )
+  ipcMain.handle('turn:stop', (_e, terminalId: unknown) => (typeof terminalId === 'string' ? stopTurn(terminalId) : 'not_running'))
   ipcMain.handle('menu:answer', (_e, terminalId: string, body: unknown) => {
     const request = parseMenuRequest(body)
     return request ? answerMenu(terminalId, request) : { ok: false, reason: 'refused' }
