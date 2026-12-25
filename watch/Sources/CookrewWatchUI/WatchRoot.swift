@@ -108,7 +108,6 @@ final class WatchApp {
     // With no account the relay would only refuse, and read as the Mac forgetting this watch.
     let relays = held != nil
     let urls = session.bases.filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
-    let roams = session.bases.contains { $0.kind == "relay" }
     // The relay road, sealed once the owner confirmed this watch's words on the Mac (WatchSeal.swift).
     let key = sessionKey(session)
     // Sealed traffic rides the relay node the Mac holds a line at, when it holds one (RelayNodeBook.swift).
@@ -122,7 +121,7 @@ final class WatchApp {
     liveSealer = sealer
     liveNodes = nodes
     let api = HTTPWatchAPI(
-      bases: urls, token: session.token, relay: pass, guarded: roams || session.proves, sealer: sealer,
+      bases: urls, token: session.token, relay: pass, sealer: sealer,
       rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0, addressKey: $1) },
       latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } },
       addressKey: { vault.addressKey(key) },

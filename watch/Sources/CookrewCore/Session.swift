@@ -15,14 +15,11 @@ public struct WatchSession: Equatable, Sendable {
   public let offer: SealOffer?
   /** The claim's token was traded for one inside the sealed session (HTTPWatchAPI · tradeToken). */
   public let sealRekeyed: Bool
-  /** Its addresses are more than the pairing's own: every road but the relay proves itself before the token goes there. */
-  public let proves: Bool
   /** What the Mac's lists of its addresses are made with (openAddresses). Never sent; nil when the pairing brought none. */
   public let addressKey: String?
 
-  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false, proves: Bool = false, addressKey: String? = nil) {
+  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false, addressKey: String? = nil) {
     self.addressKey = addressKey
-    self.proves = proves
     self.sealRekeyed = sealRekeyed
     self.desktop = desktop
     self.bases = bases
@@ -38,7 +35,7 @@ public struct WatchSession: Equatable, Sendable {
    * relay can say as well as the Mac) is a failure from now on, never a reason to go plain.
    */
   public func matched(_ peer: SealPeer?) -> WatchSession {
-    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil, proves: proves, addressKey: addressKey)
+    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil, addressKey: addressKey)
   }
 
   public var urls: [URL] { bases.compactMap { URL(string: $0.url) } }
@@ -64,7 +61,7 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     public var seal: SealPeer?
     public var sealPinned: Bool?
     public var sealRekeyed: Bool?
-    /** Session's `proves`. Absent in what a build kept that took addresses from any answer (dropUnproven). */
+    /** True in all this build keeps. Absent in what a build kept that took addresses from any answer (dropUnproven). */
     public var proves: Bool?
     /** It had direct roads and let go of them (dropUnproven): it takes the Mac's list though it has none now. */
     public var regains: Bool?
@@ -87,7 +84,7 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     let samePeer = session.seal == nil || session.seal?.x == was?.seal?.x
     let pinned = session.sealPinned || (was?.sealPinned == true && samePeer)
     // A new claim is a new token, the claim's: it is traded again.
-    let entry = Entry(key: key, desktop: session.desktop, bases: session.bases, seal: seal, sealPinned: pinned, sealRekeyed: session.sealRekeyed, proves: session.proves)
+    let entry = Entry(key: key, desktop: session.desktop, bases: session.bases, seal: seal, sealPinned: pinned, sealRekeyed: session.sealRekeyed, proves: true)
     if let at = entries.firstIndex(where: { $0.key == key }) { entries[at] = entry } else { entries.append(entry) }
     if goIn || active == nil { active = key }
     return key
@@ -117,7 +114,7 @@ public struct SessionShelf: Codable, Equatable, Sendable {
    * address of its cannot be told from one the Mac never had. A machine the relay reaches keeps the relay alone and
    * hears its addresses again at the first contact (regains). One paired by six digits has no other way, so it keeps its
    * addresses on the owner's own network; a public one goes. What was typed by hand stays, and so does everything
-   * where nothing usable would be left: whatever stays has to prove itself from now on.
+   * where nothing usable would be left: whatever stays has to prove itself, as every address does.
    */
   public mutating func dropUnproven(relayWorks: Bool) {
     entries = entries.map { was in
@@ -346,7 +343,7 @@ public struct SessionVault: Sendable {
 
   public func session(_ key: String?) -> WatchSession? {
     guard let entry = shelf().entry(key), let token = token(entry.key) else { return nil }
-    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false, proves: entry.proves ?? true, addressKey: addressKey(entry.key))
+    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false, addressKey: addressKey(entry.key))
   }
 
   /** The sealed session gave this machine's watch a new token and address key: kept, and the claim's are gone. */
@@ -363,7 +360,7 @@ public struct SessionVault: Sendable {
     var shelf = shelf()
     guard let entry = shelf.entry(key) else { return [] }
     let bases = basesAfterRefresh(held: entry.bases, named: named, regains: entry.regains == true)
-    if bases != entry.bases || entry.proves != true {
+    if bases != entry.bases {
       shelf.readdress(key, bases: bases)
       store(shelf)
     }

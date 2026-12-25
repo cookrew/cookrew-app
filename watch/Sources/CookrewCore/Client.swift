@@ -175,13 +175,6 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   private var lastVaultToken: String?
   private let session: URLSession
   private let relay: RelayPass?
-  /** A watch that roams, or keeps addresses it was told since: its roads may be anyone's, so they prove themselves first. */
-  private var heldGuarded: Bool
-  private var guarded: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return heldGuarded
-  }
   private let lock = NSLock()
   /** The road that answered last; none yet, the first. */
   private var sticky: URL?
@@ -200,7 +193,6 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     token: String,
     session: URLSession = .shared,
     relay: RelayPass? = nil,
-    guarded: Bool? = nil,
     sealer: WatchSealer? = nil,
     rekeyed: Bool = false,
     onToken: (@Sendable (_ token: String, _ addressKey: String?) -> Void)? = nil,
@@ -216,7 +208,6 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     self.sealer = sealer
     self.rekeyed = rekeyed
     self.onToken = onToken
-    self.heldGuarded = guarded ?? (relay != nil)
     self.heldBases = bases
     self.heldToken = token
     self.session = session
@@ -266,7 +257,6 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     else { return }
     lock.lock()
     heldBases = roads
-    heldGuarded = true // more than the pairing's own from here on, in this run too
     lock.unlock()
   }
 
@@ -354,17 +344,15 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   }
 
   /**
-   * May the token go to this road? A watch that roams keeps an address from home,
-   * and on the next network that address may be anyone. So it asks for proof first,
-   * sending nothing, and only the Mac holding this token can give it. That also
-   * means anything such a road says afterwards is the Mac's own word, a 401
-   * included. A name with a certificate is asked like the rest: the certificate says
-   * whose name it is, not that it is this Mac. A watch paired by six digits has only
-   * been on this network, so it stays as it was until it keeps an address the Mac
-   * told it later. One that has lost its account has still roamed, and goes on asking.
+   * May the token go to this road? An address is the Mac's until its router gives it another, and on the next
+   * network it is anyone's. So every direct road is asked for its proof first, from the pairing on, sending
+   * nothing, and only the Mac holding this token can give it. That also means anything such a road says
+   * afterwards is the Mac's own word, a 401 included. A name with a certificate is asked like the rest: the
+   * certificate says whose name it is, not that it is this Mac. The relay is asked for none: it is no address of
+   * the Mac's, and has the account's session to go by.
    */
   private func mayUse(_ base: URL) async -> Bool {
-    guard guarded, !onRelay(base) else { return true }
+    guard !onRelay(base) else { return true }
     return await proves(base)
   }
 
@@ -519,7 +507,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
         // A Mac that forgot this watch cannot prove itself on this road, and could
         // not say so here. So a 401 is the road gone, whoever is on it now; if the
         // watch really was forgotten the relay says that in the Mac's own words.
-        if guarded, !relayed, answer.1.statusCode == 401 {
+        if !relayed, answer.1.statusCode == 401 {
           setProven(base, nil)
           continue
         }
