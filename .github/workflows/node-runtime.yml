@@ -8,7 +8,8 @@
 #
 # Run once per Node version, by pushing a branch node-runtime/<anything>. The
 # binaries go to a prerelease, never "latest", whose tarballs node-runtime.cjs
-# pins by SHA-256 exactly as it pins nodejs.org's. Linux is built in the
+# pins by SHA-256 exactly as it pins nodejs.org's. One target alone is built by
+# hand (workflow_dispatch · only): one machine, not three. Linux is built in the
 # manylinux_2_28 container: the glibc floor nodejs.org's own Linux build has.
 # Windows keeps nodejs.org's node.exe, which carries their signature.
 #
@@ -33,6 +34,10 @@ on:
     branches: ['node-runtime/**']
     paths: ['.github/workflows/node-runtime.yml']
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'One target alone: darwin-arm64, darwin-x64 or linux-x64. Empty builds all three.'
+        default: ''
 
 permissions:
   contents: write
@@ -90,12 +95,11 @@ env:
 
 jobs:
   mac:
+    if: ${{ inputs.only != 'linux-x64' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-15, arch: arm64 }
-          - { os: macos-15-intel, arch: x64 }
+        include: ${{ fromJSON(inputs.only == 'darwin-arm64' && '[{"os":"macos-15","arch":"arm64"}]' || inputs.only == 'darwin-x64' && '[{"os":"macos-15-intel","arch":"x64"}]' || '[{"os":"macos-15","arch":"arm64"},{"os":"macos-15-intel","arch":"x64"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -156,6 +160,7 @@ jobs:
           path: node-v${{ env.NODE_VERSION }}-darwin-${{ matrix.arch }}.tar.xz
 
   linux:
+    if: ${{ inputs.only == '' || inputs.only == 'linux-x64' }}
     runs-on: ubuntu-latest
     container: quay.io/pypa/manylinux_2_28_x86_64
     timeout-minutes: 340
@@ -207,6 +212,10 @@ jobs:
 
   publish:
     needs: [mac, linux]
+    # A target left out is skipped, which is not a failure. With nothing built there is
+    # nothing to publish: a job no machine took in fifteen minutes is given up, and this
+    # one ran after it all the same.
+    if: ${{ !cancelled() && contains(needs.*.result, 'success') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -218,10 +227,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          sha256sum node-v*.tar.xz | tee SHASUMS256.txt
+          sha256sum node-v*.tar.xz | tee built.txt
           if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # The sums of the tarballs that are there and were not built this time stay.
+            gh release download "$RELEASE_TAG" -p SHASUMS256.txt -O there.txt -R "$GITHUB_REPOSITORY" || : > there.txt
+            awk 'NR == FNR { built[$2]; next } !($2 in built)' built.txt there.txt > SHASUMS256.txt
+            cat built.txt >> SHASUMS256.txt
+            cat SHASUMS256.txt
             gh release upload "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt --clobber -R "$GITHUB_REPOSITORY"
           else
+            cp built.txt SHASUMS256.txt
             gh release create "$RELEASE_TAG" node-v*.tar.xz SHASUMS256.txt -R "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease --latest=false \
               --title "Node $NODE_VERSION (ICU: en, zh) for the daemon" \
