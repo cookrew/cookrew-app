@@ -81,6 +81,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 
 // window is everything the error boundary holds.
 func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
+	s.startHeads() // the cards drawn below say where their heads stand (notice_place.go)
 	{
 		defer func() {
 			s.browserFullView(c, k, ww, wh)

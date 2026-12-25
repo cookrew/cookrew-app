@@ -63,7 +63,7 @@ func (s *Store) cardSheet(c *ui.Context, k Ink, kind cardKind, g fullGeo, x, y, 
 	if win.clip {
 		sheet = sheet.Clip()
 	}
-	return At(sheet.Children(func() {
+	placed := At(sheet.Children(func() {
 		if look.poi {
 			poiHead(c, k, float32(sw), win.headBand)
 		}
@@ -83,6 +83,11 @@ func (s *Store) cardSheet(c *ui.Context, k Ink, kind cardKind, g fullGeo, x, y, 
 			win.over(look)
 		}
 	}), x, y).Key(win.key)
+	if win.head != nil {
+		// The notes at the window's top right stand under this head, never over its keys.
+		s.markHead(placed.Bounds(), win.g.rule+1)
+	}
+	return placed
 }
 
 // cardPlace is where a card's sheet stands in a stage w×h: in from its sides and its top, its foot

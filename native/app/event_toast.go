@@ -12,7 +12,8 @@ import (
 // The event feed's toasts (EventToast.tsx): one tag per lifecycle event at
 // the top right, gone after five seconds; a burst of one type in one
 // workspace within two seconds is one grouped toast ("11 agents recruited");
-// an event of another workspace says "in <workspace>". At most five.
+// an event of another workspace says "in <workspace>". At most five. They
+// stand under the head of a card that is there (notice_place.go).
 
 const (
 	toastDismissMS = 5000
@@ -113,7 +114,7 @@ func (s *Store) eventToasts(c *ui.Context, k Ink, w float32) {
 		active = s.Workspace.Name
 	}
 	width := min(300, w-32)
-	ui.Column(c).Absolute().Top(60).Right(16).Width(width).Gap(8).ZIndex(120).Draw(func(p *ui.Painter, _ ui.Rect) {
+	ui.Column(c).Absolute().Top(s.noticeTop(w, width)).Right(noticeRight).Width(width).Gap(8).ZIndex(120).Draw(func(p *ui.Painter, _ ui.Rect) {
 		p.After(250 * time.Millisecond) // the layer's 250 ms ageing tick
 	}).Children(func() {
 		for _, t := range s.shell.toasts {
