@@ -27,6 +27,7 @@
 import net from 'node:net'
 import { EventEmitter } from 'node:events'
 import { execFileSync } from 'node:child_process'
+import { putAtConnect } from './herdr-socket'
 
 export type HerdrStatus = 'idle' | 'working' | 'blocked' | 'done'
 
@@ -45,7 +46,8 @@ export interface StatusObservation {
 export interface StatusSocket {
   on(event: 'data', cb: (chunk: string) => void): void
   on(event: 'close' | 'error', cb: () => void): void
-  write(line: string): void
+  /** Bytes only for the rest of a line whose start went in at the connect (connect()). */
+  write(line: string | Uint8Array): void
   end(): void
   /** net.Socket's immediate close; optional for small test/embedding adapters. */
   destroy?(): void
@@ -97,6 +99,25 @@ export function parseStatusEvent(
     return null
   }
   return { paneId, status }
+}
+
+/** The id this feed's subscription is asked under; herdr's answer carries it. */
+const SUBSCRIPTION_ID = 'cookrew-status'
+
+/**
+ * Is this line herdr's answer that the feed's subscription is taken?
+ * (`{"id":"cookrew-status","result":{"type":"subscription_started"}}`, herdr
+ * 0.9.5.) A refusal, another id and an event are not.
+ */
+export function isSubscriptionStarted(line: string): boolean {
+  // An event is the common line, and it never carries the id.
+  if (!line.includes(SUBSCRIPTION_ID)) return false
+  try {
+    const msg = JSON.parse(line) as { id?: unknown; result?: { type?: unknown } | null } | null
+    return msg?.id === SUBSCRIPTION_ID && msg.result?.type === 'subscription_started'
+  } catch {
+    return false
+  }
 }
 
 /** The socket for a named herdr session, from `session list --json`. */
@@ -307,9 +328,35 @@ export class HerdrStatusFeed extends EventEmitter {
       return
     }
 
+    const line =
+      JSON.stringify({
+        id: SUBSCRIPTION_ID,
+        method: 'events.subscribe',
+        params: {
+          subscriptions: panes.map((p) => ({
+            type: 'pane.agent_status_changed',
+            pane_id: p.paneId
+          }))
+        }
+      }) + '\n'
+    const bytes = Buffer.from(line)
+
     let socket: StatusSocket
+    let sent = 0
     try {
       socket = (this.options.connect ?? defaultConnect)(socketPath)
+      // PUT, NOT QUEUED, AND RIGHT BEHIND THE CONNECT. A net.Socket keeps a
+      // write until the loop says the connection stands, and the loop does not
+      // turn before the snapshot below; herdr, having looked at a connection
+      // once, looks again only 100 ms later (herdr-socket.ts · putAtConnect).
+      // Measured 2026-12-26 against herdr 0.9.5: queued, the subscription was
+      // taken 103-111 ms after the connect, some 95 ms AFTER the snapshot, and
+      // a change in between was heard by nobody. herdr's first look comes
+      // tens of microseconds after the connect, so nothing stands between the
+      // two calls here (taken at that first look 29 times of 30 this way, 6 of
+      // 10 with the labels seeded in between). It stays a race, which is why
+      // the answer to the subscription is looked at too: reconcile().
+      sent = putAtConnect(socket as unknown as net.Socket, bytes)
     } catch {
       this.scheduleReconnect()
       return
@@ -347,18 +394,11 @@ export class HerdrStatusFeed extends EventEmitter {
     socket.on('error', disconnected)
 
     try {
-      socket.write(
-        JSON.stringify({
-          id: 'cookrew-status',
-          method: 'events.subscribe',
-          params: {
-            subscriptions: panes.map((p) => ({
-              type: 'pane.agent_status_changed',
-              pane_id: p.paneId
-            }))
-          }
-        }) + '\n'
-      )
+      // What the put did not take goes the ordinary way, kept until the loop
+      // says the connection stands: all of it on Windows and on a socket with
+      // no descriptor, the rest of a line longer than the socket's buffer.
+      if (sent === 0) socket.write(line)
+      else if (sent < bytes.length) socket.write(bytes.subarray(sent))
     } catch {
       disconnected()
       this.closeSocket(socket)
@@ -371,6 +411,9 @@ export class HerdrStatusFeed extends EventEmitter {
     // about, and the cache would hold its OLD state until the next transition.
     // The authoritative seed is therefore a second list, taken once the
     // subscription is on the wire: a 10 ms fork, measured against 56 panes.
+    // "On the wire" is as far as this side can see: whether herdr TOOK the
+    // subscription before this list is not known until it says so, and then
+    // the list is taken once more (reconcile).
     //
     // NOTHING IS LOST TO THE OVERWRITE. `listPanes` is synchronous, so no
     // 'data' callback can run while it is out; an event this feed has already
@@ -379,6 +422,34 @@ export class HerdrStatusFeed extends EventEmitter {
     // which is the right way round.
     const fresh = this.listPanes()
     this.seed(fresh.length > 0 ? fresh : panes)
+  }
+
+  /**
+   * herdr says the subscription is taken: look once more, and record what
+   * changed unheard.
+   *
+   * The seed's snapshot is taken right behind the subscription's line, but
+   * herdr may have taken that line later than the snapshot (connect()), and
+   * what a pane did in between reached nobody: the cache would hold the old
+   * state until the pane's next change. A snapshot taken now is behind the
+   * subscription for certain. Only a difference is recorded, so a pane that
+   * stands as it was seeded is not announced twice. Synchronous, like the
+   * seed and for its reason: no event can be ingested while the list is out
+   * (one more 10 ms fork for each subscription made).
+   */
+  private reconcile(): void {
+    for (const pane of this.listPanes()) {
+      // A pane this subscription does not name is the next refresh's business.
+      const label = this.labels.get(pane.paneId)
+      if (label === undefined) continue
+      const held = this.status.get(label)
+      if (pane.status) {
+        if (held !== pane.status) this.record(label, pane.status)
+      } else if (held !== undefined) {
+        // herdr stands behind no state for it any more: the retraction was the change nobody heard.
+        this.retract(label)
+      }
+    }
   }
 
   /**
@@ -422,6 +493,7 @@ export class HerdrStatusFeed extends EventEmitter {
   /** Line-delimited JSON; a chunk may split or join lines. */
   private ingest(chunk: string): void {
     this.buffer += chunk
+    let taken = false
     let nl = this.buffer.indexOf('\n')
     while (nl !== -1) {
       const line = this.buffer.slice(0, nl)
@@ -437,9 +509,14 @@ export class HerdrStatusFeed extends EventEmitter {
           if (update.status === 'unknown') this.retract(label)
           else this.record(label, update.status)
         }
+      } else if (isSubscriptionStarted(line)) {
+        taken = true
       }
       nl = this.buffer.indexOf('\n')
     }
+    // After every event that came with the answer: those were sent before the
+    // snapshot reconcile() takes now, and the newer of the two has the last word.
+    if (taken) this.reconcile()
   }
 
   private scheduleReconnect(): void {
