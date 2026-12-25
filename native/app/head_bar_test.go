@@ -98,3 +98,71 @@ func TestHeadLookSegments(t *testing.T) {
 		t.Fatalf("the chat segment shows %q", s.lookOf(&a))
 	}
 }
+
+// Owner 12-25: beside an artifact's card an agent's card is a narrow one. Its head keeps the
+// agent's whole name on a row of its own, the state under it, and the look is one segment
+// that a press takes to the next, in the look the app ships in at its first window's size.
+func TestAnAgentsHeadBesideAnArtifactKeepsItsName(t *testing.T) {
+	sorbetOn(t)
+	const w = 1180
+	s, tt, settle := paneWorld(t, w)
+	setFaceLook(mobileInk(InkOf("ink", false), float32(w)))
+	a, b := chatTwoAgents(t, s)
+	if s.recordless(&a) {
+		a = b
+	}
+	s.foldPane(true)
+	s.openFull(a.ID)
+	settle()
+	// The name on the head: the tallest words of that name in the frame (the Bench's row and
+	// the pager's pip are smaller).
+	headName := func() ui.Rect {
+		var at ui.Rect
+		for _, n := range tt.AccessAll() {
+			if n.Role == ui.RoleText && n.Name == a.Name && n.Bounds.H > at.H {
+				at = n.Bounds
+			}
+		}
+		return at
+	}
+	alone := headName()
+	if alone.W == 0 {
+		t.Fatalf("no name on the agent's head: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("Show log"); !ok {
+		t.Fatalf("an agent's card alone on the desk lost its three looks: %q", tt.Texts())
+	}
+
+	s.openItem("rr-note")
+	settle()
+	line, ok := tt.Find("Resize the artifact card")
+	if !ok {
+		t.Fatalf("the artifact's card does not stand beside the agent's: %q", tt.Texts())
+	}
+	beside := headName()
+	if beside.W != alone.W {
+		t.Errorf("the agent's name is cut beside an artifact's card: %v wide, %v alone", beside.W, alone.W)
+	}
+	look, ok := tt.Find("Showing chat — switch to log")
+	if !ok {
+		t.Fatalf("no one-segment look on the narrow head: %q", tt.Texts())
+	}
+	if _, ok := tt.Find("Show log"); ok {
+		t.Error("the narrow head still carries the three looks")
+	}
+	if beside.X+beside.W > look.X {
+		t.Errorf("the name runs under the toolbar: name %v, look %v", beside, look)
+	}
+	closeKey, ok := tt.Find("Close " + a.Name)
+	if !ok || closeKey.X+closeKey.W > line.X {
+		t.Fatalf("the agent's keys left its card: × %v %v, line %v", closeKey, ok, line)
+	}
+	must(t, tt.Click("Showing chat — switch to log"))
+	settle()
+	if s.lookOf(&a) != LookLog {
+		t.Fatalf("a press on the look shows %q", s.lookOf(&a))
+	}
+	if _, ok := tt.Find("Showing log — switch to live"); !ok {
+		t.Errorf("the look does not say it shows the log: %q", tt.Texts())
+	}
+}
