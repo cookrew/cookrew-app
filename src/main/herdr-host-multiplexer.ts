@@ -894,6 +894,10 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * come back with. Waiting for panes to appear (bounded, because a genuinely
    * new session has none to restore) closes that race. Each probe is a process
    * spawn, so this loop is self-throttling rather than hot.
+   *
+   * The FIRST pane is enough: herdr 0.9.5 restores them all before it answers
+   * (12 restarts of 40 and 80 panes, killed and stopped, asked without pause:
+   * the first answer always held every pane with its label).
    */
   private *waitForRestoreSteps(): Steps<void> {
     const deadline = Date.now() + this.settleMs

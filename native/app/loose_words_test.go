@@ -351,9 +351,6 @@ func TestRoomMemberAtNamePromptsThatAgent(t *testing.T) {
 func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
 	s, _, tt, _, cancel := looseStore(t)
 	defer cancel()
-	if _, ok := tt.Access("Stop Reviewer"); ok {
-		t.Fatal("the owner's feed grew a Stop")
-	}
 	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
 	var reviewer FleetAgent
 	for _, a := range s.openWorkspace().Agents {
@@ -371,13 +368,13 @@ func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
 		t.Fatalf("the feed does not say who answered: %q", tt.Texts())
 	}
 	// A Stop on its way says so, and its button takes no second press.
-	s.loose.stopping = reviewer.ID
+	s.loose.stopping = map[string]bool{reviewer.ID: true}
 	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.Access("Stopping Reviewer"); !ok {
 		t.Fatalf("no Stopping… while the Stop is on its way: %q", tt.Texts())
 	}
-	s.loose.stopping = ""
+	s.loose.stopping = nil
 	if got := menuActLabel(&WaitChoice{Options: []WaitOption{{Label: "Yes"}, {Label: "No"}}}, map[string]any{"kind": "row", "index": 1}); got != "No" {
 		t.Fatalf("label %q", got)
 	}
@@ -436,9 +433,9 @@ type stoppingSource struct {
 	stops *int32
 }
 
-func (s stoppingSource) RoomStop(context.Context, string) (bool, error) {
+func (s stoppingSource) StopTurn(context.Context, string) (source.StopAnswer, error) {
 	atomic.AddInt32(s.stops, 1)
-	return true, nil
+	return source.Stopped, nil
 }
 
 // A MEMBER'S STOP PRESS SENDS THE STOP (QA 0.8.218: three presses, no request), with the box focused

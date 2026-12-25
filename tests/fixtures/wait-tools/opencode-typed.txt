@@ -1,0 +1,34 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Which color do you want?
+  ┃
+  ┃  1. Red
+  ┃     A warm, bold color.
+  ┃  2. Blue
+  ┃     A cool, calm color.
+  ┃  3. Teal
+  ┃
+  ┃  enter submit  esc close
+  ┃

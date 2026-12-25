@@ -40,6 +40,8 @@ type Activity struct {
 	ReplyStartedAt float64 `json:"replyStartedAt,omitempty"`
 	// Failure is why the agent's last turn failed, while it rests on it; nil otherwise, and from an older machine.
 	Failure *source.TurnFailure `json:"failure,omitempty"`
+	// Unsent: PendingInput was sent, and its Enter never took (main/stuck-send.ts).
+	Unsent bool `json:"unsent,omitempty"`
 	// The rest of the wire (waitChoice, updatedAt…) is kept as it came, for mergeActivity.
 	Rest map[string]json.RawMessage `json:"-"`
 }

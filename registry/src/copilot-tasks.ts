@@ -5,8 +5,10 @@
  *
  * What becomes a task:
  * - each crash issue the sweep files, and each regression it reopens;
- * - a red `ci.yml` push run on dev or main: one `ci-failure` issue per branch
- *   (later red runs comment on it; a green run closes it), and one task for it.
+ * - with `ci: true` only, a red `ci.yml` push run on dev or main.
+ *
+ * Either way a red run gets one `ci-failure` issue per branch (later red runs
+ * comment on it; a green run closes it).
  *
  * Caps (owner, 2026-12-06): at most perDay tasks a UTC day and perMonth a UTC
  * month. Past a cap, or when a task can't be started, the want waits in the book
@@ -24,9 +26,14 @@ export interface CopilotSettings {
   readonly branches: readonly string[]
   /** The workflow file whose push runs are watched. */
   readonly workflow: string
+  /**
+   * Start a task for a red CI too. Off unless asked for: 62 were started from 2026-12-07 to
+   * 12-25 and none was merged; the agent that pushed is told instead (ci-tell.ts).
+   */
+  readonly ci: boolean
 }
 
-export const COPILOT_DEFAULTS: CopilotSettings = { perDay: 5, perMonth: 300, base: 'dev', branches: ['dev', 'main'], workflow: 'ci.yml' }
+export const COPILOT_DEFAULTS: CopilotSettings = { perDay: 5, perMonth: 300, base: 'dev', branches: ['dev', 'main'], workflow: 'ci.yml', ci: false }
 
 export interface CopilotWant {
   /** Once per key: `crash:#N`, `regression:#N:<day>`, `ci:<branch>:<run id>`. */
@@ -148,6 +155,8 @@ export async function startTasks(o: {
   const queue: CopilotWant[] = []
   for (const w of [...o.book.waiting, ...o.wants]) {
     if (done.has(w.key) || queue.some((q) => q.key === w.key)) continue
+    // One that waited from when red CI still started tasks: not started later either.
+    if (w.kind === 'ci' && !o.s.ci) continue
     queue.push(w)
   }
   if (o.dryRun) {
@@ -250,14 +259,14 @@ export async function ciWants(o: {
       'Failing jobs:',
       ...(failed.length === 0 ? ['- (none named: see the run)'] : failed),
       '',
-      'A Copilot task is started for this by the crash bridge; this issue closes itself when the branch is green again.',
+      `${o.s.ci ? 'A Copilot task is started for this by the crash bridge; this' : 'This'} issue closes itself when the branch is green again.`,
       '',
       ciMarker(branch)
     ].join('\n')
     const made = obj(await o.gh('/issues', 'POST', { title, body, labels: [CI_LABEL] }))
     if (!isNumber(made.number)) continue
     o.say(`[ci] ${branch} red (run ${id}): filed #${made.number}`)
-    wants.push({ key: `ci:${branch}:${id}`, kind: 'ci', number: made.number, title, url: str(made.html_url) || `https://github.com/${o.repo}/issues/${made.number}` })
+    if (o.s.ci) wants.push({ key: `ci:${branch}:${id}`, kind: 'ci', number: made.number, title, url: str(made.html_url) || `https://github.com/${o.repo}/issues/${made.number}` })
   }
   return { wants, book }
 }

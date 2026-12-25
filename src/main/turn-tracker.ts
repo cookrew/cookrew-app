@@ -55,7 +55,7 @@ import {
   scrollLineOf,
   tailLines
 } from '../shared/turn'
-import { sentWordsInBox } from './unsent-words'
+import { sentWordsInBox, type SentWords } from './unsent-words'
 import { menuAsksOnScreen, menuHeldOnScreen, waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief, type WaitAbout } from '../shared/wait-about'
 
@@ -498,6 +498,8 @@ interface TrackedTerminal {
   activityCache: { key: string; derived: DerivedActivity } | null
   agent: boolean
   phase: TurnPhase
+  /** The buffer is words the owner sent that never left the box (takeBackSent), nothing typed since. */
+  unsent?: boolean
   promptBuffer: string
   /** Open bracketed paste spanning input chunks (feedPromptBuffer state). */
   inPaste: boolean
@@ -720,6 +722,13 @@ function paneGlance(raw: string, previous: TerminalActivity['glance']): Terminal
   return { status, tools, message: next.message ?? previous?.message ?? null }
 }
 
+/** Did words end in a line break of their own, before the Enter that ends `typed`? */
+const endsInBreak = (typed: string): boolean =>
+  /[\r\n]\s*$/.test(typed.replace(/\x1b\[20[01]~/g, '').replace(/\r[^\r]*$/, ''))
+
+/** The wheel, a click, focus coming or going: reports about the view, nothing typed. */
+const VIEW_ONLY_RE = /^(?:\x1b\[(?:[IO]|<[\d;]+[Mm]))+$/
+
 /**
  * Watches every PTY and derives per-terminal turn state for the summary
  * cards: Enter starts a turn ('thinking', streaming the new-output tail as a
@@ -903,7 +912,7 @@ export class TurnTracker extends EventEmitter {
    */
   private awaitingFile = new Map<string, number>()
   /** terminalId → the owner's last submitted words. Outlives untrack, as the pane and its box do. */
-  private ownerSent = new Map<string, string>()
+  private ownerSent = new Map<string, SentWords>()
   /** Terminals rested on a turn their file had not closed: the rest lands when it does (restOf). */
   private owedRest = new Set<string>()
 
@@ -993,6 +1002,14 @@ export class TurnTracker extends EventEmitter {
     const snapshot = [...this.liveHistory(terminalId)]
     this.snapshots.set(terminalId, snapshot)
     return snapshot
+  }
+
+  /**
+   * Whether history() answers from memory. False means the answer is a first
+   * read of the ledger: a whole parse on this thread (turn-history-asks.ts).
+   */
+  historyHeld(terminalId: string): boolean {
+    return this.histories.has(terminalId)
   }
 
   /** The tracker-private live buffer (lazy-loaded). NEVER handed outside. */
@@ -2424,6 +2441,7 @@ export class TurnTracker extends EventEmitter {
     const t = this.tracked.get(terminalId)
     if (!t) return
     t.promptBuffer = ''
+    t.unsent = false
     t.inPaste = false
     t.heldInput = ''
     this.lease.clearOwnerEditing(terminalId)
@@ -2764,6 +2782,10 @@ export class TurnTracker extends EventEmitter {
     // as interrupt/quit per harness. The flag now holds until the terminal
     // generation resets (producer-lease.retire — a restarted process with a
     // provably empty box), and every refusal names that requirement.
+    if (!VIEW_ONLY_RE.test(data)) {
+      t.unsent = false
+      this.emit('typed', { terminalId })
+    }
     const prevBuffer = t.promptBuffer
     const prevInPaste = t.inPaste
     const prevHeld = this.liveHeld(t)
@@ -3011,8 +3033,11 @@ export class TurnTracker extends EventEmitter {
       t.unprovenBox = pasteObserved && holdsBytes
       if (!holdsBytes) this.lease.clearOwnerEditing(terminalId)
       // A bare Enter sends whatever is there: the words before it stay the last known.
-      const sent = fed.submitted.filter((words) => words.trim().length > 0).pop()
-      if (sent !== undefined) this.ownerSent.set(terminalId, sent)
+      const words = fed.submitted.filter((one) => one.trim().length > 0).pop()
+      if (words === undefined) return
+      const sent = { words, open: endsInBreak(prev.buffer + data) }
+      this.ownerSent.set(terminalId, sent)
+      if (t.agent) this.emit('owner-sent', { terminalId, sent })
       return
     }
     if (holdsBytes || fed.submitted.length > 0) return
@@ -3152,6 +3177,21 @@ export class TurnTracker extends EventEmitter {
   ownerWordsLeft(terminalId: string, screen: string): boolean {
     const sent = this.ownerSent.get(terminalId)
     return sent !== undefined && sentWordsInBox(screen, sent)
+  }
+
+  /**
+   * The words the owner sent never left the box (stuck-send.ts): they are its draft again, on
+   * the card and for every guard. An Enter sends them, and an ask waits for it.
+   */
+  takeBackSent(terminalId: string, sent: SentWords): void {
+    const t = this.tracked.get(terminalId)
+    if (!t || t.promptBuffer !== '' || t.inPaste) return
+    t.promptBuffer = sent.words
+    t.unsent = true
+    // Their line breaks are not known byte for byte: no erase here proves the box empty.
+    t.unprovenBox = true
+    this.lease.markOwnerEditing(terminalId)
+    this.schedulePush(terminalId)
   }
 
   /**
@@ -4176,6 +4216,7 @@ export class TurnTracker extends EventEmitter {
       asked: t.sawInputThisTurn,
       prompt: t.prompt,
       pendingInput: pending.length > 0 ? pending : null,
+      ...(t.unsent && pending.length > 0 ? { unsent: true as const } : {}),
       lines,
       // A menu taller than the viewport comes from the pane's own read (index.ts).
       waitChoice: derived.waitChoice ?? (t.phase === 'waiting' ? (this.backendPhase.get(terminalId)?.choice ?? null) : null),

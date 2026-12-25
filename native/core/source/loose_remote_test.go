@@ -151,3 +151,40 @@ func TestRoomMemberMenuAndStopOverTheRoomRoute(t *testing.T) {
 		t.Fatal("an owner's source sent a room stop")
 	}
 }
+
+// The owner's own phone, or another machine of the account, stops a turn by the route a watch has,
+// and a refusal that is an answer comes back as one.
+func TestRemoteStopTurn(t *testing.T) {
+	var got string
+	status, body := 200, ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Method + " " + r.URL.Path
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL})
+	remote := &Remote{API: client}
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   StopAnswer
+	}{
+		{200, `{"ok":true,"stop":"stopped"}`, Stopped},
+		{200, `{"ok":true,"stop":"unknown"}`, StopUnknown},
+		{200, `{"ok":true}`, StopUnknown},
+		{409, `{"error":"Still running: it did not take the stop. Press Stop again."}`, StillRunning},
+		{404, `{"error":"Terminal not running"}`, NotRunning},
+	} {
+		status, body = tc.status, tc.body
+		answer, err := remote.StopTurn(context.Background(), "t-a")
+		if err != nil || answer != tc.want || got != "POST /api/watch/card/t-a/stop" {
+			t.Errorf("%d %s: %q, %v, by %s", tc.status, tc.body, answer, err, got)
+		}
+	}
+	status, body = 500, `{"error":"no"}`
+	if answer, err := remote.StopTurn(context.Background(), "t-a"); err == nil {
+		t.Errorf("a failure was answered %q", answer)
+	}
+}

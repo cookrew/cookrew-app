@@ -7,7 +7,7 @@ import { forgetTerminalSession, readTerminalSession } from './terminal-session'
 import { createStaleRecovery } from './herdr-stale-recovery'
 import { herdrSessionDir } from './herdr-session-claim'
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { cpus, homedir, hostname } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
 import { parseSharedRoots } from '../shared/shared-roots'
@@ -75,7 +75,11 @@ import {
   PROBE_INTERVAL_MS,
   tmuxProbeDeps
 } from './board-index'
-import { answerOf, callMachine, NO_ANSWER, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
+import { accountMachines, answerOf, callMachine, NO_ANSWER, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
+import { createFleetSchedule } from './fleet-schedule/schedule'
+import { sharedGaugeWatch } from './machine-gauges'
+import { scheduleCall, type CallAnswer, type ScheduleMethod } from './fleet-schedule/remote'
+import { createPlacedStore, createPolicyStore, PLACED_FILE, SCHEDULE_FILE } from './fleet-schedule/stores'
 import { guestAssets, installMachineGuest, registerMachineGuestScheme } from './machine-guest-install'
 import { answerGuestFetch, parseGuestFetchAsk } from './machine-guest'
 import { machineGuestUrl } from '../shared/machine-guest'
@@ -282,6 +286,7 @@ import {
   resolveClaudeSessionId
 } from './claude-fork'
 import { pacedMap } from './paced'
+import { historyAsks } from './turn-history-asks'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
@@ -338,6 +343,7 @@ import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } fro
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
+import { StuckSends } from './stuck-send'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -1915,6 +1921,74 @@ async function callAccountMachine(machineId: string, call: RemoteMachineCall, bo
   if (response.status === 401) keyRefused(machineId)
   return answerOf(call, response)
 }
+
+/**
+ * ANOTHER MACHINE, AS THE POOL USES IT (fleet-schedule/remote.ts): one of the calls scheduleCall
+ * allows and nothing else, with the key held for it. Nothing leaves while this machine is locked.
+ */
+async function scheduleMachineCall(machineId: string, method: ScheduleMethod, route: string, body?: Record<string, unknown>): Promise<CallAnswer> {
+  const nothing: CallAnswer = { status: 0, body: null }
+  if (IN_SANDBOX || ownerLock.locked || !scheduleCall(method, route) || !/^[0-9a-f-]{36}$/i.test(machineId)) return nothing
+  const key = machineKeys.token(machineId)
+  if (key === null) {
+    askForMachineKey(machineId)
+    return nothing
+  }
+  const sent = await machineRoad.relayed(machineId, route, {
+    method,
+    headers: { authorization: `Bearer ${key}`, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    signal: AbortSignal.timeout(30_000)
+  })
+  if (!sent.ok) return nothing
+  if (sent.response.status === 401) keyRefused(machineId)
+  const answer = await answerOf({ method, route, binary: false }, sent.response)
+  return 'body' in answer ? { status: answer.status, body: answer.body } : nothing
+}
+
+/**
+ * THE ACCOUNT'S MACHINES AS ONE POOL (shared/fleet-schedule.ts): `cookrew fleet`, and where
+ * `cookrew recruit` and `cookrew ask` go when this machine is busy or another one is named.
+ *
+ * A SANDBOX IS SENT WORK, AND SENDS NONE: inside one the pool is that sandbox alone. Its agents run
+ * what they were handed, and the owner's computers are not theirs to place work on or to ask.
+ */
+const fleetSchedule = createFleetSchedule({
+  policy: createPolicyStore(path.join(cookrewHome(), SCHEDULE_FILE)),
+  placed: createPlacedStore(path.join(cookrewHome(), PLACED_FILE)),
+  self: () => {
+    const account = accounts.account()
+    return { id: account?.deviceId ?? null, name: account?.name ?? hostname(), cpus: cpus().length, sandbox: IN_SANDBOX }
+  },
+  snapshot: () => localFleetService()?.current().snapshot ?? null,
+  gauges: () => sharedGaugeWatch().read(),
+  machines: () =>
+    IN_SANDBOX
+      ? Promise.resolve({ ok: false, reason: 'unavailable' })
+      : accountMachines({
+          authed: async (pathname) => {
+            const answer = await accounts.authed<unknown>(pathname)
+            if (answer.ok && pathname === '/v2/me/desktops') learnDesktops(answer.value)
+            return answer
+          },
+          deviceId: () => accounts.account()?.deviceId ?? null
+        }),
+  read: (machineId, route) => (IN_SANDBOX || ownerLock.locked ? Promise.resolve(null) : readAccountMachine(machineId, route)),
+  call: scheduleMachineCall,
+  catalog: () => {
+    const state = routeService.state()
+    return state.status === 'online' ? { models: state.models.map((model) => model.id), defaultModel: state.defaultModel } : null
+  },
+  routeRefused: (route) => {
+    const gate = routeService.gate(route)
+    return gate.ok ? null : gate.why
+  },
+  tell: (cardId, key, text) => {
+    if (store.nodeAcrossWorkspaces(cardId)?.node.kind !== 'terminal' || isServedWorkspace(store.ownerOf(cardId))) return false
+    agentNotices.post({ to: cardId, key: `tell:${key}`, text, undelivered: () => showNotification(text.split('\n')[0].slice(0, 200)) })
+    return true
+  }
+})
 
 /**
  * THE ONE PROOF, FROM THE ZOOM VIEW: a machine signed in before machines
@@ -3512,9 +3586,12 @@ function isDoorCard(terminalId: string): boolean {
   return node?.kind === 'terminal' && transcriptSourceFor(node) === 'door'
 }
 
+/** A local card's history; the first reads asked for together wait their turn (turn-history-asks.ts). */
+const localHistoryOf = historyAsks(turns)
+
 const turnHistoryFor = async (terminalId: string) => {
   const door = await doorTranscriptFor(terminalId)
-  return door ? door.turns() : turns.history(terminalId)
+  return door ? door.turns() : localHistoryOf(terminalId)
 }
 
 
@@ -3632,7 +3709,7 @@ const paneRows = async (terminalId: string): Promise<string | null> => {
 /** The pane as it stands: its mirror, every byte received parsed, else what the multiplexer reads. */
 const paneNow = async (terminalId: string): Promise<string | null> => (await ptys.get(terminalId)?.settledViewport()) ?? paneRows(terminalId)
 
-/** A Stop, checked (stop-turn.ts): the room's, and another machine's or a watch's on a card here. */
+/** A Stop, checked (stop-turn.ts): from the app's own feed, a phone's, a room's, another machine's or a watch's. */
 const stopTurn = createTurnStopper({
   running: (id) => {
     const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
@@ -5838,13 +5915,43 @@ function oldDraftMark(id: string): boolean {
   return mark?.kind === 'owner-dirty' && Date.now() - mark.markedAt >= sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
 }
 
-/** Its box, read off the pane, is drawn and empty. No pane, or no box in it: not empty. */
-async function boxReadsEmpty(id: string): Promise<boolean> {
+/** The pane as it stands now, whether or not a mirror is attached. */
+async function paneScreen(id: string): Promise<string | null> {
   const mux = multiplexer()
   const name = sessionNameFor(id)
-  const screen = (mux?.captureAsync ? await mux.captureAsync(name) : mux?.capture(name)) ?? null
+  return (mux?.captureAsync ? await mux.captureAsync(name) : mux?.capture(name)) ?? null
+}
+
+/** Its box, read off the pane, is drawn and empty. No pane, or no box in it: not empty. */
+async function boxReadsEmpty(id: string): Promise<boolean> {
+  const screen = await paneScreen(id)
   return screen !== null && claudeBoxEmpty(screen)
 }
+
+/** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
+const stuckSends = new StuckSends({
+  screen: paneScreen,
+  free: (id) =>
+    turns.phaseOf(id) !== 'waiting' &&
+    !turns.hasArmedDispatch(id) &&
+    !turns.ownerComposing(id) &&
+    defaultProducerLease().holderOf(id) === null,
+  enter: async (id) => {
+    const session = ptys.get(id)
+    if (session) await ownerSubmit(session, '\r')
+  },
+  gone: (id) => turns.dropDraft(id),
+  left: (id, sent) => {
+    turns.takeBackSent(id, sent)
+    const hit = store.nodeAcrossWorkspaces(id)
+    if (!hit) return
+    store.withOpContext({ actor: 'agent' }, () =>
+      store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, 'Your last message is back in the box, unsent. Press Enter to send it again.')
+    )
+  }
+})
+turns.on('typed', ({ terminalId }) => stuckSends.typed(terminalId))
+turns.on('owner-sent', ({ terminalId, sent }) => stuckSends.sent(terminalId, sent))
 
 /** Anything that means a person or a turn is using this agent right now. */
 function agentBusyWhy(id: string): string | null {
@@ -10556,6 +10663,8 @@ app.whenReady().then(async () => {
     },
     // `cookrew ftp`: this machine's FTP door and the sealed way to the account's other machines (ftp/ftp-cli.ts).
     ftp: { door: ftpDoor, workspaceOf: (terminalId) => (terminalId ? (store.ownerOf(terminalId) ?? null) : null) },
+    // `cookrew fleet`, and recruit and ask across the account's machines (fleet-schedule/schedule.ts).
+    fleet: fleetSchedule,
     voice,
     mobileUrls,
     mobileEndpoints: mobileEndpointList,
@@ -12561,6 +12670,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       return watchPairing.unpair()
     })
   )
+  ipcMain.handle('turn:stop', (_e, terminalId: unknown) => (typeof terminalId === 'string' ? stopTurn(terminalId) : 'not_running'))
   ipcMain.handle('menu:answer', (_e, terminalId: string, body: unknown) => {
     const request = parseMenuRequest(body)
     return request ? answerMenu(terminalId, request) : { ok: false, reason: 'refused' }

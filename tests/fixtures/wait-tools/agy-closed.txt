@@ -1,0 +1,28 @@
+> Again use that tool, once, with TWO questions: 1) header Color: "Which color do you
+  want?" options Red, Blue. 2) header Parts, multi-select on: "Which parts should be
+  included?" options Summary, Timeline. One-line descriptions each. Then say only ok.
+
+? Which color do you want?
+> Blue: a cool, calm color
+? Which parts should be included?
+> Summary: a short overview of the key points
+
+  ok
+
+────────────────────────────────────────────────────────────
+> Use that question tool once more with ONE question, multi-select on: header Parts,
+  "Which parts should be included?" options Summary, Timeline. Then say only ok.
+
+? Which parts should be included?
+
+Question
+──────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which parts should be included?
+
+  1. [ ] Summary
+  2. [ ] Timeline
+> 3. Write-in...
+
+  ↑/↓ Navigate · space Toggle · enter Write-in · esc Skip
+esc to cancel                                                                            m

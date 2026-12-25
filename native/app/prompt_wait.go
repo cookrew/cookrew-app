@@ -47,6 +47,9 @@ type WaitChoice struct {
 		Answer   string `json:"answer"`
 	} `json:"review,omitempty"`
 	About *WaitAbout `json:"about,omitempty"`
+	// Tool is whose question box it is, when its keys are its own (wait_tools.go); Typing, that its words row is open.
+	Tool   string `json:"tool,omitempty"`
+	Typing bool   `json:"typing,omitempty"`
 }
 
 const (
@@ -116,6 +119,9 @@ func rowKeys(c *WaitChoice, index int) []string {
 	o := c.option(index)
 	if o == nil {
 		return nil
+	}
+	if c.Tool != "" {
+		return toolRowKeys(c, index)
 	}
 	if c.Kind == "yn" {
 		return []string{o.Key + "\r"}

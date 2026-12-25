@@ -157,11 +157,21 @@ cookrew browser create screen://main "My screen"
 cookrew team save "Reviewers"              # snapshot the crew as a reusable team
 cookrew login                              # sign this machine in, no window needed
 cookrew whoami                             # the account and device it is signed in as
+cookrew fleet                              # your machines as one pool, and where a new agent would go
+cookrew recruit --prompt "…" --on "Mac mini"   # start it on that machine; left out, the pool decides
+cookrew ask "Atlas" "…" --on "Mac mini"    # ask an agent of another machine
 ```
 
 Run `cookrew help` for the rest. Asking or checking an agent, reading or editing a note
 and driving a browser by name wires you to it. Verbs that restructure the crew, such as
 `connect`, `dismiss`, `team save` and `workspace switch`, are for the orch.
+
+With more than one machine signed in to your account, a new agent is made on the machine
+that asked while it is idle, and on another idle machine when it is busy. `cookrew fleet
+policy` sets what busy means and whether a sandbox device may take agents, `cookrew fleet
+cordon` keeps new agents off a machine, and `cookrew fleet egress` names one machine every
+placed agent's model calls leave through. An agent made on another machine works in that
+machine's folders.
 
 `cookrew login` and `cookrew logout` are for you, not your agents: they run in a Shell
 card, and the password is typed at a hidden prompt, never on the command line. Signing

@@ -60,6 +60,14 @@ const BY_HAND: readonly (readonly [string, WaitChoice])[] = [
   ['a tick changes the question, not the menu', menu({ options: [row('1', 'One', { role: 'toggle', checked: true }), row('2', 'Two', { role: 'toggle', checked: false }), row('3', 'Type something', { role: 'type' }), row('', 'Submit', { role: 'submit' })] })]
 ]
 
+/** The question boxes of the other harnesses (shared/wait-tools.ts). */
+const TOOLS = path.join(__dirname, 'fixtures', 'wait-tools')
+const toolCaptures = (): readonly (readonly [string, WaitChoice])[] =>
+  readdirSync(TOOLS).sort().flatMap((file) => {
+    const read = waitChoiceOfScreen(readFileSync(path.join(TOOLS, file), 'utf8'))
+    return read === null ? [] : [[file.slice(0, -'.txt'.length), read] as const]
+  })
+
 const captures = (): readonly (readonly [string, WaitChoice])[] =>
   readdirSync(DIR)
     .filter((file) => file.endsWith('.txt') && !file.endsWith('-history.txt'))
@@ -72,6 +80,7 @@ const captures = (): readonly (readonly [string, WaitChoice])[] =>
       const whole = read.about?.partial === true && readdirSync(DIR).includes(path.basename(history)) ? wholeBrief(read, aboutOfScreen(readFileSync(history, 'utf8'))) : read
       return whole === read ? [[name, read] as const] : [[name, read] as const, [`${name} with its history`, whole] as const]
     })
+    .concat(toolCaptures())
 
 if (process.env.WAIT_CASES === 'write') {
   const cases = [...captures(), ...BY_HAND].map(([name, choice]) => answered(name, choice))

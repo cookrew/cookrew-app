@@ -182,8 +182,11 @@ bridge's own gh config dir `~/.config/cookrew-crash-bridge/gh` (the global gh
 account is left alone):
 
 - each crash issue it files, and each regression it reopens;
-- a red `ci.yml` push run on `dev` or `main`: one `ci-failure` issue per branch (a later red
-  run comments on it, a green run closes it), and one task for it.
+- with `"ci": true` inside `copilot`, a red `ci.yml` push run on `dev` or `main` as well. Off since
+  2026-12-25: 62 such tasks had been started and none merged. What still waited is dropped.
+
+A red run gets one `ci-failure` issue per branch either way (a later red run comments on it, a
+green run closes it).
 
 `gh agent-task create -R <repo> --base dev` starts each one; the agent's pull request goes to
 the version manager like any other, with `Refs #N`. The agent sees only the public issue,

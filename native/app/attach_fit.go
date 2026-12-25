@@ -20,23 +20,22 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/upright"
 )
 
-// WHAT THIS APP DOES WITH A FILE BEFORE IT GOES TO THE AGENTS' MACHINE, as the
-// console does (prompt/attach-plan.ts · planImage, the owner 2026-11-24:
-// "压缩后上传，设置合理上限，参考微信"): a photo is made smaller the way a chat
-// app sends one, and what still does not fit is refused in the file's words,
-// not the line's (owner 12-10: a 62 MB picture said "ownerlink: frame of
-// 83465567 bytes is over the limit").
+// WHAT THIS APP DOES WITH A FILE BEFORE IT GOES TO THE AGENTS' MACHINE: a photo
+// is made smaller the way a chat app sends one, and what still does not fit is
+// refused in the file's words, not the line's (a 62 MB picture once said
+// "ownerlink: frame of 83465567 bytes is over the limit"). The desktop, the
+// phone and the browser console all send through here; the picture's numbers have
+// no other copy.
 //
-// Video is not compressed here: the console does it with the browser's
-// encoder, and this app has none yet.
+// Video is not compressed: this app has no encoder.
 
-// imagePixels is attach-plan.ts · IMAGE_PIXELS: 2048×2048's worth, more than an agent's eyes use.
+// imagePixels is 2048×2048's worth, more than an agent's eyes use.
 const imagePixels = 2048 * 2048
 
-// imageShortEdge is IMAGE_SHORT_EDGE: never narrower than this on its short side (or than it was).
+// imageShortEdge: never narrower than this on its short side (or than it was).
 const imageShortEdge = 1080
 
-// imageKeepBytes and imagePixelSlack: a picture this small, of about IMAGE_PIXELS, goes untouched.
+// imageKeepBytes and imagePixelSlack: a picture this small, of about imagePixels, goes untouched.
 const (
 	imageKeepBytes  = 1.5 * 1024 * 1024
 	imagePixelSlack = 1.5
@@ -68,13 +67,13 @@ func saveAttachment(ctx context.Context, pr source.Prompting, name string, data 
 	return pr.SaveAttachment(ctx, name, data)
 }
 
-// imagePlan is planImage's answer: keep, or the size to draw it at as a JPEG.
+// imagePlan is what to do with a picture: keep, or the size to draw it at as a JPEG.
 type imagePlan struct {
 	keep          bool
 	width, height int
 }
 
-// planImage is attach-plan.ts · planImage: counted as an area, not a long edge, so a tall
+// planImage decides it: counted as an area, not a long edge, so a tall
 // scrolling screenshot is not cut to a sliver; never scaled up.
 func planImage(size, width, height, limit int) imagePlan {
 	pixels := float64(width) * float64(height)
@@ -114,14 +113,14 @@ func fitPicture(name string, data []byte, limit int) (string, []byte) {
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: imageJPEGQ}); err != nil {
 		return name, data
 	}
-	// attach-prepare.ts · smaller: compressing never makes a file worse.
+	// Compressing never makes a file worse.
 	if buf.Len() >= len(data) && len(data) <= limit {
 		return name, data
 	}
 	return asJPEGName(name), buf.Bytes()
 }
 
-// asJPEGName is name with its last extension swapped for .jpg (attach-prepare.ts · renamed).
+// asJPEGName is name with its last extension swapped for .jpg.
 func asJPEGName(name string) string {
 	stem := strings.TrimSuffix(name, filepath.Ext(name))
 	if stem == "" {

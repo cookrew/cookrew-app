@@ -1,0 +1,25 @@
+  ┃  Again use that tool, once, with TWO questions: 1) header Color: "Which color do
+  ┃  you want?" options Red, Blue. 2) header Parts, multi-select on: "Which parts
+  ┃  should be included?" options Summary, Timeline. One-line descriptions each. Then
+  ┃  say only ok.
+  ┃
+
+     → Asked 2 questions
+
+
+
+
+
+
+
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Color  Parts  Submit
+  ┃
+  ┃  Color: Blue
+  ┃  Parts: Summary, Extra
+  ┃
+  ┃  ⇆ tab  enter submit  esc dismiss
+  ┃
