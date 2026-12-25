@@ -6310,15 +6310,15 @@ const agentNotices = new AgentNotices({
   log: (message) => console.error(message)
 })
 const NOTICE_LANDS_MS = 15_000
-const OWED_REPORTS_AFTER_MS = 60_000
+/** Once the panes are back and their turns are known. */
+const NOTICES_OPEN_AFTER_MS = 60_000
 /** An ask that ended while nobody could be told is still news for this long after a restart. */
 const REPORT_FRESH_MS = 24 * 60 * 60_000
 const reportKey = (dispatchId: string): string => `ask:${dispatchId}`
-let askReportsOpen = false
 
-/** `ask --report`: its asker is told how it ended, once. Before the app is ready the row keeps the debt. */
+/** `ask --report`: its asker is told how it ended, once. The row keeps the debt until it was. */
 function askEnded(record: DispatchRecord): void {
-  if (!askReportsOpen || record.origin === undefined) return
+  if (record.origin === undefined) return
   const told = (): void => dispatchService.reportTold(record.id)
   agentNotices.post({
     to: record.origin,
@@ -6329,13 +6329,13 @@ function askEnded(record: DispatchRecord): void {
   })
 }
 
-/** What ended while the app was going down or away. */
-function tellOwedReports(): void {
-  askReportsOpen = true
+/** What ended while the app was going down or away, and what was posted since the start. */
+function openNotices(): void {
   for (const record of dispatchService.owedReports()) {
     if (Date.now() - record.updatedAt > REPORT_FRESH_MS) dispatchService.reportTold(record.id)
     else askEnded(record)
   }
+  agentNotices.open()
 }
 
 /**
@@ -10228,8 +10228,7 @@ app.whenReady().then(async () => {
   )
   ipcMain.handle('listen:stop', () => listener.stop())
 
-  // Once the panes are back and their turns are known, or a working agent would read as at rest.
-  setTimeout(tellOwedReports, OWED_REPORTS_AFTER_MS).unref()
+  setTimeout(openNotices, NOTICES_OPEN_AFTER_MS).unref()
   cliSocket = startSocketServer({
     store,
     ptys,

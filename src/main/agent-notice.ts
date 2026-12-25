@@ -65,6 +65,8 @@ interface Box {
 
 export class AgentNotices {
   private readonly boxes = new Map<string, Box>()
+  /** Shut until `open`: after a start no turn is known yet, and a working agent would read as at rest. */
+  private shut = true
 
   constructor(private readonly deps: AgentNoticeDeps) {}
 
@@ -75,6 +77,12 @@ export class AgentNotices {
     this.arm(notice.to, box, NOTICE_GATHER_MS)
   }
 
+  /** The panes are back and their turns known: what was posted so far goes out. */
+  open(): void {
+    this.shut = false
+    for (const [id, box] of this.boxes) if (box.waiting.length > 0) this.arm(id, box, NOTICE_GATHER_MS)
+  }
+
   /** The agent learned it another way before it went out. */
   withdraw(to: string, key: string): void {
     const box = this.boxes.get(to)
@@ -82,7 +90,7 @@ export class AgentNotices {
   }
 
   private arm(id: string, box: Box, ms: number): void {
-    if (box.armed) return
+    if (this.shut || box.armed) return
     box.armed = true
     this.deps.setTimer(() => {
       box.armed = false

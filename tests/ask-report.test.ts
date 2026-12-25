@@ -57,6 +57,7 @@ describe('a message from Cookrew to an agent', () => {
       setTimer: (fn, ms) => setTimeout(fn, ms),
       now: () => Date.now()
     })
+    notices.open()
   })
   afterEach(() => vi.useRealTimers())
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -105,6 +106,16 @@ describe('a message from Cookrew to an agent', () => {
     await pass(NOTICE_GATHER_MS)
     expect(undelivered).toHaveBeenCalledTimes(2)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('holds everything until the panes are back after a start, then sends it', async () => {
+    const early = new AgentNotices({ exists: () => true, atRest: () => true, send: async (_id, text) => (sent.push(text), 'sent'), setTimer: (fn, ms) => setTimeout(fn, ms), now: () => Date.now() })
+    early.post({ to: 'a', key: '1', text: 'one' })
+    await pass(5 * 60_000)
+    expect(sent).toEqual([])
+    early.open()
+    await pass(NOTICE_GATHER_MS)
+    expect(sent).toEqual(['one'])
   })
 
   it('is not sent while the person took the box or the pane asks for a password: nothing was typed', () => {
