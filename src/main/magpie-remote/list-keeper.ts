@@ -8,7 +8,7 @@ import { ownModels } from './own-models'
  * Magpie asks a source for its list every few seconds and means it to be cheap: the list has an
  * ETag and an unchanged one is a 304 of no bytes. Over the seal that question was dropped, so
  * every ask was the whole list; and one with nothing of that computer's own reads as a failure to
- * Magpie, which then asks again without end (2026-12-25: every 8 s, megabytes a time, on the
+ * Magpie, which then asks again without end (2026-12-25: every 8 s, whole each time, on the
  * relay line everything else to that computer and to this one shares).
  *
  * So the last whole answer is kept here, and the far end is only asked whether it still holds

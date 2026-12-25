@@ -273,7 +273,7 @@ describe('B’s model list on its way to A’s Magpie', () => {
 })
 
 // 2026-12-25: a computer with no model of its own was asked for its whole list every 8 seconds,
-// megabytes a time on the relay line everything else shares, because an empty list reads as a
+// whole each time on the relay line everything else shares, because an empty list reads as a
 // failure to Magpie and its cheap question (If-None-Match) was dropped on the way.
 describe('B’s model list asked for over and over', () => {
   const ask = (headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${world.forwardPort}/peer/${B_PEER}/v1/models`, { headers })

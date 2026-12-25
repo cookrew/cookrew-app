@@ -15,7 +15,7 @@ account were connected to its Magpie.
    not one, so every ask brought the whole list.
 2. Since 75503ab9e a computer's list comes without what it got from other computers, dropped at
    the asking end, after the download. A computer with nothing of its own then gives an empty list,
-   which Magpie takes for a failure and asks for again at once: every 8 s, megabytes a time, up to
+   which Magpie takes for a failure and asks for again at once: every 8 s, the whole list each time, up to
    416 times an hour.
 3. All of it crosses the relay, on a home line that carried about 100 KB/s at the time. A
    phone's request waits in the same line.
@@ -23,6 +23,13 @@ account were connected to its Magpie.
 The version installed there (0.8.323) also still had the forgotten screen lines of
 [2026-12-25](2026-12-25-everything-to-another-computer-slow-after-opening-its-screen.md), which
 fill the same line. How much of the traffic each of the two was has not been measured apart.
+
+**Corrected after the fix was live (0.8.330).** The lists were asked for without end, but they were
+probably not most of the bytes. With the fix on, 12 asks a minute cost next to nothing on the relay,
+and what still comes is bursts of 4 to 6 MB: model requests of 4.4 MB from another computer that uses
+this one's Magpie, each handed to Magpie as its burst ends. The bursts seen before the fix have that
+shape too, and do not keep the 8 s beat of the asks. So the cause above is a real waste that is gone,
+and not shown to be what timed the phone out.
 
 ## Why nothing caught it
 
@@ -52,5 +59,6 @@ not seen; the Cookrew being replaced is the likely one.
 ## Still open
 
 - Bulk and small requests share the relay line in the order they came: a large model request from
-  another computer still goes ahead of a phone's prompt.
+  another computer still goes ahead of a phone's prompt. This is the first suspect if it is seen again;
+  how long a prompt waits behind one has not been measured.
 - The 304 needs this version at both ends; until the other computer has it, the longer waits hold.
