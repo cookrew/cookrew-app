@@ -41,7 +41,9 @@ type FleetAgent struct {
 	// Failure is why its last turn failed, while it rests on it (shared/fleet.ts · failure).
 	Failure *source.TurnFailure `json:"failure,omitempty"`
 	// GoesOnAt, beside a failure, is when its own schedule wakes it (shared/fleet.ts · goesOnAt); nil when nothing will.
-	GoesOnAt    *float64          `json:"goesOnAt,omitempty"`
+	GoesOnAt *float64 `json:"goesOnAt,omitempty"`
+	// Stopped is a last turn its person stopped, while it rests on it (shared/fleet.ts · stopped).
+	Stopped     bool              `json:"stopped,omitempty"`
 	Attachments []FleetAttachment `json:"attachments"`
 	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
 	MadeBy string `json:"madeBy,omitempty"`
@@ -297,6 +299,14 @@ func InkStatus(phase string) string {
 // StatusWord is the word under a face (ink-status.ts · WORD_OF).
 func StatusWord(status string) string {
 	return map[string]string{"idle": "resting", "working": "working", "waiting": "needs you", "failed": "failed", "done": "done", "offline": "offline"}[status]
+}
+
+// agentWord is an agent's state in a word: "stopped", not "done", over a turn its person stopped.
+func agentWord(a FleetAgent, status string) string {
+	if a.Stopped && status == "done" {
+		return "stopped"
+	}
+	return StatusWord(status)
 }
 
 // statusRank is ink-status.ts · STATUS_RANK: what wants the owner first.

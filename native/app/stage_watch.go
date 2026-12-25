@@ -251,7 +251,7 @@ func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status strin
 		ui.Text(c, dir).Font(Mono).FontSize(size).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
 		return
 	}
-	word, tone := s.shownWord(a.ID, status, StatusWord(status))
+	word, tone := s.shownWord(a.ID, status, agentWord(*a, status))
 	col := k.InkSoft
 	switch tone {
 	case "delegating":

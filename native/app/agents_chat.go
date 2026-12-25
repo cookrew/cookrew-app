@@ -876,7 +876,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	row.Children(func() {
 		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), size, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			word, tone := s.shownWord(a.ID, status, agentWord(a, status))
 			if watching {
 				word, tone = s.chatWatchWords(a)
 			}

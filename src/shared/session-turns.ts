@@ -14,7 +14,7 @@ import type { TurnRecord } from './turn'
 /** Longest reply text carried into a TurnRecord (head kept). */
 const MAX_REPLY_CHARS = 4000
 
-const INTERRUPTED = '[Request interrupted'
+export const INTERRUPTED = '[Request interrupted'
 
 /** A slash command as Claude Code writes it into its session file. */
 export interface SlashCommand {
@@ -199,7 +199,7 @@ interface ContentBlock {
  * by user]", with " for tool use" when a tool's menu was refused (measured on
  * 2.1.316, Esc on a question and on a permission).
  */
-function stoppedByOwner(entry: PromptEntryLike): boolean {
+export function stoppedByOwner(entry: PromptEntryLike): boolean {
   if (entry.type !== 'user' || entry.isMeta === true) return false
   const content = entry.message?.content
   const words = Array.isArray(content) ? (content as ContentBlock[]).find((b) => b?.type === 'text')?.text : content

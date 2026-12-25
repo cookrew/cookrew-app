@@ -128,7 +128,7 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, fe
 	}
 	total := len(heroAgents(feed))
 	status, watching := s.chatBlockStatus(a)
-	word, _ := s.shownWord(a.ID, status, StatusWord(status))
+	word, _ := s.shownWord(a.ID, status, agentWord(a, status))
 	if watching {
 		word, _ = s.chatWatchWords(a)
 	}

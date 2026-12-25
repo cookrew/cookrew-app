@@ -13,6 +13,7 @@ import type { AgentPhase } from '../../shared/fleet'
 import type { TerminalNodeData } from '../../shared/model'
 import { isClaudeCommand } from '../../shared/claude-fork'
 import { loopStateOf } from '../agent-sleep-evidence'
+import { INTERRUPTED, stoppedByOwner } from '../../shared/session-turns'
 import { claudeWatchFile } from '../claude-fork'
 import type { StreamService } from '../stream-service'
 import { readFileTail } from '../stream-finality'
@@ -29,6 +30,8 @@ export interface LastSaid {
   readonly failure?: TurnFailure
   /** After a failure: when the agent's own schedule wakes it again, 0 for a schedule with no known moment; absent when nothing will. */
   readonly goesOnAt?: number
+  /** Its person stopped the turn after it: the message is what it had said by then, not its answer. */
+  readonly stopped?: true
 }
 
 /** How long a running turn's words may lag. */
@@ -62,6 +65,7 @@ export function claudeLastSaid(chunk: string, now: number = Date.now()): LastSai
   const rows = chunk.split('\n')
   // A model error is the last message, unless the turn's answer had finished before it (session-turns.ts reads it so).
   let failed: LastSaid | null = null
+  let stopped: Pick<LastSaid, 'stopped'> = {}
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     // Only these two kinds carry a message; the check spares parsing the large tool rows between them.
     if (!rows[i].includes('"text"') && !rows[i].includes('"type":"user"')) continue
@@ -78,7 +82,7 @@ export function claudeLastSaid(chunk: string, now: number = Date.now()): LastSai
     if (!Number.isFinite(at) || text === 'No response requested.') continue
     if (row.type === 'assistant' && firstRealLine(text) !== '') {
       if (failed !== null && row.message?.stop_reason !== 'end_turn') return failed
-      if (!endedOnModelError(row)) return { at, text: text.slice(0, TEXT_MAX) }
+      if (!endedOnModelError(row)) return { at, text: text.slice(0, TEXT_MAX), ...stopped }
       const loop = loopStateOf(rows, now)
       const goesOnAt = loop.wakeAt !== null && loop.wakeAt > at ? loop.wakeAt : loop.cronArmed ? 0 : undefined
       failed = { at, text: text.slice(0, TEXT_MAX), failure: modelFailureOf(row), ...(goesOnAt !== undefined ? { goesOnAt } : {}) }
@@ -86,7 +90,8 @@ export function claudeLastSaid(chunk: string, now: number = Date.now()): LastSai
     }
     if (failed !== null && row.type === 'user' && promptLine(text) !== '') return failed
     // A background notice, a slash command and an interrupt are no one's message (lines.ts · promptLine).
-    if (row.type === 'user' && promptLine(text) !== '') return { at, text: text.slice(0, TEXT_MAX), prompt: true }
+    if (row.type === 'user' && promptLine(text) !== '') return { at, text: text.slice(0, TEXT_MAX), prompt: true, ...stopped }
+    if (stoppedByOwner(row)) stopped = { stopped: true }
   }
   return failed
 }
@@ -132,12 +137,12 @@ async function saidFurtherBack(file: string): Promise<LastSaid | null> {
   }
 }
 
-/** Whether nothing was said in what a transcript grew by since it was `from` bytes long. */
+/** Whether nothing was said, and no turn stopped, in what a transcript grew by since it was `from` bytes long. */
 async function silentSince(file: string, from: number, size: number): Promise<boolean> {
   if (from <= 0 || size <= from) return false
   const grown = await readFileTail(file, size - from + 1, size)
   // One byte early: without the line's end there, the last read stopped inside a row.
-  return grown !== null && grown.text.startsWith('\n') && claudeLastSaid(grown.text) === null
+  return grown !== null && grown.text.startsWith('\n') && claudeLastSaid(grown.text) === null && !grown.text.includes(INTERRUPTED)
 }
 
 /** A joined reply's last paragraph: the harnesses read through the stream do not part a turn's messages. */
@@ -203,7 +208,7 @@ export function createLastSaidBook(read: (node: TerminalNodeData) => Promise<Las
         try {
           const said = await read(node)
           const before = held.get(id)
-          if (said !== null && (before === undefined || before.at !== said.at || before.text !== said.text)) {
+          if (said !== null && (before === undefined || before.at !== said.at || before.text !== said.text || before.stopped !== said.stopped)) {
             held = new Map(held).set(id, said)
             for (const listener of listeners) listener()
           }
