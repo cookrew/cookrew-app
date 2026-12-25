@@ -52,6 +52,10 @@ type Client struct {
 	// guest routes take no such query (room-guest-routes.ts · MEMBER_VIEW_ROUTES), and
 	// who has no use for the owner's route frames.
 	NoRouteSchema bool
+	// PlainRefusals: a refusal that carries the machine's own words reads as those words and
+	// nothing after them (HTTPError.Plain). The desktop's own window, whose channels said a
+	// refusal so before its operations were asked through the machine's routes.
+	PlainRefusals bool
 
 	mu    sync.RWMutex
 	scope Scope
@@ -172,17 +176,30 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 type HTTPError struct {
 	Status int
 	Body   string
+	// Plain: where the machine said why in its own words, Error is those words alone
+	// (Client.PlainRefusals).
+	Plain bool
 }
 
 // Error is what a person can read, since the app shows it as it is ("Could not load the
 // roster: …"): the server's own words ({"error": …} or {"message": …}), a short plain body,
 // or the status in words, with the status after it. Never the JSON or an HTML page.
 func (e *HTTPError) Error() string {
+	if words, own := e.words(); e.Plain && own {
+		return words
+	}
 	return fmt.Sprintf("%s (%d)", e.Message(), e.Status)
 }
 
 // Message is the answer's words without the status.
 func (e *HTTPError) Message() string {
+	words, _ := e.words()
+	return words
+}
+
+// words is the answer's words, and whether they are the machine's own (its body said them)
+// rather than the status read aloud.
+func (e *HTTPError) words() (string, bool) {
 	body := strings.TrimSpace(e.Body)
 	var said struct {
 		Error   any    `json:"error"`
@@ -190,30 +207,30 @@ func (e *HTTPError) Message() string {
 	}
 	if strings.HasPrefix(body, "{") && json.Unmarshal([]byte(body), &said) == nil {
 		if text, ok := said.Error.(string); ok && strings.TrimSpace(text) != "" {
-			return strings.TrimSpace(text)
+			return strings.TrimSpace(text), true
 		}
 		if strings.TrimSpace(said.Message) != "" {
-			return strings.TrimSpace(said.Message)
+			return strings.TrimSpace(said.Message), true
 		}
 	} else if body != "" && len(body) <= 200 && !strings.HasPrefix(body, "<") && !strings.ContainsAny(body, "\n{") {
-		return body
+		return body, true
 	}
 	switch {
 	case e.Status == http.StatusUnauthorized:
-		return "Not signed in"
+		return "Not signed in", false
 	case e.Status == http.StatusForbidden:
-		return "Not allowed"
+		return "Not allowed", false
 	case e.Status == http.StatusNotFound:
-		return "Not found"
+		return "Not found", false
 	case e.Status == http.StatusTooManyRequests:
-		return "Too many tries; wait a moment"
+		return "Too many tries; wait a moment", false
 	case e.Status >= 500:
-		return "The machine could not answer"
+		return "The machine could not answer", false
 	}
 	if text := http.StatusText(e.Status); text != "" {
-		return text
+		return text, false
 	}
-	return "Unexpected answer"
+	return "Unexpected answer", false
 }
 
 // Do sends a JSON request and decodes a JSON answer into out (when non-nil).
@@ -237,7 +254,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), Plain: c.PlainRefusals}
 	}
 	if out == nil {
 		io.Copy(io.Discard, res.Body)
@@ -259,7 +276,7 @@ func (c *Client) Bytes(ctx context.Context, path string) ([]byte, error) {
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), Plain: c.PlainRefusals}
 	}
 	return io.ReadAll(io.LimitReader(res.Body, 16<<20))
 }

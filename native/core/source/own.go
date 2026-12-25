@@ -88,6 +88,8 @@ func (o *Owner) OwnDoor() http.RoundTripper { return OwnTransport{o} }
 func ownMachine(o *Owner) *Remote {
 	client := api.NewConsole(nil)
 	client.HTTP = &http.Client{Transport: OwnTransport{o}}
+	// A refusal reads in the window as it did by its channel: the machine's words, no status after them.
+	client.PlainRefusals = true
 	client.Enter(api.Scope{Base: OwnBase})
 	return &Remote{API: client, BodyMax: GuestBodyMax}
 }

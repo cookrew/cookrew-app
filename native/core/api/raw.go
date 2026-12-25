@@ -24,7 +24,7 @@ func (c *Client) Raw(ctx context.Context, method, path, contentType string, body
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return nil, "", &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+		return nil, "", &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), Plain: c.PlainRefusals}
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
 	return b, res.Header.Get("Content-Type"), err

@@ -117,9 +117,10 @@ func TestSharedOperationGoesThroughTheOwnDoor(t *testing.T) {
 	if err != nil || len(strays) != 1 || strays[0].Session != "s1" || strays[0].Name != "Left behind" || !strays[0].Proved {
 		t.Fatalf("the strays through the door: %+v %v", strays, err)
 	}
-	// A refusal reads as the machine's words, as it does from every other door.
+	// A refusal reads in the window as its channel said it: the machine's words, and no
+	// status after them (api.Client.PlainRefusals).
 	err = o.OpenLane(ctx, "t1", "side")
-	if err == nil || err.Error() != "/tmp is not in a git repo (400)" {
+	if err == nil || err.Error() != "/tmp is not in a git repo" {
 		t.Fatalf("a refusal through the door: %v", err)
 	}
 	asks := d.asks()

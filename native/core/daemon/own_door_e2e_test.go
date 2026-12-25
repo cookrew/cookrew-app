@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -181,14 +180,11 @@ func viaChannel[T any](t *testing.T, ctx context.Context, owner *source.Owner, c
 	return out, json.Unmarshal(raw, &out)
 }
 
-// errWords is an error's words without the status a route's refusal carries after them.
+// errWords is an error as a person reads it: through the door a refusal is the machine's
+// words alone, as its channel said them.
 func errWords(err error) string {
 	if err == nil {
 		return ""
-	}
-	var he *api.HTTPError
-	if errors.As(err, &he) {
-		return he.Message()
 	}
 	return err.Error()
 }
