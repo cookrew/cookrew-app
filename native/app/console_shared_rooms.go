@@ -14,11 +14,7 @@ import (
 
 // consoleSharedRoomsShow reads the rooms while the devices page shows (p7RoomsShow's minute).
 func (a *ConsoleApp) consoleSharedRoomsShow(showing bool) {
-	st := &a.devices
-	if st.Rooms == nil && a.C != nil {
-		st.Rooms = a.phoneRooms()
-	}
-	st.p7RoomsShow(showing)
+	a.devices.p7RoomsShow(showing)
 }
 
 // consoleLandingShared is the rooms the card lists: shared with this account and open, less the one

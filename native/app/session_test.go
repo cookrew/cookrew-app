@@ -133,7 +133,6 @@ const (
 	todoRoomAccount = "TODO: a member's room on the console drops the account's avatar and its rows"
 	todoRoomKept    = "TODO: a member's room keeps its reads by its own road (newMemberReads)"
 	todoPageCode    = "TODO: a machine's own page keeps no connect code (it has no machine id to keep it under)"
-	todoDevicesLazy = "TODO: the Devices level takes these as it first draws (console_pages.go, console_shared_rooms.go)"
 )
 
 // sessionDoors is every way into a machine there is.
@@ -189,7 +188,6 @@ var sessionGaps = map[string]map[string]string{
 		"PickFiles": gapDevices, "PickFolder": gapDevices, "PickToSend": gapDevices, "Ear": gapDevices,
 		"RunKept": gapDevices, "KeptOfMachines": gapDevices, "OpenMachineAt": gapDevices, "MoreMachines": gapDevices, "OpenRoom": gapDevices,
 		"Fullscreen": gapDevices,
-		"Account":    todoDevicesLazy, "Rooms": todoDevicesLazy,
 	},
 }
 

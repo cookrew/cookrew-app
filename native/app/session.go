@@ -191,6 +191,8 @@ func (h *Host) Wire(st *Store, d Door) {
 		st.OnConsole = true
 		st.OpenMachine = h.OpenMachine
 		st.Clouds, st.Kept = h.Clouds, h.Kept
+		// Its bar wears the account's face, and its landing card lists the rooms shared with it.
+		st.ConsoleAccount, st.Rooms = h.Account, h.Rooms
 	}
 }
 
