@@ -75,6 +75,7 @@ import {
 } from './mobile-identity-routes'
 import { companionAccount } from './companion-account'
 import { RELAY_MARKER } from './relay-base'
+import { createOwnerDoor, fromOwnerDoor, type OwnerDoor } from './owner-door'
 import { isSealPath, routeSeal, type SealTerminus } from './canvas-seal-terminus'
 import { takeRelayDevice, type RelayDevice } from './relay-device'
 import { certFingerprint, reachAnswer, reachCard, type PublishState } from './reach'
@@ -105,6 +106,23 @@ const levelsOptions = (deps: MobileServerDeps): FleetMountOptions => ({
 
 /** The deps the companion server was started with: the window's zoom fleet feed shares its fleet service. */
 let levelsDeps: MobileServerDeps | null = null
+
+/**
+ * The owner's own door (owner-door.ts): this server's handler for the owner's
+ * window, in process. Null until the server starts; the window is told so (503)
+ * rather than left waiting.
+ */
+let ownerDoor: OwnerDoor | null = null
+
+/** One request of the owner's window, answered by the handler every listener runs. */
+export function ownerDoorFetch(request: Request): Promise<Response> {
+  if (ownerDoor === null) {
+    return Promise.resolve(
+      new Response(JSON.stringify({ error: 'starting' }), { status: 503, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+    )
+  }
+  return ownerDoor.handle(request)
+}
 
 /**
  * This desktop's fleet service — the one the companion's /api/fleet routes
@@ -481,6 +499,10 @@ export function startMobileServer(deps: MobileServerDeps): void {
   const attachUpgrade = (server: http.Server | https.Server): void => {
     server.on('upgrade', (request, socket, head) => handleUpgrade(deps, request, socket, head))
   }
+
+  // The owner's own door: the same handler on a server that never listens (owner-door.ts).
+  // First, so the owner's window is answered whether or not a port could be bound.
+  ownerDoor = createOwnerDoor(http.createServer(requestHandler))
 
   // Plain HTTP: fine for the Mac's own localhost (a secure context) and as a
   // no-mic fallback on the LAN.
@@ -1579,7 +1601,11 @@ export async function handle(
     // v3 (V3-21): the decision, not the tokens. mobile-api keeps `pairingToken`
     // to know a gate exists at all; whether THIS credential opens it is asked
     // here, so the root-only-on-admission rule cannot be re-derived there.
+    // THE OWNER'S OWN DOOR NEEDS NO TOKEN (owner-door.ts): a request that came through it
+    // came down the owner link, which nothing else can reach. Answered here, in the one
+    // gate every route below asks, so the owner's window is the owner on all of them.
     companionGate: (presented: string | null) =>
+      fromOwnerDoor(request) ||
       companionGate(
         presented,
         (candidate) => deps.identity?.admitted.deviceFor(candidate) ?? null,

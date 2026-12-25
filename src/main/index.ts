@@ -110,6 +110,7 @@ import type { UiCommandEvent } from '../shared/sous-ui'
 import { EventEmitter } from 'node:events'
 import {
   cachedTailnet,
+  ownerDoorFetch,
   startMobileServer,
   localFleetService,
   mobileUrls,
@@ -444,6 +445,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
+import { OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, ownerDoorPathOf } from './owner-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -12407,6 +12409,23 @@ function registerIpc(handlers: RestoreHandlers): void {
       return
     }
     void answerGuestFetch(roomDoor, checked, port1)
+  })
+  // THIS MACHINE, THROUGH THE DOOR EVERY OTHER DEVICE USES (owner-door.ts; owner 2026-12-25): the native
+  // window's calls of this machine's own HTTP API, answered in process by the handler the listeners run,
+  // each on a fresh port as the guest's are. The owner window's top frame only; it needs no token, and no
+  // lock stands in its way (the window's own lock screen covers what the answers draw, as for the channels).
+  ipcMain.on(OWNER_DOOR_CHANNEL, (event, ask: unknown, nonce: unknown) => {
+    if (!ownerFrame(event)) return
+    if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
+    const checked = parseGuestFetchAsk(ask, (url) => ownerDoorPathOf(url) !== null)
+    const { port1, port2 } = new MessageChannelMain()
+    event.sender.postMessage(OWNER_DOOR_PORT, { nonce }, [port2])
+    if (checked === null) {
+      port1.postMessage({ t: 'error' })
+      port1.close()
+      return
+    }
+    void answerGuestFetch({ handle: ownerDoorFetch }, checked, port1)
   })
   // Owner acts, gated as the account's are: work in another machine from here, and this machine's one proof.
   // Full control of another machine is never handed out behind a locked screen.
