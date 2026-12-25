@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -188,6 +189,46 @@ func TestConsoleSignInToTheAccountsMachines(t *testing.T) {
 	if len(entered) == 0 || entered[len(entered)-1] != macID {
 		t.Fatalf("scope %v", entered)
 	}
+	// A machine that joined the account after the list was read (a sandbox opened the moment its
+	// order is ready) is found by one more read: the person is told about it, not that it is not theirs.
+	const late = "00000000-0000-8000-8000-0000000000aa"
+	reg.Mu.Lock()
+	reg.Desktops = append(reg.Desktops, map[string]any{"id": late, "name": "Sandbox 1", "online": false})
+	reg.Mu.Unlock()
+	p.c.Runtime.Open(late, "", "", "")
+	waitFor(t, "the late machine's own sentence", func() bool {
+		_, n := p.c.Runtime.State()
+		return viewOf(p).Kind == "devices" && n != ""
+	})
+	if _, n := p.c.Runtime.State(); n == NotYours || !strings.Contains(n, "Sandbox 1") {
+		t.Fatalf("a machine that joined after the list was read: %q", n)
+	}
+	// One that is up is gone into, with no word about whose it is.
+	const lateUp = "00000000-0000-8000-8000-0000000000ab"
+	second := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": lateUp, "grant": "the-pass", "fleet": map[string]any{"machine": map[string]any{"id": lateUp, "name": "Sandbox 2"}, "workspaces": []any{}}, "gauges": gauges})
+	reg.Mu.Lock()
+	reg.Macs[lateUp] = second
+	reg.Desktops = append(reg.Desktops, map[string]any{"id": lateUp, "name": "Sandbox 2", "online": true, "appVersion": "0.6.9", "profile": map[string]any{"os": "linux"}})
+	reg.Mu.Unlock()
+	p.c.Runtime.Open(lateUp, "", "", "")
+	waitFor(t, "the late machine", func() bool { return viewOf(p).Kind == "machine" && viewOf(p).Machine == lateUp })
+	if _, n := p.c.Runtime.State(); n != "" {
+		t.Fatalf("going into a machine that joined late said %q", n)
+	}
+	// A list that cannot be read says nothing about whose a machine is.
+	SeekPause = 20 * time.Millisecond
+	reg.Mu.Lock()
+	reg.DesktopsDown = true
+	reg.Mu.Unlock()
+	p.c.Runtime.Open("00000000-0000-8000-8000-0000000000ac", "", "", "")
+	waitFor(t, "the list that failed", func() bool { return viewOf(p).Kind == "devices" })
+	if _, n := p.c.Runtime.State(); n == NotYours {
+		t.Fatal("a list that could not be read said the machine is not the account's")
+	}
+	reg.Mu.Lock()
+	reg.DesktopsDown = false
+	reg.Mu.Unlock()
+	p.c.Runtime.Leave()
 	// A machine that is not the account's is not entered.
 	p.c.Runtime.Open("00000000-0000-8000-8000-0000000000ff", "", "", "")
 	waitFor(t, "back", func() bool { _, n := p.c.Runtime.State(); return n == NotYours })
