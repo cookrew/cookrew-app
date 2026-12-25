@@ -222,6 +222,39 @@ func TestTheMenuSpeaksOfTheCardThatStands(t *testing.T) {
 	}
 }
 
+// A trial run is driven a line at a time (p8_drive.go): the standing card's full screen, the
+// pane hidden and shown, and back.
+func TestDriveWalksTheCardsForms(t *testing.T) {
+	s, _, settle := paneWorld(t, 1440)
+	drive := func(line, want string) {
+		t.Helper()
+		if got := s.Drive(line); got != want {
+			t.Fatalf("%s: %q, want %q", line, got, want)
+		}
+		settle()
+	}
+	drive("full", "")
+	if !s.browser.full || s.browser.id != "rr-browser" {
+		t.Fatalf("full: full screen %v of %q, want the pinned page's", s.browser.full, s.browser.id)
+	}
+	drive("full", "")
+	if s.browser.full {
+		t.Fatal("full again did not leave full screen")
+	}
+	drive("pane hide", "")
+	if s.pane.shown != "" {
+		t.Fatalf("pane hide left %q standing", s.pane.shown)
+	}
+	drive("full", "no artifact's card stands")
+	drive("pane show", "")
+	drive("item rr-note", "")
+	drive("back", "")
+	if s.item != "" || s.pane.shown != "rr-browser" {
+		t.Fatalf("back left item %q, shown %q", s.item, s.pane.shown)
+	}
+	drive("pane sideways", "pane hide | pane show")
+}
+
 // The line between the two drags the card's width; each keeps its least, and it is kept.
 func TestThePanesWidthIsThePersonsWithinBounds(t *testing.T) {
 	s, tt, settle := paneWorld(t, 1440)

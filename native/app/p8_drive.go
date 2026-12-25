@@ -27,7 +27,10 @@ import (
 //	type <text>            words to the open terminal, as its keys send them
 //	enter                  the Return key there
 //	stop <name>            the bar's devices / workspaces / agents / artifacts pill
-//	item <id>              an artifact's thumbnail pressed (its full view)
+//	item <id>              an artifact's Shelf row pressed (its card)
+//	full                   the standing card's full screen key; again leaves full screen
+//	pane <hide|show>       the pinned card beside the conversation, as its key and the edge's
+//	back                   the topmost thing open closes, as Cmd+W closes it
 //	screen                 what the open terminal shows, its lines joined by ⏎
 
 // Drive runs one line on the UI thread; it reports what it could not do.
@@ -124,11 +127,37 @@ func (s *Store) Drive(line string) string {
 		}
 		s.goStop(stop)
 	case "item":
-		// item <id>: an artifact opened in full, as its Shelf row does.
+		// item <id>: an artifact opened as its card, as its Shelf row does.
 		if strings.TrimSpace(arg) == "" {
 			return "item <id>"
 		}
 		s.openItem(strings.TrimSpace(arg))
+	case "full":
+		// full: the standing card's artifact alone over the window (art_full.go); again leaves it.
+		if s.browser.full {
+			s.browser.full = false
+			break
+		}
+		_, things, _ := s.itemDeck()
+		t, ok := things[s.paneShownID()]
+		if !ok {
+			return "no artifact's card stands"
+		}
+		s.goFull(itemBrowserCard(t, s.itemCard(t.ID)))
+	case "pane":
+		// pane hide | pane show: the pinned card beside the conversation (artifact_pane.go).
+		switch strings.TrimSpace(arg) {
+		case "hide":
+			s.foldPane(true)
+		case "show":
+			s.foldPane(false)
+		default:
+			return "pane hide | pane show"
+		}
+	case "back":
+		if !s.CmdW() {
+			return "nothing open"
+		}
 	case "feedback":
 		card := s.itemCard(s.item)
 		if card == nil || card.Artifact == nil || s.deskSrc() == nil {
