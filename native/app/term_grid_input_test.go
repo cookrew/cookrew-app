@@ -89,7 +89,7 @@ func TestGridMacBrowserKeys(t *testing.T) {
 	g, tt, sent := gridWorld(t, "hello world", "world")
 	_ = tt.Click("term")
 	tt.Frame()
-	tt.Key(ui.Ctrl, ui.KeyC) // ⌘C with nothing selected
+	tt.Key(ui.Ctrl, ui.KeyC)  // ⌘C with nothing selected
 	tt.Key(ui.Super, ui.KeyC) // ⌃C there, not the ⌘ itself
 	if got := sent("\x03"); got != "\x03" {
 		t.Fatalf("sent %q: ⌘C must not interrupt", got)
