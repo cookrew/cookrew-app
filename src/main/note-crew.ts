@@ -21,7 +21,7 @@ export interface NoteCrewDeps {
   readonly workspace: string
   /** The agent's latest turn activity, if this daemon has heard one. */
   readonly activity: (terminalId: string) => TerminalActivity | undefined
-  /** Whether its pane runs now. */
+  /** Whether a mirror of its pane is attached here. */
   readonly live: (terminalId: string) => boolean
   /** When its state last changed (ms), if known. */
   readonly since: (terminalId: string) => number | null
@@ -36,8 +36,12 @@ export function oneLine(text: string | null | undefined): string | null {
   return chars.length > NOTE_TEXT_MAX ? `${chars.slice(0, NOTE_TEXT_MAX - 1).join('')}…` : flat
 }
 
+/**
+ * Only an agent at rest can be offline (owner 12-06). A start drops every mirror and takes them up as
+ * cards are opened: three agents at work in herdr read "offline" on the sheet for half an hour after an
+ * update (2026-12-25), beside the lines they held.
+ */
 export function noteState(activity: TerminalActivity | undefined, live: boolean): NoteAgent['state'] {
-  if (!live) return 'offline'
   switch (activity?.phase) {
     case 'waiting':
       return 'waiting'
@@ -46,7 +50,7 @@ export function noteState(activity: TerminalActivity | undefined, live: boolean)
     case 'replied':
       return 'replied'
     default:
-      return 'idle'
+      return live ? 'idle' : 'offline'
   }
 }
 
@@ -68,18 +72,18 @@ export function noteCrew(terminals: readonly TerminalNodeData[], deps: NoteCrewD
     .filter((node) => node.command.trim() !== '' && !node.servedSession)
     .map((node) => {
       const activity = deps.activity(node.id)
-      const live = deps.live(node.id)
+      const state = noteState(activity, deps.live(node.id))
       return {
         name: boardName(node.name),
-        state: noteState(activity, live),
+        state,
         harness: node.preset,
         role: node.role,
         orch: node.orch,
         workspace: deps.workspace,
         turns: activity?.turnCount ?? 0,
         since: deps.since(node.id),
-        tail: live ? tailOf(activity) : null,
-        ask: live ? askOf(activity) : null
+        tail: state === 'offline' ? null : tailOf(activity),
+        ask: askOf(activity)
       }
     })
 }
