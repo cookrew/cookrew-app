@@ -275,6 +275,12 @@ describe('the apps page', () => {
         expect(html, `${path} ${app.id}`).toContain(`cookrew browser fill &quot;${app.card}&quot;`)
       }
     }
+    const { PRESETS } = await import('../note-site/play/presets.mjs')
+    for (const game of PRESETS) for (const path of ['apps.html', 'zh/apps.html']) {
+      expect(text(files, path)).toContain(`id="play-${game.id}"`)
+      expect(text(files, path)).toContain(game.prompt)
+    }
+    expect(text(files, 'zh/apps.html')).toContain('href="https://cookrew.dev/play/agents.txt"')
     expect(text(files, 'apps.html')).toContain('<link rel="canonical" href="https://cookrew.dev/apps">')
     expect(text(files, 'zh/apps.html')).toContain('<link rel="canonical" href="https://cookrew.dev/zh/apps">')
     expect(text(files, 'index.html')).toContain('href="/apps"')

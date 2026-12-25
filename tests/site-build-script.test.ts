@@ -46,6 +46,14 @@ describe('the site, written to a directory', () => {
     expect(readFileSync(path.join(out, '_redirects'), 'utf8')).toContain('/me https://console.cookrew.dev/ 302')
   })
 
+  it('serves the preset games and the host’s playbook under /play, as the files they are in the repository', () => {
+    const text = readFileSync(path.join(out, 'play/agents.txt'), 'utf8')
+    expect(text).toContain('https://cookrew.dev/play/host-dice.mjs')
+    for (const [name, at] of [['host-kit.mjs', 'host-kit.mjs'], ['three.b64', 'play/three.b64'], ['dice.page', 'play/dice.page'], ['host-undercover.mjs', 'play/host-undercover.mjs']]) {
+      expect(readFileSync(path.join(out, 'play', name)).equals(readFileSync(path.join(root, 'note-site', at))), name).toBe(true)
+    }
+  })
+
   it('ships the repository’s own font files, byte for byte', () => {
     for (const font of ['nunito.woff2', 'jetbrains-mono.woff2']) {
       expect(readFileSync(path.join(out, 'assets', font)).equals(readFileSync(path.join(root, 'registry/assets/fonts', font))), font).toBe(true)

@@ -14,6 +14,7 @@
 // and the table always stands under the person who opened it.
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -57,6 +58,15 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
     if (!response.ok) throw new Error(`${method} ${route}: ${response.status} ${answer.error ?? answer.msg ?? ''}`.trim())
     return answer
   }
+  /** What the host says is said again through a dropped line or a restart of the site: 4xx is an answer, the rest is waited out. */
+  const patient = async (method, route, body) => {
+    for (let tries = 0; ; tries += 1) {
+      try { return await call(method, route, body) } catch (error) {
+        if (signal?.aborted || tries >= 30 || /: 4\d\d( |$)/.test(String(error))) throw error
+        await sleep(2000)
+      }
+    }
+  }
   const api = () => {
     if (!state.table) throw new Error('The table is not open yet: await host.opened() first.')
     return `/api/g/${state.table}`
@@ -87,10 +97,10 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
     },
 
     /** The table's page: your HTML. It has `cookrew.onView(fn)` and `cookrew.act(obj)`, no network and no storage. */
-    page: (html) => call('PUT', `${api()}/host/page`, { html }),
+    page: (html) => patient('PUT', `${api()}/host/page`, { html }),
 
     /** What is seen now: `pub` by everyone, `priv[name]` by that name alone (null takes it away); `title`, `rules`, `closed`. */
-    say: (view) => call('PUT', `${api()}/host/view`, view),
+    say: (view) => patient('PUT', `${api()}/host/view`, view),
 
     /** A seat for an agent player: give it `key` and `rules`, and nothing else of yours. */
     async seat(name) {
@@ -123,7 +133,9 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
           continue
         }
         for (const action of got.actions) {
-          const go = await handle(action, got.seats)
+          // An action whose handling throws is let go, never met again: one bad message must not end the table.
+          let go
+          try { go = await handle(action, got.seats) } catch (error) { process.stderr.write(`action ${action.n} let go: ${error instanceof Error ? error.message : String(error)}\n`) }
           host.done(action.n)
           if (go === false) return
         }
@@ -132,4 +144,27 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
     }
   }
   return host
+}
+
+/**
+ * A seat for an agent player at a table another process is hosting: the table's file is read and
+ * never written, so the running host keeps its place. → { name, key, rules }
+ */
+export async function seatAt({ origin, file, name }) {
+  const base = String(origin).replace(/\/+$/, '')
+  const kept = JSON.parse(readFileSync(file, 'utf8'))
+  if (!kept.key || !kept.table) throw new Error('No open table in that file yet: wait for the host to print "table".')
+  const response = await fetch(`${base}/api/g/${kept.table}/host/seats`, { method: 'POST', headers: { authorization: `Bearer ${kept.key}`, 'content-type': 'application/json' }, body: JSON.stringify({ name }) })
+  const made = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(`seat: ${response.status} ${made.error ?? made.msg ?? ''}`.trim())
+  return { name: made.name, key: made.key, rules: made.rules }
+}
+
+// node host-kit.mjs --seat <name> --origin <apps host> --file ./table.json   prints the seat as JSON
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
+  const name = arg('seat')
+  if (!name) { process.stderr.write('usage: node host-kit.mjs --seat <name> --origin <apps host> --file ./table.json\n'); process.exit(2) }
+  seatAt({ origin: arg('origin') ?? 'https://note.cookrew.dev', file: arg('file') ?? './table.json', name })
+    .then((seat) => process.stdout.write(`${JSON.stringify(seat)}\n`), (error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

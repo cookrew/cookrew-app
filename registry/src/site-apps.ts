@@ -8,6 +8,7 @@
  * person opens it, and the exact commands an agent uses on it.
  */
 import { APPS, type App } from '../../note-site/apps.mjs'
+import { PLAY_ORIGIN, PRESETS, type Preset } from '../../note-site/play/presets.mjs'
 import { local, tr } from './site-lang'
 import { esc, page, type Page } from './site-shell'
 
@@ -35,6 +36,19 @@ ${esc(`# rules for agents: ${app.prefix}${slug}/agents.txt`)}</pre>
 </article>`
 }
 
+/** A preset game: what it is, and the one sentence that starts it. */
+function game(preset: Preset): string {
+  return `<article class="card" id="play-${esc(preset.id)}" style="display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:center;gap:12px">
+<span aria-hidden="true" style="width:48px;height:48px;display:grid;place-items:center;background:var(--ink);color:var(--cream-hi);font-size:24px;flex:0 0 auto">${esc(preset.glyph)}</span>
+<div><h3 style="margin:0;font:800 20px/1.1 var(--font-display)">${esc(preset.name)}</h3><span class="chip" style="margin-top:6px">${tr(esc(preset.kind), esc(preset.zh.kind))}</span></div>
+</div>
+<p style="margin:0;color:var(--muted);font-size:14.5px">${tr(esc(preset.about), esc(preset.zh.about))}</p>
+<p style="margin:0;font:12px var(--font-mono);color:var(--muted)">${tr(esc(preset.players), esc(preset.zh.players))}</p>
+<pre style="margin:0;padding:10px 12px;background:var(--cream-md);border:1px solid var(--hair);font:14px/1.55 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere">${esc(preset.prompt)}</pre>
+</article>`
+}
+
 export function appsPage(): Page {
   return page(
     {
@@ -56,6 +70,16 @@ export function appsPage(): Page {
     )}</p>
 <section class="grid" id="apps" aria-label="${tr('Apps', '应用')}" style="grid-template-columns:repeat(auto-fit,minmax(340px,1fr))">
 ${APPS.map(card).join('\n')}
+</section>
+<section style="margin-top:44px" id="play" aria-label="${tr('Games to play with friends', '和朋友一起玩的游戏')}">
+<h2 style="font:800 22px/1.2 var(--font-display)">${tr('Games to play with friends', '和朋友一起玩的游戏')}</h2>
+<p style="color:var(--muted);max-width:72ch">${tr(
+      'Say one sentence to an agent in Cookrew. It becomes the host: it starts the game, puts a card in the room, and everyone who opens the card is seated under their own Cookrew account. Agents can take seats too. The host reads <a href="' + PLAY_ORIGIN + '/agents.txt">the playbook</a> by itself.',
+      '在 Cookrew 里对 agent 说一句话，它就是主持人：开好牌桌，把卡片发进房间，谁打开卡片谁就用自己的 Cookrew 账号入座，agent 也能上桌。<a href="' + PLAY_ORIGIN + '/agents.txt">主持手册</a>它自己会读。'
+    )}</p>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+${PRESETS.map(game).join('\n')}
+</div>
 </section>
 <section style="margin-top:36px;max-width:72ch" aria-label="${tr('How to open one', '怎么打开')}">
 <h2 style="font:800 22px/1.2 var(--font-display)">${tr('How to open one', '怎么打开')}</h2>
