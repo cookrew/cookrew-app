@@ -19,6 +19,17 @@ export interface StorageGcWorker {
 export type StorageGcWorkerSpawn = (file: string) => StorageGcWorker
 
 /**
+ * The sweep's own thread, which ends without Node closing descriptors for it.
+ *
+ * Node closes, when a worker ends, each descriptor the worker opened and did not close.
+ * The sweep closes what it opens, so that saves nothing here; and on a Node whose list
+ * of them is wrong it closes a number that something else in the daemon holds by then
+ * (postmortem/2026-12-25-daemon-killed-half-a-minute-after-its-first-start.md).
+ */
+export const spawnStorageGcWorker: StorageGcWorkerSpawn = (file) =>
+  new Worker(file, { trackUnmanagedFds: false }) as StorageGcWorker
+
+/**
  * Run the disk sweep away from Electron's main thread.
  *
  * The live store is large enough that scanning saved session sidecars can take
@@ -29,7 +40,7 @@ export type StorageGcWorkerSpawn = (file: string) => StorageGcWorker
 export function sweepStorageInWorker(
   workerFile: string,
   options: SweepOptions = {},
-  spawn: StorageGcWorkerSpawn = (file) => new Worker(file) as StorageGcWorker
+  spawn: StorageGcWorkerSpawn = spawnStorageGcWorker
 ): Promise<SweepResult> {
   return new Promise((resolve, reject) => {
     let settled = false
