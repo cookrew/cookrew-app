@@ -196,9 +196,12 @@ for (const file of binaries) {
     const m = /cmd LC_BUILD_VERSION[\s\S]*?^\s*minos (\S+)/m.exec(cmd) ?? /cmd LC_VERSION_MIN_MACOSX[\s\S]*?^\s*version (\S+)/m.exec(cmd)
     return m ? [m[1]] : []
   })
+  // The SDK it was linked with: AppKit draws a window's title bar and buttons by it, so a
+  // build on another image is another look (0.8.315, made on macOS 15: 15.5, not 26.5).
+  const sdks = [...new Set([...load.matchAll(/cmd LC_BUILD_VERSION[\s\S]*?^\s*sdk (\S+)/gm)].map((m) => m[1]))].join(', ')
   const newest = minos.sort((a, b) => version(b) - version(a))[0]
   if (newest && version(newest) > version(floor)) fail(`${name} loads on macOS ${floor}`, `it is built for macOS ${newest}`)
-  else pass(`${name} loads on macOS ${floor} (built for ${newest ?? 'any'})`)
+  else pass(`${name} loads on macOS ${floor} (built for ${newest ?? 'any'}, SDK ${sdks || 'not said'})`)
   const archs = execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8' }).trim().split(/\s+/)
   const missing = appArchs.filter((a) => !archs.includes(a))
   if (missing.length) fail(`${name} runs on ${appArchs.join(', ')}`, `it holds ${archs.join(', ')}`)

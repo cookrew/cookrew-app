@@ -121,7 +121,9 @@ jobs:
     # (check-mygo-bundle.mjs says what it could not run). Both bundles come from either.
     # Ship reruns a release only when no try of it got a Mac (ship-cut.mjs · starved), and its
     # rerun is the bot's. One by hand may follow a red arm64 check, which Intel would not run.
-    runs-on: ${{ github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
+    # The Intel image is macOS 26 like macos-latest, so both link the same SDK: macos-15-intel's
+    # (15.5) gives the window another title bar (check-mygo-bundle.mjs prints each file's SDK).
+    runs-on: ${{ github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]' && matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     # TAGS QUEUE FOR THE MAC RUNNER. GitHub's macOS runners are scarce: 2026-12-20 four tags
     # in half an hour each waited for one, the older three building what the newest already
     # held. In one group without cancel-in-progress, one tag's Mac build runs, the newest

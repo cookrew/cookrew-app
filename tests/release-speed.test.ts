@@ -26,7 +26,7 @@ it('builds the Mac on arm64, and on Intel only when Ship runs a release again th
     return new Function('github', 'matrix', `return ${expression}`)({ run_attempt: attempt, triggering_actor: by }, { os }) as string
   }
   expect(build.strategy?.matrix.include.map((one) => one.os)).toEqual(['macos-latest', 'windows-2022'])
-  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest'))).toEqual(['macos-latest', 'macos-15-intel', 'macos-15-intel'])
+  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest'))).toEqual(['macos-latest', 'macos-26-intel', 'macos-26-intel'])
   // By hand it may follow a red arm64 check, which an Intel Mac cannot run: it is asked again, not passed over.
   expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest', 'a-person'))).toEqual(['macos-latest', 'macos-latest', 'macos-latest'])
   expect([1, 2].map((attempt) => on(attempt, 'windows-2022'))).toEqual(['windows-2022', 'windows-2022'])
