@@ -492,7 +492,7 @@ import { HeadlessReaper, reapOrphanChrome } from './orphan-chrome'
 import { keepCachesOutOfIndex } from './cache-noindex'
 import { installTscGate } from './tsc-gate'
 import { pressureOf, readMachineMemory, sleepColdLookups, sleepWindowMs, type PressureLevel } from './machine-pressure'
-import { staleAgentIds } from './agent-reconcile'
+import { sweepStaleAgents } from './agent-reconcile'
 import { IdleSleep, idleSleepMsFrom, type SleepFacts } from './agent-sleep'
 import { PtyViewers } from './pty-viewers'
 import { reasonAwake, sleepReport, writeSleepReport } from './sleep-report'
@@ -5843,23 +5843,22 @@ function noteDetachedDeath(id: string): void {
  * card claiming to be a resting agent with a prompt box. Measured 2026-10-31:
  * Beacon had eight such entries, the oldest sixteen weeks old.
  *
- * One multiplexer listing per sweep (a synchronous herdr child), and NOTHING
- * is marked when the multiplexer cannot be seen: blindness is not absence.
+ * One multiplexer listing per sweep, asked for beside the main thread, and
+ * NOTHING is marked when the multiplexer cannot be seen or its listing cannot
+ * be read: blindness is not absence (sweepStaleAgents).
  */
-function reconcileAgentLiveness(): void {
+async function reconcileAgentLiveness(): Promise<void> {
   void refreshLaunchBlocks(store.focusedId)
   try {
     const mux = multiplexer()
     if (!mux?.available()) return
-    const sessions = new Set(mux.listSessions())
-    const entries = agents.list()
-    const live = new Set(
-      entries
-        .filter((e) => ptys.get(e.id) !== undefined || sessions.has(sessionNameFor(e.id)))
-        .map((e) => e.id)
-    )
-    const exempt = new Set(entries.filter((e) => isServedWorkspace(e.workspaceId)).map((e) => e.id))
-    const stale = staleAgentIds({ entries, observable: true, live, exempt })
+    const stale = await sweepStaleAgents({
+      entries: () => agents.list(),
+      sessions: liveNow,
+      attached: (id) => ptys.get(id) !== undefined,
+      sessionNameFor,
+      exempt: (e) => isServedWorkspace(e.workspaceId)
+    })
     for (const id of stale) noteDetachedDeath(id)
     if (stale.length > 0) {
       console.error(`Reconciled ${stale.length} stale agent entr${stale.length === 1 ? 'y' : 'ies'}`)
