@@ -5775,17 +5775,20 @@ function reportSleepSweep(
 }
 
 /** One multiplexer listing per sweep — the same price as the liveness sweep. */
-function sleepSweep(): void {
+async function sleepSweep(): Promise<void> {
   if (IDLE_SLEEP_MS <= 0) return
   void readMachinePressure()
   try {
     const windowMs = sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
     const mux = multiplexer()
     if (!mux?.available()) return
-    const sessions = new Set(mux.listSessions())
+    const inView = mux.sessionsInViewAsync
+      ? await mux.sessionsInViewAsync()
+      : { sessions: mux.listSessions(), focused: mux.focusedSessions?.() ?? [] }
+    const sessions = new Set(inView.sessions)
     // A pane focused in herdr itself (the owner's own client, Alma on the
     // phone) has a person at it that Cookrew's viewer count cannot see.
-    const focused = new Set(mux.focusedSessions?.() ?? [])
+    const focused = new Set(inView.focused)
     const running = store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
     const facts = running.map((n) => ({
       id: n.id,
@@ -5855,7 +5858,7 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
     confirmingSleep = false
   }
 }
-const sleepSweepTimer = setInterval(sleepSweep, 60_000)
+const sleepSweepTimer = setInterval(() => void sleepSweep(), 60_000)
 sleepSweepTimer.unref()
 
 /**
@@ -5911,7 +5914,7 @@ function putAgentToSleep(id: string, quietMs: number): void {
   sessionSync.unwatch(id)
   herdrPhases.forget(id, true)
   turns.untrack(id)
-  ptys.kill(id)
+  ptys.killSoon(id)
   agents.deactivate(id)
   idleSleep.markAsleep(id)
   const minutes = Math.round(quietMs / 60_000)

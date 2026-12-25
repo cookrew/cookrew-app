@@ -2,7 +2,7 @@
 // of these caches is only worth having if a change is never missed: what this
 // process writes is seen on the very next read, what another process writes is
 // seen within the stated window, and a kept row says what a fresh one would.
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, utimesSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,15 +113,37 @@ describe('the whole ledger', () => {
     expect(reader.loadAll().get('a')?.[0].seenAt).toBe(42)
   })
 
-  it('drops a removed agent at once, and finds another process’s file within the window', () => {
+  it('drops a removed agent at once, and finds another process’s files once the window is over', async () => {
     const { dir, reader, writer } = world()
     writer.save('a', [turn(1)])
     expect(reader.loadAll().size).toBe(1)
     reader.remove('a')
     expect(reader.loadAll().size).toBe(0)
     writeFileSync(path.join(dir, 'theirs.jsonl'), `${JSON.stringify(turn(1))}\n`)
+    expect(reader.loadAll().has('theirs')).toBe(false)
     clock += RECHECK + 1
-    expect(reader.loadAll().has('theirs')).toBe(true)
+    reader.loadAll() // the look goes on behind this answer
+    await vi.waitFor(() => expect(reader.loadAll().has('theirs')).toBe(true))
+    unlinkSync(path.join(dir, 'theirs.jsonl'))
+    clock += RECHECK + 1
+    reader.loadAll()
+    await vi.waitFor(() => expect(reader.loadAll().has('theirs')).toBe(false))
+  })
+
+  it('a recheck that finds nothing keeps the very same answer', async () => {
+    const { dir, reader, writer } = world()
+    writer.save('a', [turn(1, { seenAt: 5 })])
+    writeFileSync(path.join(dir, 'old.json'), JSON.stringify([turn(1)]))
+    const settled = async (): Promise<Map<string, TurnRecord[]>> => {
+      clock += RECHECK + 1
+      reader.loadAll()
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      return reader.loadAll()
+    }
+    await settled() // the walk
+    const first = await settled() // the recheck meets the pre-JSONL file
+    expect([...first.keys()].sort()).toEqual(['a', 'old'])
+    expect(await settled()).toBe(first)
   })
 })
 

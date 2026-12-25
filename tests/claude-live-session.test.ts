@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   blocksResume,
@@ -217,3 +220,31 @@ describe('blocksResume', () => {
   })
 })
 
+
+describe('one read for one stretch of code', () => {
+  it('reads the records once however often it is asked, and again on the next turn of the loop', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'cookrew-holders-'))
+    const dir = path.join(home, '.claude', 'sessions')
+    mkdirSync(dir, { recursive: true })
+    const say = (sessionId: string): void =>
+      writeFileSync(path.join(dir, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId, kind: 'interactive' }))
+    const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+    Object.assign(process.env, { HOME: home, USERPROFILE: home })
+    try {
+      await new Promise((resolve) => setImmediate(resolve))
+      say('one')
+      const first = liveSessionHolders()
+      expect(first.map((h) => h.sessionId)).toEqual(['one'])
+      say('two')
+      first.length = 0 // a caller's own copy
+      expect(liveSessionHolders().map((h) => h.sessionId)).toEqual(['one'])
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(liveSessionHolders().map((h) => h.sessionId)).toEqual(['two'])
+    } finally {
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  })
+})

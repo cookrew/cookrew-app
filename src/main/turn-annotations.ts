@@ -408,7 +408,12 @@ export class AnnotationStore {
         return 'absent'
       }
     }
-    return `${one(this.fileFor(safeId))}|${one(this.logFor(safeId))}`
+    return this.filesOf(safeId).map(one).join('|')
+  }
+
+  /** The two files `stamp` looks at, in its order: for a caller that stats them off the main thread. */
+  filesOf(safeId: string): readonly string[] {
+    return [this.fileFor(safeId), this.logFor(safeId)]
   }
 
   /**
