@@ -26,7 +26,7 @@ describe('ci.yml check', () => {
     expect(matrix.include).toEqual([{ os: 'macos-latest', shard: 1, of: 1 }])
     expect(test.run).toBe('npm test -- --shard=${{ matrix.shard }}/${{ matrix.of }}')
     expect(test.if).toBeUndefined()
-    // copilot-daily-lib's releaseBar and ci-verdict read this name's prefix.
+    // copilot-daily-lib's releaseBar reads this name's prefix.
     expect(check.name).toBe('check (${{ matrix.os }}, ${{ matrix.shard }}/${{ matrix.of }})')
   })
 

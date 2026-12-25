@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { gh } from '../../scripts/ci-new-red.mjs'
+import { cardsBySession, sessionOf, transcriptsSince } from './ci-pushers'
 import { runCli, type CliDeps } from './crash-issues-cli'
 
 /**
@@ -21,6 +23,12 @@ const run: CliDeps['run'] = (cmd, args) =>
     })
   })
 
+/** The card whose session made the commit; an hour's grace for a clock and a slow push. */
+const who = (subject: string, committedAt: number): string | null => {
+  const session = sessionOf(subject, transcriptsSince(path.join(homedir(), '.claude', 'projects'), committedAt - 60 * 60_000))
+  return session === null ? null : (cardsBySession(path.join(homedir(), '.cookrew', 'workspaces')).get(session) ?? null)
+}
+
 const deps: CliDeps = {
   home: process.env.CRASH_BRIDGE_HOME ?? path.join(homedir(), '.config', 'cookrew-crash-bridge'),
   fetch: (url, init) => fetch(url, init),
@@ -28,6 +36,7 @@ const deps: CliDeps = {
   out: (line) => process.stdout.write(`${line}\n`),
   err: (line) => process.stderr.write(`${line}\n`),
   now: () => Date.now(),
+  ci: { api: gh, who },
   self: `node ${process.argv[1] ?? 'crash-issues.mjs'}`
 }
 

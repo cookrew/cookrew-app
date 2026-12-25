@@ -13,9 +13,8 @@
 // 0.8.50 and 0.8.191 were tagged and never published. Here a number is taken
 // only when its build can start; what lands on dev meanwhile goes into the next.
 //
-// TESTS DO NOT HOLD THE CUT. They run beside the release and report
-// (release.yml · tests); a red shard turns that run red and the release still
-// goes out. So `starved` below does not count them among what failed.
+// TESTS DO NOT HOLD THE CUT. They run on main's push of the same commit and
+// report there (ci.yml).
 //
 // A TAG IS NEVER MOVED OR DELETED: every clone's `git fetch --tags` refuses a
 // tag that changed. So a build that fails keeps its number; a release that only
@@ -46,6 +45,14 @@ export function nextVersion(tags) {
   return `${p[0]}.${p[1]}.${p[2] + 1}`
 }
 
+/**
+ * What a release is made of, as git's pathspec: everything but the papers no
+ * build carries. Words alone on dev cut no release; they go out with the next
+ * change that ships. Any other Markdown counts: a folder that is not named here
+ * may be packed one day.
+ */
+export const SHIPS = ['.', ':(exclude,glob)*.md', ':(exclude)docs', ':(exclude)postmortem', ':(exclude,glob).github/**/*.md']
+
 const ACTIVE = new Set(['queued', 'in_progress', 'pending', 'waiting', 'requested'])
 
 /** The release run of a version tag that has not finished, or null. Previews (branches) do not count. */
@@ -60,8 +67,7 @@ export const RERUNS_MOST = 3
  */
 export function starved(run, jobs) {
   if (run.status !== 'completed' || run.conclusion !== 'failure' || (run.attempt ?? 1) > RERUNS_MOST) return false
-  // The tests report beside the release (release.yml · tests): theirs is not the release's failure.
-  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped' && !job.name.startsWith('tests ('))
+  const bad = jobs.filter((job) => job.conclusion !== 'success' && job.conclusion !== 'skipped')
   return bad.length > 0 && bad.every((job) => job.name.startsWith('build (macos') && job.conclusion === 'cancelled' && (job.steps ?? []).length === 0)
 }
 
@@ -72,7 +78,7 @@ export const HAND_CUT_GRACE_MS = 3 * 60 * 1000
  * What to do now.
  *   wait   a release is building; its end starts this again
  *   rerun  the newest tag's release lost only its macOS runner: the same number again
- *   idle   dev holds nothing the newest tag does not
+ *   idle   dev holds nothing that ships and the newest tag does not
  *   hold   dev already names a version past the newest tag and the bump is fresh
  *   adopt  the same, but nobody tagged it: tag that version as it stands
  *   cut    bump dev to `version`, merge, tag
@@ -81,7 +87,7 @@ export function decide({ building, lastStarved, tags, unreleased, devVersion, ti
   if (building !== null) return { act: 'wait', why: `${building.headBranch} is building` }
   const newest = newestTag(tags)
   if (lastStarved) return { act: 'rerun', why: `${newest} lost only its macOS runner` }
-  if (unreleased === 0) return { act: 'idle', why: `dev holds nothing past ${newest}` }
+  if (unreleased === 0) return { act: 'idle', why: `dev holds nothing that ships past ${newest}` }
   const ahead = partsOf(`v${devVersion}`)
   if (ahead !== null && cmp(ahead, partsOf(newest)) > 0) {
     if (tipAgeMs < HAND_CUT_GRACE_MS) return { act: 'hold', why: `dev already says ${devVersion}, ${Math.round(tipAgeMs / 1000)} s ago` }
@@ -124,7 +130,7 @@ function facts() {
     lastStarved: last !== null && starved(last, jobs),
     last,
     tags,
-    unreleased: Number(git('rev-list', '--count', `${shipped}..origin/dev`)),
+    unreleased: Number(git('rev-list', '--count', `${shipped}..origin/dev`, '--', ...SHIPS)),
     devVersion: JSON.parse(git('show', 'origin/dev:package.json')).version,
     tipAgeMs: Date.now() - Number(git('log', '-1', '--format=%ct', 'origin/dev')) * 1000
   }
@@ -146,7 +152,7 @@ function cut(version, bump) {
   git('push', '--quiet', 'origin', `v${version}`)
 }
 
-/** `plan`: what the cut would do, for the workflow: `go` and the dev commit its tests run on. Takes no number. */
+/** `plan`: what the cut would do, for the workflow: `go` and the dev commit it would cut. Takes no number. */
 async function planOnly() {
   const out = (line) => process.env.GITHUB_OUTPUT && appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`)
   for (let round = 0; round < 3; round += 1) {

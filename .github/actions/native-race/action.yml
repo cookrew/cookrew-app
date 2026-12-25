@@ -1,0 +1,30 @@
+name: Native tests with the race detector
+description: go test -race over every native package, native/app as one binary in three processes
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: native/go.mod
+        cache-dependency-path: native/go.sum
+
+    # Node 24, which the oracle tests need, and the JS deps without their install scripts.
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - shell: bash
+      run: npm ci --ignore-scripts
+
+    - name: go test -race, every package but native/app
+      shell: bash
+      working-directory: native
+      run: |
+        # shellcheck disable=SC2046 # one word per package
+        go test -count=1 -timeout 20m -race $(go list ./... | grep -v '/native/app$')
+
+    # Whatever the packages before it said: the two are judged apart.
+    - name: native/app
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --weights native/app/test-times.json

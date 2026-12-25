@@ -12,8 +12,8 @@
 # macOS runner and get replaced there unpublished (37 numbers, 0.8.50–0.8.191).
 # A release that only lost the macOS runner is run again under its own number.
 #
-# TESTS DO NOT HOLD THE CUT (owner, 2026-12-07): they run beside the release
-# (release.yml · tests) and on dev (ci.yml), and report. For one hour on
+# TESTS DO NOT HOLD THE CUT (owner, 2026-12-07): they run beside the release,
+# on main's push of the same commit, and on dev (ci.yml), and report. For one hour on
 # 2026-12-20 this job ran the suite before taking a number; that made a red
 # test a gate, which is the thing the owner's rule forbids.
 name: Ship

@@ -1,7 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { describe, expect, it } from 'vitest'
-import { buildingRelease, decide, HAND_CUT_GRACE_MS, newestTag, nextVersion, RERUNS_MOST, starved } from '../scripts/ship-cut.mjs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { buildingRelease, decide, HAND_CUT_GRACE_MS, newestTag, nextVersion, RERUNS_MOST, SHIPS, starved } from '../scripts/ship-cut.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
@@ -43,6 +46,35 @@ describe('a number is taken only when its build can start', () => {
   })
 })
 
+describe('what counts as a change that ships', () => {
+  const made: string[] = []
+  afterEach(() => made.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })))
+  /** How many of these commits, one file each, a release would be cut for. */
+  const counted = (...files: string[]): number => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'ship-paths-'))
+    made.push(dir)
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { cwd: dir, encoding: 'utf8' }).trim()
+    git('init', '-q')
+    git('commit', '-q', '--allow-empty', '-m', 'start')
+    const from = git('rev-parse', 'HEAD')
+    for (const file of files) {
+      mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+      writeFileSync(path.join(dir, file), file)
+      git('add', '-f', file)
+      git('commit', '-q', '-m', file)
+    }
+    return Number(git('rev-list', '--count', `${from}..HEAD`, '--', ...SHIPS))
+  }
+
+  it('is not the papers at the root, the postmortems or the pull request form', () => {
+    expect(counted('README.md', 'AGENTS.md', 'postmortem/2026-12-23-drafts.md', 'docs/plan.html', '.github/pull_request_template.md')).toBe(0)
+  })
+
+  it('is every other file, Markdown in a folder that may be packed among them', () => {
+    expect(counted('src/a.ts', 'tests/a.test.ts', '.github/workflows/ci.yml', 'resources/skills/x/SKILL.md', 'native/README.md')).toBe(5)
+  })
+})
+
 describe('a lane that still cuts by hand', () => {
   it('is left its three minutes: the bump on dev is fresh and its tag is on its way', () => {
     expect(decide({ ...quiet, devVersion: '0.8.196', tipAgeMs: HAND_CUT_GRACE_MS - 1 }).act).toBe('hold')
@@ -65,10 +97,6 @@ describe('a release that lost only its macOS runner', () => {
   it('is run again under its own number', () => {
     expect(starved(failed, [mac, ...rest])).toBe(true)
     expect(decide({ ...quiet, lastStarved: true }).act).toBe('rerun')
-  })
-
-  it('is still one when the tests beside it were red: they are not the release', () => {
-    expect(starved(failed, [mac, ...rest, { name: 'tests (4)', conclusion: 'failure', steps: [{}] }])).toBe(true)
   })
 
   it('is not one whose build or checks failed, one a person cancelled, or one already tried enough', () => {

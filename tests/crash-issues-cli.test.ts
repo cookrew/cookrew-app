@@ -43,6 +43,11 @@ class Fake {
   readonly runs: string[][] = []
   cookrewFails = false
   git: Record<string, string> = {}
+  /** The latest ci.yml push run per branch (GitHub Actions). */
+  ciRuns: Record<string, { id: number; conclusion: string }> = {}
+  /** What each `gh agent-task create` was given (its -F file, read as it ran). */
+  readonly tasks: string[] = []
+  taskFails = false
 
   gtIssue(id: number, o: { project?: string; release?: string; lastSeen?: string } = {}): void {
     const release = o.release ?? 'cookrew@0.7.5'
@@ -156,6 +161,11 @@ class Fake {
           ...(i.pr ? { pull_request: {} } : {})
         }
       }
+      if (rest === '/actions/workflows/ci.yml/runs' && method === 'GET') {
+        const r = this.ciRuns[u.searchParams.get('branch') ?? '']
+        return reply(200, { workflow_runs: r === undefined ? [] : [{ id: r.id, conclusion: r.conclusion, head_sha: 'abcdef0123456789', html_url: `https://github.com/${REPO}/actions/runs/${r.id}` }] })
+      }
+      if (/^\/actions\/runs\/\d+\/jobs$/.test(rest)) return reply(200, { jobs: [{ name: 'test (macos)', conclusion: 'failure', steps: [{ name: 'go test', conclusion: 'failure' }] }] })
       if (rest === '/milestones' && method === 'GET') return reply(200, this.milestones)
       if (rest === '/milestones' && method === 'POST') {
         const m = { number: this.milestones.length + 1, title: String(body.title) }
@@ -193,6 +203,12 @@ class Fake {
   readonly run: CliDeps['run'] = async (cmd, args) => {
     this.runs.push([cmd, ...args])
     if (cmd === 'gh') return { code: 0, stdout: `${GH_TOKEN}\n`, stderr: '' }
+    if (cmd === 'env' && args.includes('agent-task')) {
+      if (this.taskFails) return { code: 1, stdout: '', stderr: 'agent task could not be created' }
+      const file = args[args.indexOf('-F') + 1] ?? ''
+      this.tasks.push(readFileSync(file, 'utf8'))
+      return { code: 0, stdout: `https://github.com/${REPO}/pull/${900 + this.tasks.length}\n`, stderr: '' }
+    }
     if (cmd === 'cookrew') {
       return this.cookrewFails
         ? { code: 1, stdout: '', stderr: 'cookrew: refused: owner is composing — the input box is theirs' }
@@ -318,6 +334,71 @@ describe('sweep: GlitchTip into GitHub, and the version manager told', () => {
     writeFileSync(path.join(home, 'config.json'), JSON.stringify({ glitchtip: { origin: 'https://elsewhere.test' }, notify: { as: 'A', to: 'B' } }))
     expect(await cli('sweep')).toBe(1)
     expect(fake.gh.size).toBe(0)
+  })
+})
+
+describe('sweep and Copilot: crash issues and a red CI become Copilot agent tasks (config.json copilot)', () => {
+  const withCopilot = (copilot: Json = {}): void => {
+    const file = path.join(home, 'config.json')
+    writeFileSync(file, JSON.stringify({ ...(JSON.parse(readFileSync(file, 'utf8')) as Json), copilot }))
+  }
+  const taskRuns = (): string[][] => fake.runs.filter((r) => r[0] === 'env')
+
+  it('not configured: no task, and Actions is never asked', async () => {
+    fake.gtIssue(5)
+    fake.ciRuns.dev = { id: 77, conclusion: 'failure' }
+    expect(await cli('sweep')).toBe(0)
+    expect(taskRuns()).toEqual([])
+    expect([...fake.gh.values()].map((i) => i.labels)).toEqual([['crash']])
+  })
+
+  it('a new crash and a red dev: one ci-failure issue, two tasks as the bridge gh account, against dev; booked', async () => {
+    withCopilot()
+    fake.gtIssue(5)
+    fake.ciRuns.dev = { id: 77, conclusion: 'failure' }
+    fake.ciRuns.main = { id: 78, conclusion: 'success' }
+    expect(await cli('sweep')).toBe(0)
+    expect(fake.gh.get(2)).toMatchObject({ title: '[ci] CI fails on dev', labels: ['ci-failure'] })
+    expect(taskRuns()).toHaveLength(2)
+    for (const r of taskRuns()) {
+      expect(r.slice(0, 6)).toEqual(['env', `GH_CONFIG_DIR=${path.join(home, 'gh')}`, 'gh', 'agent-task', 'create', '-R'])
+      expect(r.slice(6, 9)).toEqual([REPO, '--base', 'dev'])
+    }
+    expect(fake.tasks[0]).toContain(`https://github.com/${REPO}/issues/1`)
+    expect(fake.tasks[0]).toContain('Refs #1')
+    expect(fake.tasks[1]).toContain('#2')
+    // The task files are gone; the book has both.
+    expect(existsSync(path.join(home, 'copilot-task.md'))).toBe(false)
+    const book = JSON.parse(readFileSync(path.join(home, 'copilot.json'), 'utf8')) as { started: { key: string; task: string }[] }
+    expect(book.started.map((t) => t.key)).toEqual(['crash:#1', 'ci:dev:77'])
+    // The next sweep: nothing new, no task.
+    expect(await cli('sweep')).toBe(0)
+    expect(taskRuns()).toHaveLength(2)
+  })
+
+  it('a task gh could not start waits for the next sweep', async () => {
+    withCopilot()
+    fake.gtIssue(5)
+    fake.taskFails = true
+    expect(await cli('sweep')).toBe(0)
+    fake.taskFails = false
+    expect(await cli('sweep')).toBe(0)
+    expect(fake.tasks).toHaveLength(1)
+  })
+
+  it('--dry-run starts nothing and writes no book', async () => {
+    withCopilot()
+    fake.gtIssue(5)
+    expect(await cli('sweep', '--dry-run')).toBe(0)
+    expect(taskRuns()).toEqual([])
+    expect(existsSync(path.join(home, 'copilot.json'))).toBe(false)
+    expect(said.join('\n')).toMatch(/\[dry-run\] would start a Copilot task/)
+  })
+
+  it('odd caps are refused at the start', async () => {
+    withCopilot({ perDay: 0 })
+    expect(await cli('sweep')).toBe(1)
+    expect(said.join('\n')).toMatch(/copilot\.perDay/)
   })
 })
 
