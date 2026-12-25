@@ -583,9 +583,12 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		if skin, _ := viaChannel[string](t, ctx, owner, "skin:get"); skin != "phosphor" {
 			t.Errorf("the channel reads the skin %q", skin)
 		}
-		// Not a skin: refused either way (the channel answers null, the route says so).
-		if held, err := owner.PickSkin(ctx, "no-such-skin"); held != "" || err == nil {
+		// Not a skin: refused, held "" and no error, as the channel's null read.
+		if held, err := owner.PickSkin(ctx, "no-such-skin"); held != "" || err != nil {
 			t.Errorf("a skin that is none: %q %v", held, err)
+		}
+		if skin, _ := viaChannel[string](t, ctx, owner, "skin:get"); skin != "phosphor" {
+			t.Errorf("after a refusal the machine wears %q", skin)
 		}
 
 		wantServe, errA := raw("serve:inspect", "not a link")

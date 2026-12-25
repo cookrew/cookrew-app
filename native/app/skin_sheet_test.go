@@ -198,7 +198,8 @@ func inked(img *image.RGBA) int {
 	return n
 }
 
-// The console's pick: POST /api/skin {skin}, the skin held back; 400 when it is not one.
+// A pick through the machine's route: POST /api/skin {skin}, the skin held back; not a skin
+// (400) is held "" on every door, as the interface says a refusal, and the page goes back.
 func TestRemotePickSkin(t *testing.T) {
 	var bodies []string
 	var mu sync.Mutex
@@ -229,8 +230,8 @@ func TestRemotePickSkin(t *testing.T) {
 	if err != nil || held != "riso" {
 		t.Fatalf("pick riso: %q %v", held, err)
 	}
-	if _, err := r.PickSkin(context.Background(), "İnk"); err == nil {
-		t.Fatal("a non-skin was held")
+	if held, err := r.PickSkin(context.Background(), "İnk"); held != "" || err != nil {
+		t.Fatalf("a non-skin was held, or thrown: %q %v", held, err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
