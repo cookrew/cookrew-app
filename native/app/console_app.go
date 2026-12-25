@@ -411,19 +411,31 @@ func (a *ConsoleApp) enter(id string) {
 // screen for an artifact's; the phone app has its web view and is the whole screen already.
 // Neither has a prefs file. The tests of what a person sees draw this store for those two ways
 // in (artifact_sources_test.go).
-func (a *ConsoleApp) machineStore(id string) *Store {
-	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
-	name := ""
-	for _, m := range a.C.Devices.Get().Machines {
-		if row := a.machineOf(m); row.ID == id {
-			name = row.Name
-		}
-	}
+func (a *ConsoleApp) machineStore(id string) *Store { return a.standMachine(a.machineDoor(id)) }
+
+// standMachine stands the app of the machine behind d.
+func (a *ConsoleApp) standMachine(d Door) *Store {
 	// Its connect code and unlock key are kept beside the relay's, under its id (unlock_kept.go).
-	st := a.host().Stand(Door{Kind: DoorMachine, MachineID: id, Name: name})
-	st.KeepPanesIn(a.C.Kept, id)              // its artifact panes as the person left them (pane_kept.go)
+	st := a.host().Stand(d)
+	st.KeepPanesIn(a.C.Kept, d.MachineID)     // its artifact panes as the person left them (pane_kept.go)
 	st.WinFull = pageWindowFull(a.Fullscreen) // an artifact's full screen takes the page's (art_full.go)
 	return st
+}
+
+// machineDoor is the way into a machine of the account from this console. Its path badge
+// names it as the Devices list does (a machine here is reached through the relay, path-link.ts ·
+// relayed), and it stands on the fleet that list already read of it: its crew is drawn at
+// once, as a machine entered on the desktop's is, and not after its own feed crossed the relay.
+func (a *ConsoleApp) machineDoor(id string) Door {
+	d := Door{Kind: DoorMachine, MachineID: id}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, m := range a.C.Devices.Get().Machines {
+		if row := a.machineOf(m); row.ID == id {
+			d.Name, d.FirstFleet = row.Name, row.Snapshot
+		}
+	}
+	return d
 }
 
 // phoneRooms is the owner's room calls on the phone: the registry with this session, each
