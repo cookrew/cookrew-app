@@ -1,5 +1,5 @@
-import { createRoomOrders } from './room-order'
 import { launchBoot } from './launch-settings-boot'
+import { createRoomOrders } from './room-order'
 import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
