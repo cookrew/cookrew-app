@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseEnvelope, parsePaneListStrict, type AsyncCliRunner } from '../src/main/herdr-host-multiplexer'
 import {
   createSocketHerdrRunner,
@@ -355,6 +355,88 @@ describe('silence and endings', () => {
     expect(error?.killed).toBe(true)
     expect(error?.signal).toBe('SIGKILL')
     expect(cli.calls).toEqual([])
+  })
+
+  it('does not take a hold of the thread for silence', async () => {
+    const herdr = await fakeHerdr()
+    const cli = fakeCli()
+    let holdMs = 0
+    const run = createSocketHerdrRunner({
+      socketPath: () => herdr.path,
+      fallback: cli.run,
+      connect: (file) => {
+        const socket = net.createConnection(file)
+        // The thread is held right after the question is put, before the loop turns to read anything.
+        const ms = holdMs
+        holdMs = 0
+        if (ms > 0) {
+          process.nextTick(() => {
+            const until = Date.now() + ms
+            while (Date.now() < until);
+          })
+        }
+        return socket
+      }
+    })
+    await run(['pane', 'list'], 1000)
+    // Held for 200 ms, four times the question's bound: the answer comes as soon as the loop turns.
+    holdMs = 200
+    expect(parsePaneListStrict(await run(['pane', 'list'], 50))).toEqual(PANES)
+    // And twice in a row: a held thread is no reason to distrust the socket.
+    holdMs = 200
+    await run(['pane', 'list'], 50)
+    holdMs = 200
+    await run(['pane', 'list'], 50)
+    expect(cli.calls).toEqual([])
+    expect(questions(herdr.asked)).toEqual(['pane.list', 'pane.list', 'pane.list', 'pane.list'])
+  })
+
+  it('still ends a question at its bound when the thread was held and no answer comes', async () => {
+    const herdr = await fakeHerdr((asked, socket) => {
+      if (asked.method === 'ping') herdrSays(asked, socket)
+    })
+    const cli = fakeCli()
+    let holdMs = 0
+    const run = createSocketHerdrRunner({
+      socketPath: () => herdr.path,
+      fallback: cli.run,
+      connect: (file) => {
+        const socket = net.createConnection(file)
+        const ms = holdMs
+        holdMs = 0
+        if (ms > 0) {
+          process.nextTick(() => {
+            const until = Date.now() + ms
+            while (Date.now() < until);
+          })
+        }
+        return socket
+      }
+    })
+    holdMs = 0
+    const started = Date.now()
+    const first = await run(['pane', 'list'], 60).then(
+      () => null,
+      (e: Error & { signal?: string }) => e
+    )
+    expect(first?.signal).toBe('SIGKILL')
+    const unheld = Date.now() - started
+    expect(unheld).toBeGreaterThanOrEqual(55)
+    expect(unheld).toBeLessThan(400)
+    expect(cli.calls).toEqual([])
+  })
+
+  it('leaves no timer behind a question that was answered', async () => {
+    const herdr = await fakeHerdr()
+    const run = createSocketHerdrRunner({ socketPath: () => herdr.path, fallback: fakeCli().run })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await run(['pane', 'list'], 5000)
+      await run(['pane', 'read', 'w1:p1', '--source', 'visible'], 5000)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('distrusts a socket that stayed silent twice in a row', async () => {
