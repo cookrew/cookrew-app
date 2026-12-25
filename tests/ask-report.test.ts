@@ -141,7 +141,7 @@ describe('cookrew tell', () => {
   const request = (more: object = {}) => ({ id: '1', cmd: 'tell', args: ['card-1', 'a new red'], flags: { key: 'run-9' }, terminalId: null, ...more }) as unknown as Parameters<typeof cmdTell>[0]
   it('posts a job’s words to a card by id, and says when there is none', () => {
     const tellAgent = vi.fn((id: string) => id === 'card-1')
-    expect(cmdTell(request(), { tellAgent })).toContain('Posted')
+    expect(cmdTell(request(), { tellAgent })).toMatch(/^Posted: .*restarts before that, it is lost/)
     expect(tellAgent).toHaveBeenCalledWith('card-1', 'run-9', 'a new red')
     expect(() => cmdTell(request({ args: ['Remy', 'x'] }), { tellAgent })).toThrow('nothing was sent')
   })

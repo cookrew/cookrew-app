@@ -2716,7 +2716,8 @@ const TELL_MAX = 4000
 /**
  * `cookrew tell <card id> --key <key> "text"`: a job of this machine (a CI watch) has something
  * to say to one agent. By card id only, since a name may have changed; gathered, held while the
- * agent works, capped and never doubled by key (agent-notice.ts). It speaks as Cookrew, so an
+ * agent works, capped and never doubled by key (agent-notice.ts). In memory only: a restart
+ * drops what still waits, and the answer says so. It speaks as Cookrew, so an
  * agent in a pane, which has its own name, uses `cookrew ask`.
  */
 export function cmdTell(request: CliRequest, deps: Pick<SocketServerDeps, 'tellAgent'>): string {
@@ -2726,7 +2727,7 @@ export function cmdTell(request: CliRequest, deps: Pick<SocketServerDeps, 'tellA
   if (!cardId || !text?.trim() || typeof key !== 'string' || !key) throw new Error('Usage: cookrew tell <card id> --key <key> "text"')
   if (!deps.tellAgent) throw new Error('This Cookrew cannot tell an agent anything yet.')
   if (!deps.tellAgent(cardId, key, text.trim().slice(0, TELL_MAX))) throw new Error(`No agent has the card id ${cardId}; nothing was sent.`)
-  return 'Posted: it goes in once the agent is at rest.'
+  return 'Posted: it goes in once the agent is at rest. If Cookrew restarts before that, it is lost: send it again.'
 }
 
 function cmdPreset(): string {
@@ -2755,6 +2756,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   EOF                                           with code in it (--no-wait may sit anywhere)
   cookrew dispatch <dispatchId>                 What became of THAT dispatch (id-correlated)
   cookrew tell <card id> --key <key> "text"     For a job outside any pane: one message to that agent, once it is at rest
+                                                (kept in memory: a restart of Cookrew before that drops it)
   cookrew status ["Agent"]                      Busy/idle from the TURN TRACKER, not herdr:
                                                 thinking | waiting (blocked on you) | replied
                                                 (turn ENDED, needs a fresh dispatch) | idle
