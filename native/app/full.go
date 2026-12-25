@@ -209,7 +209,8 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 				if narrow {
 					ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(6).Children(func() {
 						if !activityBelowTools {
-							s.stateWordSized(c, head, a, status, g.state)
+							// The state keeps its width; the model's line takes what the row has left.
+							ui.Box(c).Shrink(0).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) })
 						}
 						tune()
 					})

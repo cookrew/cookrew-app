@@ -51,6 +51,7 @@ describe('the last message of a Claude transcript', () => {
   it('is kept while the transcript grows by tools, and moves with the next words, torn or whole', async () => {
     const projects = mkdtempSync(path.join(tmpdir(), 'cookrew-said-'))
     vi.stubEnv('HOME', projects)
+    vi.stubEnv('USERPROFILE', projects) // the home folder on Windows
     try {
       const card = { ...node('grow'), cwd: '/w', claudeSessionId: '7a0a3652-dd19-4c9c-aa8f-825b767734de' } as TerminalNodeData
       const file = claudeWatchFile(card)!

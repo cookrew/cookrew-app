@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -100,12 +101,12 @@ func TestHeadLookSegments(t *testing.T) {
 }
 
 // Owner 12-25: beside an artifact's card an agent's card is a narrow one. Its head keeps the
-// agent's whole name on a row of its own, the state under it, and the look is one segment
-// that a press takes to the next: in the look the app ships in, at its first window's size,
-// on each kind of machine the window shows.
+// agent's whole name on a row of its own, the state whole under it with the model's line after
+// it, and the look is one segment that a press takes to the next: as the app ships, at its
+// first window's size, on each kind of machine the window shows.
 func TestAnAgentsHeadBesideAnArtifactKeepsItsName(t *testing.T) {
-	sorbetOn(t)
-	const w = 1180
+	asShipped(t)
+	const w = firstWindowW
 	onEverySource(t, w, func(t *testing.T, sw *sourceWorld) {
 		s, tt, settle := sw.s, sw.tt, sw.settle
 		setFaceLook(mobileInk(InkOf("ink", false), float32(w)))
@@ -115,20 +116,34 @@ func TestAnAgentsHeadBesideAnArtifactKeepsItsName(t *testing.T) {
 		}
 		s.openFull(a.ID)
 		settle()
-		// The name on the head: the tallest words of that name in the frame (the Bench's row and
-		// the pager's pip are smaller).
-		headName := func() ui.Rect {
-			var at ui.Rect
-			for _, n := range tt.AccessAll() {
-				if n.Role == ui.RoleText && n.Name == a.Name && n.Bounds.H > at.H {
-					at = n.Bounds
+		// The head's words: the name is the tallest words of that name in the frame (the Bench's
+		// row and the pager's pip are smaller), the state what is read between it and the
+		// model's line. Words cut to fit stand in a narrower box than they do with room.
+		headWords := func() (name, state, tune ui.Rect) {
+			all := tt.AccessAll()
+			at := -1
+			for i, n := range all {
+				if n.Role == ui.RoleText && n.Name == a.Name && n.Bounds.H > name.H {
+					name, at = n.Bounds, i
 				}
 			}
-			return at
+			if at < 0 {
+				t.Fatalf("no name on the agent's head: %q", tt.Texts())
+			}
+			for _, n := range all[at+1:] {
+				if strings.HasPrefix(n.Name, "Model and effort: ") {
+					return name, state, n.Bounds
+				}
+				if n.Role == ui.RoleText && state.W == 0 {
+					state = n.Bounds
+				}
+			}
+			t.Fatalf("no model line under the agent's name: %q", tt.Texts())
+			return
 		}
-		alone := headName()
-		if alone.W == 0 {
-			t.Fatalf("no name on the agent's head: %q", tt.Texts())
+		aloneName, aloneState, _ := headWords()
+		if aloneState.W == 0 {
+			t.Fatalf("no state on the agent's head: %q", tt.Texts())
 		}
 		if _, ok := tt.Find("Show log"); !ok {
 			t.Fatalf("an agent's card alone on the desk lost its three looks: %q", tt.Texts())
@@ -141,9 +156,15 @@ func TestAnAgentsHeadBesideAnArtifactKeepsItsName(t *testing.T) {
 		if !ok {
 			t.Fatalf("the artifact's card does not stand beside the agent's: %q", tt.Texts())
 		}
-		beside := headName()
-		if beside.W != alone.W {
-			t.Errorf("the agent's name is cut beside an artifact's card: %v wide, %v alone", beside.W, alone.W)
+		name, state, tune := headWords()
+		if name.W != aloneName.W {
+			t.Errorf("the agent's name is cut beside an artifact's card: %v wide, %v alone", name.W, aloneName.W)
+		}
+		if state.W != aloneState.W {
+			t.Errorf("the agent's state is cut beside an artifact's card: %v wide, %v alone", state.W, aloneState.W)
+		}
+		if state.X+state.W > tune.X {
+			t.Errorf("the state runs under the model's line: %v, the line at %v", state, tune)
 		}
 		look, ok := tt.Find("Showing chat — switch to log")
 		if !ok {
@@ -152,8 +173,8 @@ func TestAnAgentsHeadBesideAnArtifactKeepsItsName(t *testing.T) {
 		if _, ok := tt.Find("Show log"); ok {
 			t.Error("the narrow head still carries the three looks")
 		}
-		if beside.X+beside.W > look.X {
-			t.Errorf("the name runs under the toolbar: name %v, look %v", beside, look)
+		if name.X+name.W > look.X || tune.X+tune.W > look.X {
+			t.Errorf("the head's words run under the toolbar: name %v, model's line %v, look %v", name, tune, look)
 		}
 		closeKey, ok := tt.Find("Close " + a.Name)
 		if !ok || closeKey.X+closeKey.W > line.X {
