@@ -29,6 +29,13 @@ export interface WakeDeps<S> {
   /** Boot (or re-attach) the mirror; true when there is a session now. May throw. */
   boot: (id: string) => boolean
   /**
+   * Resolves once the mirror's pane is up (true), or it could not be brought
+   * up (false). Absent = the boot is over when `boot` returns. With a backend
+   * that boots beside the main thread it is not: `booted` is only known then,
+   * and nothing may be typed before.
+   */
+  attached?: (session: S) => Promise<boolean>
+  /**
    * Did the boot start the agent at `since` or later? A husk herdr restored
    * is still a pane, so paneAlive called it warm while its agent was only now
    * starting. Absent = only a missing pane counts as a cold start.
@@ -140,6 +147,15 @@ export class AgentWaker<S extends { write: (data: string) => unknown }> {
       session = this.deps.boot(id) ? this.deps.session(id) : undefined
     } catch (error) {
       this.deps.warn?.(`Agent ${id} could not be woken: ${String(error)}`)
+    }
+    if (session && this.deps.attached) {
+      let up = false
+      try {
+        up = await this.deps.attached(session)
+      } catch (error) {
+        this.deps.warn?.(`Agent ${id} could not be woken: ${String(error)}`)
+      }
+      if (!up) session = undefined
     }
     if (!session) {
       // Still asleep, so the next caller tries again.

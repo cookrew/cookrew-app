@@ -285,6 +285,19 @@ export interface Multiplexer {
 
   attachSpawn(spec: AttachSpec): AttachSpawn
 
+  /**
+   * ensureSession (or, `recovering`, recoverAttach) and attachSpawn together,
+   * BESIDE THE MAIN THREAD: resolves with what the attach client is spawned
+   * with once the session is up. Optional: a backend whose ensureSession is
+   * free (tmux, direct) leaves it out, and the caller attaches inline.
+   *
+   * Until it resolves nothing may be typed into the session, and the backend's
+   * own delivery (promptAgent, submitAgent) waits for it too. Ending the
+   * session meanwhile (killSession, closeSessionSoon) stops it and ends what it
+   * made. It rejects where ensureSession would have thrown.
+   */
+  prepareAttach?(spec: AttachSpec, watch?: AttachWatch & { recovering?: boolean }): Promise<AttachSpawn>
+
   /** Optional scope for sharing a backend's global session snapshot. */
   beginAttachBatch?(): void
   endAttachBatch?(): void
@@ -470,6 +483,14 @@ export interface Multiplexer {
  *              cancelling copy-mode when the pane is not in copy-mode)
  *   probe    — only the exit status matters
  */
+/** What prepareAttach tells its caller along the way, and asks it. */
+export interface AttachWatch {
+  /** Once, as soon as the backend knows: did the session exist before this attach (sessionExists, asked by the boot itself)? */
+  found?: (existed: boolean) => void
+  /** The card the pane is to wear, read when the boot gets to it: the card may have been renamed since the call. */
+  card?: () => PaneCardInfo | undefined
+}
+
 export interface CommandRunner {
   run: (file: string, args: string[]) => string
   runQuiet: (file: string, args: string[]) => void

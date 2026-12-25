@@ -242,3 +242,35 @@ describe('AgentWaker — wake', () => {
     expect(w.lost).toEqual([{ id: 'forge', chunks: ['hello'] }])
   })
 })
+
+describe('AgentWaker — a boot beside the main thread', () => {
+  it('asks whether the boot started the agent only once its pane is up', async () => {
+    let up: (answer: boolean) => void = () => undefined
+    const order: string[] = []
+    const w = world({
+      alive: ['forge'],
+      attached: () => new Promise<boolean>((resolve) => (up = resolve)),
+      booted: () => {
+        order.push('booted?')
+        return true
+      }
+    })
+    const woken = w.waker.wake('forge')
+    await settle()
+    expect(order).toEqual([])
+    expect(w.readied).toEqual([])
+    up(true)
+    await settle()
+    expect(order).toEqual(['booted?'])
+    expect(w.readied).toEqual(['ready'])
+    w.release()
+    expect(await woken).toBe(w.sessions.get('forge'))
+  })
+
+  it('a pane that could not be brought up wakes nobody, and the agent stays asleep for the next try', async () => {
+    const w = world({ asleep: ['forge'], attached: async () => false })
+    expect(await w.waker.wake('forge')).toBeUndefined()
+    expect(w.readied).toEqual([])
+    expect(w.asleep.has('forge')).toBe(true)
+  })
+})

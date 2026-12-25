@@ -55,12 +55,27 @@ import path from 'node:path'
 import { commandWithArgs, routeExports } from './tmux-multiplexer'
 import { promptViaHerdr, submitViaHerdr, waitForAgentState } from './herdr-agent-wait'
 import { isTransientHerdrError, runWithHerdrRetry } from './herdr-retry'
+import {
+  enter,
+  herdr,
+  leave,
+  pollGaps,
+  probe,
+  quiet,
+  run,
+  runSteps,
+  runStepsAsync,
+  sleep,
+  type Step,
+  type Steps
+} from './herdr-steps'
 import { herdrAgentName, planAgentNames, uniqueHerdrAgentName, type ListedAgent } from './herdr-agent-name'
 import { planTabLabels, type ListedTab } from './herdr-tab-label'
 import {
   sanitizeAgentEnv,
   type AttachSpawn,
   type AttachSpec,
+  type AttachWatch,
   type CommandRunner,
   type Multiplexer,
   type MultiplexerCapabilities,
@@ -587,6 +602,10 @@ export interface HerdrHostOptions {
    * a successful empty inventory.
    */
   asyncRunner?: AsyncCliRunner
+  /** What a background boot runs that is not herdr (ps). Injectable for tests. */
+  exec?: AsyncExec
+  /** A background boot's wait between probes. Injectable for tests. */
+  pause?: (ms: number) => Promise<void>
   /**
    * Start Cookrew's herdr server. Injected so the backend is testable without
    * spawning a daemon, and so the wait strategy lives in one place.
@@ -654,6 +673,70 @@ interface TrackedOp {
   settled: Promise<void>
 }
 
+/** What a boot says along its way, and asks (multiplexer.ts · AttachWatch), plus which pane it made its own. */
+interface BootWatch extends AttachWatch {
+  took?: (paneId: string, origin: PaneOrigin) => void
+}
+
+/** One prepareAttach in flight. */
+interface AttachOp {
+  /** The session was ended meanwhile (killSession): the boot stops before its next step. */
+  cancelled: boolean
+  /** The pane this boot made or took over; its to close when it is cancelled. */
+  pane: string | null
+  /** Settles when the boot is over, whichever way, its own pane closed if it had to be. */
+  done: Promise<void>
+}
+
+/**
+ * How long one step of a background boot may take before herdr counts as
+ * silent. The calls are 7-30 ms; this is two orders past the worst a loaded
+ * Mac showed, and its only job is that a wedged server ends a boot (which
+ * the card can say) where it used to freeze the whole app for good.
+ */
+export const BOOT_STEP_MS = 30_000
+
+/**
+ * herdr children the background boots run at one time, all of them together.
+ * A boot that waits runs one, and a workspace's worth of boots side by side
+ * would run sixty: unthrottled probes against herdr's one socket are what made
+ * its attach clients report EAGAIN and drop (see sleepSync). Two keeps the
+ * socket where it was and still halves the wait.
+ */
+export const BOOT_CHILDREN_AT_ONCE = 2
+
+/**
+ * herdr did not come back from one step of a background boot. Nobody's
+ * answer: the boot ends with it, and no step is allowed to read it as "no"
+ * (a listing that never returned is not an empty fleet, a create that never
+ * returned may have created).
+ */
+export class HerdrSilent extends Error {
+  constructor(args: readonly string[]) {
+    super(`herdr did not answer '${args.slice(0, 2).join(' ')}' within ${BOOT_STEP_MS / 1000} s`)
+    this.name = 'HerdrSilent'
+  }
+}
+
+/** Any command's stdout, beside the main thread; rejects when it fails or outlives `timeoutMs`. */
+export type AsyncExec = (file: string, args: string[], timeoutMs: number) => Promise<string>
+
+function createAsyncExec(env: NodeJS.ProcessEnv): AsyncExec {
+  return (file, args, timeoutMs) =>
+    new Promise((resolve, reject) => {
+      const child = execFile(file, args, { encoding: 'utf8', env, timeout: timeoutMs, killSignal: 'SIGKILL' }, (error, stdout) => {
+        if (error) reject(error)
+        else resolve(typeof stdout === 'string' ? stdout : String(stdout))
+      })
+      child.unref?.()
+    })
+}
+
+const pauseFor = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms).unref?.()
+  })
+
 export class HerdrHostMultiplexer implements Multiplexer {
   readonly id = 'herdr'
 
@@ -682,6 +765,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
 
   private readonly runner: CommandRunner
   private readonly asyncRunner: AsyncCliRunner
+  private readonly exec: AsyncExec
+  private readonly pause: (ms: number) => Promise<void>
   private readonly session: string
   private readonly configPath: string
   private readonly startServer: () => void
@@ -710,6 +795,14 @@ export class HerdrHostMultiplexer implements Multiplexer {
   private opsClosed = false
   /** When a boot line last went into each session's pane — see lastBootAt. */
   private readonly bootTimes = new Map<string, number>()
+  /** Background boots in flight, by session name (prepareAttach). */
+  private readonly attaching = new Map<string, AttachOp>()
+  /** The end of the line for the one-at-a-time part of a background boot (herdr-steps.ts · enter). */
+  private bootLine: Promise<void> = Promise.resolve()
+  /** Background boots so far: the older boot's child goes first (bootChild). */
+  private bootCount = 0
+  private bootChildren = 0
+  private readonly bootWaiting: Array<{ boot: number; go: () => void }> = []
 
   constructor(options: HerdrHostOptions) {
     // Sanitized: the server is every pane's PARENT, so whatever launched
@@ -724,6 +817,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
     this.configPath = options.configPath
     this.runner = observedRunner(options.runner ?? createHerdrRunner(env))
     this.asyncRunner = options.asyncRunner ?? createAsyncHerdrRunner(env)
+    this.exec = options.exec ?? createAsyncExec(env)
+    this.pause = options.pause ?? pauseFor
     this.startServer = options.startServer ?? (() => spawnHerdrServer(env))
     this.waitForServerMs = options.waitForServerMs ?? 5000
     this.folderGone = options.folderGone ?? (() => false)
@@ -739,22 +834,26 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * as its host and then fail to create a single pane. The wait is a busy poll
    * because the interface is synchronous and this runs once per app launch.
    */
-  private ensureServer(): boolean {
+  private *ensureServerSteps(): Steps<boolean> {
     if (this.serverUp) return true
-    if (this.serverRunning()) {
+    if (yield* probe(['pane', 'list'])) {
       this.serverUp = true
       return true
     }
     this.startServer()
     const deadline = Date.now() + this.waitForServerMs
     while (Date.now() < deadline) {
-      if (this.serverRunning()) {
+      if (yield* probe(['pane', 'list'])) {
         this.serverUp = true
-        this.waitForRestore()
+        yield* this.waitForRestoreSteps()
         return true
       }
     }
     return false
+  }
+
+  private ensureServer(): boolean {
+    return this.blocking(this.ensureServerSteps())
   }
 
   /**
@@ -767,12 +866,12 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * new session has none to restore) closes that race. Each probe is a process
    * spawn, so this loop is self-throttling rather than hot.
    */
-  private waitForRestore(): void {
+  private *waitForRestoreSteps(): Steps<void> {
     const deadline = Date.now() + this.settleMs
-    const waitABeat = this.pollBackoff()
+    const gap = pollGaps(POLL_MIN_MS, POLL_MAX_MS)
     while (Date.now() < deadline) {
-      if (this.panes().length > 0) return
-      waitABeat()
+      if ((yield* this.panesSteps()).length > 0) return
+      yield* sleep(gap())
     }
   }
 
@@ -845,9 +944,13 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * Restarting a healthy server would kill every hosted agent, so liveness is
    * checked first rather than treating every dropped client as server death.
    */
+  private *recoverAttachSteps(spec: AttachSpec, on: BootWatch = {}): Steps<void> {
+    this.serverUp = yield* probe(['pane', 'list'])
+    yield* this.ensureSessionSteps(spec, on)
+  }
+
   recoverAttach(spec: AttachSpec): void {
-    this.serverUp = this.serverRunning()
-    this.ensureSession(spec)
+    this.blocking(this.recoverAttachSteps(spec))
   }
 
   /**
@@ -906,6 +1009,239 @@ export class HerdrHostMultiplexer implements Multiplexer {
 
   private quiet(args: string[]): void {
     this.runner.runQuiet('herdr', args)
+  }
+
+  /** Run steps to their end, waiting for each on this thread: the interface every backend has. */
+  private blocking<T>(steps: Steps<T>): T {
+    return runSteps(steps, (step) => {
+      switch (step.kind) {
+        case 'herdr':
+          return this.herdr(step.args)
+        case 'quiet':
+          return this.quiet(step.args)
+        case 'run':
+          return this.runner.run(step.file, step.args)
+        case 'probe':
+          return this.runner.probe('herdr', step.args)
+        case 'sleep':
+          return this.sleep(step.ms)
+        default:
+          return undefined // enter, leave: nothing runs beside a caller that waits
+      }
+    })
+  }
+
+  /**
+   * The same steps beside the main thread. `release` gives up the
+   * one-at-a-time part if the steps ended inside it.
+   */
+  private beside(boot: number): { perform: (step: Step) => Promise<unknown>; release: () => void } {
+    let open: (() => void) | null = null
+    const release = (): void => {
+      open?.()
+      open = null
+    }
+    const perform = async (step: Step): Promise<unknown> => {
+      switch (step.kind) {
+        case 'enter': {
+          if (open !== null) return undefined
+          const ahead = this.bootLine
+          let mine: () => void = () => undefined
+          this.bootLine = new Promise<void>((resolve) => {
+            mine = resolve
+          })
+          await ahead
+          open = mine
+          return undefined
+        }
+        case 'leave':
+          return release()
+        case 'sleep':
+          return this.pause(step.ms)
+        case 'run':
+          return this.bootChild(boot, () => this.exec(step.file, step.args, BOOT_STEP_MS))
+        case 'herdr':
+          return this.herdrBeside(boot, step.args)
+        case 'quiet':
+          try {
+            await this.bootChild(boot, () => this.herdrOnce(step.args))
+          } catch (error) {
+            if (error instanceof HerdrSilent) throw error
+          }
+          return undefined
+        case 'probe':
+          try {
+            await this.herdrBeside(boot, step.args)
+            return true
+          } catch (error) {
+            if (error instanceof HerdrSilent) throw error
+            return false
+          }
+      }
+    }
+    return { perform, release }
+  }
+
+  /**
+   * One child of a background boot, when its turn comes: BOOT_CHILDREN_AT_ONCE
+   * run, and of those waiting the OLDEST boot's goes next, so the cards that
+   * were asked for first come up first, as they did one after the other. A
+   * boot waiting on a shell (a sleep step) holds no place.
+   */
+  private async bootChild<T>(boot: number, run: () => Promise<T>): Promise<T> {
+    if (this.bootChildren >= BOOT_CHILDREN_AT_ONCE) {
+      await new Promise<void>((go) => {
+        this.bootWaiting.push({ boot, go })
+      })
+    } else {
+      this.bootChildren += 1
+    }
+    try {
+      return await run()
+    } finally {
+      // The place goes straight to the oldest boot waiting, or is given back.
+      const next = this.bootWaiting.reduce<number>((oldest, waiter, at) => (oldest === -1 || waiter.boot < this.bootWaiting[oldest].boot ? at : oldest), -1)
+      if (next === -1) this.bootChildren -= 1
+      else this.bootWaiting.splice(next, 1)[0].go()
+    }
+  }
+
+  /** this.herdr() beside the main thread, with the same second tries at a transient refusal (herdr-retry.ts). */
+  private async herdrBeside(boot: number, args: string[]): Promise<string> {
+    const tries = retrySafeHerdrCommand(args) ? 4 : 1
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await this.bootChild(boot, () => this.herdrOnce(args))
+      } catch (error) {
+        if (attempt === tries - 1 || error instanceof HerdrSilent || !isTransientHerdrError(error)) throw error
+        await this.pause(25 * (attempt + 1))
+      }
+    }
+  }
+
+  /** One herdr call of a background boot: its answer, its failure, or HerdrSilent at BOOT_STEP_MS. */
+  private async herdrOnce(args: string[]): Promise<string> {
+    const giveUp = new AbortController()
+    let timer: NodeJS.Timeout | null = null
+    const silent = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        giveUp.abort()
+        reject(new HerdrSilent(args))
+      }, BOOT_STEP_MS)
+      timer.unref?.()
+    })
+    const call = this.runAsync(args, BOOT_STEP_MS + ASYNC_ABORT_SIGKILL_AFTER_MS, giveUp.signal)
+    // A child that ends after the race is nobody's to hear.
+    call.catch(() => undefined)
+    try {
+      return await Promise.race([call, silent])
+    } finally {
+      if (timer !== null) clearTimeout(timer)
+    }
+  }
+
+  /**
+   * ensureSession (or recoverAttach) and attachSpawn BESIDE THE MAIN THREAD:
+   * the same steps in the same order (herdr-steps.ts), and what the attach
+   * client is to be spawned with once the agent is known to be running or on
+   * its way. Until this resolves nothing may be typed into the pane: the boot
+   * line itself is typed, and words sent before it would be a shell's.
+   *
+   * One at a time per session: a second call waits for the first and then
+   * finds its pane. Ending the session meanwhile (killSession,
+   * closeSessionSoon) stops the boot before its next step and closes the pane
+   * it made. Rejects with what ensureSession would have thrown, with
+   * HerdrSilent when herdr stopped answering, with StepsStopped when stopped.
+   */
+  prepareAttach(spec: AttachSpec, watch: AttachWatch & { recovering?: boolean } = {}): Promise<AttachSpawn> {
+    const name = spec.sessionName
+    const before = this.attaching.get(name)
+    const op: AttachOp = { cancelled: false, pane: null, done: Promise.resolve() }
+    const on: BootWatch = {
+      found: watch.found,
+      card: watch.card,
+      took: (paneId, origin) => {
+        if (origin !== 'existing') op.pane = paneId
+      }
+    }
+    const number = (this.bootCount += 1)
+    const boot = (async (): Promise<AttachSpawn> => {
+      if (before) await before.done
+      const io = this.beside(number)
+      try {
+        return await runStepsAsync(this.prepareAttachSteps(spec, on, watch.recovering === true), io.perform, {
+          stop: () => op.cancelled || this.opsClosed,
+          fatal: (error) => error instanceof HerdrSilent
+        })
+      } catch (error) {
+        if (op.cancelled && op.pane !== null) await this.closeOwnPane(op.pane)
+        throw error
+      } finally {
+        io.release()
+      }
+    })()
+    op.done = boot
+      .then(
+        () => this.publishBooted(number, name),
+        () => undefined
+      )
+      .finally(() => {
+        if (this.attaching.get(name) === op) this.attaching.delete(name)
+      })
+    this.attaching.set(name, op)
+    return boot
+  }
+
+  /**
+   * Whoever waited for a boot asks the CACHED inventory about its pane next (a
+   * dispatch's native prompt, the transcript report): a pane the boot made is
+   * read into it before they go on. One it only reattached is there already.
+   */
+  private async publishBooted(boot: number, name: string): Promise<void> {
+    if (this.admissionCache?.panes.some((pane) => pane.label === name)) return
+    try {
+      await this.bootChild(boot, () => this.panesAsync())
+    } catch {
+      // The listing failed: the readers keep their own retries.
+    }
+  }
+
+  private *prepareAttachSteps(spec: AttachSpec, on: BootWatch, recovering: boolean): Steps<AttachSpawn> {
+    if (recovering) yield* this.recoverAttachSteps(spec, on)
+    else yield* this.ensureSessionSteps(spec, on)
+    return yield* this.attachSpawnSteps(spec)
+  }
+
+  /** Resolves once no background boot is typing into this session's pane. */
+  async attachSettled(name: string): Promise<void> {
+    for (let op = this.attaching.get(name); op; op = this.attaching.get(name)) await op.done
+  }
+
+  /** The session is being ended: a boot in flight for it stops before its next step. */
+  private stopAttach(name: string): void {
+    const op = this.attaching.get(name)
+    if (op) op.cancelled = true
+  }
+
+  /** A stopped boot's own pane, closed. Best effort: killSession may have closed it by its label already. */
+  private async closeOwnPane(id: string): Promise<void> {
+    this.closingPanes.add(id)
+    try {
+      await this.asyncRunner(['pane', 'close', id], 5000)
+    } catch {
+      // Gone already, or herdr is: either way there is nothing left to close.
+    } finally {
+      this.forgetClosed(id)
+    }
+  }
+
+  /** A pane herdr was told to close is out of the cached inventory, and no longer "closing". */
+  private forgetClosed(id: string): void {
+    // A listing read before the end still holds it.
+    if (this.admissionCache) {
+      this.admissionCache = { ...this.admissionCache, panes: this.admissionCache.panes.filter((pane) => pane.pane_id !== id) }
+    }
+    this.closingPanes.delete(id)
   }
 
   /**
@@ -1004,6 +1340,25 @@ export class HerdrHostMultiplexer implements Multiplexer {
 
   private open(panes: HerdrPane[]): HerdrPane[] {
     return this.closingPanes.size === 0 ? panes : panes.filter((pane) => !this.closingPanes.has(pane.pane_id))
+  }
+
+  /** readPanes, panes and paneFor as steps: what a boot asks, whichever way it runs. */
+  private *readPanesSteps(): Steps<HerdrPane[]> {
+    if (!this.available()) return []
+    try {
+      return parsePaneList(yield* herdr(['pane', 'list']))
+    } catch {
+      // No server running is the ordinary "no sessions" case, not an error.
+      return []
+    }
+  }
+
+  private *panesSteps(): Steps<HerdrPane[]> {
+    return this.open(this.attachSnapshot ?? (yield* this.readPanesSteps()))
+  }
+
+  private *paneForSteps(name: string): Steps<HerdrPane | null> {
+    return (yield* this.panesSteps()).find((pane) => pane.label === name) ?? null
   }
 
   /**
@@ -1224,6 +1579,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
   }
 
   killSession(name: string): void {
+    this.stopAttach(name)
     const pane = this.paneFor(name)
     if (!pane) return
     this.quiet(['pane', 'close', pane.pane_id])
@@ -1237,6 +1593,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * call on (closingPanes).
    */
   closeSessionSoon(name: string): void {
+    this.stopAttach(name)
     const pane = this.paneFor(name)
     if (!pane) return
     const id = pane.pane_id
@@ -1245,13 +1602,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     void close()
       .catch(close)
       .catch((error) => console.error(`herdr could not close the pane of '${name}':`, error))
-      .finally(() => {
-        // A listing read before the end still holds it.
-        if (this.admissionCache) {
-          this.admissionCache = { ...this.admissionCache, panes: this.open(this.admissionCache.panes) }
-        }
-        this.closingPanes.delete(id)
-      })
+      .finally(() => this.forgetClosed(id))
   }
 
   /**
@@ -1312,12 +1663,17 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * while reporting the agent recovered. Under tmux the two conditions were
    * the same condition, which is exactly why the port got it wrong.
    */
-  ensureSession(spec: AttachSpec): void {
+  private *ensureSessionSteps(spec: AttachSpec, on: BootWatch = {}): Steps<void> {
     if (!this.available()) return
-    if (!this.ensureServer()) throw new Error('herdr server did not come up on Cookrew\'s socket')
+    // One boot at a time from here until its pane wears its label: two looking side
+    // by side would both take the idle starter pane, or both start a server.
+    yield* enter()
+    if (!(yield* this.ensureServerSteps())) throw new Error('herdr server did not come up on Cookrew\'s socket')
 
-    const existing = this.paneFor(spec.sessionName)
-    if (existing && !this.isHusk(existing, spec)) {
+    const existing = yield* this.paneForSteps(spec.sessionName)
+    on.found?.(existing !== null)
+    if (existing) yield* leave()
+    if (existing && !(yield* this.isHuskSteps(existing, spec))) {
       // The pane is healthy — but attachability is NOT durable, and that is a
       // separate failure from the husk.
       //
@@ -1332,23 +1688,26 @@ export class HerdrHostMultiplexer implements Multiplexer {
       // attach rather than only when the pane is created. The card binding
       // re-reports for the same reason: herdr persists pane LAYOUT, not the
       // metadata a source reported.
-      this.reportAgent(existing, spec)
-      if (spec.card) this.reportPaneCardTo(existing, spec.card)
+      yield* this.reportAgentSteps(existing, spec)
+      const worn = on.card?.() ?? spec.card
+      if (worn) yield* this.reportPaneCardToSteps(existing, worn)
       return
     }
 
     // The launch check passes a husk (a pane is there): it is here that a boot
     // would start. A `cd` would fail it, but only after a dozen seconds of verify.
     if (existing && this.folderGone(spec.cwd)) throw new Error(`the folder ${spec.cwd} is gone, so '${spec.sessionName}' was not booted`)
-    const found = existing ? { pane: existing, origin: 'existing' as const } : this.adoptOrCreate(spec)
+    const found = existing ? { pane: existing, origin: 'existing' as const } : yield* this.adoptOrCreateSteps(spec)
     const pane = found?.pane ?? null
     if (!pane?.pane_id) throw new Error(`herdr could not create a pane for '${spec.sessionName}'`)
+    on.took?.(pane.pane_id, found?.origin ?? 'created')
 
     // Label FIRST: if the boot command fails, the pane is still findable and
     // killable by name rather than leaking as an unlabelled orphan.
-    this.quiet(['pane', 'rename', pane.pane_id, spec.sessionName])
+    yield* quiet(['pane', 'rename', pane.pane_id, spec.sessionName])
     const namedPane = { ...pane, label: spec.sessionName }
     this.rememberPane(namedPane)
+    yield* leave()
 
     // Boot from a FILE, not by typing the script.
     //
@@ -1361,7 +1720,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     //
     // Sourcing a file keeps the typed line to one short command, and sidesteps
     // shell-quoting hazards in the agent command as a side benefit.
-    this.bootIntoPane(pane.pane_id, spec, found?.origin ?? 'created')
+    yield* this.bootIntoPaneSteps(pane.pane_id, spec, found?.origin ?? 'created')
     this.bootTimes.set(spec.sessionName, Date.now())
 
     // REQUIRED, not decorative: `agent attach` resolves its target through the
@@ -1372,16 +1731,21 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // this and will correct the state (observed: a reported state overridden
     // ~100ms later by herdr's own reading of a live claude TUI), which is the
     // signal Cookrew currently infers by scraping.
-    this.reportAgent(namedPane, spec)
+    yield* this.reportAgentSteps(namedPane, spec)
 
     // The card binding lands once the pane is labelled and booted: herdr's
     // chrome then shows Cookrew's card name and role instead of a raw shell.
-    if (spec.card) {
-      this.reportPaneCardTo(namedPane, spec.card)
+    const card = on.card?.() ?? spec.card
+    if (card) {
+      yield* this.reportPaneCardToSteps(namedPane, card)
       // Named once herdr has detected the agent it just booted — async, so
       // the attach pays no fork for it.
       setTimeout(() => void this.reconcileAgentNames(), 8_000).unref?.()
     }
+  }
+
+  ensureSession(spec: AttachSpec): void {
+    this.blocking(this.ensureSessionSteps(spec))
   }
 
   /**
@@ -1409,8 +1773,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
   }
 
   /** reportPaneCard with the pane already resolved (ensureSession's path). */
-  private reportPaneCardTo(pane: HerdrPane, card: PaneCardInfo): void {
-    this.quiet([
+  private *reportPaneCardToSteps(pane: HerdrPane, card: PaneCardInfo): Steps<void> {
+    yield* quiet([
       'pane', 'report-metadata', pane.pane_id, '--source', 'cookrew',
       ...(card.title.length > 0 ? ['--title', card.title] : []),
       '--display-agent', card.agent,
@@ -1418,6 +1782,10 @@ export class HerdrHostMultiplexer implements Multiplexer {
       '--token', `cookrew_workspace=${card.workspace}`,
       '--token', `cookrew_cwd=${card.cwd}`
     ])
+  }
+
+  private reportPaneCardTo(pane: HerdrPane, card: PaneCardInfo): void {
+    this.blocking(this.reportPaneCardToSteps(pane, card))
   }
 
   /**
@@ -1644,12 +2012,12 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * mints a checkpoint from a half-written reply. `unknown` is the honest
    * fallback: the status feed maps it to "no signal" and keeps inferring.
    */
-  private reportAgent(pane: HerdrPane, spec: AttachSpec): void {
+  private *reportAgentSteps(pane: HerdrPane, spec: AttachSpec): Steps<void> {
     const known = pane.agent_status
     const state =
       known === 'idle' || known === 'working' || known === 'blocked' ? known : 'unknown'
     const kind = pane.agent && pane.agent.length > 0 ? pane.agent : herdrAgentKind(spec.command)
-    this.quiet([
+    yield* quiet([
       'pane', 'report-agent', pane.pane_id,
       '--source', 'cookrew',
       // Prefer what herdr already recorded: a pane whose registration is being
@@ -1663,7 +2031,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // source will never send — measured: every pane stuck at 'unknown' seq 0,
     // `agent prompt --wait` stalling by definition, and one release-agent
     // flipping the pane to detector-tracked 'idle' seq 1.
-    this.releaseKeepingRegistration(pane.pane_id, kind, state)
+    yield* this.releaseKeepingRegistrationSteps(pane.pane_id, kind, state)
   }
 
   /**
@@ -1682,10 +2050,10 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * detectorless kind an un-released source costs nothing — there is no
    * detector being muzzled, and the reported state is as true as any.
    */
-  private releaseKeepingRegistration(paneId: string, kind: string, state: string): void {
-    this.quiet(['pane', 'release-agent', paneId, '--source', 'cookrew', '--agent', kind])
-    if (this.agentResolvable(paneId)) return
-    this.quiet([
+  private *releaseKeepingRegistrationSteps(paneId: string, kind: string, state: string): Steps<void> {
+    yield* quiet(['pane', 'release-agent', paneId, '--source', 'cookrew', '--agent', kind])
+    if (yield* this.agentResolvableSteps(paneId)) return
+    yield* quiet([
       'pane', 'report-agent', paneId,
       '--source', 'cookrew',
       '--agent', kind,
@@ -1732,7 +2100,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * server death, not an agent, and wiping a live shell to fix that is the
    * wrong trade.
    */
-  private isHusk(pane: HerdrPane, spec: AttachSpec): boolean {
+  private *isHuskSteps(pane: HerdrPane, spec: AttachSpec): Steps<boolean> {
     const expected = agentKind(spec.command)
     if (SHELL_NAMES.test(expected) || expected === 'shell') return false
 
@@ -1752,9 +2120,9 @@ export class HerdrHostMultiplexer implements Multiplexer {
     //   window expires -> refuse to act; booting types into the pane, and
     //                     "I could not tell" is not a license to type
     const deadline = Date.now() + this.settleMs
-    const waitABeat = this.pollBackoff()
+    const gap = pollGaps(POLL_MIN_MS, POLL_MAX_MS)
     for (;;) {
-      const seen = this.paneRuns(pane.pane_id, expected, spec.sessionName)
+      const seen = yield* this.paneRunsSteps(pane.pane_id, expected, spec.sessionName)
       if (seen === 'agent') return false
       if (seen === 'shell') return true
       // A registered DIFFERENT agent plus a non-shell root is the durable
@@ -1766,7 +2134,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
       // the positive bare-shell verdict that licenses recovery.
       if (seen === 'other' && pane.agent && pane.agent !== expected) return false
       if (Date.now() >= deadline) return false
-      waitABeat()
+      yield* sleep(gap())
     }
   }
 
@@ -1809,16 +2177,16 @@ export class HerdrHostMultiplexer implements Multiplexer {
    *               that were dropped. The only state that licenses typing.
    *   'other'   — anything else, including an unreadable foreground; wait.
    */
-  private paneRuns(paneId: string, expected: string, sessionName: string): PaneRun {
+  private *paneRunsSteps(paneId: string, expected: string, sessionName: string): Steps<PaneRun> {
     try {
-      const result = parseEnvelope(this.herdr(['pane', 'process-info', '--pane', paneId]))
+      const result = parseEnvelope(yield* herdr(['pane', 'process-info', '--pane', paneId]))
       if (!result) return 'unanswerable'
       const info = result.process_info as
         | { shell_pid?: unknown; foreground_process_group_id?: unknown; foreground_processes?: unknown }
         | undefined
       const pid = info?.shell_pid
       if (typeof pid !== 'number') return 'unanswerable'
-      const argv = this.runner.run('ps', ['-o', 'args=', '-p', String(pid)]).trim()
+      const argv = (yield* run('ps', ['-o', 'args=', '-p', String(pid)])).trim()
       if (argv.length === 0) return 'unanswerable'
       const group = info?.foreground_process_group_id
       return classifyPaneRun(
@@ -1841,9 +2209,9 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * answer, `name: null` when it answered "nothing yet". Callers act on the
    * difference — see isHusk.
    */
-  private foreground(paneId: string): { ok: boolean; name: string | null } {
+  private *foregroundSteps(paneId: string): Steps<{ ok: boolean; name: string | null }> {
     try {
-      const result = parseEnvelope(this.herdr(['pane', 'process-info', '--pane', paneId]))
+      const result = parseEnvelope(yield* herdr(['pane', 'process-info', '--pane', paneId]))
       if (!result) return { ok: false, name: null }
       const info = result.process_info as
         | { foreground_processes?: { name?: unknown; argv0?: unknown }[] }
@@ -1865,13 +2233,13 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * the grace, which at worst repeats the original symptom instead of adding
    * a new failure mode.
    */
-  private waitForShell(paneId: string): void {
+  private *waitForShellSteps(paneId: string): Steps<void> {
     const deadline = Date.now() + this.settleMs
-    const waitABeat = this.pollBackoff()
+    const gap = pollGaps(POLL_MIN_MS, POLL_MAX_MS)
     while (Date.now() < deadline) {
-      const probe = this.foreground(paneId)
-      if (probe.ok && probe.name !== null) return
-      waitABeat()
+      const front = yield* this.foregroundSteps(paneId)
+      if (front.ok && front.name !== null) return
+      yield* sleep(gap())
     }
   }
 
@@ -1893,7 +2261,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * exactly as before. Retyping into it could stack boot commands in the NEW
    * shell, which is worse than the flake being guarded against.
    */
-  private bootIntoPane(paneId: string, spec: AttachSpec, origin: PaneOrigin): void {
+  private *bootIntoPaneSteps(paneId: string, spec: AttachSpec, origin: PaneOrigin): Steps<void> {
     const bootPath = path.join(spec.cliDir, `boot-${spec.sessionName}.sh`)
     // PtyManager creates the runtime dir, but this backend must not depend on
     // the caller having done so — a missing dir would throw here and take the
@@ -1907,16 +2275,16 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // had just booted). The kill-line clears whatever is pending, in order,
     // before this line arrives — so a retype can never stack, whichever of
     // buffered or dropped the previous attempt turned out to be.
-    const type = (): void => {
-      this.waitForShell(paneId)
-      this.quiet(['pane', 'send-keys', paneId, 'ctrl+u'])
-      this.quiet(['pane', 'send-text', paneId, `clear; exec sh ${bootPath}`])
-      this.quiet(['pane', 'send-keys', paneId, 'enter'])
-    }
+    const type = function* (this: HerdrHostMultiplexer): Steps<void> {
+      yield* this.waitForShellSteps(paneId)
+      yield* quiet(['pane', 'send-keys', paneId, 'ctrl+u'])
+      yield* quiet(['pane', 'send-text', paneId, `clear; exec sh ${bootPath}`])
+      yield* quiet(['pane', 'send-keys', paneId, 'enter'])
+    }.bind(this)
 
     const expected = agentKind(spec.command)
     if (SHELL_NAMES.test(expected) || expected === 'shell') {
-      type()
+      yield* type()
       return
     }
 
@@ -1949,32 +2317,32 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // after that is typed. A small gap stays between the last reading and the
     // keys themselves; closing it needs a "send only if the foreground is X"
     // that herdr does not have.
-    const waitABeat = this.pollBackoff()
+    const gap = pollGaps(POLL_MIN_MS, POLL_MAX_MS)
     let deadline = Date.now() + this.settleMs * 6
     let lastTypedAt: number | null = null
     let shellSince: number | null = null
     let looked = false
-    const typeNow = (): void => {
-      type()
+    const typeNow = function* (this: HerdrHostMultiplexer): Steps<void> {
+      yield* type()
       lastTypedAt = Date.now()
       // The retype window runs from the first line, however long it took.
       deadline = lastTypedAt + this.settleMs * 6
-    }
-    if (origin === 'created') typeNow()
+    }.bind(this)
+    if (origin === 'created') yield* typeNow()
     for (;;) {
-      const seen = this.paneRuns(paneId, expected, spec.sessionName)
+      const seen = yield* this.paneRunsSteps(paneId, expected, spec.sessionName)
       if (seen === 'agent' || seen === 'booting') return
       if (lastTypedAt === null) {
         const blind = !looked && seen === 'unanswerable' && origin === 'adopted'
         looked = true
         shellSince = seen === 'shell' ? (shellSince ?? Date.now()) : null
-        if (blind || (shellSince !== null && Date.now() - shellSince >= this.settleMs)) typeNow()
+        if (blind || (shellSince !== null && Date.now() - shellSince >= this.settleMs)) yield* typeNow()
       } else if (seen === 'shell' && Date.now() - lastTypedAt >= this.settleMs) {
-        if (!this.bootLineWaiting(paneId, spec.sessionName)) type()
+        if (!(yield* this.bootLineWaitingSteps(paneId, spec.sessionName))) yield* type()
         lastTypedAt = Date.now()
       }
       if (Date.now() >= deadline) return
-      waitABeat()
+      yield* sleep(gap())
     }
   }
 
@@ -1987,9 +2355,9 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * exactly as before: the boot script's typeahead flush keeps a stacked line
    * out of the agent either way.
    */
-  private bootLineWaiting(paneId: string, sessionName: string): boolean {
+  private *bootLineWaitingSteps(paneId: string, sessionName: string): Steps<boolean> {
     try {
-      const screen = this.herdr(['pane', 'read', paneId, '--source', 'recent-unwrapped'])
+      const screen = yield* herdr(['pane', 'read', paneId, '--source', 'recent-unwrapped'])
       const last = screen
         .split('\n')
         .map((line) => line.trim())
@@ -2017,8 +2385,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * pane keeps the SERVER's env rather than this spec's, so the boot command
    * exports what the agent needs instead of relying on the split.
    */
-  private adoptOrCreate(spec: AttachSpec): { pane: HerdrPane | null; origin: PaneOrigin } {
-    const panes = this.panes()
+  private *adoptOrCreateSteps(spec: AttachSpec): Steps<{ pane: HerdrPane | null; origin: PaneOrigin }> {
+    const panes = yield* this.panesSteps()
     const idle = panes.find((pane) => !pane.label && !pane.agent)
     if (idle) return { pane: idle, origin: 'adopted' }
 
@@ -2028,15 +2396,15 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // from — which is also the shape the product wants: one herdr workspace
     // holding one pane per Cookrew agent.
     if (panes.length === 0) {
-      const created = parseEnvelope(this.herdr(['workspace', 'create', '--cwd', spec.cwd]))
+      const created = parseEnvelope(yield* herdr(['workspace', 'create', '--cwd', spec.cwd]))
       return { pane: (created?.root_pane ?? null) as HerdrPane | null, origin: 'created' }
     }
 
-    const tabbed = this.createInOwnTab(spec, panes)
+    const tabbed = yield* this.createInOwnTabSteps(spec, panes)
     if (tabbed) return { pane: tabbed, origin: 'created' }
 
     const split = parseEnvelope(
-      this.herdr(['pane', 'split', '--direction', 'right', '--cwd', spec.cwd, ...envArgs(spec)])
+      yield* herdr(['pane', 'split', '--direction', 'right', '--cwd', spec.cwd, ...envArgs(spec)])
     )
     return { pane: (split?.pane ?? null) as HerdrPane | null, origin: 'created' }
   }
@@ -2052,13 +2420,13 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * neighbour's name. Measured 2026-11-25: four tabs said "Cookrew_dev" and
    * three said "Relay", each holding a different card (herdr-tab-label.ts).
    */
-  private createInOwnTab(spec: AttachSpec, panes: readonly HerdrPane[]): HerdrPane | null {
+  private *createInOwnTabSteps(spec: AttachSpec, panes: readonly HerdrPane[]): Steps<HerdrPane | null> {
     const workspace = panes.find((pane) => pane.label && pane.workspace_id)?.workspace_id
       ?? panes.find((pane) => pane.workspace_id)?.workspace_id
     const label = spec.card?.agent.trim() ?? ''
     try {
       const created = parseEnvelope(
-        this.herdr([
+        yield* herdr([
           'tab', 'create',
           ...(workspace ? ['--workspace', workspace] : []),
           ...(label.length > 0 ? ['--label', label] : []),
@@ -2072,7 +2440,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
       // A tab with no pane we can use would sit there as a stray shell once
       // the caller splits instead.
       const tabId = (created?.tab as { tab_id?: unknown } | undefined)?.tab_id
-      if (typeof tabId === 'string' && tabId.length > 0) this.quiet(['tab', 'close', tabId])
+      if (typeof tabId === 'string' && tabId.length > 0) yield* quiet(['tab', 'close', tabId])
       return null
     } catch {
       return null
@@ -2083,8 +2451,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * `agent attach` and not `session attach`: attach is pane-scoped, so this
    * streams ONE pane with no chrome and no other pane's content.
    */
-  attachSpawn(spec: AttachSpec): AttachSpawn {
-    const pane = this.paneFor(spec.sessionName)
+  private *attachSpawnSteps(spec: AttachSpec): Steps<AttachSpawn> {
+    const pane = yield* this.paneForSteps(spec.sessionName)
     if (!pane) throw new Error(`no herdr pane labelled '${spec.sessionName}' — ensureSession first`)
 
     // The attach must not be able to exit INSTANTLY. `agent attach` resolves
@@ -2095,7 +2463,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // ThreadSafeFunction -> libc++ abort, the 2026-08-08 launch crash). The
     // registry entry is runtime state that outages can drop while the pane
     // lives on, so it is verified — and repaired — before argv is handed out.
-    this.ensureAgentResolvable(pane.pane_id, spec)
+    yield* this.ensureAgentResolvableSteps(pane.pane_id, spec)
 
     // --takeover is REQUIRED, not a convenience. Cookrew drops its client by
     // killing the PTY (workspace switch, app quit), which herdr sees as a
@@ -2113,6 +2481,10 @@ export class HerdrHostMultiplexer implements Multiplexer {
     }
   }
 
+  attachSpawn(spec: AttachSpec): AttachSpawn {
+    return this.blocking(this.attachSpawnSteps(spec))
+  }
+
   /**
    * Make `agent attach <pane>` resolvable, re-reporting the agent when the
    * registry entry is missing. Idempotent and cheap when already resolvable
@@ -2120,9 +2492,9 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * after a repair, the attach will fail visibly — but that is the rare tail,
    * not the common case this closes.
    */
-  private ensureAgentResolvable(paneId: string, spec: AttachSpec): void {
-    if (this.agentResolvable(paneId)) return
-    this.quiet([
+  private *ensureAgentResolvableSteps(paneId: string, spec: AttachSpec): Steps<void> {
+    if (yield* this.agentResolvableSteps(paneId)) return
+    yield* quiet([
       'pane', 'report-agent', paneId,
       '--source', 'cookrew',
       '--agent', herdrAgentKind(spec.command),
@@ -2130,33 +2502,21 @@ export class HerdrHostMultiplexer implements Multiplexer {
     ])
     // Same discipline as reportAgent: un-muzzle the detector where one
     // exists, but never at the cost of the registration itself.
-    this.releaseKeepingRegistration(paneId, herdrAgentKind(spec.command), 'idle')
+    yield* this.releaseKeepingRegistrationSteps(paneId, herdrAgentKind(spec.command), 'idle')
     // Registration propagates asynchronously; give it a bounded moment so the
     // attach spawned right after this does not race it.
     const deadline = Date.now() + Math.min(this.settleMs, 1000)
-    const waitABeat = this.pollBackoff()
+    const gap = pollGaps(POLL_MIN_MS, POLL_MAX_MS)
     while (Date.now() < deadline) {
-      if (this.agentResolvable(paneId)) return
-      waitABeat()
-    }
-  }
-
-  /**
-   * One settle loop's worth of backoff. Call the returned function at the end
-   * of each iteration; it waits, then widens the next wait.
-   */
-  private pollBackoff(): () => void {
-    let gap = POLL_MIN_MS
-    return () => {
-      this.sleep(gap)
-      gap = Math.min(gap * 2, POLL_MAX_MS)
+      if (yield* this.agentResolvableSteps(paneId)) return
+      yield* sleep(gap())
     }
   }
 
   /** Does herdr's agent registry resolve this pane right now? */
-  private agentResolvable(paneId: string): boolean {
+  private *agentResolvableSteps(paneId: string): Steps<boolean> {
     try {
-      return parseEnvelope(this.herdr(['agent', 'get', paneId])) !== null
+      return parseEnvelope(yield* herdr(['agent', 'get', paneId])) !== null
     } catch {
       return false
     }
@@ -2471,6 +2831,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // kicks the refresh on a stale/cold cache, and one publish interval is
     // all a live pane needs to appear.
     const retryMs = Math.min(this.settleMs, 1000)
+    // A pane still being brought up is in no inventory yet: the tries below begin once it is.
+    if (this.attaching.has(name)) await this.attachSettled(name)
     for (let attempt = 0; attempt < 5; attempt += 1) {
       if (signal.aborted || this.sessionReportRevs.get(name) !== rev) return
       const pane = this.paneFromInventory(name)
@@ -2513,6 +2875,11 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // P0-4): the canceller already owns the outcome, and 'failed' with no
     // spawn is the only answer that provably wrote nothing.
     if (this.opsClosed || signal?.aborted) return 'failed'
+    // A boot in flight is still typing its own line into this pane: nothing else goes in before it is done.
+    if (this.attaching.has(name)) {
+      await this.attachSettled(name)
+      if (this.opsClosed || signal?.aborted) return 'failed'
+    }
     // Cached resolution + async registry check (Sol r10 P1): the delivery
     // leg forks nothing synchronously. A cold cache is an honest 'failed' —
     // the engine classifies it and retries — with the refresh already kicked.
@@ -2555,6 +2922,11 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // registry check, zero synchronous forks on the delivery leg — and the
     // same refusal-before-spawn on a pre-aborted signal (Sol r11 P0-4).
     if (this.opsClosed || signal?.aborted) return 'failed'
+    // A boot in flight is still typing its own line into this pane: nothing else goes in before it is done.
+    if (this.attaching.has(name)) {
+      await this.attachSettled(name)
+      if (this.opsClosed || signal?.aborted) return 'failed'
+    }
     const pane = this.paneFromInventory(name)
     if (!pane) return 'failed'
     const op = this.openOp(signal)

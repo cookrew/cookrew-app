@@ -25,6 +25,14 @@ import (
 // pagePickFiles is a browser page's paperclip (console_pick_js.go); nil where the window has a dialog.
 var pagePickFiles func(context.Context) ([]app.PickedFile, error)
 
+// appQuit is how the view quits the app; a browser's page has no app to quit.
+func appQuit(goos string) func() {
+	if goos == "js" {
+		return nil
+	}
+	return func() { mygo.App.Quit() }
+}
+
 func main() {
 	// A panic main sees is written as a report before it goes on (crash_desktop.go).
 	defer crashRecover()
@@ -39,9 +47,12 @@ func main() {
 	if pagePickFiles != nil {
 		store.PickToSend = pagePickFiles
 	}
+	// The stopped sheet's one button, on every desktop: set beside the updater, which only the
+	// Mac has, it did nothing on Windows and Linux (owner 12-25).
+	store.Quit = appQuit(runtime.GOOS)
 	// A signed desktop bundle installs its own updates (core/update); the restart quits after the swap.
 	if u := shellUpdater(); u != nil {
-		store.Updater, store.Quit = u, func() { mygo.App.Quit() }
+		store.Updater = u
 	}
 	// The trial hooks (a -sandbox run) seal and open through the app's own key.
 	store.Sealer = shellSealer()

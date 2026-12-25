@@ -11,7 +11,8 @@ import { createPaneSizes } from './pane-sizes'
 import { clipToCells, cutAtScreen, dropReprintedMessages, dropReprints } from './seed-history'
 import { sanitizeAgentEnv } from './multiplexer'
 import { paneEnv } from './pane-env'
-import type { AttachSpec, Multiplexer, PaneCardInfo } from './multiplexer'
+import type { AttachSpawn, AttachSpec, Multiplexer, PaneCardInfo } from './multiplexer'
+import { StepsStopped } from './herdr-steps'
 import { TmuxMultiplexer, sessionNameFor as tmuxSessionNameFor } from './tmux-multiplexer'
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
 import { HERDR_CONF } from './herdr-conf'
@@ -476,6 +477,20 @@ function ownerSpawnExtras(route: PtySessionOptions['route']): Pick<AttachSpec, '
   }
 }
 
+/**
+ * COOKREW_BOOT_INLINE=1 brings every session up inline again, waiting for it on
+ * the main thread as before 2026-12-25: the same steps either way
+ * (herdr-steps.ts), so a boot that misbehaves beside the main thread is a flag
+ * flip to tell apart, not a rebuild.
+ */
+const bootsInline = (): boolean => process.env.COOKREW_BOOT_INLINE === '1'
+
+/** A dropped attach client being replaced in place: what it exited with, and which child it was. */
+interface AttachRecovery {
+  exit: { exitCode: number; tail: string }
+  failed: IPty
+}
+
 export class PtySession extends EventEmitter {
   readonly terminalId: string
   /** Harness launch command; submission policy may key on the proven adapter. */
@@ -486,7 +501,21 @@ export class PtySession extends EventEmitter {
    * native ask above all — must not be aimed at a pane the host does not hold.
    */
   readonly hostBacked: boolean
-  private proc!: IPty
+  /**
+   * The attach client. Null while a backend brings the session up beside the
+   * main thread (startAttach): the session is there for everyone who holds it,
+   * and its pane is not yet.
+   */
+  private proc: IPty | null = null
+  /** What was written for the pane before its attach client was up, in order. */
+  private unsent: string[] = []
+  /** Which attach this is: a later one (a recovery) makes an earlier answer stale. */
+  private attachRun = 0
+  /** Did the backend hold the session before the first attach? Null until it says. */
+  private paneExisted: boolean | null = null
+  private paneAsked: Array<(reattached: boolean) => void> = []
+  /** Waiters of whenAttached. */
+  private attachAsked: Array<(up: boolean) => void> = []
   private screen: HeadlessTerminalType
   /** Turns the mirror back into ANSI for replayFrame(); see it for why. */
   private serializer: SerializeAddon
@@ -613,7 +642,7 @@ export class PtySession extends EventEmitter {
     // resumed here — see migrateForeignSession. Without this, switching
     // hosts forked the whole agent population.
     migrateForeignSession(this.attachSpec, mux, allBackends, (c) => harnessFor(c)?.turns ?? null)
-    this.startAttach(false)
+    this.startAttach(null)
   }
 
   /**
@@ -624,17 +653,123 @@ export class PtySession extends EventEmitter {
   reattached = false
 
   /** Spawn one attach client and bind it to this stable session object. */
-  private startAttach(recovering: boolean): void {
-    // Asked BEFORE the attach: `new-session -A` creates or reattaches in one
-    // step and never says which, so the question is put to the backend first.
-    this.reattached = this.mux.sessionExists(this.sessionName)
-    // Idempotent, and a no-op for tmux (whose `new-session -A` does it inside
-    // the attach). On recovery herdr also verifies the server and refreshes
-    // runtime-only agent registration before resolving a new attach argv.
-    if (recovering && this.mux.recoverAttach) this.mux.recoverAttach(this.attachSpec)
-    else this.mux.ensureSession(this.attachSpec)
+  private startAttach(recovery: AttachRecovery | null): void {
+    const recovering = recovery !== null
+    const prepare = bootsInline() ? undefined : this.mux.prepareAttach
+    if (prepare === undefined) {
+      // Asked BEFORE the attach: `new-session -A` creates or reattaches in one
+      // step and never says which, so the question is put to the backend first.
+      this.reattached = this.mux.sessionExists(this.sessionName)
+      this.paneKnown()
+      // Idempotent, and a no-op for tmux (whose `new-session -A` does it inside
+      // the attach). On recovery herdr also verifies the server and refreshes
+      // runtime-only agent registration before resolving a new attach argv.
+      if (recovering && this.mux.recoverAttach) this.mux.recoverAttach(this.attachSpec)
+      else this.mux.ensureSession(this.attachSpec)
+      this.openAttach(this.mux.attachSpawn(this.attachSpec), recovering)
+      return
+    }
+    // THE BACKEND BRINGS THE SESSION UP BESIDE THE MAIN THREAD (herdr:
+    // herdr-steps.ts). Making a pane, typing its boot line and watching it
+    // take is dozens of child processes and the waits between them; done
+    // inline it held the whole app for 0.65-1 s per cold agent, 14 s when a
+    // slow shell ate the line. This session exists from now on (cards,
+    // trackers and streams hold it), its attach client comes when the agent is
+    // running or on its way, and what is written meanwhile waits in `unsent`:
+    // nothing reaches the pane before its boot line, exactly as when every
+    // writer waited behind the boot.
+    const run = (this.attachRun += 1)
+    const mine = (): boolean => !this.disposed && run === this.attachRun
+    prepare
+      .call(this.mux, this.attachSpec, {
+        recovering,
+        found: (existed) => {
+          if (!mine()) return
+          this.reattached = existed
+          this.paneKnown()
+        },
+        card: () => this.attachSpec.card
+      })
+      .then((spawnSpec) => {
+        if (mine()) this.openAttach(spawnSpec, recovering)
+      })
+      .catch((error: unknown) => {
+        if (mine()) this.attachFailed(error, recovery)
+      })
+  }
 
-    const spawnSpec = this.mux.attachSpawn(this.attachSpec)
+  /** The backend's word on `reattached` is in: everyone who waited for it hears. */
+  private paneKnown(): void {
+    if (this.paneExisted !== null) return
+    this.paneExisted = this.reattached
+    for (const tell of this.paneAsked.splice(0)) tell(this.reattached)
+  }
+
+  /**
+   * `reattached`, once the backend has said: at once when it has (every attach
+   * made inline), else when a background boot gets to it, which is before it
+   * types anything. Never, for a session that goes first.
+   */
+  whenPaneKnown(tell: (reattached: boolean) => void): void {
+    if (this.paneExisted !== null) tell(this.paneExisted)
+    else this.paneAsked.push(tell)
+  }
+
+  /** Is the attach client still on its way (a background boot)? Input written now is held for it. */
+  get attaching(): boolean {
+    return this.proc === null && !this.disposed && this.attachError === null
+  }
+
+  /**
+   * True once the attach client is up, false when the session went or could
+   * not be brought up. What judges a pane by its screen (ask.ts ·
+   * waitForReady) waits for this first: an empty screen before the attach is
+   * not a quiet one.
+   */
+  whenAttached(): Promise<boolean> {
+    if (this.proc !== null) return Promise.resolve(true)
+    if (this.disposed || this.attachError !== null) return Promise.resolve(false)
+    return new Promise((resolve) => this.attachAsked.push(resolve))
+  }
+
+  private attachSettled(up: boolean): void {
+    for (const tell of this.attachAsked.splice(0)) tell(up)
+  }
+
+  /**
+   * Why the session could not be brought up, when a background boot failed;
+   * null otherwise. Its 'exit' follows, and is a death, not a detach.
+   */
+  attachError: unknown = null
+
+  private attachFailed(error: unknown, recovery: AttachRecovery | null): void {
+    if (recovery) {
+      console.error(`Terminal ${this.terminalId}: reattach attempt failed:`, error)
+      // The original disconnect established that this recovery is safe to
+      // retry. Preparation/spawn can fail before a child exists to emit the
+      // next exit, so explicitly spend the next bounded attempt here.
+      if (this.scheduleAttachRecovery(recovery.exit, recovery.failed)) return
+      try {
+        this.emit('exit', recovery.exit.exitCode)
+      } catch (listenerError) {
+        console.error('PTY final recovery exit handling failed:', listenerError)
+      }
+      return
+    }
+    // The app is closing and the backend stopped its boots: a detach, nothing failed.
+    if (error instanceof StepsStopped) this.dispose()
+    else this.attachError = error
+    this.attachSettled(false)
+    try {
+      this.emit('exit', 1)
+    } catch (listenerError) {
+      console.error('PTY exit handling failed:', listenerError)
+    }
+    this.dispose()
+  }
+
+  /** Spawn the attach client the backend named and bind it to this session. */
+  private openAttach(spawnSpec: AttachSpawn, recovering: boolean): void {
     const launch = this.servedProfilePath !== null
       ? confinedSpawn(this.servedProfilePath, spawnSpec.file, spawnSpec.args)
       : { file: spawnSpec.file, args: spawnSpec.args }
@@ -650,6 +785,9 @@ export class PtySession extends EventEmitter {
     })
     this.proc = proc
     this.attachOutputTail = ''
+    // What was written while the session came up, in the order it was written.
+    for (const data of this.unsent.splice(0)) proc.write(data)
+    this.attachSettled(true)
 
     if (recovering) {
       // Remove the dead client's error from both mirrors before the new attach
@@ -734,24 +872,20 @@ export class PtySession extends EventEmitter {
       if (this.reattachTimer === timer) this.reattachTimer = null
       if (this.disposed || this.proc !== failed) return
       try {
-        this.startAttach(true)
+        this.startAttach({ exit, failed })
       } catch (error) {
-        console.error(`Terminal ${this.terminalId}: reattach attempt failed:`, error)
-        // The original disconnect established that this recovery is safe to
-        // retry. Preparation/spawn can fail before a child exists to emit the
-        // next exit, so explicitly spend the next bounded attempt here.
-        if (!this.scheduleAttachRecovery(exit, failed)) {
-          try {
-            this.emit('exit', exit.exitCode)
-          } catch (listenerError) {
-            console.error('PTY final recovery exit handling failed:', listenerError)
-          }
-        }
+        this.attachFailed(error, { exit, failed })
       }
     }, decision.delayMs)
     timer.unref?.()
     this.reattachTimer = timer
     return true
+  }
+
+  /** To the pane: now when its attach client is up, in order once it is when not. */
+  private send(data: string): void {
+    if (this.proc !== null) this.proc.write(data)
+    else this.unsent.push(data)
   }
 
   /**
@@ -799,7 +933,7 @@ export class PtySession extends EventEmitter {
     }
     if (this.inputSealed) {
       this.lastRefusalInfo = null
-      this.proc.write(data)
+      this.send(data)
       return 'allow'
     }
     // WRITE-AHEAD provenance (Sol r10 P0-1), after the verdict — refused
@@ -818,7 +952,7 @@ export class PtySession extends EventEmitter {
       return 'refused'
     }
     this.lastRefusalInfo = null
-    this.proc.write(data)
+    this.send(data)
     // Every input path (renderer keystrokes, `cookrew ask`, routines) funnels
     // through here, so turn tracking can observe prompts uniformly.
     this.emit('input', data)
@@ -839,7 +973,7 @@ export class PtySession extends EventEmitter {
       return verdict
     }
     this.lastRefusalInfo = null
-    this.proc.write(data)
+    this.send(data)
     return 'allow'
   }
 
@@ -876,11 +1010,11 @@ export class PtySession extends EventEmitter {
     // cannot commit refuses the write (Sol r11 P0-1) — false, no byte, no
     // input event — and ownerSubmit surfaces the refusal.
     if (this.inputSealed) {
-      this.proc.write(data)
+      this.send(data)
       return true
     }
     if (!defaultProducerLease().noteBytesEntering(this.terminalId, data)) return false
-    this.proc.write(data)
+    this.send(data)
     this.emit('input', data)
     return true
   }
@@ -904,7 +1038,7 @@ export class PtySession extends EventEmitter {
     // box, which every hosted TUI treats as a no-op.
     if (!paneInputs.drive(this.terminalId)) return false
     if (!defaultProducerLease().noteDispatchBytesEntering(this.terminalId, data)) return false
-    this.proc.write(data)
+    this.send(data)
     this.emit('input', data, 'dispatch')
     return true
   }
@@ -959,7 +1093,7 @@ export class PtySession extends EventEmitter {
   private applySize(cols: number, rows: number): void {
     const changed = cols !== this.screen.cols || rows !== this.screen.rows
     try {
-      this.proc.resize(cols, rows)
+      this.proc?.resize(cols, rows)
       this.screen.resize(cols, rows)
     } catch (error) {
       console.error('PTY resize failed:', error)
@@ -1113,10 +1247,21 @@ export class PtySession extends EventEmitter {
       this.widenTimer = null
     }
     try {
-      this.proc.kill()
+      this.proc?.kill()
     } catch (error) {
       console.error('PTY kill failed:', error)
     }
+    // Words held for a pane this mirror never reached went nowhere: whoever typed them hears ('unsent').
+    const lost = this.unsent
+    this.unsent = []
+    if (lost.length > 0) {
+      try {
+        this.emit('unsent', lost)
+      } catch (error) {
+        console.error('PTY unsent-input handling failed:', error)
+      }
+    }
+    this.attachSettled(false)
     this.screen.dispose()
   }
 
@@ -1156,7 +1301,7 @@ export class PtySession extends EventEmitter {
       get exited() {
         return session.childHasExited
       },
-      terminate: () => session.proc.kill()
+      terminate: () => session.proc?.kill()
     }
   }
 
@@ -1212,7 +1357,7 @@ export class PtySession extends EventEmitter {
    */
   private wheelExitScrollback(): void {
     const offset = activeMux?.scrollState(this.sessionName).scrollRow ?? null
-    if (offset !== null && offset > 0) this.proc.write('\x1b')
+    if (offset !== null && offset > 0) this.send('\x1b')
   }
 
   /**
@@ -1237,7 +1382,7 @@ export class PtySession extends EventEmitter {
     const notches = planWheelJump(rows, this.screen.rows, text)
     if (notches === null) return
     this.wheelExitScrollback()
-    for (let i = 0; i < notches; i += 1) this.proc.write(WHEEL_UP)
+    for (let i = 0; i < notches; i += 1) this.send(WHEEL_UP)
   }
 
   /**
@@ -1600,6 +1745,14 @@ export class PtyManager {
     // A workspace switch spawns every terminal synchronously, so collapse that
     // burst to one subscription rebuild after the last pane exists.
     statusFeed()?.refreshSoon()
+    // A pane made beside the main thread is not there yet, and the burst above
+    // subscribed to the panes that are: once more when it is.
+    session.whenPaneKnown((reattached) => {
+      if (reattached) return
+      void session.whenAttached().then((up) => {
+        if (up) statusFeed()?.refreshSoon()
+      })
+    })
     return session
   }
 

@@ -102,6 +102,66 @@ jobs:
             }
           }
           Stop-Process -Name Cookrew -Force
+      - name: The portable build opens; a home it cannot write is named, and Quit quits
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'boot'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+          function Shoot([string]$file) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+          }
+          Start-Sleep -Seconds 5
+          $portable = Get-ChildItem release -Filter 'Cookrew*.exe' | Where-Object Name -NotLike '*preview*' | Select-Object -First 1
+          Copy-Item $portable.FullName "$out\portable.exe"
+          runas /trustlevel:0x20000 "$out\portable.exe --remote-debugging-port=9339"
+          $daemon = 'no answer'
+          for ($i = 0; $i -lt 90 -and $daemon -ne 200; $i++) { Start-Sleep -Seconds 1; $daemon = try { (Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 http://127.0.0.1:8639/).StatusCode } catch { 'no answer' } }
+          Shoot "$out\portable.png"
+          "portable: :8639 $daemon" | Tee-Object -Append "$out\facts.txt"
+          Get-Process Cookrew, cookrewd, portable -ErrorAction SilentlyContinue | Stop-Process -Force
+          Remove-Item "$out\portable.exe" -Force -ErrorAction SilentlyContinue
+          if ($daemon -ne 200) { throw 'the portable build did not open' }
+          Start-Sleep -Seconds 5
+          # A state folder this account cannot write (owner 12-25): it was "exit status 1", no report, and a Quit that did nothing.
+          $state = Join-Path $env:USERPROFILE '.cookrew'
+          icacls $state /deny '*S-1-1-0:(OI)(CI)(W,DC,DE)' /T /C /Q | Out-Null
+          try {
+            runas /trustlevel:0x20000 "$(Join-Path $env:LOCALAPPDATA 'Programs\cookrew')\Cookrew.exe --remote-debugging-port=9339"
+            $quit = $null; $words = @()
+            for ($i = 0; $i -lt 40 -and -not $quit; $i++) {
+              Start-Sleep -Seconds 1
+              $app = Get-Process Cookrew -ErrorAction SilentlyContinue | Select-Object -First 1
+              if (-not $app) { continue }
+              $mine = New-Object System.Windows.Automation.PropertyCondition ([System.Windows.Automation.AutomationElement]::ProcessIdProperty), $app.Id
+              foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $mine)) {
+                $all = @($w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition))
+                $words = $all | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+                $found = $all | Where-Object { $_.Current.Name -eq 'Quit Cookrew' } | Select-Object -First 1
+                if ($found) { $quit = $found }
+              }
+            }
+            Shoot "$out\unwritable.png"
+            "unwritable home: $($words -join ' | ')" | Tee-Object -Append "$out\facts.txt"
+            if (-not $quit) { throw 'no Quit Cookrew in the window' }
+            if (($words -join ' ') -notmatch '\.cookrew') { throw 'the window does not name the folder it cannot write' }
+            $r = $quit.Current.BoundingRectangle
+            Add-Type -Name Mouse -Namespace Boot -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.UIntPtr e);'
+            [Boot.Mouse]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
+            Start-Sleep -Milliseconds 300
+            [Boot.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [Boot.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            for ($i = 0; $i -lt 20 -and (Get-Process Cookrew -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Seconds 1 }
+            if (Get-Process Cookrew -ErrorAction SilentlyContinue) { Shoot "$out\not-quit.png"; throw 'Quit Cookrew was pressed and the app is still there' }
+            'Quit Cookrew: pressed, and the app is gone' | Tee-Object -Append "$out\facts.txt"
+          } finally {
+            icacls $state /remove:d '*S-1-1-0' /T /C /Q | Out-Null
+            Get-Process Cookrew, cookrewd -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

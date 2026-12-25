@@ -52,3 +52,17 @@ Chinese user name, a bare PATH, ports 8639 and 8643 reserved, a stale or foreign
 
 The sheet could not say so. It now names its version, what the daemon said last, and where the
 latest version is. A version before 0.8.256 cannot be told: install the latest over it.
+
+**That was wrong.** The person was on 0.8.297, saw no report page, and Quit did nothing. Two faults
+of our own, on every Windows release, hid whatever stopped it:
+
+- "Quit Cookrew" was wired beside the updater, which only the Mac has. On Windows and Linux it
+  was nil, and the press did nothing.
+- When `~/.cookrew` cannot be written, the daemon threw while loading (exit 1), and the report
+  goes into that same folder, so there was no report page either: "exit status 1" and a dead button.
+
+Now the daemon says which folder and why, as a refusal; so does a second instance. The boot check
+makes the folder unwritable, reads the window, presses Quit, and starts the portable build too.
+
+Lesson: a case that reproduces *a* sheet with the same words is not the person's case. Theirs had
+no report page, and that difference named the cause.

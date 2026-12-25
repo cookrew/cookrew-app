@@ -381,7 +381,8 @@ import { createSkinStore, skinPath } from './skin-store'
 import { accountSkinFrom, type SkinId } from '../shared/skins'
 import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
-import { bootStep, paintFailure } from './boot-failure'
+import { bootStep, diskRefusal, paintFailure } from './boot-failure'
+import { EXIT_REFUSED } from './daemon/exit-refused'
 import { registerAccessIpc } from './access-ipc'
 import { registerShareIpc } from './share-ipc'
 import { registerRoomInviteIpc } from './room-invites-ipc'
@@ -634,7 +635,14 @@ if (app.isPackaged) {
 }
 
 /** A boot step failed: say why in a window, if the app can still draw one. */
-const bootFailed = (error: unknown): void => paintFailure(() => app.whenReady(), () => new BrowserWindow({ width: 640, height: 420 }), error)
+const bootFailed = (error: unknown): void => {
+  const refusal = runsAsDaemon(app) ? diskRefusal(error, cookrewHome()) : null
+  if (refusal !== null) {
+    console.error(refusal)
+    app.exit(EXIT_REFUSED)
+  }
+  paintFailure(() => app.whenReady(), () => new BrowserWindow({ width: 640, height: 420 }), error)
+}
 
 // The durable lineage, installed BEFORE the store can patch a node: every
 // session id ever bound to a card gets a copy outside workspace.json, so the
@@ -4745,6 +4753,28 @@ function failureOfExit(terminalId: string, session: PtySession, exitCode: number
   })
 }
 
+/**
+ * A session whose pane could not be brought up (PtySession.attachError). The
+ * spawn used to wait for the boot and refuse in the same breath; a boot beside
+ * the main thread fails a moment after it, so the card is told here: what
+ * blocks the boot when something does (bootBlockOf), else what herdr said.
+ */
+function failureOfAttach(terminalId: string, error: unknown): LaunchFailure {
+  const node = store.nodeAcrossWorkspaces(terminalId)?.node
+  const block = node?.kind === 'terminal' ? bootBlockOf(node) : null
+  if (block) return block
+  const said = error instanceof Error ? error.message : String(error)
+  return {
+    kind: 'exited',
+    why: `${node?.name ?? 'It'} could not be started: ${said}.`,
+    fix: 'Send again to start it.',
+    blocked: false,
+    exitCode: null,
+    lastLines: [],
+    at: Date.now()
+  }
+}
+
 /** recordSpawn runs again for a REUSED session; the death is to be read once. */
 const exitWatched = new WeakSet<PtySession>()
 
@@ -4756,7 +4786,7 @@ function recordSpawn(terminalId: string, session: PtySession): void {
   exitWatched.add(session)
   session.once('exit', (exitCode: number) => {
     if (session.wasDisposed) return
-    const failure = failureOfExit(terminalId, session, exitCode)
+    const failure = session.attachError !== null ? failureOfAttach(terminalId, session.attachError) : failureOfExit(terminalId, session, exitCode)
     if (failure) noteLaunchFailure(terminalId, failure, true)
     else agents.deactivate(terminalId)
   })
@@ -5110,18 +5140,25 @@ function spawnTracked(t: {
     noteLaunchFailure(t.id, block, true)
     return false
   }
-  // A new process owes nothing to an old death still on file.
-  if (fresh && !session.reattached) takePaneExit(ptys.runtimeDir, sessionNameFor(t.id))
-  // A role follows the conversation across a resume or reattach (role-give.ts).
-  roleService.spawned(t.id, fresh && !session.reattached, effective)
-  // The route is RECORDED only when a process was created: a tmux reattach
-  // rode a surviving session and ignored the boot command, so what this
-  // spawn computed never reached it; the card then reads "applies on restart".
-  if (route && !served && fresh && !session.reattached) routeService.recordEffective(t.id, route)
+  // Whether a process is being made is the backend's to say: at once when the
+  // attach was made inline, and before anything is typed when it brings the
+  // session up beside the main thread (PtySession.whenPaneKnown).
+  session.whenPaneKnown((reattached) => {
+    // A new process owes nothing to an old death still on file.
+    if (fresh && !reattached) takePaneExit(ptys.runtimeDir, sessionNameFor(t.id))
+    // A role follows the conversation across a resume or reattach (role-give.ts).
+    roleService.spawned(t.id, fresh && !reattached, effective)
+    // The route is RECORDED only when a process was created: a tmux reattach
+    // rode a surviving session and ignored the boot command, so what this
+    // spawn computed never reached it; the card then reads "applies on restart".
+    if (route && !served && fresh && !reattached) routeService.recordEffective(t.id, route)
+  })
   // One producer per conversation: every owner keystroke consults the
   // tracker BEFORE the byte reaches the child; a dispatch in flight is
   // preempted durably or the write is refused (Sol r4 P0-1).
   session.beforeOwnerInput = (terminalId, data) => turns.guardOwnerInput(terminalId, data)
+  // Keys written while the pane was still coming up, for a mirror that went before it did.
+  if (fresh) session.once('unsent', (chunks: readonly string[]) => noteKeysLost(t.id, chunks))
   session.beforeMenuKeys = (terminalId, data) => turns.guardMenuKeys(terminalId, data)
   // Liveness: a registered id's lease generation is never tombstone-evicted,
   // so a rebound terminal cannot be mistaken for a dead one (Sol r9).
@@ -5942,6 +5979,16 @@ function paneAlive(id: string): boolean {
   return mux?.sessionExists(name) === true
 }
 
+/** Keys that reached no process, whoever held them (the waker, or a mirror whose pane never came up). */
+function noteKeysLost(id: string, chunks: readonly string[]): void {
+  if (chunks.length === 0) return
+  if (chunks.some((chunk) => /[\r\n]/.test(chunk))) return noteInputLost(id)
+  // Keys with no Enter are a draft on its way, and the box still has it. Only
+  // its line has to hear (live-line.ts): it would count them as typed.
+  const hit = store.nodeAcrossWorkspaces(id)
+  if (hit) store.recordEventIn(hit.workspaceId, 'terminal.keys-lost', id, hit.node.name)
+}
+
 /** Words that reached no process: the box takes them back, and everyone else hears why. */
 function noteInputLost(id: string): void {
   const hit = store.nodeAcrossWorkspaces(id)
@@ -5962,6 +6009,8 @@ const waker = new AgentWaker<PtySession>({
   isTerminal: (id) => store.nodeAcrossWorkspaces(id)?.node.kind === 'terminal',
   paneAlive,
   boot: (id) => ensureTerminalMirror(id),
+  // The boot runs beside the main thread: whether it started the agent is known once the mirror is attached.
+  attached: (session) => session.whenAttached(),
   // A husk herdr restored is alive to paneAlive; the boot that just resumed its
   // agent is what makes it a cold start (herdr-conf.ts turns herdr's own resume off).
   booted: (id, since) => (multiplexer()?.lastBootAt?.(sessionNameFor(id)) ?? -Infinity) >= since,
@@ -5975,14 +6024,7 @@ const waker = new AgentWaker<PtySession>({
     }),
   sleep: { take: (id) => idleSleep.takeAsleep(id), mark: (id) => idleSleep.markAsleep(id) },
   // Never a silent drop (Sol r8): the words went nowhere, so say so.
-  lost: (id, chunks) => {
-    if (chunks.length === 0) return
-    if (chunks.some((chunk) => /[\r\n]/.test(chunk))) return noteInputLost(id)
-    // Keys with no Enter are a draft on its way, and the box still has it. Only
-    // its line has to hear (live-line.ts): it would count them as typed.
-    const hit = store.nodeAcrossWorkspaces(id)
-    if (hit) store.recordEventIn(hit.workspaceId, 'terminal.keys-lost', id, hit.node.name)
-  },
+  lost: (id, chunks) => noteKeysLost(id, chunks),
   warn: (message) => console.warn(message)
 })
 
@@ -9613,8 +9655,9 @@ function createWindow(): void {
 registerMachineGuestScheme()
 
 if (!app.requestSingleInstanceLock()) {
-  console.error('Another Cookrew instance is already running — exiting.')
-  app.exit(1)
+  // A refusal, not a crash: the window says these words, and no report is asked for.
+  console.error('Another Cookrew is already running on this computer. Use the one that is open, or end cookrewd in Task Manager (Activity Monitor on a Mac) and open Cookrew again.')
+  app.exit(EXIT_REFUSED)
 } else {
   // Holding the lock, before `ready`: nothing has these caches open yet, and no
   // pane has been spawned that would name a gate not on disk.
