@@ -244,6 +244,7 @@ func (s *Store) paneTab(c *ui.Context, k Ink) {
 			pinGlyph(c, k, k.Seal, 13, true)
 		})
 		tapButton(tab, k.Ink, k.R(8), false, func() { s.foldPane(false) })
+		s.markKeys(tab.Bounds()) // a note at the window's top right stands under it (notice_place.go)
 	})
 }
 
