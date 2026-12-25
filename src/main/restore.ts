@@ -12,6 +12,7 @@ import { lacksBecause } from './harness-features'
 import { planCheckpointRestore, pushRestorePoint } from './restore-plan'
 import { withSessionLineage } from './session-lineage'
 import { claudeSessionFile, isSessionUuid, locateClaudeSessionFile } from './claude-fork'
+import { readFileLines } from './file-lines'
 
 export interface RestoreExecutorDeps {
   store: {
@@ -192,7 +193,8 @@ async function restoreCheckpoint(
     return fail(id, node.name, checkpointIndex, 'The bound session file no longer exists.')
   }
 
-  const sourceLines = readFileSync(sourceFile, 'utf8').split('\n')
+  // A span at a time: a session past Node's string limit (about 512 MB) is never one string.
+  const sourceLines = readFileLines(sourceFile)
   const newSessionId = randomUUID()
   const truncated = buildForkedSessionLinesAtUuid(sourceLines, {
     newSessionId,
