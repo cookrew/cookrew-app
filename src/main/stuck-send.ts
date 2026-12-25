@@ -16,8 +16,11 @@ const AFTER_MS = 30_000
 export interface StuckSendDeps {
   /** The agent's screen as it stands now, read from the pane itself. */
   screen: (id: string) => Promise<string | null>
-  /** May Cookrew press a key here: no question open, no delivery holding or awaiting the box. */
-  free: (id: string) => boolean
+  /**
+   * May Cookrew press a key here, now: no question open, no delivery holding or awaiting the box.
+   * `mirror` is the screen as this process has it this very moment: the pane's read is some ms old.
+   */
+  free: (id: string) => { mirror: string } | null
   /** Enter, alone, on the owner's road. */
   enter: (id: string) => Promise<unknown>
   /** The words are still there, and nothing more is done about it. */
@@ -74,7 +77,8 @@ export class StuckSends {
     if (said && (screen === null || sentWordsInBox(screen, sent))) return this.wait(id, sent, look, pressed)
     if (said) return this.deps.gone(id)
     if (screen === null || !sentWordsInBox(screen, sent)) return
-    const press = !pressed && enterBecameBreak(screen, sent) && this.deps.free(id)
+    const now = !pressed && enterBecameBreak(screen, sent) ? this.deps.free(id) : null
+    const press = now !== null && enterBecameBreak(now.mirror, sent)
     if (look + 1 < LOOKS_MS.length) {
       if (press) {
         // This Enter comes back as typing (typed), so the next look is set after it.

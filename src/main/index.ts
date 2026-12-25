@@ -5978,11 +5978,15 @@ const personsTextIn = (id: string): Promise<boolean> =>
 /** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
 const stuckSends = new StuckSends({
   screen: paneScreen,
-  free: (id) =>
-    turns.phaseOf(id) !== 'waiting' &&
-    !turns.hasArmedDispatch(id) &&
-    !turns.ownerComposing(id) &&
-    defaultProducerLease().holderOf(id) === null,
+  free: (id) => {
+    const session = ptys.get(id)
+    const mayPress =
+      turns.phaseOf(id) !== 'waiting' &&
+      !turns.hasArmedDispatch(id) &&
+      !turns.ownerComposing(id) &&
+      defaultProducerLease().holderOf(id) === null
+    return session && mayPress ? { mirror: session.viewportText() } : null
+  },
   enter: async (id) => {
     const session = ptys.get(id)
     if (session) await ownerSubmit(session, '\r')

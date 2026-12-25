@@ -26,7 +26,7 @@ class FakeSession extends EventEmitter {
   idleFor = (): number => 0
 }
 
-function world(screens: string[], free = true) {
+function world(screens: string[], free = true, mirror = STUCK) {
   const lease = new ProducerLease()
   const tracker = new TurnTracker(async () => null, null, lease)
   const session = new FakeSession()
@@ -42,7 +42,7 @@ function world(screens: string[], free = true) {
       during?.()
       return screen
     },
-    free: () => free,
+    free: () => (free ? { mirror } : null),
     enter: async () => {
       said.push('enter')
       session.emit('input', '\r')
@@ -112,6 +112,18 @@ describe('a send that stayed in the box', () => {
       w.type('\r')
       for (let i = 0; i < 3; i += 1) await w.tick()
       expect(w.said).toEqual(['left'])
+      w.end()
+    }
+  })
+
+  it('gets no second Enter when the screen has moved on since the pane was read', async () => {
+    const question = ['Allow this command?', '❯ 1. Yes', '  2. No', 'Enter to confirm · Esc to cancel'].join('\n')
+    for (const mirror of [question, EMPTY, UNREAD]) {
+      const w = world([STUCK], true, mirror)
+      w.type(SENT)
+      w.type('\r')
+      await w.tick()
+      expect(w.said).toEqual([])
       w.end()
     }
   })
