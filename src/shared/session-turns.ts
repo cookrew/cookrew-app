@@ -80,6 +80,13 @@ export function isNoisePrompt(text: string): boolean {
  * wrapper the sender typed (or forwarded) inside the text stays as written.
  */
 const WHOLE_PASTE = /^\s*<pasted_content id="([^"\s]+)">\n([\s\S]*)\n<\/pasted_content id="\1">\s*$/
+/** Any whole pasted block inside a longer prompt: `owner's words` then the harness's paste, one message. */
+const PASTED_BLOCK = /<pasted_content id="([^"\s]+)">\n([\s\S]*?)\n<\/pasted_content id="\1">/g
+
+/** The body of every pasted block in a prompt that holds one (empty when it holds none). */
+export function pastedContents(text: string): string[] {
+  return [...text.matchAll(PASTED_BLOCK)].map((match) => match[2] ?? '')
+}
 /** The herdr boot command a prompt may follow on one input line: `clear; exec sh …/boot-cookrew_<card>.sh`. */
 const BOOT_LINE = /^clear; exec sh \S+\/boot-[^\n]+\.sh\r?\n/
 

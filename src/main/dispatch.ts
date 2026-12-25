@@ -25,7 +25,7 @@
 
 import { lineOf } from './ask-report'
 import type { OwnTurn } from './ask-takeup'
-import { unwrapPastedContent } from '../shared/session-turns'
+import { pastedContents, unwrapPastedContent } from '../shared/session-turns'
 import { paneInputs } from './pane-input'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -634,8 +634,13 @@ export function dispatchPromptKey(prompt: string): string {
  */
 export function promptAnswersDispatch(turnPrompt: string, dispatchedPrompt: string): boolean {
   if (dispatchedPrompt.length === 0) return false
-  // The record may be as the harness wrote it: a pasted brief, or one recorded behind the pane's boot line.
-  return turnPrompt === dispatchedPrompt || unwrapPastedContent(turnPrompt) === dispatchedPrompt
+  // The record may be as the harness wrote it: a pasted brief, one recorded behind the pane's boot
+  // line, or one pasted after the person's own words in the same message (2026-12-25, 1434ad50).
+  return (
+    turnPrompt === dispatchedPrompt ||
+    unwrapPastedContent(turnPrompt) === dispatchedPrompt ||
+    pastedContents(turnPrompt).includes(dispatchedPrompt)
+  )
 }
 
 /**
