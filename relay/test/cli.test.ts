@@ -85,16 +85,19 @@ describe('check-config', () => {
 
 describe('up', () => {
   it('serves, reloads its certificate on SIGHUP, answers --health, and stops cleanly on SIGTERM', async () => {
-    const health = await freePort()
     const file = writeConfig(
       'up.json',
-      rawTestConfig(dir, tls, [signer.jwk], { listen: { https: '127.0.0.1:0', http: null, health: `127.0.0.1:${health}` } })
+      rawTestConfig(dir, tls, [signer.jwk], { listen: { https: '127.0.0.1:0', http: null, health: '127.0.0.1:0' } })
     )
     const running = startBundle(bundle, ['up', '--config', file])
     try {
       const bound = await listening(running)
+      const healthFile = writeConfig(
+        'up-health.json',
+        rawTestConfig(dir, tls, [signer.jwk], { listen: { https: '127.0.0.1:0', http: null, health: `127.0.0.1:${bound.health.port}` } })
+      )
       expect((await ask('https', bound.https.port, '/v1/health', { ca: tls.ca })).body).toBe(JSON.stringify({ ok: true, version: VERSION }))
-      expect(runBundle(bundle, ['--health', '--config', file]).status).toBe(0)
+      expect(runBundle(bundle, ['--health', '--config', healthFile]).status).toBe(0)
       // Signals are POSIX: Windows has no SIGHUP, and its SIGTERM ends a process without letting it stop cleanly.
       if (process.platform === 'win32') return
 
@@ -106,7 +109,7 @@ describe('up', () => {
       running.child.kill('SIGTERM')
       expect(await running.exited).toBe(0)
       expect(running.output()).toMatch(/stopped/)
-      expect(runBundle(bundle, ['--health', '--config', file]).status).toBe(1)
+      expect(runBundle(bundle, ['--health', '--config', healthFile]).status).toBe(1)
     } finally {
       running.child.kill('SIGKILL')
     }
