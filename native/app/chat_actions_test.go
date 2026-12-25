@@ -75,7 +75,7 @@ func TestGotItFoldsToUndoBeforeTheRead(t *testing.T) {
 		if id != a.ID {
 			t.Fatalf("read %s instead of %s", id, a.ID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testSlow * 2 * time.Second):
 		t.Fatal("the Mac was never told")
 	}
 }
@@ -121,7 +121,7 @@ func TestReplyReadsWhatItAnswers(t *testing.T) {
 		if id != a.ID {
 			t.Fatalf("read %s instead of %s", id, a.ID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(testSlow * 2 * time.Second):
 		t.Fatal("the Mac was never told")
 	}
 }

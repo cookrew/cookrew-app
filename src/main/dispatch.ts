@@ -24,6 +24,7 @@
 // preceded by reading the transcript. Never blind.
 
 import { lineOf } from './ask-report'
+import type { OwnTurn } from './ask-takeup'
 import { paneInputs } from './pane-input'
 import { createHash, randomUUID } from 'node:crypto'
 import {
@@ -374,7 +375,13 @@ export interface DispatchDeps {
    * cannot answer two dispatches, and overwriting the stamp would close the
    * second dispatch with the first one's turn.
    */
-  noteDispatch: (agentId: string, dispatchId: string, prompt: string) => boolean
+  noteDispatch: (agentId: string, dispatchId: string, prompt: string, armedAt?: number) => boolean
+  /**
+   * Somebody settles the rows a run leaves open at the next start, by the
+   * agents' own files (ask-takeup.ts): they are kept open across a quit and a
+   * start instead of being stamped. Absent = stamped, as nobody would look.
+   */
+  takesUpOpenRows?: boolean
   /**
    * Drop the tracker's stamp for a dispatch that ended without a turn. Without
    * it a failed dispatch leaves its id armed and the agent's next HUMAN turn
@@ -1234,6 +1241,10 @@ function idempotencyScope(consumer: string | undefined, idempotencyKey: string):
  */
 const STALE_DISPATCH_MS = DISPATCH_TIMEOUT_MS
 
+/** A row the last run left open is not swept while its agent's file is being read (ask-takeup.ts), this long at most. */
+const HELD_OVER_MS = 5 * 60_000
+const RESTARTED = 'interrupted: the app restarted while this dispatch was open'
+
 /** What an asker is told of a turn the model service failed: how it ended, never that the work is lost (it may go on). */
 const MODEL_ERROR_END = 'its turn ended on a model error'
 
@@ -1285,12 +1296,15 @@ export class DispatchService {
    * ledger: the exact delivered prompt (privacy — rows carry only its hash),
    * the arming time, and the observer grade beginWork installed. The sweep
    * needs all three (hasFinalAnswer, observer probation); cleared on release.
-   * A hydrated open record has no entry — hydration interrupts it anyway.
+   * A hydrated open record has none until takeUp finds its turn.
    */
   private readonly openMeta = new Map<
     string,
     { prompt: string; armedAt: number; grade: ObserverGrade }
   >()
+
+  /** Rows the last run left open, until takeUp settles them; with when that wait began. */
+  private readonly heldOver = new Map<string, number>()
 
   /**
    * The per-terminal producer lease the delivery legs hold across their
@@ -1312,8 +1326,9 @@ export class DispatchService {
    * answer to commissioned work got a 404. The ledger is append-only, so the
    * last row for an id is its current state.
    *
-   * Anything still open belonged to a process that no longer exists — nothing
-   * is watching that turn and no correlation can arrive. That is `interrupted`
+   * A row still open whose agent's file can say how it went is held over for
+   * takeUp (keepsOpen). Any other belonged to a process that no longer exists:
+   * no correlation can arrive. That is `interrupted`
    * by its own definition ("we delivered it and the world fell over"), never
    * `failed`, because the agent may well have done the work. Routed through
    * update() so the close releases like every other terminal transition —
@@ -1359,11 +1374,13 @@ export class DispatchService {
       // fault — and a fail-closed fault must not admit new work beside it,
       // so the agent answers 409 busy until the terminal row durably lands
       // (release() is what drops this reservation, exactly then).
-      this.reserved.set(record.agentId, record.id)
-      this.update(record.id, {
-        state: 'interrupted',
-        error: 'interrupted: the app restarted while this dispatch was open'
-      })
+      const taken = this.reserved.has(record.agentId)
+      if (!taken) this.reserved.set(record.agentId, record.id)
+      if (!taken && this.keepsOpen(record)) {
+        this.heldOver.set(record.id, this.now())
+        continue
+      }
+      this.interrupt(record.id, RESTARTED)
     }
     // Belt to that brace: the loop above closes everything a restart left
     // open, so this finds nothing today — but the sweep is the contract for
@@ -1380,6 +1397,42 @@ export class DispatchService {
     } catch (error) {
       console.error('Dispatch registry compaction hook failed:', error)
     }
+  }
+
+  /** Can the next start tell how this open row went? A third party's work settles on what was watched, never on this. */
+  private keepsOpen(record: DispatchRecord): boolean {
+    return (
+      this.deps.takesUpOpenRows === true &&
+      record.consumer === undefined &&
+      record.promptHash !== undefined &&
+      fingerprintVersion(record.promptHash) === PROMPT_FINGERPRINT_VERSION
+    )
+  }
+
+  /** The rows the last run left open and nobody has settled yet. */
+  heldOverRows(): DispatchRecord[] {
+    return [...this.heldOver.keys()].flatMap((id) => this.records.get(id) ?? [])
+  }
+
+  /**
+   * Settle a held-over row by the turn its agent's file shows (ask-takeup.ts):
+   * ended, it closes with that end; open, it is watched on under the stamp it
+   * had; null, nothing is proven and it is stamped as any restart was.
+   */
+  takeUp(dispatchId: string, turn: OwnTurn | null): void {
+    if (!this.heldOver.delete(dispatchId)) return
+    const record = this.records.get(dispatchId)
+    if (!record || TERMINAL_STATES.has(record.state)) return
+    if (turn?.final !== undefined) {
+      this.completeTurn(dispatchId, turn.final)
+      return
+    }
+    if (turn === null || !this.deps.noteDispatch(record.agentId, dispatchId, turn.prompt, record.createdAt)) {
+      this.interrupt(dispatchId, RESTARTED)
+      return
+    }
+    this.openMeta.set(dispatchId, { prompt: turn.prompt, armedAt: record.createdAt, grade: 'native-file' })
+    this.update(dispatchId, { state: 'running' })
   }
 
   private now(): number {
@@ -2339,7 +2392,8 @@ export class DispatchService {
       (record) =>
         !TERMINAL_STATES.has(record.state) &&
         record.updatedAt <= cutoff &&
-        !this.ledgerFaults.has(record.id)
+        !this.ledgerFaults.has(record.id) &&
+        this.now() - (this.heldOver.get(record.id) ?? -Infinity) > HELD_OVER_MS
     )
     // A durable final record answering the dispatch OUTRANKS the timeout
     // (Sol r4 P0-3): the parser already proved how this turn ended, so the
@@ -2387,12 +2441,18 @@ export class DispatchService {
   }
 
   /**
-   * Stamp every open dispatch interrupted (app quit). Called from before-quit:
-   * a dispatch left `submitted` forever is a request with no outcome, and on
-   * the next boot hydration cannot tell it from work still in flight.
+   * The app goes down (before-quit). Its agents live on, so a row the next
+   * start can settle by the agent's own file stays open, its delivery stopped;
+   * every other is stamped interrupted, a request with no outcome.
    */
   interruptAll(why: string): string[] {
-    return this.interruptEach(this.openDispatchIds(), why)
+    const open = this.openDispatchIds()
+    const kept = open.filter((id) => {
+      const record = this.records.get(id)
+      return record !== undefined && !this.ledgerFaults.has(id) && this.keepsOpen(record)
+    })
+    kept.forEach((id) => this.cancelDelivery(id))
+    return this.interruptEach(open.filter((id) => !kept.includes(id)), why)
   }
 
   /**
@@ -2553,6 +2613,7 @@ export class DispatchService {
     // The slot is free: the next waiting message goes out now, not on the clock.
     if (this.waiting.has(record.agentId)) queueMicrotask(() => void this.drainQueued())
     this.openMeta.delete(record.id)
+    this.heldOver.delete(record.id)
     this.deps.clearDispatch?.(record.agentId, record.id)
     this.deps.endWork(record.agentId)
     this.prune()

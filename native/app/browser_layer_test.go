@@ -13,7 +13,7 @@ import (
 // finger's tap and swipe reaching the page as touches.
 func TestBrowserChromeAndTouch(t *testing.T) {
 	src := &accountSource{fx: loadFixture(t)}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*10*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopArtifacts}
@@ -29,6 +29,11 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 			select {
 			case fn := <-updates:
 				fn()
+				// All that waits, as the app does between frames: one a frame, and slow frames (-race)
+				// never came to the page's own messages behind the rest.
+				for len(updates) > 0 {
+					(<-updates)()
+				}
 			case <-time.After(20 * time.Millisecond):
 			case <-ctx.Done():
 				t.Fatalf("%s: %q", what, tt.Texts())

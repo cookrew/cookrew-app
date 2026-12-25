@@ -50,7 +50,7 @@ func (e *endpointSource) AccessClear(context.Context) (*source.AccessState, erro
 
 func TestEndpointRows(t *testing.T) {
 	src := &endpointSource{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*8*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}

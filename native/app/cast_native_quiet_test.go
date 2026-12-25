@@ -64,15 +64,27 @@ func TestCastFramesUnderTheWebViewBuildNothing(t *testing.T) {
 	s, _ := nativeStore(t, "https://docs.example/start", native)
 	src := &castCookieSource{cookieSource: s.src.(*cookieSource)}
 	s.src = src
+	// As in the app, an update runs between frames, on the goroutine that draws them, never on
+	// the one that decoded the picture.
 	var mu sync.Mutex
 	updates := 0
+	var waiting []func()
 	s.update = func(fn func()) {
 		mu.Lock()
+		defer mu.Unlock()
 		updates++
-		mu.Unlock()
-		fn()
+		waiting = append(waiting, fn)
 	}
 	built := func() int { mu.Lock(); defer mu.Unlock(); return updates }
+	run := func() {
+		mu.Lock()
+		now := waiting
+		waiting = nil
+		mu.Unlock()
+		for _, fn := range now {
+			fn()
+		}
+	}
 	v := s.openCast("c1", "", nil)
 	k := InkOf(s.Skin, false)
 	draw := func() { ui.Render(func(c *ui.Context) { v.pageView(c, k, "page", 600, 400) }, 600, 400, 1) }
@@ -106,12 +118,11 @@ func TestCastFramesUnderTheWebViewBuildNothing(t *testing.T) {
 		}
 	}
 	draw()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(testSlow * 2 * time.Second)
 	for built() == before && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	mu.Lock()
-	defer mu.Unlock()
+	run()
 	if v.frame == nil || v.seq != 30 {
 		t.Fatalf("the newest frame was not taken once the cast shows: seq %d", v.seq)
 	}

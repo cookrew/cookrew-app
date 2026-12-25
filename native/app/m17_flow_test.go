@@ -592,7 +592,11 @@ func TestM17SetupScreenPalette(t *testing.T) {
 func TestM17SecurityLinks(t *testing.T) {
 	links := []any{map[string]any{"provider": "github", "login": "fixture-dev", "linkedAt": 1.7e12, "paused": false}}
 	unlinked := ""
+	var mu sync.Mutex // the calls come on goroutines of their own
+	gone := func() string { mu.Lock(); defer mu.Unlock(); return unlinked }
 	f := &accountFixture{handle: func(channel string, args []json.RawMessage) any {
+		mu.Lock()
+		defer mu.Unlock()
 		switch channel {
 		case "account:status":
 			return map[string]any{"username": "fixture", "displayName": "Fixture Person", "locked": false, "unlockBy": "password", "requests": 0, "touchId": map[string]any{"available": false, "on": false}}
@@ -635,15 +639,15 @@ func TestM17SecurityLinks(t *testing.T) {
 	h.wait("Type your password to unlink GitHub.")
 	h.typeInto("account password", "the password")
 	h.click("CONTINUE")
-	for i := 0; i < 100 && unlinked == ""; i++ {
+	for i := 0; i < 100*testSlow && gone() == ""; i++ {
 		select {
 		case fn := <-h.updates:
 			fn()
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	if unlinked != "github" {
-		t.Fatalf("the unlink did not go: %q", unlinked)
+	if gone() != "github" {
+		t.Fatalf("the unlink did not go: %q", gone())
 	}
 }
 

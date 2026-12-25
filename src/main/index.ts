@@ -285,6 +285,7 @@ import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { AgentNotices, noticeSent } from './agent-notice'
 import { reportText } from './ask-report'
+import { takeUpAsks } from './ask-takeup'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
 import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
@@ -338,7 +339,7 @@ import { MAGPIE_AGENT } from '../shared/agents-page'
 import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
-import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork } from './claude-live-session'
+import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork, type SessionHolder } from './claude-live-session'
 import { createTurnStopper } from './stop-turn'
 import { SubagentReader, subagentFileOf } from './subagents'
 import { parseSubagentStreamId } from '../shared/subagents'
@@ -6343,6 +6344,65 @@ function openNotices(): void {
 }
 
 /**
+ * Accept time: the dispatch's turn must land in a watched session file, and
+ * the pin holds that watch open until the record closes (v5 A4). False =
+ * no durable observer could be installed AND no scrape covers the agent —
+ * the engine refuses the dispatch rather than accept work only the sweep
+ * can ever end (A2's exportability precondition). deferInitial: the accept
+ * path must not pay a full-transcript parse inline; the poll covers it.
+ */
+function beginDispatchWork(agentId: string): 'native-file' | 'scrape' | false {
+  // A2 exportability, sharpened by Sol r2: a 'boundary' harness only ever
+  // finalizes a record when the NEXT one arrives — which a background
+  // dispatch never sends — so a file target must prove NATIVE finality;
+  // otherwise only a live scrape will do. Checked BEFORE any state
+  // change, because false promises acceptance left nothing behind.
+  const spec = traces.watchSpec(agentId)
+  const grade =
+    spec !== null && settlesFromFile(spec.finality)
+      ? ('native-file' as const)
+      : turns.isTracked(agentId)
+        ? ('scrape' as const)
+        : false
+  if (grade === false) return false
+  if (spec) watchSessionTurns(agentId, { deferInitial: true })
+  sessionSync.pin(agentId)
+  // A background target was watched BY this dispatch, not by focus, so the
+  // watch must owe its drain from the start: released-but-pinned holds for
+  // the whole dispatch and then drains on the ordinary quiet clock. A
+  // focused target is repinned by presence on the next watch() anyway.
+  // Focus is the conservative predicate here: releasing merely puts the
+  // watch on the ordinary quiet clock, and a seat that IS rendering this
+  // target repins it on the next watch(). With N windows this wants to ask
+  // "is ANY seat watching" rather than "is it focused here" — safe either
+  // way, because the answer only ever costs a repin.
+  if (store.nodeAcrossWorkspaces(agentId)?.workspaceId !== store.focusedId) {
+    sessionSync.release(agentId)
+  }
+  return grade
+}
+
+/** The live Claude process holding this card's session; undefined for a card that is no Claude's. */
+function claudeHolderOf(agentId: string): SessionHolder | null | undefined {
+  const node = store.nodeAcrossWorkspaces(agentId)?.node
+  const session = node?.kind === 'terminal' ? node.claudeSessionId : null
+  return session ? holderOf(session, liveSessionHolders()) : undefined
+}
+
+/** Is the turn answering this ask open and still moving (TurnTracker.ownTurnMoving)? */
+function ownTurnMoving(agentId: string, prompt: string, armedAt: number): boolean {
+  return turns.ownTurnMoving(
+    agentId,
+    prompt,
+    armedAt,
+    () =>
+      statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId) &&
+      // A monitor outlives its agent on the transcript: it counts only while Claude itself runs.
+      claudeHolderOf(agentId) !== null
+  )
+}
+
+/**
  * The attach-free dispatch engine (v4 §3, on v5 tracking). Every dep is a
  * narrow function so the engine never learns what a PtySession is — the whole
  * point of the route is that the target has no terminal open on it.
@@ -6406,7 +6466,8 @@ const dispatchService = new DispatchService({
     if (!mux?.capabilities.agentLifecycle || !mux.submitAgent) return Promise.resolve('failed')
     return mux.submitAgent(name, prompt, timeoutMs, signal)
   },
-  noteDispatch: (agentId, dispatchId, prompt) => turns.noteDispatch(agentId, dispatchId, prompt),
+  noteDispatch: (agentId, dispatchId, prompt, armedAt) => turns.noteDispatch(agentId, dispatchId, prompt, armedAt),
+  takesUpOpenRows: true,
   // Confirmed delivery hands the tracker the EXACT prompt: scrape closure
   // then correlates on delivered text, never on a truncated screen echo.
   noteDelivered: (agentId, prompt, gen) => turns.noteDispatchDelivered(agentId, prompt, gen),
@@ -6415,42 +6476,7 @@ const dispatchService = new DispatchService({
   // still be correlated when they arrive late.
   retractDelivered: (agentId, prompt, gen) => turns.retractDispatchDelivered(agentId, prompt, gen),
   clearDispatch: (agentId, dispatchId) => turns.clearDispatch(agentId, dispatchId),
-  // Accept time: the dispatch's turn must land in a watched session file, and
-  // the pin holds that watch open until the record closes (v5 A4). False =
-  // no durable observer could be installed AND no scrape covers the agent —
-  // the engine refuses the dispatch rather than accept work only the sweep
-  // can ever end (A2's exportability precondition). deferInitial: the accept
-  // path must not pay a full-transcript parse inline; the poll covers it.
-  beginWork: (agentId) => {
-    // A2 exportability, sharpened by Sol r2: a 'boundary' harness only ever
-    // finalizes a record when the NEXT one arrives — which a background
-    // dispatch never sends — so a file target must prove NATIVE finality;
-    // otherwise only a live scrape will do. Checked BEFORE any state
-    // change, because false promises acceptance left nothing behind.
-    const spec = traces.watchSpec(agentId)
-    const grade =
-      spec !== null && settlesFromFile(spec.finality)
-        ? ('native-file' as const)
-        : turns.isTracked(agentId)
-          ? ('scrape' as const)
-          : false
-    if (grade === false) return false
-    if (spec) watchSessionTurns(agentId, { deferInitial: true })
-    sessionSync.pin(agentId)
-    // A background target was watched BY this dispatch, not by focus, so the
-    // watch must owe its drain from the start: released-but-pinned holds for
-    // the whole dispatch and then drains on the ordinary quiet clock. A
-    // focused target is repinned by presence on the next watch() anyway.
-    // Focus is the conservative predicate here: releasing merely puts the
-    // watch on the ordinary quiet clock, and a seat that IS rendering this
-    // target repins it on the next watch(). With N windows this wants to ask
-    // "is ANY seat watching" rather than "is it focused here" — safe either
-    // way, because the answer only ever costs a repin.
-    if (store.nodeAcrossWorkspaces(agentId)?.workspaceId !== store.focusedId) {
-      sessionSync.release(agentId)
-    }
-    return grade
-  },
+  beginWork: (agentId) => beginDispatchWork(agentId),
   endWork: (agentId) => sessionSync.unpin(agentId),
   // The dispatch becomes VISIBLE the moment it exists: accepted and settled
   // flow through the ordinary event stream — toast layer, event panel and
@@ -6484,14 +6510,7 @@ const dispatchService = new DispatchService({
   // answer already exists — status may hold, never outrank the row.
   hasFinalAnswer: (agentId, prompt, armedAt) => turns.hasFinalAnswer(agentId, prompt, armedAt),
   // An agent herdr calls idle while its own file still moves, or while it waits on a subagent or monitor.
-  ownTurnMoving: (agentId, prompt, armedAt) =>
-    turns.ownTurnMoving(agentId, prompt, armedAt, () => {
-      if (!statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)) return false
-      // A monitor outlives its agent on the transcript: it counts only while Claude itself runs.
-      const node = store.nodeAcrossWorkspaces(agentId)?.node
-      const session = node?.kind === 'terminal' ? node.claudeSessionId : null
-      return !session || holderOf(session, liveSessionHolders()) !== null
-    }),
+  ownTurnMoving,
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
@@ -10238,6 +10257,15 @@ app.whenReady().then(async () => {
   )
   ipcMain.handle('listen:stop', () => listener.stop())
 
+  void takeUpAsks({
+    held: () => dispatchService.heldOverRows(),
+    watch: (agentId) => beginDispatchWork(agentId) === 'native-file',
+    read: (agentId) => sessionSync.isVerified(agentId),
+    history: (agentId) => turns.history(agentId),
+    processStartedAt: (agentId) => claudeHolderOf(agentId)?.startedAt ?? null,
+    moving: (row, prompt) => ownTurnMoving(row.agentId, prompt, row.createdAt),
+    settle: (dispatchId, turn) => dispatchService.takeUp(dispatchId, turn)
+  })
   setTimeout(openNotices, NOTICES_OPEN_AFTER_MS).unref()
   cliSocket = startSocketServer({
     store,

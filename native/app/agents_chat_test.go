@@ -484,12 +484,11 @@ func TestChatFreshStoreUsesDurableReadDespiteStaleFleet(t *testing.T) {
 // back, never leaving a read it did not keep.
 func TestChatMarkReadIsInstantAndUndoneOnFailure(t *testing.T) {
 	noUndo(t)
-	s, deep, pump, cancel := deepStore(t)
+	release := make(chan error, 1)
+	s, _, pump, cancel := deepStoreAs(t, func(deep *deepSource) source.Source { return &stallingReplySource{deepSource: deep, done: release} })
 	defer cancel()
 	pump("the activities", func() bool { return len(s.Activity) > 0 })
 	s.shell.chatTour = "done"
-	release := make(chan error, 1)
-	s.src = &stallingReplySource{deepSource: deep, done: release}
 	tt := ui.NewTester(s.View, 1180, 760)
 	atRest(t, s, tt)
 	a := chatAgentNamed(t, s, "Checker")
@@ -643,7 +642,7 @@ func chatSyncStore(t *testing.T, src source.Source, a FleetAgent) (*Store, func(
 	s.Machines = []Machine{{Local: true, Snapshot: &FleetSnapshot{Workspaces: []FleetWorkspace{{ID: "w", Agents: []FleetAgent{a}}}}}}
 	pump := func(t *testing.T, what string, ready func() bool) {
 		t.Helper()
-		deadline := time.Now().Add(10 * time.Second)
+		deadline := time.Now().Add(testSlow * 10 * time.Second)
 		for !ready() {
 			if time.Now().After(deadline) {
 				t.Fatalf("waiting for %s", what)
