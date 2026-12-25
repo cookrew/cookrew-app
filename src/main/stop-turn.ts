@@ -1,4 +1,4 @@
-import { detectLiveWork, type TurnRecord } from '../shared/turn'
+import { liveStatusOn, type TurnRecord } from '../shared/turn'
 import { menuHeldOnScreen } from '../shared/wait-choice'
 
 /**
@@ -62,7 +62,7 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
     const began = deps.turnBegan(id)
     const pressedAt = now()
     const first = await deps.screen(id)
-    const wasLive = first !== null && detectLiveWork(first)
+    const wasLive = first !== null && liveStatusOn(first)
     // Nobody watches it (no herdr, and its mirror's tracking let go): the pane and the file say whether a turn runs.
     if (said === null && !wasLive && (turn === undefined || turn.final === true)) return 'not_running'
     /** What the file says became of the turn; null while it says nothing. */
@@ -92,7 +92,7 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
         if (over !== null) return over
         const screen = await deps.screen(id)
         if (screen !== null) {
-          live = detectLiveWork(screen)
+          live = liveStatusOn(screen)
           gone = live || menuHeldOnScreen(screen) ? 0 : gone + 1
           if (wasLive && gone >= 2) return 'stopped'
         }

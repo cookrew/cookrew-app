@@ -52,6 +52,12 @@ describe('a Stop is what the pane and the file say, not the key sent', () => {
     expect(await p.stop()).toBe('unknown')
     expect(p.presses()).toBe(1)
   })
+  it('the first Esc worked and the reply left on the pane quotes the words: no second Esc into a resting agent', async () => {
+    const said = `⏺ It says "esc to interrupt" while it runs.\n\n${'─'.repeat(20)}\n❯ \n${'─'.repeat(20)}\n`
+    const p = pane([CLAUDE_LIVE, said])
+    expect(await p.stop()).toBe('stopped')
+    expect(p.presses()).toBe(1)
+  })
   it("the agent's own file closes it, whatever the pane shows", async () => {
     let read = 0
     const closed: StopTurn = { ...open, final: true, outcome: 'interrupted', endedAt: 100_500 }

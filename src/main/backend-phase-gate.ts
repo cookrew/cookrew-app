@@ -27,7 +27,7 @@
  * the word holds: a first read may catch a menu half drawn, and an answer given
  * through a mirror since gone leaves the next question up with no word from herdr.
  */
-import { detectLiveWork, uiCommandOpen, type TurnPhase } from '../shared/turn'
+import { liveStatusOn, uiCommandOpen, type TurnPhase } from '../shared/turn'
 import { menuAsksOnScreen } from '../shared/wait-choice'
 
 const RECHECK_MS = 2000
@@ -47,9 +47,6 @@ const QUIET = 'quiet'
 const REST = 'rest'
 
 const asks = (rows: string): boolean => menuAsksOnScreen(rows) && !uiCommandOpen(rows)
-
-/** A live status line, Claude's or Codex's (parseAgentGlance reads no Codex one). */
-const spinnerOn = (screen: string): boolean => detectLiveWork(screen)
 
 export interface BackendPhaseGateDeps {
   /** The pane's recent text, or null when it cannot be read. */
@@ -161,7 +158,7 @@ export function createBackendPhaseGate(deps: BackendPhaseGateDeps): BackendPhase
       const screen = deps.readRows ? await deps.read(terminalId) : rows
       if (!fresh()) return
       if (screen === null) return missed()
-      if (deps.turnOpen?.(terminalId) && state.spinnerReads < MAX_HOLD_READS && spinnerOn(screen)) {
+      if (deps.turnOpen?.(terminalId) && state.spinnerReads < MAX_HOLD_READS && liveStatusOn(screen)) {
         questions.delete(terminalId)
         deps.apply(terminalId, 'thinking', agent)
         next({ spinnerReads: state.spinnerReads + 1, misses: 0, settling: false, rechecked: false })
