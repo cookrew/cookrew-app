@@ -18,10 +18,10 @@ import {
 import { handleWatchHello, setWatchHost, watchSealedRouteAllowed } from '../src/main/watch-routes'
 
 /** The open hello, asked as a watch asks it. */
-const helloOf = (path: string): { status: number; body: Record<string, unknown> } => {
+const helloOf = (path: string, arrivedAt?: string): { status: number; body: Record<string, unknown> } => {
   const said = { status: 0, body: {} as Record<string, unknown> }
   const response = { writeHead: (status: number) => ((said.status = status), response), end: (text: string) => void (said.body = JSON.parse(text)), setHeader: () => undefined } as never
-  expect(handleWatchHello(response, new URL(path, 'http://mac'), 'GET', '/api/watch/hello')).toBe(true)
+  expect(handleWatchHello(response, new URL(path, 'http://mac'), 'GET', '/api/watch/hello', arrivedAt)).toBe(true)
   return said
 }
 
@@ -160,14 +160,23 @@ describe('a Mac proves it holds the token without sending it', () => {
   it('is given only at an address this Mac has now, whatever Host the question came with', async () => {
     const { pairing } = fresh()
     if (!pairing.claim(pairing.mintCode().code).ok) throw new Error('claim failed')
-    let own = ['127.0.0.1', '192.168.2.40', '192-168-2-40.x.d.cookrew.dev']
+    let own = ['127.0.0.1', '192.168.2.40', '192-168-2-40.a1b2c3d4-0000-4000-8000-000000000001.d.cookrew.dev']
     setWatchHost({ pairing, bases: () => [], hosts: () => own } as never)
     try {
-      const at = (host: string) => helloOf(`/api/watch/hello?n=nonce-0123456789abcdef&at=${encodeURIComponent(host)}`)
+      const at = (host: string, arrivedAt = '192.168.2.40') => helloOf(`/api/watch/hello?n=nonce-0123456789abcdef&at=${encodeURIComponent(host)}`, arrivedAt)
       expect(at('192.168.2.40')).toEqual({ status: 200, body: { proofAt: pairing.proofAt('nonce-0123456789abcdef', '192.168.2.40') } })
-      expect(at('192-168-2-40.x.d.cookrew.dev').status).toBe(200)
+      expect(at('192-168-2-40.a1b2c3d4-0000-4000-8000-000000000001.d.cookrew.dev').status).toBe(200)
       expect(at('elsewhere.example').status).toBe(404)
       expect(at('').status).toBe(404)
+      // On two networks: each address is proved only to a question that came in on it, by its number or its name.
+      own = [...own, '10.0.0.7', '10-0-0-7.a1b2c3d4-0000-4000-8000-000000000001.d.cookrew.dev', 'mac.example.ts.net']
+      expect(at('192.168.2.40', '::ffff:192.168.2.40').status).toBe(200)
+      for (const host of ['10.0.0.7', '10.0.0.7.', '10-0-0-7.a1b2c3d4-0000-4000-8000-000000000001.d.cookrew.dev']) {
+        expect(at(host).status).toBe(404)
+        expect(at(host, '10.0.0.7').status).toBe(200)
+      }
+      expect(at('192.168.2.40', '127.0.0.1').status).toBe(404) // down the relay's bridge
+      expect(at('mac.example.ts.net', '100.64.1.2').status).toBe(200)
       // The router gave the Mac another address: whoever has the old one gets no proof for it.
       own = ['127.0.0.1', '192.168.2.77']
       const gone = at('192.168.2.40')
