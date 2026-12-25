@@ -146,21 +146,23 @@ func (s *Store) runShell(ctx context.Context) {
 			}
 		})
 	}
-	if t, ok := src.(source.Telemetry); ok {
+	// The owner's switches and notices (main/owner-routes.ts): a room's member has none to read.
+	owners := s.member == nil
+	if t, ok := src.(source.Telemetry); ok && owners {
 		ask(func(c context.Context) {
 			if st, err := t.TelemetryStatus(c); err == nil {
 				s.update(func() { s.shell.telemetry = st })
 			}
 		})
 	}
-	if n, ok := src.(source.Notifications); ok {
+	if n, ok := src.(source.Notifications); ok && owners {
 		ask(func(c context.Context) {
 			if on, err := n.NotificationsOn(c); err == nil {
 				s.update(func() { s.shell.notify, s.shell.notifyKnown = on, true })
 			}
 		})
 	}
-	if d, ok := src.(source.Doors); ok {
+	if d, ok := src.(source.Doors); ok && owners {
 		ask(func(c context.Context) {
 			if doors, err := d.DoorsMoved(c); err == nil {
 				s.update(func() { s.shell.doors = doors })

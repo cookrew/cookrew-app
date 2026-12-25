@@ -108,12 +108,6 @@ const (
 	ownerAccount = "the account's, asked through the daemon that holds its session"
 	// A channel with a method here and no view that asks it. It gets a route when one does.
 	ownerUnused = "no view asks it yet"
-	// The machine has no route for it: a machine entered from another device, a phone and the
-	// console go without. Keys, money and this machine's own settings are among them (an
-	// agent's access, a shared route's budget, launch settings, notifications, telemetry), so
-	// which of them a device away may reach is the owner's to say, one by one. Each that may
-	// is a route, a method on Remote and a line in Shared.
-	ownerTodoRoute = "TODO: no route: a machine entered from another device goes without"
 )
 
 var ledgerOwnerOnly = map[string][]string{
@@ -136,13 +130,6 @@ var ledgerOwnerOnly = map[string][]string{
 	},
 	ownerUnused: {
 		"LineageSegments", "RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList",
-	},
-	ownerTodoRoute: {
-		"AccessClear", "AccessSave", "AccessState", "ClearMovedDoor", "DoorsMoved", "LaunchStatus",
-		"MagpieLive", "NotificationsOn", "RoutingAgentsPage", "SandboxShareApply", "SandboxShareList",
-		"SandboxSharePatch", "SandboxShareStart", "SaveLaunch", "SetMagpieLive", "SetNotifications",
-		"SetTelemetry", "ShareAct", "ShareIssue", "ShareList", "SimpleOffer", "TakeBackDoor",
-		"TelemetryStatus", "UseSimple",
 	},
 }
 

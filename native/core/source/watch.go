@@ -3,6 +3,8 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/url"
 )
 
 // The watch's pairing, the six words a watch's key and another desktop's key
@@ -38,8 +40,8 @@ type SealPeers interface {
 }
 
 // SandboxShare shares a workspace into a sandbox device and brings its
-// changes back (share:start, share:list, share:patch, share:apply). The
-// desktop's window only: a phone or a page has none (share-client.ts · shareApiOf).
+// changes back (share:start, share:list, share:patch, share:apply;
+// /api/machine/sandbox-share): the owner's, on every door.
 type SandboxShare interface {
 	SandboxShareStart(ctx context.Context, workspaceID, deviceID string, options map[string]any) (json.RawMessage, error)
 	SandboxShareList(ctx context.Context, workspaceID string) (json.RawMessage, error)
@@ -67,20 +69,20 @@ func (o *Owner) SealPeersWaiting(ctx context.Context) (json.RawMessage, error) {
 func (o *Owner) SealPeerAnswer(ctx context.Context, deviceID, answer string) (json.RawMessage, error) {
 	return o.invoke(ctx, "seal:peer-answer", deviceID, answer)
 }
-func (o *Owner) SandboxShareStart(ctx context.Context, workspaceID, deviceID string, options map[string]any) (json.RawMessage, error) {
+func (r *Remote) SandboxShareStart(ctx context.Context, workspaceID, deviceID string, options map[string]any) (json.RawMessage, error) {
 	if options == nil {
 		options = map[string]any{}
 	}
-	return o.invoke(ctx, "share:start", workspaceID, deviceID, options)
+	return r.owned(ctx, http.MethodPost, "/sandbox-share/start", map[string]any{"workspaceId": workspaceID, "deviceId": deviceID, "options": options})
 }
-func (o *Owner) SandboxShareList(ctx context.Context, workspaceID string) (json.RawMessage, error) {
-	return o.invoke(ctx, "share:list", workspaceID)
+func (r *Remote) SandboxShareList(ctx context.Context, workspaceID string) (json.RawMessage, error) {
+	return r.owned(ctx, http.MethodGet, "/sandbox-share?workspace="+url.QueryEscape(workspaceID), nil)
 }
-func (o *Owner) SandboxSharePatch(ctx context.Context, workspaceID, deviceID string) (json.RawMessage, error) {
-	return o.invoke(ctx, "share:patch", workspaceID, deviceID)
+func (r *Remote) SandboxSharePatch(ctx context.Context, workspaceID, deviceID string) (json.RawMessage, error) {
+	return r.owned(ctx, http.MethodPost, "/sandbox-share/review", map[string]any{"workspaceId": workspaceID, "deviceId": deviceID})
 }
-func (o *Owner) SandboxShareApply(ctx context.Context, workspaceID, deviceID, reviewID string) (json.RawMessage, error) {
-	return o.invoke(ctx, "share:apply", workspaceID, deviceID, reviewID)
+func (r *Remote) SandboxShareApply(ctx context.Context, workspaceID, deviceID, reviewID string) (json.RawMessage, error) {
+	return r.owned(ctx, http.MethodPost, "/sandbox-share/apply", map[string]any{"workspaceId": workspaceID, "deviceId": deviceID, "reviewId": reviewID})
 }
 
 // ---- the console (remote-api.ts): the watch's pairing only

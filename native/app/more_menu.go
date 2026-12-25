@@ -35,14 +35,19 @@ func (s *Store) moreCounts() (busy, total int) {
 	return busy, total
 }
 
-// isRemote: a device elsewhere (the console, a phone). Launch settings are the
-// desktop owner's alone (source.LaunchSettings), so a source without them is one.
+// isRemote: a device elsewhere (the console, a phone, another machine's window), not the
+// machine's own window. The two sources say it by what they are. Launch settings used to say
+// it, while they were the machine's own window's alone; they are every door's now, and only a
+// source that is neither of the two (a test's) is still read that way.
 func (s *Store) isRemote() bool {
-	if s.src == nil {
+	switch s.src.(type) {
+	case nil, *source.Owner:
 		return false
+	case *source.Remote:
+		return true
 	}
-	_, desktop := s.src.(source.LaunchSettings)
-	return !desktop
+	_, here := s.src.(source.LaunchSettings)
+	return !here
 }
 
 // openMore opens the menu and reads what its rows say that is not pushed.
@@ -211,7 +216,8 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 	}
 	// No sealed-only row: the relay is sealed only, always (owner 2026-12-08).
 	steadyGap(c)
-	if _, ok := s.src.(source.LaunchSettings); ok {
+	// The machine's launch settings: the owner's, on every door; a room's member has none.
+	if _, ok := s.src.(source.LaunchSettings); ok && s.member == nil {
 		s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
 	}
 	// The person's own report, with no crash behind it (crash_sheet.go): where there is a folder to keep it.

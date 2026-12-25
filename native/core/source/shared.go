@@ -23,6 +23,8 @@ type Shared interface {
 	CardLaunch
 	CardRoutes
 	Desk
+	Doors
+	EndpointAccess
 	EventQuery
 	FileSending
 	GitReader
@@ -30,10 +32,13 @@ type Shared interface {
 	History
 	HitlBook
 	Lanes
+	LaunchSettings
 	LooseBook
+	MagpieSwitches
 	Makers
 	Metrics
 	Nodes
+	Notifications
 	Pictures
 	Prompting
 	Renamer
@@ -42,13 +47,18 @@ type Shared interface {
 	Roles
 	Roster
 	Routing
+	RoutingAgents
+	SandboxShare
 	Secrets
 	Serve
 	SetupLines
+	ShareDevices
+	SimpleMode
 	SkinPicker
 	Stopping
 	Strays
 	Teams
+	Telemetry
 	TerminalSessions
 	Translator
 	Tuning

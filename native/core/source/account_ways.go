@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 )
 
 // Desktop endpoint metadata is returned without the saved key.
@@ -50,16 +51,16 @@ func ownerAnswer[T any](o *Owner, ctx context.Context, channel string, args ...a
 	return value, err
 }
 
-func (o *Owner) AccessState(ctx context.Context) (*AccessState, error) {
-	return ownerAnswer[AccessState](o, ctx, "access:state")
+func (r *Remote) AccessState(ctx context.Context) (*AccessState, error) {
+	return ownedAnswer[AccessState](r, ctx, http.MethodGet, "/access", nil)
 }
 
-func (o *Owner) AccessSave(ctx context.Context, form EndpointForm) (*AccessAnswer, error) {
-	return ownerAnswer[AccessAnswer](o, ctx, "access:save", form)
+func (r *Remote) AccessSave(ctx context.Context, form EndpointForm) (*AccessAnswer, error) {
+	return ownedAnswer[AccessAnswer](r, ctx, http.MethodPut, "/access", form)
 }
 
-func (o *Owner) AccessClear(ctx context.Context) (*AccessState, error) {
-	return ownerAnswer[AccessState](o, ctx, "access:clear")
+func (r *Remote) AccessClear(ctx context.Context) (*AccessState, error) {
+	return ownedAnswer[AccessState](r, ctx, http.MethodDelete, "/access", nil)
 }
 
 type MagpieValues struct{ Magpie, MagpieRemote bool }
@@ -142,9 +143,16 @@ type CloudModelUsage struct {
 	}
 }
 
-type MagpieGuide interface {
+// MagpieSwitches is a machine's two Magpie switches, Use Magpie and Use another computer's
+// Magpie (launch-settings:live; /api/machine/launch/live): Launch settings shows them.
+type MagpieSwitches interface {
 	MagpieLive(context.Context) (*MagpieLive, error)
 	SetMagpieLive(context.Context, string, bool) error
+}
+
+// MagpieGuide is the account's side of the models guide: the other computers' Magpie, Cookrew
+// Cloud's models and Magpie's own page. The desktop's window asks them through its daemon.
+type MagpieGuide interface {
 	ModelDesktops(context.Context) (*ModelDesktops, error)
 	UseModelDesktop(context.Context, ModelDesktop, bool) error
 	OpenMagpiePage(context.Context, []string) (*MagpiePage, error)
@@ -152,21 +160,21 @@ type MagpieGuide interface {
 	SetCloudModels(context.Context, bool) error
 }
 
-func (o *Owner) MagpieLive(ctx context.Context) (*MagpieLive, error) {
-	values, err := ownerAnswer[MagpieValues](o, ctx, "launch-settings:live")
+func (r *Remote) MagpieLive(ctx context.Context) (*MagpieLive, error) {
+	values, err := ownedAnswer[MagpieValues](r, ctx, http.MethodGet, "/launch/live", nil)
 	if err != nil || values == nil {
 		return nil, err
 	}
 	live := &MagpieLive{Values: values}
-	status, _ := ownerAnswer[MagpieLive](o, ctx, "launch-settings:status")
+	status, _ := ownedAnswer[MagpieLive](r, ctx, http.MethodGet, "/launch", nil)
 	if status != nil {
 		live.Pinned = status.Pinned
 	}
 	return live, nil
 }
 
-func (o *Owner) SetMagpieLive(ctx context.Context, name string, on bool) error {
-	a, err := ownerAnswer[AccountFlowAnswer](o, ctx, "launch-settings:set-live", map[string]bool{name: on})
+func (r *Remote) SetMagpieLive(ctx context.Context, name string, on bool) error {
+	a, err := ownedAnswer[AccountFlowAnswer](r, ctx, http.MethodPut, "/launch/live", map[string]bool{name: on})
 	if err != nil {
 		return err
 	}

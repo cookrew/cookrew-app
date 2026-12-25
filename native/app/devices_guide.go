@@ -40,7 +40,9 @@ func (g *modelGuide) remoteOn() bool {
 }
 
 func (s *Store) readModelGuide() {
-	src, ok := s.src.(source.MagpieGuide)
+	// The switches are the machine's, for every door; the other computers' Magpie and the
+	// cloud's models are the account's (readModelPeers and readCloudModels ask for themselves).
+	src, ok := s.src.(source.MagpieSwitches)
 	if !ok {
 		return
 	}
@@ -113,7 +115,7 @@ func (s *Store) useModelPeer(d source.ModelDesktop, on bool) {
 
 func (s *Store) changeMagpieSwitch(name string, on bool) {
 	g := &s.modelGuide
-	src, ok := s.src.(source.MagpieGuide)
+	src, ok := s.src.(source.MagpieSwitches)
 	if !ok || g.liveBusy {
 		return
 	}

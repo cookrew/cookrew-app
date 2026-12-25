@@ -407,8 +407,9 @@ import { forgetCardWindow } from './use-window-memory'
 import { addPaneDirs, installerDirs, panePath } from './pane-path'
 import { bootStep, diskRefusal, paintFailure } from './boot-failure'
 import { EXIT_REFUSED } from './daemon/exit-refused'
-import { registerAccessIpc } from './access-ipc'
-import { registerShareIpc } from './share-ipc'
+import { accessHandlers, registerAccessIpc } from './access-ipc'
+import { registerShareIpc, shareHandlers } from './share-ipc'
+import type { OwnerOps } from './owner-routes'
 import { registerRoomInviteIpc } from './room-invites-ipc'
 import { MagpieWeb, MAGPIE_WEB_FILE } from './route/magpie-web'
 import { cookieAllowedFor, fileSignedCards, MAGPIE_CARDS_FILE, openMagpieCardSession, stripMagpieCookies, type MagpieSheetDeps } from './magpie-card-open'
@@ -993,6 +994,11 @@ const scrub = createScrubber({
 /** The audit line every read and every missing read leaves: name only. */
 /** The account for `cookrew login`, once its channels are registered. */
 let accountDoor: AccountDoor | null = null
+/**
+ * What only the machine's own window had (owner-routes.ts): one implementation, asked by the
+ * window's channels and by every door of the owner's. Null until the channels are registered.
+ */
+let ownerOps: OwnerOps | null = null
 
 /**
  * A SIGN-IN ATTEMPT FROM A TERMINAL, ON THE RECORD, whichever way it went: a
@@ -10967,6 +10973,7 @@ app.whenReady().then(async () => {
     // The sealed slots, for the phone's note editor: names out, values in.
     secrets: withSecretActivity(secrets, 'Phone', recordSecretChange),
     secretsHere: desktopSecrets,
+    ownerOps: () => ownerOps,
     // The direct link over WebRTC (rtc-peer.ts), answered on the published addresses.
     rtc: rtcHost,
     // The browser card's socket over plain HTTP, for a phone on the relay.
@@ -11635,11 +11642,12 @@ function registerIpc(handlers: RestoreHandlers): void {
 
   // Sharing this computer's Magpie with the owner's other devices (route/share-keys.ts):
   // a key is minted on the owner's gateway, so only the owner's top frame may ask.
-  registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {
+  const routeShare = shareHandlers({
     enabled: () => launchLive?.() ?? null,
     makeKeys: shareKeysNow,
     tailnet: () => tailnetView.known()
   })
+  registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {}, routeShare)
   // Another computer's Magpie over the seal (magpie-remote/setup.ts): owner's window only.
   ipcMain.handle('magpie-remote:list', ownerOnly(() => magpieRemote.list()))
   ipcMain.handle('magpie-remote:connect', ownerOnly((peer: unknown, name: unknown) => remoteCatalogRefresh.after(() => magpieRemote.connect(peer, name))))
@@ -11654,10 +11662,16 @@ function registerIpc(handlers: RestoreHandlers): void {
   // Cookrew Cloud (cloud/cloud-ipc.ts): official models here and this user's cloud sandboxes, owner's window only.
   registerCloudIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), { models: cookrewCloud.models, sandboxes: cookrewCloud.sandboxes })
   // A workspace shared into a sandbox device, and its changes back (sandbox-share/sender.ts): owner's window only.
-  ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => shareSender.start(workspaceId, deviceId, options)))
-  ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => shareSender.list(workspaceId)))
-  ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => shareSender.review(workspaceId, deviceId)))
-  ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => shareSender.apply(workspaceId, deviceId, reviewId)))
+  const sandboxShare: OwnerOps['sandboxShare'] = {
+    start: (workspaceId, deviceId, options) => shareSender.start(workspaceId, deviceId, options),
+    list: (workspaceId) => shareSender.list(workspaceId),
+    review: (workspaceId, deviceId) => shareSender.review(workspaceId, deviceId),
+    apply: (workspaceId, deviceId, reviewId) => shareSender.apply(workspaceId, deviceId, reviewId)
+  }
+  ipcMain.handle('share:start', ownerOnly((workspaceId: unknown, deviceId: unknown, options: unknown) => sandboxShare.start(workspaceId, deviceId, options)))
+  ipcMain.handle('share:list', ownerOnly((workspaceId: unknown) => sandboxShare.list(workspaceId)))
+  ipcMain.handle('share:patch', ownerOnly((workspaceId: unknown, deviceId: unknown) => sandboxShare.review(workspaceId, deviceId)))
+  ipcMain.handle('share:apply', ownerOnly((workspaceId: unknown, deviceId: unknown, reviewId: unknown) => sandboxShare.apply(workspaceId, deviceId, reviewId)))
   // A shared card's room (room/room-chat.ts): its messages, a line, an ask, a watch, its members, leaving it.
   registerRoomChatIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), roomChat)
   registerRoomCardsIpc((channel, handler) => ipcMain.handle(channel, ownerOnly((...args: unknown[]) => handler(...args))), createRoomCardsClient(roomChat))
@@ -11826,30 +11840,35 @@ function registerIpc(handlers: RestoreHandlers): void {
     importTemplateAsSession(team, position)
   )
 
-  /** The doors this Mac lost to another of the account's, still unanswered. */
-  ipcMain.handle('serving:moved', () => doorsMovedHere)
-  /**
-   * TAKE IT BACK — the second half of the D14 moved card.
-   *
-   * It dials the same door with the same face, which supersedes the Mac that
-   * took it exactly as that Mac superseded this one. Deliberately symmetric:
-   * the rule is one holder, not first-come, and an owner pressing this on the
-   * machine in front of them is the most explicit statement of which one they
-   * mean there is.
-   */
-  ipcMain.handle('serving:take-back', async (_e, slug: unknown) => {
-    if (typeof slug !== 'string' || !relayServing) return { ok: false as const, reason: 'never-served' as const }
-    const back = await relayServing.takeBack(slug)
-    if (!back.ok) return back
-    doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
-    publishDoorClaims()
-    return back
-  })
-  /** Dismiss the notice without taking the door back — KEEP THEIRS, after the fact. */
-  ipcMain.handle('serving:moved-clear', (_e, slug: unknown) => {
-    doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
-    return { ok: true as const }
-  })
+  const doors: OwnerOps['doors'] = {
+    /** The doors this Mac lost to another of the account's, still unanswered. */
+    moved: () => doorsMovedHere,
+    /**
+     * TAKE IT BACK — the second half of the D14 moved card.
+     *
+     * It dials the same door with the same face, which supersedes the Mac that
+     * took it exactly as that Mac superseded this one. Deliberately symmetric:
+     * the rule is one holder, not first-come, and an owner pressing this on the
+     * machine in front of them is the most explicit statement of which one they
+     * mean there is.
+     */
+    takeBack: async (slug) => {
+      if (typeof slug !== 'string' || !relayServing) return { ok: false as const, reason: 'never-served' as const }
+      const back = await relayServing.takeBack(slug)
+      if (!back.ok) return back
+      doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
+      publishDoorClaims()
+      return back
+    },
+    /** Dismiss the notice without taking the door back — KEEP THEIRS, after the fact. */
+    clearMoved: (slug) => {
+      doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
+      return { ok: true as const }
+    }
+  }
+  ipcMain.handle('serving:moved', () => doors.moved())
+  ipcMain.handle('serving:take-back', (_e, slug: unknown) => doors.takeBack(slug))
+  ipcMain.handle('serving:moved-clear', (_e, slug: unknown) => doors.clearMoved(slug))
   ipcMain.handle('serving:list', () => servingList())
   /** The owner's Sessions table: who is on, on which version. */
   ipcMain.handle('serving:sessions', () => servingSessions())
@@ -12003,13 +12022,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('route:state', () => routeService.refresh())
   // The Agents page (shared/agents-page.ts): the scan's rows, a cached version each, the dock line.
   const agentVersions = agentVersionProbe()
-  ipcMain.handle('agents:page', () =>
+  const agentsPage = (): ReturnType<typeof buildAgentPage> =>
     buildAgentPage({
       harnessRow: (id) => routeService.state().harnesses.find((row) => row.id === id) ?? null,
       presets: PRESETS,
       version: agentVersions
     })
-  )
+  ipcMain.handle('agents:page', () => agentsPage())
   // Magpie's own page for an agent (`magpie <agent>` — its model and effort live there).
   ipcMain.handle('agents:open-magpie', async (_event, id: unknown) => {
     const agent = isHarnessId(id) ? MAGPIE_AGENT[id] : null
@@ -12070,15 +12089,17 @@ function registerIpc(handlers: RestoreHandlers): void {
         })
       )
   })
-  registerAccessIpc(ipcMain, {
+  const accessDeps = {
     store: accessStore,
-    probe: (input) => probeEndpoint(input),
+    probe: (input: Parameters<typeof probeEndpoint>[0]) => probeEndpoint(input),
     respawn: respawnInPlace,
-    cardOf: (id) => {
+    cardOf: (id: string) => {
       const node = store.nodeAcrossWorkspaces(id)?.node
       return node?.kind === 'terminal' ? { preset: node.preset, direct: (node.routeEffective ?? 'direct') === 'direct' } : null
     }
-  })
+  }
+  const access = accessHandlers(accessDeps)
+  registerAccessIpc(ipcMain, accessDeps, access)
   registerSetupLineIpc(ipcMain, setupLines)
 
   // "Open in browser" from a browser card/popout. Validated HERE, not only in
@@ -12272,15 +12293,22 @@ function registerIpc(handlers: RestoreHandlers): void {
     if (!marks) throw new Error('Marks are a list of read or snooze marks')
     return hitlApi.mark(marks)
   })
-  ipcMain.handle('notify:get', () => notifyEnabled())
+  const notifications: OwnerOps['notifications'] = {
+    get: () => notifyEnabled(),
+    set: (on, here) => {
+      writeNotifyPref(app.getPath('userData'), on)
+      notifyOn = on
+      if (!on) notifier.clear()
+      // Turned on: macOS must allow it too, and only the owner can; the page, with what to
+      // switch, where the person sits at this machine and not for a switch thrown from afar.
+      else if (here && process.platform === 'darwin') void settingsGuide.open('notifications')
+      return on
+    }
+  }
+  ipcMain.handle('notify:get', () => notifications.get())
   ipcMain.handle('notify:set', (_e, on: unknown) => {
     if (typeof on !== 'boolean') throw new Error('Notifications are on or off')
-    writeNotifyPref(app.getPath('userData'), on)
-    notifyOn = on
-    if (!on) notifier.clear()
-    // Turned on: macOS must allow it too, and only the owner can; the page, with what to switch.
-    else if (process.platform === 'darwin') void settingsGuide.open('notifications')
-    return on
+    return notifications.set(on, true)
   })
   // The account's other machines' cards, as the window's bar reads them (native/app/remote_notices.go):
   // this desktop's notifications only, since each machine tells the phones of its own.
@@ -12367,6 +12395,22 @@ function registerIpc(handlers: RestoreHandlers): void {
   })
   ipcMain.handle('launch-settings:status', (event) => (ownerFrame(event) ? launchSettings.status() : null))
   ipcMain.handle('launch-settings:save', (event, input: unknown) => (ownerFrame(event) ? launchSettings.save(input) : { ok: false, reason: 'not-owner' }))
+  // Every piece stands: the owner's routes answer from here on (owner-routes.ts).
+  ownerOps = {
+    notifications,
+    telemetry: { status: () => telemetryStatus(), set: (on) => setTelemetryOn(on) },
+    doors,
+    agentsPage,
+    launch: {
+      status: () => launchSettings.status(),
+      save: (input) => launchSettings.save(input),
+      live: () => launchSettings.live(),
+      setLive: (input) => launchSettings.setLive(input)
+    },
+    sandboxShare,
+    access,
+    routeShare
+  }
   // The account's skin: any window reads it, the app's own page picks it.
   ipcMain.handle('skin:get', () => skins.get())
   ipcMain.handle('skin:set', (event, input: unknown) => (ownerFrame(event) ? skins.choose(input) : null))

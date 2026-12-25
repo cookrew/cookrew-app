@@ -895,6 +895,140 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		}
 		t.Logf("an exact read of a reply that is not there: %v", err)
 	}
+	// WHAT ONLY THE WINDOW HAD (main/owner-routes.ts): each asked by its channel and by its route.
+	{
+		home, err := viaChannel[struct {
+			ActiveID string `json:"activeId"`
+		}](t, ctx, owner, "workspace:list")
+		if err != nil || home.ActiveID == "" {
+			t.Fatalf("the workspaces: %+v %v", home, err)
+		}
+		// Notifications and telemetry: read, switched off, switched back.
+		wantOn, errA := viaChannel[*bool](t, ctx, owner, "notify:get")
+		gotOn, errB := owner.NotificationsOn(ctx)
+		same("whether this machine tells the person", wantOn, gotOn, errA, errB)
+		for _, on := range []bool{false, true} {
+			if err := owner.SetNotifications(ctx, on); err != nil {
+				t.Errorf("notifications switched %v through the door: %v", on, err)
+			}
+			if now, _ := viaChannel[bool](t, ctx, owner, "notify:get"); now != on {
+				t.Errorf("notifications switched %v through the door read %v by the channel", on, now)
+			}
+		}
+		wantT, errA := viaChannel[*source.TelemetryStatus](t, ctx, owner, "telemetry:status")
+		gotT, errB := owner.TelemetryStatus(ctx)
+		same("the usage count's switch", wantT, gotT, errA, errB)
+		wantT, errA = viaChannel[*source.TelemetryStatus](t, ctx, owner, "telemetry:set", false)
+		gotT, errB = owner.SetTelemetry(ctx, false)
+		same("the usage count switched off", wantT, gotT, errA, errB)
+
+		// The served doors another machine took: none, and one that was never served.
+		wantD, errA := viaChannel[[]source.MovedDoor](t, ctx, owner, "serving:moved")
+		gotD, errB := owner.DoorsMoved(ctx)
+		same("the doors that moved", wantD, gotD, errA, errB)
+		wantBack, errA := viaChannel[struct{ OK bool }](t, ctx, owner, "serving:take-back", "no-such-door")
+		gotBack, errB := owner.TakeBackDoor(ctx, "no-such-door")
+		same("a door that was never served, taken back", wantBack.OK, gotBack, errA, errB)
+		_, errA = raw("serving:moved-clear", "no-such-door")
+		errB = owner.ClearMovedDoor(ctx, "no-such-door")
+		same("a moved door's notice cleared", nil, nil, errA, errB)
+
+		// The Agents page of Routing.
+		want, errA := raw("agents:page")
+		got, errB := owner.RoutingAgentsPage(ctx)
+		same("the Agents page", want, got, errA, errB)
+
+		// Launch settings: the form as it stands, saved as it stands, and the Magpie switches.
+		wantL, errA := viaChannel[*source.LaunchStatus](t, ctx, owner, "launch-settings:status")
+		gotL, errB := owner.LaunchStatus(ctx)
+		same("the launch settings", wantL, gotL, errA, errB)
+		if gotL != nil {
+			wantSaved, errA := viaChannel[struct {
+				OK     bool
+				Status *source.LaunchStatus
+			}](t, ctx, owner, "launch-settings:save", gotL.Values)
+			gotSaved, errB := owner.SaveLaunch(ctx, gotL.Values)
+			same("the launch settings saved as they stand", wantSaved.Status, gotSaved, errA, errB)
+		}
+		wantLive, errA := viaChannel[*source.MagpieValues](t, ctx, owner, "launch-settings:live")
+		gotLive, errB := owner.MagpieLive(ctx)
+		var gotValues *source.MagpieValues
+		if gotLive != nil {
+			gotValues = gotLive.Values
+		}
+		same("the Magpie switches", wantLive, gotValues, errA, errB)
+		if gotValues != nil {
+			wantSet, errA := viaChannel[source.AccountFlowAnswer](t, ctx, owner, "launch-settings:set-live", map[string]bool{"magpie": gotValues.Magpie})
+			errB := owner.SetMagpieLive(ctx, "magpie", gotValues.Magpie)
+			if errA != nil || (wantSet.Err("x") == nil) != (errB == nil) {
+				t.Errorf("a Magpie switch set as it stands: the channel said %+v %v, the door %v", wantSet, errA, errB)
+			}
+		}
+
+		// A workspace shared into a sandbox: this one is shared into none, and no such sandbox takes it.
+		want, errA = raw("share:list", home.ActiveID)
+		got, errB = owner.SandboxShareList(ctx, home.ActiveID)
+		same("the sandboxes a workspace is shared into", want, got, errA, errB)
+		want, errA = raw("share:start", home.ActiveID, "no-such-device", map[string]any{})
+		got, errB = owner.SandboxShareStart(ctx, home.ActiveID, "no-such-device", nil)
+		same("a share into a sandbox that is not there", want, got, errA, errB)
+		want, errA = raw("share:patch", home.ActiveID, "no-such-device")
+		got, errB = owner.SandboxSharePatch(ctx, home.ActiveID, "no-such-device")
+		same("the changes of a share that is not there", want, got, errA, errB)
+		want, errA = raw("share:apply", home.ActiveID, "no-such-device", "no-such-review")
+		got, errB = owner.SandboxShareApply(ctx, home.ActiveID, "no-such-device", "no-such-review")
+		same("a review that is not there, applied", want, got, errA, errB)
+
+		// The agents' own endpoint: none saved, a form that names no address, simple mode for a shell.
+		wantA, errA := viaChannel[*source.AccessState](t, ctx, owner, "access:state")
+		gotA, errB := owner.AccessState(ctx)
+		same("the agents' endpoint", wantA, gotA, errA, errB)
+		form := source.EndpointForm{Protocol: "openai", BaseURL: "", Key: "", Model: ""}
+		wantSave, errA := viaChannel[*source.AccessAnswer](t, ctx, owner, "access:save", form)
+		gotSave, errB := owner.AccessSave(ctx, form)
+		same("an endpoint with no address", wantSave, gotSave, errA, errB)
+		if gotSave == nil || gotSave.OK {
+			t.Errorf("an endpoint with no address was saved through the door: %+v", gotSave)
+		}
+		wantA, errA = viaChannel[*source.AccessState](t, ctx, owner, "access:clear")
+		gotA, errB = owner.AccessClear(ctx)
+		same("the endpoint cleared", wantA, gotA, errA, errB)
+		wantOffer, errA := viaChannel[bool](t, ctx, owner, "access:simple-offer", a)
+		gotOffer, errB := owner.SimpleOffer(ctx, a)
+		same("whether simple mode would help a shell", wantOffer, gotOffer, errA, errB)
+		want, errA = raw("access:simple", map[string]any{"terminalId": a})
+		got, errB = owner.UseSimple(ctx, a)
+		same("simple mode with no endpoint saved", want, got, errA, errB)
+
+		// The keys other devices route with: where this machine has no Magpie, each is refused in one sentence.
+		wantList, errA := viaChannel[struct {
+			OK  bool
+			Why string
+		}](t, ctx, owner, "route:share-list")
+		gotList, errB := owner.ShareList(ctx)
+		if errA != nil || wantList.OK != (errB == nil) || (!wantList.OK && wantList.Why != errWords(errB)) {
+			t.Errorf("the shared keys: the channel said %+v %v, the door %+v %v", wantList, errA, gotList, errB)
+		}
+		wantIssue, errA := viaChannel[struct {
+			OK  bool
+			Why string
+		}](t, ctx, owner, "route:share-issue", map[string]any{"device": "Door phone", "dailyUsd": 1})
+		_, errB = owner.ShareIssue(ctx, "Door phone", 1)
+		if errA != nil || wantIssue.OK || errB == nil || wantIssue.Why != errWords(errB) {
+			t.Errorf("a key made where none can be: the channel said %+v %v, the door %v", wantIssue, errA, errB)
+		}
+		for _, act := range []source.ShareAction{source.ShareRevoke, source.ShareResolve, source.ShareClear, source.ShareDone} {
+			wantAct, errA := viaChannel[struct {
+				OK  bool
+				Why string
+			}](t, ctx, owner, "route:share-"+string(act), "no-such-key")
+			errB := owner.ShareAct(ctx, act, "no-such-key")
+			if errA != nil || wantAct.OK != (errB == nil) || (!wantAct.OK && wantAct.Why != "" && wantAct.Why != errWords(errB)) {
+				t.Errorf("a shared key %sd: the channel said %+v %v, the door %v", act, wantAct, errA, errB)
+			}
+		}
+		t.Logf("the shared keys here: %v", errWords(errB))
+	}
 	// The event log, asked as the bar and the Activity panel ask it.
 	{
 		want, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
