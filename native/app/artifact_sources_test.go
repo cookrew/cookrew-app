@@ -7,32 +7,43 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
-// THE THREE KINDS OF MACHINE A WINDOW SHOWS (owner 12-25: every UI and UX test covers a sandbox,
-// this machine's own agents and another machine's agents; the three had drifted apart).
+// THE FIVE WAYS IN (owner 12-25: every UI and UX test covers a sandbox, this machine's own
+// agents and another machine's agents; the three had drifted apart. And then: check the phone
+// and the console too).
 //
-// One view code draws all three, but each is a differently wired store, and the wiring is where
-// they drifted apart: a store nested in the window is drawn in a box of the window's, reads a
-// machine over the network, has no prefs file and no window of its own to take full screen, and
-// Esc and ⌘W reach the window's store before it. onEverySource runs one check on each of the
-// three, so a check of an artifact's UI written with it covers them by construction:
+// One view code draws all of them, but each is a differently wired store, and the wiring is
+// where they drift apart. Three stand in a desk's window: a store nested in the window is drawn
+// in a box of the window's, reads a machine over the network, has no prefs file and no window
+// of its own to take full screen, and Esc and ⌘W reach the window's store before it. Two are a
+// console's: the store ConsoleApp makes for a machine is the whole page's, reads the machine
+// over the network, and has no prefs file; a browser's page has no web view and takes the
+// browser's own full screen, the phone app has its web view and is the whole screen already.
+// onEverySource runs one check on each of the five, so a check of an artifact's UI written
+// with it covers them by construction:
 //
 //   - own agents: this Mac's own, the window's store;
 //   - another machine: a machine of the account entered in the window (p6_machine_guest.go · openGuest);
-//   - a sandbox: a room's sandbox where the person is a member (p6_room_app.go · p6RoomAppOpen).
+//   - a sandbox: a room's sandbox where the person is a member (p6_room_app.go · p6RoomAppOpen);
+//   - the console: a machine in a browser's page (console_app.go · machineStore);
+//   - a phone: a machine in the phone app, the same store with the phone's web view.
 
 const (
 	sourceOwn     = "own agents"
 	sourceRemote  = "another machine"
 	sourceSandbox = "a sandbox"
+	sourceConsole = "the console"
+	sourcePhone   = "a phone"
 )
 
-var sourceKinds = []string{sourceOwn, sourceRemote, sourceSandbox}
+var sourceKinds = []string{sourceOwn, sourceRemote, sourceSandbox, sourceConsole, sourcePhone}
 
 // remoteLike is the fixture's source as a machine reached from another reads it (source.Remote):
 // its artifacts are fetched from it, not read off this disk (source.Artifacts).
@@ -49,15 +60,98 @@ func (remoteLike) FilesRaw(context.Context, string, string) (*api.Answer, error)
 	return nil, errNotHere
 }
 
-// sourceWorld is the shipped Agents page of one kind of machine, in a window w by h.
+// sourceWorld is the shipped Agents page of one way in, in a window w by h.
 type sourceWorld struct {
 	kind   string
-	win    *Store // the window's store
+	win    *Store // the window's store; a console's machine store is the page's own
 	s      *Store // the store the page reads: the window's own, or the one nested in it
 	tt     *ui.Tester
 	settle func()
-	asked  []bool // what the window was asked of its own full screen, in order
+	asked  []bool // what the window (a browser's page) was asked of its own full screen, in order
 	w, h   int
+}
+
+// windowed is whether this way in has a full screen of its own for an artifact's to take: a
+// desk's window, a browser's page. The phone app is the whole screen already.
+func (sw *sourceWorld) windowed() bool { return sw.kind != sourcePhone }
+
+// nested is whether the machine shown is entered in a desk's window, under this Mac's own page.
+func (sw *sourceWorld) nested() bool { return sw.win != sw.s }
+
+// pageFull stands for a browser page's own full screen (console_fullscreen_js.go): taken and
+// left as asked, and it says what it was asked.
+type pageFull struct {
+	on    bool
+	asked *[]bool
+}
+
+func (p *pageFull) Offered() bool { return true }
+func (p *pageFull) On() bool      { return p.on }
+func (p *pageFull) Toggle()       { p.on = !p.on; *p.asked = append(*p.asked, p.on) }
+
+// consoleWorld is the fixture's machine as a console shows it: the store ConsoleApp wires for a
+// machine entered (console_app.go · machineStore), read as a far machine is. A browser's page
+// has its own full screen and no web view; the phone app has its web view, asked for by hand,
+// and a finger for a pointer.
+func consoleWorld(t *testing.T, kind string, w int) *sourceWorld {
+	t.Helper()
+	return consoleWorldOf(t, kind, w, "studio", &console.MemKV{})
+}
+
+// consoleWorldOf is consoleWorld for machine id, on a page or a phone that keeps things in kept.
+func consoleWorldOf(t *testing.T, kind string, w int, id string, kept *console.MemKV) *sourceWorld {
+	t.Helper()
+	dockMergedOn = true
+	t.Cleanup(func() { dockMergedOn = false })
+	fx := loadFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	updates := make(chan func(), 256)
+	update := func(fn func()) { updates <- fn }
+	sw := &sourceWorld{kind: kind, w: w, h: 760}
+	a := NewConsoleApp(console.New(console.Platform{
+		Config: console.Config{APIOrigin: "http://127.0.0.1:9", AuthOrigin: "http://127.0.0.1:9"},
+		Kept:   kept, Pending: &console.MemKV{}, Devices: &console.MemDevices{},
+		Navigate: func(string) {}, Router: console.NewMemRouter(console.DevicesRoute),
+	}))
+	a.ctx, a.update = ctx, update
+	prefs := ui.Preferences{TextScale: 1}
+	if kind == sourcePhone {
+		a.Native = &phoneNative{fakeNative: fakeNative{ready: true}}
+		prefs.AnyPointer = ui.PointerCoarse
+	} else {
+		a.Fullscreen = &pageFull{asked: &sw.asked}
+	}
+	st := a.machineStore(id)
+	st.Machines, st.Skin, st.stop, st.PathDesktop = fx.Machines, "ink", StopAgents, "Studio"
+	st.src, st.ctx, st.update = remoteLike{&accountSource{fx: fx}}, ctx, update
+	st.shell.chatTour = "done"
+	for _, act := range fx.Activity {
+		st.putActivity(act)
+	}
+	raw, err := st.src.Workspace(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.applyWorkspace(raw)
+	tt := ui.NewTester(st.View, w, 760)
+	tt.SetPreferences(prefs)
+	sw.win, sw.s, sw.tt = st, st, tt
+	sw.settle = func() {
+		for i := 0; i < 20; i++ {
+			for len(updates) > 0 {
+				(<-updates)()
+			}
+			tt.Frame()
+			time.Sleep(5 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+	}
+	sw.settle()
+	if !st.agentsChatOn() {
+		t.Fatalf("%s: the machine's Agents page does not stand", kind)
+	}
+	return sw
 }
 
 // scope is the name the nested store's panes are kept under in the window's prefs, "" for the window's own.
@@ -76,6 +170,9 @@ func (sw *sourceWorld) inside() bool {
 
 func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	t.Helper()
+	if kind == sourceConsole || kind == sourcePhone {
+		return consoleWorld(t, kind, w)
+	}
 	win, tt, settle := chatFullWorld(t, w)
 	sw := &sourceWorld{kind: kind, win: win, s: win, tt: tt, settle: settle, w: w, h: 760}
 	win.WinFull = &WindowFull{Set: func(on bool) { sw.asked = append(sw.asked, on) }}
@@ -118,7 +215,7 @@ func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	return sw
 }
 
-// onEverySource runs check on each of the three kinds of machine, in a window w wide.
+// onEverySource runs check on each of the five ways in, in a window w wide.
 func onEverySource(t *testing.T, w int, check func(t *testing.T, sw *sourceWorld)) {
 	t.Helper()
 	for _, kind := range sourceKinds {
@@ -188,7 +285,7 @@ func TestAnArtifactsCardIsTheSameOnEverySource(t *testing.T) {
 		if s.item != "rr-note" || !s.itemBeside() || !s.oneBarOn() {
 			t.Fatalf("item %q, beside %v, box %v: want the note's card beside the conversation, the box kept", s.item, s.itemBeside(), s.oneBarOn())
 		}
-		if sw.kind != sourceOwn && sw.win.item != "" {
+		if sw.nested() && sw.win.item != "" {
 			t.Fatalf("the press opened %q on this Mac, behind the machine shown", sw.win.item)
 		}
 		got, parts := keysOf(t, tt, labels...), cardParts(t, tt, "Pin release-checklist", "Next")
@@ -216,7 +313,8 @@ func TestAnArtifactsCardIsTheSameOnEverySource(t *testing.T) {
 
 // Full screen is the whole window's on every source: the artifact alone from the window's corner
 // to its corner, the window taken into its own full screen once, Esc back to the card with the
-// machine still shown, and the window given back.
+// machine still shown, and the window given back. A browser's page is taken into the browser's
+// full screen the same way, at the press; the phone app, the whole screen already, is asked nothing.
 func TestFullScreenIsTheWholeWindowsOnEverySource(t *testing.T) {
 	onEverySource(t, 1440, func(t *testing.T, sw *sourceWorld) {
 		s, tt := sw.s, sw.tt
@@ -236,8 +334,12 @@ func TestFullScreenIsTheWholeWindowsOnEverySource(t *testing.T) {
 		if _, ok := tt.Find("Remove release-checklist"); ok { // the head's own key: the Shelf names a pin too
 			t.Error("the card's head is still reachable under full screen")
 		}
-		if len(sw.asked) != 1 || !sw.asked[0] {
-			t.Fatalf("the window was asked %v of its full screen, want once into it", sw.asked)
+		into, back := []bool{true}, []bool{true, false}
+		if !sw.windowed() {
+			into, back = nil, nil
+		}
+		if !slices.Equal(sw.asked, into) {
+			t.Fatalf("the window was asked %v of its full screen, want %v", sw.asked, into)
 		}
 		sw.win.WindowFullChanged(true)
 
@@ -249,19 +351,19 @@ func TestFullScreenIsTheWholeWindowsOnEverySource(t *testing.T) {
 		if !sw.inside() {
 			t.Fatal("Esc left the machine with the artifact's full screen")
 		}
-		if len(sw.asked) != 2 || sw.asked[1] {
-			t.Fatalf("leaving did not give the window back: %v", sw.asked)
+		if !slices.Equal(sw.asked, back) {
+			t.Fatalf("leaving did not give the window back: asked %v, want %v", sw.asked, back)
 		}
 		sw.win.WindowFullChanged(false)
 
-		// The window's own full screen left (its green button) leaves the artifact's.
+		// The window's own full screen left (its green button, Esc in a browser's) leaves the artifact's.
 		tt.ClickAt(full.X+full.W/2, full.Y+full.H/2)
 		sw.settle()
 		sw.win.WindowFullChanged(true)
 		sw.win.WindowFullChanged(false)
 		sw.settle()
-		if s.browser.full {
-			t.Error("leaving the window's full screen left the artifact in full screen")
+		if s.browser.full == sw.windowed() {
+			t.Errorf("after the window left its own full screen the artifact's is %v", s.browser.full)
 		}
 	})
 }
@@ -289,7 +391,7 @@ func TestThePinnedCardDocksOnEverySource(t *testing.T) {
 		if s.pane.shown != "" || !sw.win.pane.prefs[key].Folded {
 			t.Fatalf("» left %q standing; the window keeps %+v under %q", s.pane.shown, sw.win.pane.prefs, key)
 		}
-		if sw.kind != sourceOwn && sw.win.pane.prefs[ws].Folded {
+		if sw.nested() && sw.win.pane.prefs[ws].Folded {
 			t.Fatal("hiding a card of the machine shown hid this Mac's own")
 		}
 		show := keysOf(t, tt, "Show Release notes")["Show Release notes"]
@@ -299,6 +401,67 @@ func TestThePinnedCardDocksOnEverySource(t *testing.T) {
 			t.Fatalf("the edge's key left %q standing", s.pane.shown)
 		}
 	})
+}
+
+// A browser gives a page its own full screen only inside the person's press: ⛶ asks for it
+// then, before the next frame is drawn, and the frame after does not ask again. A machine
+// entered in a desk's window asks the window the same way.
+func TestFullScreenIsAskedAtThePress(t *testing.T) {
+	for _, kind := range []string{sourceConsole, sourceRemote} {
+		t.Run(kind, func(t *testing.T) {
+			sw := newSourceWorld(t, kind, 1440)
+			s := sw.s
+			s.openItem("rr-note")
+			sw.settle()
+			card := s.itemCard("rr-note")
+			if card == nil {
+				t.Fatal("the fixture has no rr-note")
+			}
+			s.fullKeyFor(*card).do()
+			if !slices.Equal(sw.asked, []bool{true}) {
+				t.Fatalf("at the press the window was asked %v, want into its full screen", sw.asked)
+			}
+			sw.settle()
+			if !s.browser.full || !slices.Equal(sw.asked, []bool{true}) {
+				t.Fatalf("after the frames: full screen %v, asked %v, want once", s.browser.full, sw.asked)
+			}
+		})
+	}
+}
+
+// A console keeps the pane as a desk's window does: a pinned card hidden stays hidden on the
+// page's next load and on the next return to the machine, the phone app's too, and one
+// machine's choice is never another's.
+func TestAConsoleKeepsThePaneHidden(t *testing.T) {
+	for _, kind := range []string{sourceConsole, sourcePhone} {
+		t.Run(kind, func(t *testing.T) {
+			kept := &console.MemKV{}
+			sw := consoleWorldOf(t, kind, 1440, "studio", kept)
+			pinCard(t, sw.s, "rr-browser")
+			sw.settle()
+			hide := keysOf(t, sw.tt, "Hide Release notes")["Hide Release notes"]
+			sw.tt.ClickAt(hide.X+hide.W/2, hide.Y+hide.H/2)
+			sw.settle()
+			if sw.s.pane.shown != "" {
+				t.Fatalf("» left %q standing", sw.s.pane.shown)
+			}
+
+			again := consoleWorldOf(t, kind, 1440, "studio", kept)
+			pinCard(t, again.s, "rr-browser")
+			again.settle()
+			if again.s.pane.shown != "" {
+				t.Fatalf("the page loaded again shows %q: the hidden pane was not kept", again.s.pane.shown)
+			}
+			keysOf(t, again.tt, "Show Release notes")
+
+			other := consoleWorldOf(t, kind, 1440, "garage", kept)
+			pinCard(t, other.s, "rr-browser")
+			other.settle()
+			if other.s.pane.shown != "rr-browser" {
+				t.Fatalf("another machine shows %q: one machine's hidden pane hid its", other.s.pane.shown)
+			}
+		})
+	}
 }
 
 // With no room for both, the card takes the conversation's column on every source, with no box
@@ -342,7 +505,7 @@ func TestAPhonesSheetIsTheSameOnEverySource(t *testing.T) {
 		if s.full != a.ID || !s.itemAlone() || s.oneBarOn() {
 			t.Fatalf("agent %q, alone %v, box %v: want the sheet over the agent, no box", s.full, s.itemAlone(), s.oneBarOn())
 		}
-		if sw.kind != sourceOwn && sw.win.item != "" {
+		if sw.nested() && sw.win.item != "" {
 			t.Fatalf("the sheet opened %q on this phone's own page, behind the machine shown", sw.win.item)
 		}
 		got := keysOf(t, tt, labels...)
@@ -400,6 +563,10 @@ func TestCmdWWalksTheSameOnEverySource(t *testing.T) {
 		case sourceSandbox:
 			if closed || !sw.inside() {
 				t.Fatal("⌘W left the room: its ‹ and Esc do that")
+			}
+		case sourceConsole, sourcePhone:
+			if closed {
+				t.Fatal("⌘W closed something of the page with nothing open")
 			}
 		}
 	})
