@@ -284,6 +284,15 @@ struct AddressTests {
     var signedOut = try older([planted, old, relay])
     signedOut.dropUnproven(relayWorks: false)
     #expect(signedOut.entry("k")?.bases == [old, relay])
+    // What was typed by hand did not come from an answer, and no watch is left with no way at all.
+    let name = Base(kind: "name", url: "https://mac.example.ts.net")
+    let typed = Base(kind: "typed", url: "https://typed.example.ts.net")
+    for (held, relayWorks, left) in [([name], true, [name]), ([typed, name], true, [typed]), ([name, relay], false, [name, relay]), ([typed, old, relay], true, [typed, relay])] {
+      var shelf = try older(held)
+      shelf.dropUnproven(relayWorks: relayWorks)
+      #expect(shelf.entry("k")?.bases == left)
+      #expect(shelf.entry("k")?.proves == true)
+    }
     // Once: what was the Mac's word since, or a pairing of this build, is left alone.
     joined.readdress("k", bases: [Base(kind: "name", url: "https://mac.example:8643"), relay])
     joined.dropUnproven(relayWorks: true)

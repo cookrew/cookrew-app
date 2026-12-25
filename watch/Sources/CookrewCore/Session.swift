@@ -116,14 +116,17 @@ public struct SessionShelf: Codable, Equatable, Sendable {
    * WHAT AN OLDER BUILD KEPT is let go of, once. For a day a watch kept whatever addresses an answer named, so an
    * address of its cannot be told from one the Mac never had. A machine the relay reaches keeps the relay alone and
    * hears its addresses again at the first contact (regains). One paired by six digits has no other way, so it keeps its
-   * addresses on the owner's own network, and each has to prove itself from now on; a public one goes.
+   * addresses on the owner's own network; a public one goes. What was typed by hand stays, and so does everything
+   * where nothing usable would be left: whatever stays has to prove itself from now on.
    */
   public mutating func dropUnproven(relayWorks: Bool) {
     entries = entries.map { was in
       guard was.proves == nil else { return was }
       let relay = was.bases.filter { $0.kind == "relay" }
-      let near = was.bases.filter { $0.kind != "relay" && $0.url.hasPrefix("http://") }
-      let bases = relay.isEmpty || !relayWorks ? near + relay : relay
+      let typed = was.bases.filter { $0.kind == "typed" }
+      let near = was.bases.filter { $0.kind != "relay" && $0.kind != "typed" && $0.url.hasPrefix("http://") }
+      let direct = relay.isEmpty || !relayWorks ? typed + near : typed
+      let bases = direct.isEmpty && (relay.isEmpty || !relayWorks) ? was.bases : direct + relay
       return Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed, proves: true, regains: bases.count < was.bases.count)
     }
   }
