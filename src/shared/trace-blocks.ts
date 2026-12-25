@@ -20,6 +20,7 @@ import { endedOnModelError, modelFailureOf, type ModelErrorEntry, type TurnFailu
 import type { TurnRecord } from './turn'
 import type { TraceImage } from './prompt-images'
 import { deliveredWords, queueAfter, queuedWords, type ClaudeAttachment } from './claude-queue'
+import type { ClaudeCommandPlace, ClaudeTraceState } from './claude-trace-state'
 
 /** One tool invocation inside a block, TUI-faithful (unified-scroll TODO). */
 export interface TraceToolCall {
@@ -329,6 +330,12 @@ export interface ClaudeTraceAccumulator extends TraceBlockAccumulator {
    *  line numbering runs across feeds, so a caller holding every line can
    *  still turn the last of these into the tail's byte span. */
   blockLines(): number[]
+  /**
+   * Everything the fold stands on, to be written down AT ONCE: the lists are
+   * the accumulator's own and the next feed changes them. Another accumulator
+   * made from what was written goes on from the same line (claude-trace-state.ts).
+   */
+  state(): ClaudeTraceState
 }
 
 /**
@@ -350,24 +357,37 @@ export interface ClaudeTraceAccumulator extends TraceBlockAccumulator {
  * parseClaudeTraceDocument is a single feed of it — so the two cannot
  * diverge, and tests/trace-incremental-ingest.test.ts holds them to that at
  * every possible split point.
+ *
+ * WITH `from`, the fold goes on from the line another accumulator gave that
+ * state at (`state()`), read back from where it was written down: the lists in
+ * it are this accumulator's from then on. tests/claude-trace-state.test.ts
+ * holds the two to the same blocks at every line of a transcript.
  */
-export function createClaudeTraceAccumulator(): ClaudeTraceAccumulator {
-  const blocks: TraceBlock[] = []
-  const blockLines: number[] = []
-  const markers: TraceBoundaryMarker[] = []
-  let current: TraceBlock | null = null
-  const assigner = new CheckpointAssigner()
+export function createClaudeTraceAccumulator(from?: ClaudeTraceState): ClaudeTraceAccumulator {
+  // EVERYTHING THE FOLD REMEMBERS BETWEEN TWO LINES IS DECLARED HERE, and all
+  // of it is in `state()` below. A value added here goes there too, and into
+  // ClaudeTraceState: an accumulator made from a state without it would go on
+  // differently from the one that gave it.
+  const blocks: TraceBlock[] = from?.blocks ?? []
+  const blockLines: number[] = from?.blockLines ?? []
+  const markers: TraceBoundaryMarker[] = from?.markers ?? []
+  let current: TraceBlock | null = blocks[blocks.length - 1] ?? null
+  const assigner = new CheckpointAssigner(from?.assigner)
   // tool_use id → its call object, for filling results (tool_use_id match).
   const pendingCalls = new Map<string, TraceToolCall>()
+  for (const [id, place] of from?.pending ?? []) {
+    const call = current?.activity[place]
+    if (call !== undefined) pendingCalls.set(id, call)
+  }
   // Claude Code's prompt queue, as its records have moved it (claude-queue.ts).
-  let queue: readonly string[] = []
+  let queue: readonly string[] = from?.queue ?? []
   // Local slash commands run before the first prompt: they wait for the turn they precede.
-  let lead: readonly TraceAddedPrompt[] = []
+  let lead: readonly TraceAddedPrompt[] = from?.lead ?? []
   // The command line the next output record belongs to: only the record right after it.
-  let lastCommand: TraceAddedPrompt | null = null
+  let lastCommand: TraceAddedPrompt | null = commandAt(from?.lastCommand ?? null, current, lead)
   // The open block's last message closed its turn: an error after it takes nothing back.
-  let answered = false
-  let at = -1
+  let answered = from?.answered ?? false
+  let at = from?.at ?? -1
   return {
     feed(lines: string[]): void {
       for (const line of lines) {
@@ -522,8 +542,60 @@ export function createClaudeTraceAccumulator(): ClaudeTraceAccumulator {
     },
     blocks: () => blocks,
     markers: () => markers,
-    blockLines: () => blockLines
+    blockLines: () => blockLines,
+    state: () => ({
+      blocks,
+      blockLines,
+      markers,
+      assigner: assigner.state(),
+      pending: pendingPlaces(pendingCalls, current),
+      queue: [...queue],
+      lead: [...lead],
+      lastCommand: placeOfCommand(lastCommand, current, lead),
+      answered,
+      at
+    })
   }
+}
+
+/**
+ * The calls still waiting for a result, each with its place in the open
+ * block's activity: a call waits only while its block is open, and stands
+ * there. One that has its result takes no other, so it is left out. In the
+ * order of the activity: an id used twice keeps its first place in the map,
+ * which says nothing about what the fold does next.
+ */
+function pendingPlaces(pending: ReadonlyMap<string, TraceToolCall>, open: TraceBlock | null): [string, number][] {
+  const places = new Map<TraceToolCall, number>()
+  open?.activity.forEach((call, at) => places.set(call, at))
+  const waiting: [string, number][] = []
+  for (const [id, call] of pending) {
+    if (call.result === '') waiting.push([id, places.get(call) ?? -1])
+  }
+  return waiting.sort((a, b) => a[1] - b[1])
+}
+
+/** Where a command line stands, or null for none (and for one no list holds any more: nothing finds it either). */
+function placeOfCommand(
+  command: TraceAddedPrompt | null,
+  open: TraceBlock | null,
+  lead: readonly TraceAddedPrompt[]
+): ClaudeCommandPlace | null {
+  if (command === null) return null
+  const added = open?.added?.indexOf(command) ?? -1
+  if (added >= 0) return { in: 'added', at: added }
+  const led = lead.indexOf(command)
+  return led >= 0 ? { in: 'lead', at: led } : null
+}
+
+/** The command line standing at a place: the object the lists hold, not a copy of it. */
+function commandAt(
+  place: ClaudeCommandPlace | null,
+  open: TraceBlock | null,
+  lead: readonly TraceAddedPrompt[]
+): TraceAddedPrompt | null {
+  if (place === null) return null
+  return (place.in === 'added' ? open?.added?.[place.at] : lead[place.at]) ?? null
 }
 
 /** Whole-file compatibility projection; TraceReader keeps the markers too. */

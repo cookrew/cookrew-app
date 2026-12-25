@@ -302,6 +302,19 @@ export function checkpointIdentity(id: CheckpointId): string {
 }
 
 /**
+ * What a CheckpointAssigner stands on between two records: the count, the
+ * submission the current checkpoint collapses siblings into, and a `/goal`
+ * still waiting for its answer. A session's first record has a null parent,
+ * and that is kept as it was read.
+ */
+export interface CheckpointAssignerState {
+  count: number
+  currentParent?: string | null
+  boundUuid?: string
+  goal: string | null
+}
+
+/**
  * Single-pass checkpoint identity assigner, SHARED by parseSessionTurns and
  * the trace-block parser so the two coordinate systems cannot diverge (the
  * phantom-offset bug: a positional trace counter vs the reconciled turn
@@ -330,6 +343,20 @@ export class CheckpointAssigner {
   /** The last record fed was a `/goal <objective>`: the next one says whether it opens a turn. */
   get awaitingGoal(): boolean {
     return this.goal !== null
+  }
+
+  /** With `from`, it goes on where the assigner that gave that state stopped. */
+  constructor(from?: CheckpointAssignerState) {
+    if (from === undefined) return
+    this.count = from.count
+    this.currentParent = from.currentParent as string | undefined
+    this.boundUuid = from.boundUuid
+    this.goal = from.goal
+  }
+
+  /** Everything the next record is judged by, as plain values. */
+  state(): CheckpointAssignerState {
+    return { count: this.count, currentParent: this.currentParent, boundUuid: this.boundUuid, goal: this.goal }
   }
 
   feed(entry: PromptEntryLike): CheckpointStep | null {
