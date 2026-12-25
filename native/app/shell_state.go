@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/egoist/mygo/ui"
 )
 
 // The shell's state (M16): what the ⋯ menu's switches say, the event toasts,
@@ -33,6 +34,8 @@ type shellState struct {
 
 	toasts   []*eventToast
 	toastSeq int
+	// heads is where each card's head stands this frame, in the window (notice_place.go).
+	heads []ui.Rect
 	// arrivalUntil is workspace-arrival.ts · holdingUntil: this device is making a workspace (p7_arrival.go).
 	arrivalUntil int64
 

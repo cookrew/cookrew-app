@@ -14,19 +14,20 @@ import (
 // The cards that stay until answered (door-moved.css): a door of this Mac
 // another Mac now serves (DoorMovedNotice.tsx · D14), and terminals from an
 // earlier macOS login (TerminalSessionNotice.tsx). Both sit at the top right
-// under the toasts' column, the old-login card under a moved door's.
+// under the toasts' column, the old-login card under a moved door's; like the
+// toasts they begin under the head of a card that stands there (notice_place.go).
 
 func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 	sh := &s.shell
 	width := min(300, w-32)
-	top := float32(60)
+	under := float32(0) // the old-login card's place under a moved door's
 	if len(sh.doors) > 0 {
-		ui.Column(c).Absolute().Top(top).Right(16).Width(width).Gap(8).ZIndex(119).Children(func() {
+		ui.Column(c).Absolute().Top(s.noticeTop(w, width)).Right(noticeRight).Width(width).Gap(8).ZIndex(119).Children(func() {
 			for _, door := range sh.doors {
 				s.doorMovedCard(c, k, door, width)
 			}
 		})
-		top = 190
+		under = 130
 	} else {
 		steadyGap(c)
 	}
@@ -37,7 +38,7 @@ func (s *Store) shellNotices(c *ui.Context, k Ink, w float32) {
 			notice = true
 			// .door-moved.old-login: the same card, 340 wide for its longer sentence.
 			wide := min(340, w-32)
-			ui.Column(c).Absolute().Top(top).Right(16).Width(wide).ZIndex(118).Children(func() {
+			ui.Column(c).Absolute().Top(s.noticeTop(w, wide) + under).Right(noticeRight).Width(wide).ZIndex(118).Children(func() {
 				noticeCard(c, k, "⏻", wide, func() {
 					noticeSentence(c, k, sentence)
 					if more := recoveryWords(st.Recovery, st.Busy); more != "" {
