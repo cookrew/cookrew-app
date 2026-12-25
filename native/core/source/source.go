@@ -1,9 +1,20 @@
-// Package source is where the UI's data comes from, one interface with two
-// ends, as the renderer has api.ts (IPC) and remote-api.ts (HTTP):
+// Package source is where the UI's data comes from.
 //
-//   - Owner: the desktop app, over the owner link to its own cookrewd
-//     (the preload's ipcRenderer channels, src/preload/index.ts);
-//   - Remote: the console (and a phone), over HTTP + SSE to a machine.
+// A machine is read and driven through one surface, its HTTP API, by one
+// implementation, Remote. Every way into a machine is a Remote on a door:
+//
+//   - a phone and the console: the relay, sealed where the machine has a code
+//     (core/console);
+//   - a machine entered on the desktop: main's guest door (guest.go);
+//   - a member's room: the room's door (guest.go · RoomMember);
+//   - the desktop's own machine: main's own door (own.go).
+//
+// Owner is the desktop's own machine. The operations named in Shared
+// (shared.go) it has from a Remote on its own door, like every other device,
+// so they are written once. What is still its own rides the owner link itself:
+// the daemon's events, a terminal's frames, the app's own hands, the account
+// the daemon holds. ledger_test.go accounts for each of those, and fails on an
+// operation written for one side and not the others.
 package source
 
 import (

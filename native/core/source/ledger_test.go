@@ -294,4 +294,4 @@ func TestLedgerCounts(t *testing.T) {
 }
 
 // ledgerTwiceAtMost is how many operations were written twice when this was last lowered. It only goes down.
-const ledgerTwiceAtMost = 152
+const ledgerTwiceAtMost = 56
