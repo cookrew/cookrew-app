@@ -194,8 +194,8 @@ describe('whose commit it is', () => {
       a: [call('ls'), call('git add x && git commit -q -m "fix(cli): a \\"quoted\\" word"')].join('\n'),
       b: [call('git log -3'), answer('abc fix(cli): a "quoted" word')].join('\n')
     }
-    expect(commitsWith(files.a, 'fix(cli): a \\"quoted\\" word')).toEqual({ committed: true, pushed: false })
-    const read = (file: string): string => files[file]
+    expect(commitsWith(Buffer.from(files.a), 'fix(cli): a \\"quoted\\" word')).toEqual({ committed: true, pushed: false })
+    const read = (file: string): Buffer => Buffer.from(files[file])
     expect(sessionOf('fix(cli): a \\"quoted\\" word', [{ session: 'a', file: 'a' }, { session: 'b', file: 'b' }], read)).toBe('a')
     expect(sessionOf('fix: nobody’s', [{ session: 'a', file: 'a' }], read)).toBeNull()
   })
@@ -203,7 +203,7 @@ describe('whose commit it is', () => {
   it('of two, the one that pushed it; else nobody', () => {
     const one = call('git commit -m "fix: x"')
     const two = call('git commit -m "fix: x" && git push origin HEAD:dev')
-    const at = (texts: string[]): string | null => sessionOf('fix: x', texts.map((_, i) => ({ session: String(i), file: String(i) })), (file) => texts[Number(file)])
+    const at = (texts: string[]): string | null => sessionOf('fix: x', texts.map((_, i) => ({ session: String(i), file: String(i) })), (file) => Buffer.from(texts[Number(file)]))
     expect(at([one, two])).toBe('1')
     expect(at([one, one])).toBeNull()
   })
