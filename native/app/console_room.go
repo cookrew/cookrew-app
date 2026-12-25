@@ -115,9 +115,8 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 // The one place it is wired: a check of what a member sees in a console or on a phone runs on
 // the store they get (artifact_sources_test.go).
 func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
-	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, stop: StopAgents}
-	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+r.room.Account+"’s sandbox"
-	st.member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
+	door := Door{Kind: DoorRoom, Name: "@" + r.room.Account + "’s sandbox", Stop: StopAgents}
+	door.Member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 			defer cancel()
@@ -126,8 +125,9 @@ func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
 		}()
 	}}
 	if r.fromMachine {
-		st.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
+		door.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
 	}
+	st := a.host().Stand(door)
 	st.WinFull = pageWindowFull(a.Fullscreen)      // an artifact's full screen takes the page's (art_full.go)
 	st.KeepPanesIn(a.keptStore(), r.room.DeviceID) // its artifact panes as the member left them (pane_kept.go)
 	return st

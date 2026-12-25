@@ -1,0 +1,212 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+)
+
+// ONE WAY INTO A MACHINE (owner 2026-12-25: 「本机访问另一台机器，本机访问本机，本机访问
+// 沙箱；手机访问机器A、机器B；console访问机器A、机器B：这些的体验都要完全一致」).
+//
+// A machine's app is a Store. It used to be made in six places (the desktop's
+// window, a machine entered in that window, a machine on the phone or the
+// console, a machine's own page, a member's room on either), each setting the
+// hooks it remembered: a hook added for one was missing from the others, and
+// the same machine felt different from each device.
+//
+// Now there is one, Host.Stand (Host.Wire for the window's own store, which is
+// made before its window). Everything that may differ between two sessions is
+// said by two values, and nothing else may:
+//
+//	Host  the app in the person's hands: what this device gives every machine it
+//	      shows (its file picker, its ear, what it keeps, its web views, how it
+//	      goes to another machine). One per shell, the same for every machine.
+//	Door  how this device reaches that one machine: which it is, whether it is
+//	      this device itself, whether it is drawn inside another machine's
+//	      window, whether the person is only a member there.
+//
+// A new hook goes on Host or Door and is handed out in Wire, so every way in
+// has it. Where one cannot, sessionGaps says which and why, and
+// session_test.go holds the whole table: a cell that changes shows there.
+
+// Host is the app in the person's hands, for every machine it shows.
+type Host struct {
+	// SchemeAuto: this device's pages follow the system's dark appearance (a
+	// browser's page, a phone); the desktop's window is always light.
+	SchemeAuto bool
+	// Skin is the skin this device wore last; KeepSkin keeps a machine's for the
+	// next time (a page's cookrew.theme). Nil where the device keeps none.
+	Skin     func() string
+	KeepSkin func(string)
+	// Native shows a machine's browser cards in this device's own web views; nil
+	// where it has none (a browser's page): the cast shows them.
+	Native NativePages
+	// PickFiles and PickFolder are this device's own dialogs. The paths they
+	// answer are this device's, so they go into a draft as they are only where
+	// the machine is this device (DoorOwn).
+	PickFiles  func() ([]string, error)
+	PickFolder func() (string, error)
+	// PickToSend picks on this device and reads the picks here (a phone's photos,
+	// a page's file input): the bytes are saved on the machine, whose paths go
+	// into the draft.
+	PickToSend func(ctx context.Context) ([]PickedFile, error)
+	// Ear is this device's own recognizer (a phone's); nil where the machine's ear hears.
+	Ear PhoneEar
+	// Kept is this device's lasting storage, RunKept its memory for this run only.
+	Kept    keptKV
+	RunKept keptKV
+	// OpenMachine and OpenMachineAt go into another machine of the account where
+	// the app has a router for it (the console's, the phone app's); nil where a
+	// machine is entered inside this window (the desktop's).
+	OpenMachine   func(id string)
+	OpenMachineAt func(id, workspace string)
+	// MoreMachines are the account's machines this device's console knows.
+	MoreMachines func() []Machine
+	// OpenRoom opens a room shared with this account as its member, where the app
+	// has its own view for it (the console's); nil: the desktop's.
+	OpenRoom func(room source.RoomRow)
+	// Account is the console's own account, worn as the bar's avatar; Fullscreen
+	// its page's full screen. Nil on the desktop, whose window has its own.
+	Account    *ConsoleAccount
+	Fullscreen PageFullscreen
+	// Clouds and Rooms are the account's sandboxes and rooms where they are this
+	// device's own calls (the console's, with its session) and not the machine's.
+	Clouds source.CloudSandboxes
+	Rooms  interface {
+		source.RoomChat
+		source.RoomInvites
+	}
+}
+
+// DoorKind is which machine a session is of, as far as the app around it cares.
+type DoorKind int
+
+const (
+	// DoorOwn: the machine is this device (the desktop's window beside its own cookrewd).
+	DoorOwn DoorKind = iota
+	// DoorPage: a machine's own served page: this page is that machine's.
+	DoorPage
+	// DoorMachine: another machine of the account, or a sandbox of it.
+	DoorMachine
+	// DoorRoom: another account's room, read as one of its members.
+	DoorRoom
+	// DoorDevices: no machine at all: the console's Devices level, over every machine.
+	DoorDevices
+)
+
+// Door is how this device reaches one machine.
+type Door struct {
+	Kind DoorKind
+	// MachineID is the machine reached; "" where the app stands on the machine
+	// itself, in a member's room, and on the Devices level.
+	MachineID string
+	// Name is the machine as the path badge names it ("" while not known).
+	Name string
+	// Inside is the window's own store when the machine is drawn inside it (the
+	// desktop's guest and its member room): that window keeps the bar, the dock,
+	// the account and the ways to other machines.
+	Inside *Store
+	// Scope is the name the window keeps a machine drawn inside it under (its panes as the
+	// person left them, its web views): a room's sandbox, by its device; "" is MachineID.
+	Scope string
+	// Member makes it a room member's app (DoorRoom).
+	Member *roomMember
+	// Stop is where it opens: a room on its crew.
+	Stop Stop
+	// FirstFleet and FirstCanvas are what was already read of the machine: drawn
+	// at once, and the canvas not asked for a second time.
+	FirstFleet  *FleetSnapshot
+	FirstCanvas json.RawMessage
+	// LeaveRoom: a member's room opened from a machine's Room panel goes back there.
+	LeaveRoom func()
+}
+
+// Stand makes the app of the machine behind d: every hook it has comes from here.
+func (h *Host) Stand(d Door) *Store {
+	st := &Store{stop: d.Stop, firstFleet: d.FirstFleet, firstCanvas: d.FirstCanvas}
+	h.Wire(st, d)
+	return st
+}
+
+// Wire hands st what this device gives the machine behind d, and what d says of
+// it. Stand calls it; the window's own store, which stands before its window
+// does, is wired with it once its parts are there. Wiring again is harmless.
+func (h *Host) Wire(st *Store, d Door) {
+	if h == nil {
+		h = &Host{}
+	}
+	st.host, st.doorKind = h, d.Kind
+	st.member = d.Member
+	st.LeaveRoom = d.LeaveRoom
+	if d.Kind != DoorDevices {
+		st.SchemeAuto = h.SchemeAuto
+	}
+	switch d.Kind {
+	case DoorOwn, DoorPage:
+		// The machine is this device, or this page is the machine's own.
+		st.PhonePage = d.Kind == DoorPage
+		st.Native = h.Native
+		st.PickFiles, st.PickWorkspaceFolder, st.PickToSend = h.PickFiles, h.PickFolder, h.PickToSend
+		st.PhoneEar = h.Ear
+		st.Kept, st.RunKept = h.Kept, h.RunKept
+		if h.Skin != nil {
+			st.KeptSkin = h.Skin()
+		}
+		st.KeepSkin = h.KeepSkin
+		h.wireAccount(st)
+	case DoorMachine, DoorRoom:
+		// A machine away from this device: named, and reached over a relay.
+		st.MachineID = d.MachineID
+		st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, d.Name
+		if d.Inside != nil {
+			h.wireInside(st, d)
+			return
+		}
+		st.Native, st.PickToSend, st.PhoneEar = h.Native, h.PickToSend, h.Ear
+		if d.Kind == DoorRoom {
+			return // sessionGaps: room-account
+		}
+		st.Kept, st.RunKept = h.Kept, h.RunKept
+		h.wireAccount(st)
+	case DoorDevices:
+		// The console's Devices level: every machine of the account, none of them local.
+		st.OnConsole = true
+		st.OpenMachine = h.OpenMachine
+		st.Clouds, st.Kept = h.Clouds, h.Kept
+	}
+}
+
+// wireAccount hands st the account's side of this device: the ways to its other
+// machines, its rooms and sandboxes, its face on the bar.
+func (h *Host) wireAccount(st *Store) {
+	st.OpenMachine, st.OpenMachineAt, st.MoreMachines = h.OpenMachine, h.OpenMachineAt, h.MoreMachines
+	st.OpenRoom = h.OpenRoom
+	st.Clouds, st.Rooms = h.Clouds, h.Rooms
+	st.ConsoleAccount, st.PageFullscreen = h.Account, h.Fullscreen
+}
+
+// wireInside is a machine drawn inside the window of another (the desktop's
+// guest, its member room): no title line of its own, and the window's dock.
+// What the window's store holds for the account (sandboxes, rooms, the ways to
+// other machines) stays the window's: sessionGaps says what else is not here yet.
+func (h *Host) wireInside(st *Store, d Door) {
+	st.dockHost = d.Inside
+	st.p6.guestIn = true
+	scope := d.Scope
+	if scope == "" {
+		scope = d.MachineID
+	}
+	st.pane.scope = scope                  // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
+	st.Native = d.Inside.awayNative(scope) // its file artifacts show their page in the window's web views (native_away.go)
+}
+
+// hostOf is the host a store was wired by; a store made by hand (a test's) has
+// none, and gives a machine entered from it nothing, as before there was one.
+func (s *Store) hostOf() *Host {
+	if s.host != nil {
+		return s.host
+	}
+	return &Host{}
+}

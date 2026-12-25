@@ -130,14 +130,9 @@ func (s *Store) p6RoomProbe(row *source.RoomRow) {
 func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSource, canvas json.RawMessage) {
 	deviceID, owner := row.DeviceID, row.Owner
 	// It opens on the room's crew, as a room is entered for its agent (its workspaces stop holds the one).
-	st := &Store{dockHost: s, stop: StopAgents}
-	st.pane.scope = deviceID           // its panes are kept in this window's prefs, under the sandbox (artifact_pane.go)
-	st.Native = s.awayNative(deviceID) // its file artifacts show their page here, sealed (native_away.go)
-	st.p6.guestIn = true
-	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
-	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
+	member := &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
 		reads: newMemberReads(s.Kept, owner, deviceID), me: s.looseWho}
-	st.firstCanvas = canvas
+	st := s.hostOf().Stand(Door{Kind: DoorRoom, Name: "@" + owner + "’s sandbox", Scope: deviceID, Inside: s, Member: member, Stop: StopAgents, FirstCanvas: canvas})
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel
 	st.Run(ctx, &source.Remote{API: roomClient(door, owner, deviceID), RoomLoose: true}, s.update)

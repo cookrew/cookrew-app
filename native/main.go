@@ -36,17 +36,25 @@ func appQuit(goos string) func() {
 func main() {
 	// A panic main sees is written as a report before it goes on (crash_desktop.go).
 	defer crashRecover()
+	// The app in the person's hands (app/session.go): what this window, or this page, gives the
+	// machine it stands on and every machine entered from it.
 	// A browser's page follows the system's appearance; the desktop's window is paper (main.tsx · applyColorScheme).
-	// A phone's page (no console) reloads for its machine's newer build (machine-session.ts).
-	store := &app.Store{SchemeAuto: runtime.GOOS == "js", PhonePage: runtime.GOOS == "js"}
-	// A browser page wears the skin it kept until its machine says (main.tsx · applyTheme(storedTheme())).
-	if store.PhonePage {
-		store.KeptSkin, store.KeepSkin = app.PageKeptSkin(), app.KeepPageSkin
+	host := &app.Host{SchemeAuto: runtime.GOOS == "js"}
+	door := app.Door{Kind: app.DoorOwn}
+	if runtime.GOOS == "js" {
+		// A phone's page (no console) is its machine's own: it reloads for the machine's newer
+		// build (machine-session.ts), and wears the skin it kept until the machine says
+		// (main.tsx · applyTheme(storedTheme())).
+		door.Kind = app.DoorPage
+		host.Skin, host.KeepSkin = app.PageKeptSkin, app.KeepPageSkin
 	}
 	// A browser's paperclip is its own file picker (console_pick_js.go).
 	if pagePickFiles != nil {
-		store.PickToSend = pagePickFiles
+		host.PickToSend = pagePickFiles
 	}
+	store := &app.Store{}
+	// Wired now for what its first frames wear, and again once the window's parts are there.
+	host.Wire(store, door)
 	// The stopped sheet's one button, on every desktop: set beside the updater, which only the
 	// Mac has, it did nothing on Windows and Linux (owner 12-25).
 	store.Quit = appQuit(runtime.GOOS)
@@ -65,7 +73,8 @@ func main() {
 	if dir, err := prefsDir(); err == nil {
 		mygo.App.SetPath(mygo.PathUserData, dir)
 		// What lasts past a run, as a dismissed failed sandbox (app/sandbox_dismiss.go).
-		store.Kept = &fileKV{file: filepath.Join(dir, "kept.json")}
+		host.Kept = &fileKV{file: filepath.Join(dir, "kept.json")}
+		host.Wire(store, door)
 	}
 	shell := consoleShell()
 	mygo.App.WhenReady(func() {
@@ -177,24 +186,25 @@ func main() {
 			go app.ReportNativeHolds(ctx, native, drv)
 		}
 		getWin().Update(func() {
-			store.Native, nativeNow = native, native
+			host.Native, nativeNow = native, native
 			// The ⋯ menu's own switches (sounds, agent light, the old-login LATER) are this
 			// device's, kept where the app keeps its own state.
 			if dir, err := prefsDir(); err == nil {
 				store.KeepShellPrefsAt(filepath.Join(dir, "shell-prefs.json"))
 			}
 			if runtime.GOOS != "js" {
-				store.PickWorkspaceFolder = func() (string, error) {
+				host.PickFolder = func() (string, error) {
 					paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: getWin(), Title: "Choose a folder", Directory: true, CreateDirectories: true})
 					if err != nil || len(paths) == 0 {
 						return "", err
 					}
 					return paths[0], nil
 				}
-				store.PickFiles = func() ([]string, error) {
+				host.PickFiles = func() ([]string, error) {
 					return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: getWin(), Title: "Attach files", Multiple: true})
 				}
 			}
+			host.Wire(store, door)
 		})
 		store.Run(ctx, src, func(fn func()) { getWin().Update(fn) })
 		// Last run's crash, or the daemon's death now: the person is asked (app/crash_sheet.go).
