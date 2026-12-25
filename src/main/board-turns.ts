@@ -36,7 +36,7 @@ export const CLAIM_DELAY_MS = 20_000
  */
 export const SETTLE_MS = 8_000
 const MAX_LINE = 120
-/** How often, and how many times, a start looks for the end of a turn the last run left open. */
+/** How often, and how many times, a start looks for the end of a turn the last run left open, and a review the board did not take is said again. */
 export const RECOVER_MS = 30_000
 export const RECOVER_LOOKS = 40
 /** The result of a line whose turn ended with nobody to hear its reply. */
@@ -142,6 +142,8 @@ interface Turn {
   hadCards: ReadonlySet<string>
   /** As it is written down (board-carry.ts). */
   carried: CarriedTurn
+  /** How often its review was tried and not taken. */
+  tries: number
 }
 
 /** Not a line of an earlier agent that wore the same name ("Agent (5)"). */
@@ -308,7 +310,8 @@ export class BoardTurns {
       terminalId,
       claiming: false,
       hadCards: new Set(carried.had),
-      carried
+      carried,
+      tries: 0
     }
   }
 
@@ -387,13 +390,22 @@ export class BoardTurns {
     turn.finished = true
     const result = boardLine(turn.reply, 100)
     const made = (this.deps.artifactsOf?.(turn.terminalId) ?? []).filter((c) => !turn.hadCards.has(c.id))
+    let taken = true
     try {
       const held = (await this.deps.lines(turn.url)).filter((l) => isHeldBy(l, turn) && (l.status === 'doing' || l.status === 'waiting'))
-      for (const line of held) await this.opOn(turn, line.id, result ? `review ${result}` : 'review', made)
-      this.close(turn.terminalId, turn.carried)
+      for (const line of held) taken = (await this.opOn(turn, line.id, result ? `review ${result}` : 'review', made)) && taken
     } catch (error) {
+      taken = false
       this.say(`board unreachable for ${turn.name}: ${error instanceof Error ? error.message : String(error)}`)
     }
+    if (taken) return this.close(turn.terminalId, turn.carried)
+    // Said again in a while, and still written down for the next start; a turn begun since closes its lines itself.
+    if (turn.tries < RECOVER_LOOKS) this.deps.setTimer(() => void this.again(turn), RECOVER_MS)
+  }
+
+  private async again(turn: Turn): Promise<void> {
+    if (this.stopped || this.turns.has(turn.terminalId)) return
+    await this.finish({ ...turn, finished: false, tries: turn.tries + 1 })
   }
 
   private async op(turn: Turn, command: string): Promise<boolean> {

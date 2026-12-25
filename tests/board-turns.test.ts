@@ -232,6 +232,48 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.posts.filter((p) => p.includes('review'))).toHaveLength(1)
   })
 
+  it('says a review again that the board did not take, and not over a turn begun since', async () => {
+    const kept: { turns: readonly CarriedTurn[] } = { turns: [] }
+    const real = board.post.getMockImplementation()!
+    const world = (): BoardTurns => new BoardTurns({
+      cardOf: () => ({ url: 'http://b/d/w', name: 'Remy' }),
+      post: board.post,
+      lines: board.lines,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      carry: { load: () => [], save: (turns) => void (kept.turns = turns) }
+    })
+    const one = world()
+    one.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    let refuse: 'said' | 'cut' | null = 'said'
+    board.post.mockImplementation(async (url, op) => {
+      if (refuse === 'cut') throw new Error('ECONNRESET')
+      return refuse ? { ok: false, msg: 'not now', line: null } : real(url, op)
+    })
+    one.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    refuse = 'cut'
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0].status).toBe('doing')
+    expect(kept.turns).toHaveLength(1)
+    refuse = null
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'Sorted.' })
+    expect(kept.turns).toEqual([])
+
+    // Refused, and the agent is at work again before it is said again: the line is that turn's.
+    one.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    refuse = 'said'
+    one.onActivity(act('replied', { reply: 'Half.' }))
+    await settle()
+    refuse = null
+    one.onActivity(act('thinking'))
+    await settle(RECOVER_MS * 2)
+    expect(board.doc.lines[0].status).toBe('doing')
+  })
+
   it('writes nothing for a card off the board, or a shell', async () => {
     turns.onActivity(act('thinking', { terminalId: 't2' }))
     turns.onActivity(act('thinking', { terminalId: 't1', agent: false }))
