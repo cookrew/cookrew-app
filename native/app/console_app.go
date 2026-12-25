@@ -392,7 +392,7 @@ func (a *ConsoleApp) machineStore(id string) *Store {
 	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
 	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
 	st.RunKept = a.runKept()
-	st.pane.prefs = keptPanes(a.C.Kept, id) // its artifact panes as the person left them (pane_kept.go)
+	st.KeepPanesIn(a.C.Kept, id) // its artifact panes as the person left them (pane_kept.go)
 	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
 	st.Rooms = a.phoneRooms()
 	// A room shared with this account opens as its member's view, over this machine (console_room.go).

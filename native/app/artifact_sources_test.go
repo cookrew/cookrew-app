@@ -464,6 +464,25 @@ func TestAConsoleKeepsThePaneHidden(t *testing.T) {
 	}
 }
 
+// A machine's own page in a browser, which is no console, keeps its panes the same way, in the
+// page's own storage: what one load hid is hidden on the next.
+func TestAMachinesOwnPageKeepsItsPanes(t *testing.T) {
+	kept := &console.MemKV{}
+	first := &Store{}
+	first.KeepPanesIn(kept, "")
+	first.setPanePref("w1", panePref{Folded: true, Width: 512})
+	next := &Store{}
+	next.KeepPanesIn(kept, "")
+	if got := next.panePrefOf("w1"); !got.Folded || got.Width != 512 {
+		t.Fatalf("the next load holds %+v of w1, want it hidden at 512", got)
+	}
+	other := &Store{}
+	other.KeepPanesIn(kept, "garage")
+	if got := other.panePrefOf("w1"); !got.empty() {
+		t.Fatalf("a console's machine holds %+v of the page's own w1", got)
+	}
+}
+
 // With no room for both, the card takes the conversation's column on every source, with no box
 // under it (L267), and closing it shows the conversation again.
 func TestANarrowWindowGivesTheCardTheColumnOnEverySource(t *testing.T) {
