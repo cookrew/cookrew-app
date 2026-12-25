@@ -45,14 +45,7 @@ func allPrefixes(terms, words []string) bool {
 }
 
 func (s *Store) openBoardRename() {
-	s.openWorkspaceWall()
-	if s.wall == nil {
-		return
-	}
-	ws := s.wallWorkspace(s.List.ActiveID)
-	if ws.ID != "" {
-		s.wall.edit = &workspaceEdit{original: ws, name: ws.Name, icon: ws.Icon}
-	}
+	s.openWorkspaceRename(s.List.ActiveID)
 }
 
 // boardView is BoardSearch.tsx open: the box on the bar, the board under it

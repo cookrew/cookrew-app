@@ -403,9 +403,21 @@ func (s *Store) dockWorkspace(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspa
 	row.Children(func() {
 		dockSquare(c, k, ws.Name, open, waiting, working)
 		if wide {
-			s.dockDetail(c, k, m, ws, waiting)
+			s.dockDetail(c, k, m, ws, open, row.Hovered())
 		}
 	})
+}
+
+// dockStoreOf is the store that holds m's workspaces in this window: this machine's, or the
+// entered one's; nil for a machine this window only reads.
+func (s *Store) dockStoreOf(m *Machine) *Store {
+	switch {
+	case s.dockHere(m):
+		return s.p6.guest.st
+	case m.Local:
+		return s
+	}
+	return nil
 }
 
 // dockSquare is a workspace's mark: its initials on a square, inked when it is
@@ -430,8 +442,12 @@ func dockSquare(c *ui.Context, k Ink, name string, open bool, waiting, working i
 	})
 }
 
-// dockDetail is the opened row's table cells: name and counts, the crew's faces, what waits.
-func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, waiting int) {
+// dockDetail is the opened row's table cells: name and counts, the crew's faces, Rename.
+// Rename stands on the open workspace's row, where a finger finds it too; on another row it
+// takes the faces' place under the pointer, so the name keeps its room.
+func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace, open, hovered bool) {
+	st := s.dockStoreOf(m)
+	rename := (open || hovered) && st != nil && st.canRenameWorkspace(ws.ID)
 	ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 		ui.Text(c, ws.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine()
 		words := plural(len(ws.Agents), "agent")
@@ -443,6 +459,19 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 		}
 		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.InkSoft).NoWrap()
 	})
+	if open || !rename {
+		s.dockFaces(c, k, m, ws)
+	}
+	if rename {
+		dockSmallButton(c, k, "Rename", "dock-rename-"+m.ID+"/"+ws.ID, false, func() {
+			s.adock.open, s.adock.hot = false, false
+			st.openWorkspaceRename(ws.ID)
+		})
+	}
+}
+
+// dockFaces is the crew's faces on a row, five at most, and how many more.
+func (s *Store) dockFaces(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace) {
 	agents := ByStatus(ws.Agents)
 	shown := min(len(agents), 5)
 	ui.Row(c).Gap(-3).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -459,7 +488,6 @@ func (s *Store) dockDetail(c *ui.Context, k Ink, m *Machine, ws *FleetWorkspace,
 			ui.Text(c, fmt.Sprintf("+%d", more)).Font(Mono).FontSize(9).TextColor(k.InkSoft).Margin(0, 0, 0, 8).NoWrap()
 		}
 	})
-	_ = waiting
 }
 
 // dockFootRow is the dock's foot: a new workspace here, and put the dock away (or bring it back).

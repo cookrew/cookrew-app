@@ -270,6 +270,8 @@ export interface SocketServerDeps {
   /** FEATURE 1: workspace pre-populated from a saved team template. */
   createWorkspaceFromTeam: (name: string, dir: string, team: string) => Promise<WorkspaceMeta>
   switchWorkspace: (nameOrId: string) => WorkspaceMeta
+  /** The new name only: the folder, the id and the URL slug stay. Throws the reason it is refused. */
+  renameWorkspace: (nameOrId: string, name: string) => WorkspaceMeta
   /** Workspace v2: remove + multi-directory + per-terminal cwd + git. */
   removeWorkspace: (nameOrId: string, options?: { worktree?: boolean }) => Promise<WorkspaceList>
   addWorkspaceDir: (id: string, dir: string) => WorkspaceList
@@ -2378,7 +2380,7 @@ export async function cmdWorkspace(request: CliRequest, deps: SocketServerDeps):
       .join('\n')
   }
   if (sub === 'dir') return cmdWorkspaceDir(request, deps)
-  // create/switch/remove restructure the canvas, so gate them behind Orch.
+  // create/switch/rename/remove restructure the canvas, so gate them behind Orch.
   requireOrch(request, deps)
   switch (sub) {
     case 'create': {
@@ -2402,6 +2404,22 @@ export async function cmdWorkspace(request: CliRequest, deps: SocketServerDeps):
       const meta = deps.switchWorkspace(name)
       return `Switched to workspace "${meta.name}"`
     }
+    case 'rename': {
+      const [, first, second] = request.args
+      if (!first || request.args.length > 3) {
+        throw new Error('Usage: cookrew workspace rename "New name"  |  cookrew workspace rename "Name" "New name"')
+      }
+      // One name renames the caller's own workspace, never whichever is on screen.
+      const { workspaces } = deps.listWorkspaces()
+      const wanted = second === undefined ? callerWorkspaceId(request, deps) : first
+      const was =
+        workspaces.find((w) => w.id === wanted) ?? workspaces.find((w) => w.name.toLowerCase() === wanted.toLowerCase())
+      if (!was) throw new Error(`Workspace '${wanted}' not found`)
+      const meta = deps.store.withOpContext({ actor: 'orch', via: 'rename' }, () =>
+        deps.renameWorkspace(was.id, second ?? first)
+      )
+      return `Renamed workspace "${was.name}" → "${meta.name}"`
+    }
     case 'remove': {
       if (!name) throw new Error('Usage: cookrew workspace remove "Name" [--remove-worktree]')
       const worktree = request.flags['remove-worktree'] === true
@@ -2410,7 +2428,7 @@ export async function cmdWorkspace(request: CliRequest, deps: SocketServerDeps):
       return [`Removed workspace "${plan.name}".`, ...removeLines(plan, true, worktree), ...(list.notice ? [list.notice] : [])].join('\n')
     }
     default:
-      throw new Error('Usage: cookrew workspace list|create|switch|remove|dir ...')
+      throw new Error('Usage: cookrew workspace list|create|switch|rename|remove|dir ...')
   }
 }
 
@@ -2837,6 +2855,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew workspace create "Name" --dir PATH [--team "Template"]   (Orch) New workspace (optionally from a saved team template) + switch
   cookrew team list                             List saved team templates (name, agents, saved date)
   cookrew workspace switch "Name"               (Orch) Switch workspace — stops the current one's terminals
+  cookrew workspace rename ["Name"] "New name"  (Orch) Rename your workspace (or the one named); its folder stays
   cookrew team save ["Name"]                    (Orch) Snapshot the team (nodes, layout, turn histories)
   cookrew team fork [--name N] [--from "Team"]  (Orch) Fork the whole canvas (or a saved team) into a new workspace
   cookrew role make "Agent"                     Distill a role (prompt + skills) from the agent's work; prints a draft

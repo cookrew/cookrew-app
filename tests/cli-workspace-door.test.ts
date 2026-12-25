@@ -69,3 +69,55 @@ describe('cookrew workspace remove', () => {
     expect(said).toContain('Removed worktree /wt and branch cookrew/alpha.')
   })
 })
+
+describe('cookrew workspace rename', () => {
+  const renaming = (over: Partial<SocketServerDeps> = {}) => {
+    const renameWorkspace = vi.fn((id: string, name: string) => ({ id, name, dir: '/p' }))
+    const workspaces = [{ id: 'w', name: 'Alpha' }, { id: 'v', name: 'Beta' }]
+    return {
+      renameWorkspace,
+      deps: deps({
+        store: {
+          node: () => orch,
+          nodeAcrossWorkspaces: () => ({ node: orch, workspaceId: 'w' }),
+          ownerOf: () => 'w',
+          withOpContext: (_ctx: unknown, fn: () => unknown) => fn()
+        },
+        // Beta is on screen; the caller lives in Alpha.
+        listWorkspaces: () => ({ workspaces, activeId: 'v' }),
+        renameWorkspace,
+        ...over
+      } as unknown as Partial<SocketServerDeps>)
+    }
+  }
+
+  it('renames the caller\'s own workspace with one name, not the one on screen', async () => {
+    const { deps: d, renameWorkspace } = renaming()
+    expect(await cmdWorkspace(request(['rename', 'Gamma']), d)).toBe('Renamed workspace "Alpha" → "Gamma"')
+    expect(renameWorkspace).toHaveBeenCalledWith('w', 'Gamma')
+  })
+
+  it('renames the one named, by name in any case or by id', async () => {
+    const { deps: d, renameWorkspace } = renaming()
+    expect(await cmdWorkspace(request(['rename', 'beta', 'Gamma']), d)).toBe('Renamed workspace "Beta" → "Gamma"')
+    await cmdWorkspace(request(['rename', 'v', 'Delta']), d)
+    expect(renameWorkspace.mock.calls).toEqual([['v', 'Gamma'], ['v', 'Delta']])
+  })
+
+  it('refuses a workspace nobody has, no name, and words left unquoted', async () => {
+    const { deps: d, renameWorkspace } = renaming()
+    await expect(cmdWorkspace(request(['rename', 'Nope', 'Gamma']), d)).rejects.toThrow("Workspace 'Nope' not found")
+    await expect(cmdWorkspace(request(['rename']), d)).rejects.toThrow(/Usage: cookrew workspace rename/)
+    await expect(cmdWorkspace(request(['rename', 'Alpha', 'New', 'name']), d)).rejects.toThrow(/Usage: cookrew workspace rename/)
+    expect(renameWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('is the Orch\'s', async () => {
+    const agent = { ...orch, orch: false }
+    const { deps: d, renameWorkspace } = renaming({
+      store: { node: () => agent, nodeAcrossWorkspaces: () => ({ node: agent, workspaceId: 'w' }) }
+    } as unknown as Partial<SocketServerDeps>)
+    await expect(cmdWorkspace(request(['rename', 'Gamma']), d)).rejects.toThrow('not the Orch')
+    expect(renameWorkspace).not.toHaveBeenCalled()
+  })
+})

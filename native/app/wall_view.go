@@ -64,7 +64,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 	view := s.wallModel(wall, w, h)
 	count := len(view.Screens)
 	wall.screens = view.Screens
-	if wall.leaving == "" && s.creating == nil && wall.edit == nil && wall.remove == nil && s.m13.share == nil {
+	if wall.leaving == "" && s.creating == nil && s.renaming == nil && wall.remove == nil && s.m13.share == nil {
 		switch {
 		case c.Shortcut(0, ui.KeyEscape):
 			s.closeWorkspaceWall()
@@ -121,7 +121,7 @@ func (s *Store) workspaceWallView(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			s.wallScreenView(c, k, wall, sc, i, tier, cx, cy, count)
 		}
-		if !leaving && view.Picked >= 0 && s.creating == nil && wall.edit == nil && wall.remove == nil && s.m13.share == nil {
+		if !leaving && view.Picked >= 0 && s.creating == nil && s.renaming == nil && wall.remove == nil && s.m13.share == nil {
 			s.wallActions(c, k, wall, view.Screens[view.Picked])
 		}
 		s.wallHUD(c, w, h, wall.touch)
@@ -379,9 +379,7 @@ func (s *Store) wallActions(c *ui.Context, k Ink, wall *workspaceWall, sc wallSc
 		wallButton(c, k, open, true, func() { s.enterWallScreen(wall, sc) })
 		wallButton(c, k, "New workspace…", false, func() { s.startWorkspaceCreate() })
 		wallButton(c, k, "Rename…", false, func() {
-			if ws := s.wallWorkspace(sc.ID); ws.ID != "" {
-				wall.edit = &workspaceEdit{original: ws, name: ws.Name, icon: ws.Icon}
-			}
+			s.openWorkspaceRename(sc.ID)
 		})
 		wallButton(c, k, "Directories", false, func() { s.openWorkspaceDirectories(sc.ID) })
 		if len(s.List.Workspaces) > 1 {
