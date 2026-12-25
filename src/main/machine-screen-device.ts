@@ -36,6 +36,8 @@ export interface MachineScreenDeps {
 const ANSWER_MS = 13_000
 /** Offline as a view opens is that card's last word from before; it looks again for a new viewer, and this long is a real no. */
 const OFFLINE_SETTLES_MS = 3_000
+/** A display takes a moment to light, and that machine keeps its list of screens for two seconds. */
+const WAKE_MS = 2_200
 const PASTE_MAX = 4096
 const KEYS: Readonly<Record<string, string>> = {
   return: 'Enter', delete: 'Backspace', tab: 'Tab', escape: 'Escape', space: 'Space',
@@ -95,6 +97,8 @@ export class MachineScreenDevice implements PixelDevice {
   private lost: string | null = null
   /** Since when that machine says its screen is offline. */
   private offlineAt: number | null = null
+  /** Its display was woken for this card since it last rested. */
+  private woke = false
   /** The viewer here that took control. */
   private holder: ViewerWho | null = null
   private readonly waiting = new Set<() => void>()
@@ -160,8 +164,9 @@ export class MachineScreenDevice implements PixelDevice {
     })
   }
 
-  private async ask(route: string, body: unknown): Promise<Record<string, unknown>> {
-    const answer = await this.deps.call(route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  private async ask(route: string, body?: unknown): Promise<Record<string, unknown>> {
+    const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+    const answer = await this.deps.call(route, init)
     if (answer === null) throw this.say('it cannot be reached right now. Is Cookrew open there, on the same account?')
     const said = record(await answer.json().catch(() => null))
     if (!answer.ok) throw this.say(text(said.error) ?? `it answered ${answer.status}`)
@@ -180,6 +185,35 @@ export class MachineScreenDevice implements PixelDevice {
   }
 
   async open(): Promise<ScreenPoints> {
+    try {
+      return await this.connect()
+    } catch (error) {
+      if (!(await this.wake())) throw error
+      return this.connect()
+    }
+  }
+
+  /**
+   * Its display is asleep and somebody opened this card to see it: woken, once until the card rests.
+   * Not at every retry: a display woken again and again never reaches its lock.
+   */
+  private async wake(): Promise<boolean> {
+    if (this.woke) return false
+    try {
+      const { state } = await this.ask('api/use/sources/access')
+      if (record(state).id !== 'display-asleep') return false
+      this.woke = true
+      await this.ask('api/use/sources/wake', {})
+      await this.wait(WAKE_MS)
+      // Read afresh: a pick is answered from its last list for a while, and that one says asleep.
+      await this.ask('api/use/sources')
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async connect(): Promise<ScreenPoints> {
     this.drop()
     const source = this.target.kind === 'window' ? `window:${this.target.windowId}` : `screen:${this.target.name}`
     const card = record((await this.ask('api/use/sources/open', { source })).card)
@@ -314,6 +348,7 @@ export class MachineScreenDevice implements PixelDevice {
   rest(): void {
     const { card } = this
     this.holder = null
+    this.woke = false
     if (card !== null && this.held()) void this.ask('api/use/sources/control', { card, on: false }).catch(() => undefined)
     this.drop()
   }

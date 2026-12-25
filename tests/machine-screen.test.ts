@@ -16,7 +16,7 @@ import type { Gesture } from '../src/main/vphone-input'
 import type { BrowserNodeData } from '../src/shared/model'
 import { MAC_VIEWER, type ViewerWho } from '../src/shared/remote-access'
 import { parseUseUrl, useUrl } from '../src/shared/use-url'
-import { emptySourceList, readySourceList } from '../src/shared/use-sources'
+import { blockedSourceList, emptySourceList, readySourceList } from '../src/shared/use-sources'
 
 const ID = '8ecc50fd-9068-8ef8-a3b8-a8c76fdea6f9'
 const URL_THERE = `screen://main?machine=${ID}`
@@ -32,13 +32,17 @@ interface Far {
   frame: string
   fail: string | null
   wayland: boolean
+  asleep: boolean
+  wakes: number
+  /** Its display does not light when woken. */
+  stuck: boolean
   posts: string[]
   server: http.Server
   bridge: SocketBridge
 }
 
 async function farEnd(): Promise<Far & { call: MachineCall; down: { is: boolean } }> {
-  const far = { gestures: [] as Gesture[], frame: picture(1), fail: null as string | null, wayland: false, posts: [] as string[] } as Far
+  const far = { gestures: [] as Gesture[], frame: picture(1), fail: null as string | null, wayland: false, asleep: false, stuck: false, wakes: 0, posts: [] as string[] } as Far
   const cards: BrowserNodeData[] = []
   far.desk = createRemoteDesk({
     platform: 'linux',
@@ -46,7 +50,11 @@ async function farEnd(): Promise<Far & { call: MachineCall; down: { is: boolean 
     linuxRefusal: () => (far.wayland ? 'This Linux session runs Wayland' : null),
     screenAccess: () => 'granted',
     accessibility: () => true,
-    session: async () => ({ locked: false, displayAsleep: false, grant: true }),
+    session: async () => ({ locked: false, displayAsleep: far.asleep, grant: true }),
+    wakeDisplay: async () => {
+      far.wakes += 1
+      far.asleep = far.stuck
+    },
     settings: { read: () => ({ waiting: null, holdUntil: 0 }), write: () => undefined },
     servedWorkspace: () => false,
     workspaceOfCard: () => 'ws',
@@ -74,9 +82,11 @@ async function farEnd(): Promise<Far & { call: MachineCall; down: { is: boolean 
     perform: async (gesture) => void far.gestures.push(gesture)
   }
   far.card = new PixelInstance({ url: 'screen://main', device })
+  let clock = 0
   const sources = createUseSourceService({
+    now: () => clock,
     provider: () => ({
-      list: async () => (far.wayland ? emptySourceList('unavailable', 'This Linux session runs Wayland') : readySourceList({ windows: [], screens: [{ id: 'screen:main', kind: 'screen', title: 'Main display', app: null, address: 'screen://main', thumb: null, icon: null, width: 800, height: 450 }] })),
+      list: async () => (far.asleep ? blockedSourceList((await far.desk.blocked())!) : far.wayland ? emptySourceList('unavailable', 'This Linux session runs Wayland') : readySourceList({ windows: [], screens: [{ id: 'screen:main', kind: 'screen', title: 'Main display', app: null, address: 'screen://main', thumb: null, icon: null, width: 800, height: 450 }] })),
       openSettings: async () => undefined
     }),
     servedWorkspace: () => false,
@@ -118,6 +128,9 @@ async function farEnd(): Promise<Far & { call: MachineCall; down: { is: boolean 
       if (req.headers.authorization !== 'Bearer key') return json(401, { error: 'no' })
       if (url.pathname === '/api/use/sources/open') return void sources.open('ws', body, MAC_THERE).then((a) => (a.ok ? json(200, { ok: true, ...a.value }) : json(a.status, { error: a.error })))
       if (url.pathname === '/api/use/sources/control') return void sources.control('ws', body, MAC_THERE).then((a) => (a.ok ? json(200, { ok: true }) : json(a.status, { error: a.error })))
+      if (url.pathname === '/api/use/sources/access') return void sources.access('ws', 'away').then((a) => (a.ok ? json(200, a.value) : json(a.status, { error: a.error })))
+      if (url.pathname === '/api/use/sources/wake') return void sources.wake('ws', MAC_THERE).then((a) => ((clock += 2_200), a.ok ? json(200, { ok: true }) : json(a.status, { error: a.error })))
+      if (url.pathname === '/api/use/sources') return void sources.list('ws', MAC_THERE).then((a) => (a.ok ? json(200, a.value) : json(a.status, { error: a.error })))
       if (url.pathname === '/api/socket-bridge') {
         if (!far.bridge.open(url.searchParams.get('path') ?? '', res, 'key', { v: Number(url.searchParams.get('v')) })) json(400, { error: 'no' })
         return
@@ -257,6 +270,21 @@ describe('the card', () => {
     expect(near.status.message).toBe('Linux box: The screen capturer gave no picture')
     far.fail = null
     await vi.waitFor(async () => expect(await near.look()).toBe(picture(1)), { timeout: 5000 })
+  })
+
+  it('wakes a sleeping display when it is opened', async () => {
+    far.asleep = true
+    expect(await near.look()).toBe(picture(1))
+    expect(far.wakes).toBe(1)
+  })
+
+  it('does not wake one that stays dark at every retry', async () => {
+    far.stuck = true
+    far.asleep = true
+    const woken = vi.spyOn(far.desk, 'wake')
+    for (let i = 0; i < 3; i += 1) expect(await near.look()).toBeNull()
+    expect(near.status.message).toContain('Nothing can be seen until it wakes')
+    expect(woken).toHaveBeenCalledTimes(1)
   })
 
   it('says a session that cannot be shared, as its picker does', async () => {
