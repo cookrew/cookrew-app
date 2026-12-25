@@ -118,3 +118,22 @@ func TestDaemonGoneReasons(t *testing.T) {
 		}
 	}
 }
+
+// A daemon that stops at every start: the sheet names the version, what it said
+// last, and where a newer one is (12-25: a Windows person on a version before
+// 0.8.256 read "exit status 1" and could only quit).
+func TestDaemonGoneSaysVersionReasonAndWayOut(t *testing.T) {
+	fx := loadFixture(t)
+	s := &Store{Machines: fx.Machines, update: func(func()) {}}
+	s.Workspace = &Workspace{Name: "Release Room"}
+	s.DaemonGone("exit status 1")
+	s.DaemonLog("0.8.200", "taking the single-instance lock failed: EPERM\n")
+	tt := ui.NewTester(s.View, 1180, 760)
+	tt.Frame()
+	all := strings.Join(tt.Texts(), "\n")
+	for _, want := range []string{"exit status 1", "This is Cookrew 0.8.200.", "It said last: taking the single-instance lock failed: EPERM", "cookrew.dev/download"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("%q is not said: %q", want, tt.Texts())
+		}
+	}
+}

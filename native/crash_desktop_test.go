@@ -115,6 +115,7 @@ func TestAQuitIsNoCrash(t *testing.T) {
 type daemonViewTold chan string
 
 func (v daemonViewTold) DaemonGone(reason string)   { v <- "gone: " + reason }
+func (v daemonViewTold) DaemonLog(_, words string)  { v <- "said: " + words }
 func (v daemonViewTold) DaemonRefused(words string) { v <- "refused: " + words }
 
 // Crash issue #141 (2026-12-05): 0.7.7 opened with `open -a` from a Cookrew card
@@ -298,6 +299,40 @@ func TestTheAppsStepsGoOnItsTrail(t *testing.T) {
 	for link, want := range map[string]string{"cookrew://pair?code=x": "cookrew", "COOKREW-MACHINE://m1": "cookrew-machine", "https://evil.example/cookrew": "other", "": "other"} {
 		if got := linkScheme(link); got != want {
 			t.Errorf("linkScheme(%q) = %q, want %q", link, got, want)
+		}
+	}
+}
+
+// broken is a stderr that leads nowhere, as a Windows app started from its icon has.
+type broken struct{}
+
+func (broken) Write([]byte) (int, error) { return 0, os.ErrInvalid }
+
+// The app's own output failing costs the daemon nothing: it runs on, and what it
+// said last still reaches the window with its end.
+func TestADaemonOutlivesTheAppsBrokenOutputAndItsLastWordsAreSaid(t *testing.T) {
+	base := t.TempDir()
+	entry := filepath.Join(base, "daemon.sh")
+	// Under a closed pipe the second echo fails (EPIPE), and it would leave with 9.
+	os.WriteFile(entry, []byte("trap '' PIPE\necho one >&2\nsleep 1\necho 'the lock is a link: EPERM' >&2 || exit 9\nexit 1\n"), 0o700)
+	opts := daemon.Options{Runtime: "/bin/sh", Entry: entry, UserData: filepath.Join(base, "userdata"),
+		Env: []string{"COOKREW_HOME=" + filepath.Join(base, "cookrew")}, Stdout: broken{}, Stderr: broken{}}
+	armCrashes(&opts)
+	t.Cleanup(func() { crashDisarm(); deskCrash = nil })
+	d, err := daemon.Launch(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := make(daemonViewTold, 4)
+	watchDaemon(d, func(fn func()) { fn() }, view)
+	for _, want := range []string{"gone: exit status 1", "said: one\nthe lock is a link: EPERM"} {
+		select {
+		case got := <-view:
+			if got != want {
+				t.Fatalf("the window was told %q, not %q", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the window was never told %q", want)
 		}
 	}
 }

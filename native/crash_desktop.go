@@ -121,9 +121,20 @@ func armCrashes(opts *daemon.Options) {
 	if errOut == nil {
 		errOut = os.Stderr
 	}
-	opts.Stdout, opts.Stderr = io.MultiWriter(out, d.tail), io.MultiWriter(errOut, d.tail, d.errTail)
+	opts.Stdout, opts.Stderr = io.MultiWriter(lossy{out}, d.tail), io.MultiWriter(lossy{errOut}, d.tail, d.errTail)
 	d.capt.Arm()
 	deskCrash = d
+}
+
+// lossy is the app's own stdout or stderr, which may lead nowhere: a Windows app
+// started from its icon has none. MultiWriter stops at the first writer that fails,
+// so a failed write there would cost the log its tail, and exec closes the daemon's
+// pipe on it: its next log line is an EPIPE that ends it with exit 1.
+type lossy struct{ w io.Writer }
+
+func (l lossy) Write(p []byte) (int, error) {
+	l.w.Write(p)
+	return len(p), nil
 }
 
 // refusalOf says whether the daemon declined to start (exit daemon.ExitRefused:

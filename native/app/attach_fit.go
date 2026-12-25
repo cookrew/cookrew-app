@@ -17,6 +17,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
+	"github.com/cookrew/cookrew-app/native/core/upright"
 )
 
 // WHAT THIS APP DOES WITH A FILE BEFORE IT GOES TO THE AGENTS' MACHINE, as the
@@ -105,6 +106,10 @@ func fitPicture(name string, data []byte, limit int) (string, []byte) {
 	dst := image.NewRGBA(image.Rect(0, 0, plan.width, plan.height))
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, img.Bounds(), draw.Over, nil)
+	// The new JPEG carries no EXIF: a phone's photo is turned here, or the agent gets it on its side.
+	if format == "jpeg" {
+		dst = upright.Turn(dst, upright.Orientation(data))
+	}
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: imageJPEGQ}); err != nil {
 		return name, data

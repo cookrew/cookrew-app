@@ -42,3 +42,13 @@ this: it runs elevated like everything else.
 - Suspect whatever is allowed only to an administrator: links, protected folders, ports,
   services, machine-wide registry keys.
 - When a start fails, say the error that happened, not the one that usually does.
+
+## Reported again, 12-25
+
+A Windows person met the same sheet ("exit status 1", Quit). The released 0.8.297 opened in
+every case tried on windows-2022, windows-2025 and windows-11-arm: a new ordinary account, a
+Chinese user name, a bare PATH, ports 8639 and 8643 reserved, a stale or foreign lock, and over
+0.7.24 and 0.8.200. 0.8.200 itself failed every time, with this sheet. So: an old installer.
+
+The sheet could not say so. It now names its version, what the daemon said last, and where the
+latest version is. A version before 0.8.256 cannot be told: install the latest over it.
