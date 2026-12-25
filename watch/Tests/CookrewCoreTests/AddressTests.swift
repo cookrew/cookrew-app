@@ -42,7 +42,7 @@ private final class Moved: URLProtocol, @unchecked Sendable {
   override func startLoading() {
     let url = request.url!
     let host = url.host() ?? ""
-    Self.seen.append("\(host)\(url.path())")
+    Self.seen.append("\(host)\(url.path())\(url.query()?.contains("addresses=1") == true ? "?addresses" : "")")
     if request.value(forHTTPHeaderField: "authorization") != nil { Self.trusted.append("\(url.scheme!)://\(host)") }
     let stranger = Self.strangers[host]
     guard stranger != nil || Self.here.contains(host) else {
@@ -141,7 +141,7 @@ struct AddressTests {
     }
     let api = api(kept)
     _ = try await api.cards(tag: nil)
-    try await wait { Moved.seen.contains { $0.hasSuffix("hello") } }
+    try await wait { Moved.seen.contains { $0.contains("watch/hello") } }
     try await Task.sleep(nanoseconds: 80_000_000)
     #expect(kept.bases == [old])
     #expect(kept.told == 0)
@@ -185,10 +185,28 @@ struct AddressTests {
     Moved.here = ["192.168.2.40"]
     Moved.says = [new]
     _ = try await api(kept).cards(tag: nil)
-    try await wait { Moved.seen.contains { $0.hasSuffix("hello") } }
+    try await wait { Moved.seen.contains { $0.contains("watch/hello") } }
     try await Task.sleep(nanoseconds: 80_000_000)
     #expect(kept.bases == [old])
     #expect(kept.told == 0)
+  }
+
+  @Test("a watch paired by digits asks for proof from the moment it keeps a list")
+  func sameRun() async throws {
+    let kept = Kept([old])
+    Moved.here = ["192.168.2.40"]
+    Moved.says = [new]
+    let api = api(kept)
+    _ = try await api.cards(tag: nil)
+    try await wait { kept.told > 0 }
+    #expect(kept.bases == [new])
+    // The next network: another machine has the kept address, and no proof.
+    Moved.here = []
+    Moved.strangers["192.168.2.77"] = { _ in #"{"proofAt":"no"}"# }
+    Moved.trusted = []
+    try await Task.sleep(nanoseconds: 30_000_000)
+    await #expect(throws: WatchError.unreachable) { try await api.cards(tag: nil) }
+    #expect(Moved.trusted.isEmpty)
   }
 
   @Test("a kept address proves itself before the token goes there, https too")
@@ -212,7 +230,7 @@ struct AddressTests {
     for _ in 0..<4 { _ = try await api.cards(tag: nil) }
     try await wait { kept.told > 0 }
     _ = try await api.cards(tag: nil)
-    #expect(Moved.seen.filter { $0.hasSuffix("watch/hello") }.count == 1)
+    #expect(Moved.seen.filter { $0.hasSuffix("?addresses") }.count == 1)
   }
 
   @Test("the list held after a refresh")

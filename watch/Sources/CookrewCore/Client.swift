@@ -176,7 +176,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   private let session: URLSession
   private let relay: RelayPass?
   /** A watch that roams, or keeps addresses it was told since: its roads may be anyone's, so they prove themselves first. */
-  private let guarded: Bool
+  private var heldGuarded: Bool
+  private var guarded: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return heldGuarded
+  }
   private let lock = NSLock()
   /** The road that answered last; none yet, the first. */
   private var sticky: URL?
@@ -211,7 +216,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     self.sealer = sealer
     self.rekeyed = rekeyed
     self.onToken = onToken
-    self.guarded = guarded ?? (relay != nil)
+    self.heldGuarded = guarded ?? (relay != nil)
     self.heldBases = bases
     self.heldToken = token
     self.session = session
@@ -261,6 +266,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     else { return }
     lock.lock()
     heldBases = roads
+    heldGuarded = true // more than the pairing's own from here on, in this run too
     lock.unlock()
   }
 
