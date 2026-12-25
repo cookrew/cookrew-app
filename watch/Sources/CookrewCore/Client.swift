@@ -364,19 +364,23 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
 
   private func freshNonce() -> String { base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) })) }
 
-  /** The machine at this address holds this watch's token, and showed it without being sent it. */
+  /**
+   * The machine at this address is the Mac, and showed it without being sent the token. An older Mac's proof names
+   * no address and is not taken: anybody could have passed it on. Such a Mac is reached by the relay until it updates.
+   */
   private func proves(_ base: URL) async -> Bool {
     if let at = provenAt(base), Date().timeIntervalSince(at) < helloSeconds { return true }
     let nonce = freshNonce()
+    let host = (base.host() ?? "").lowercased()
     var url = base.appending(path: "api/watch/hello")
-    url.append(queryItems: [URLQueryItem(name: "n", value: nonce)])
+    url.append(queryItems: [URLQueryItem(name: "n", value: nonce), URLQueryItem(name: "at", value: host)])
     let ask = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: helloPatience)
     struct Hello: Decodable {
-      let proof: String
+      let proofAt: String
     }
     guard let body = await hello(ask),
       let answer = try? JSONDecoder().decode(Hello.self, from: body),
-      answer.proof == helloProof(token: token, nonce: nonce)
+      answer.proofAt == helloProof(token: token, nonce: nonce, host: host)
     else {
       setProven(base, nil)
       return false

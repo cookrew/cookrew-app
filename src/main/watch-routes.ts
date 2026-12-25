@@ -25,6 +25,7 @@ import { sendTagged, validatorOf } from './http-compress'
 import type { TerminalActivity } from '../shared/turn'
 import type { LatestCheckpoint } from '../shared/turn-view-model'
 import { crewRows, itemOf, itemsOfAgent, MAX_CREW, rowsOfWorkspace, watchCards, watchWorkspaces, type WatchCard, type WatchItem, type WatchWorkspace } from './watch-cards'
+import { hostKey } from './host-gate'
 import type { WatchPairing } from './watch-pairing'
 import type { ViewerWho } from '../shared/remote-access'
 import { createScreenLeases, type LeasedScreen } from './screen-lease'
@@ -78,6 +79,8 @@ export interface WatchHost {
   readonly pairing: WatchPairing
   desktopName(): string
   bases(): readonly WatchBase[]
+  /** Every host this Mac answers for now (companion-hosts.ts): the only ones it proves itself at. */
+  hosts(): readonly string[]
   /** The workspace's canvas, for an agent's items. */
   canvas(workspaceId: string): Parameters<typeof itemsOfAgent>[1]
   /** The picture of a browser card, at most `width` wide. */
@@ -335,9 +338,15 @@ export function handleWatchHello(response: http.ServerResponse, url: URL, method
     respondJson(response, 400, { error: 'A hello needs a nonce.' })
     return true
   }
-  const proof = host.pairing.proof(nonce)
+  // The address the watch asked at, by its own word: whoever passed this on may have written the Host header anew.
+  const at = url.searchParams.get('at')
+  if (at !== null && !host.hosts().some((own) => hostKey(own) === hostKey(at))) {
+    respondJson(response, 404, { error: 'That is no address of this computer.' })
+    return true
+  }
+  const proof = at === null ? host.pairing.proof(nonce) : host.pairing.proofAt(nonce, at)
   if (proof === null) respondJson(response, 404, { error: 'No watch is paired here.' })
-  else respondJson(response, 200, { proof, ...(url.searchParams.get('addresses') === '1' ? { addresses: host.pairing.addresses(nonce, host.bases()) } : {}) })
+  else respondJson(response, 200, { ...(at === null ? { proof } : { proofAt: proof }), ...(url.searchParams.get('addresses') === '1' ? { addresses: host.pairing.addresses(nonce, host.bases()) } : {}) })
   return true
 }
 

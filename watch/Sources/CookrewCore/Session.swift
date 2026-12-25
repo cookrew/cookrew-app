@@ -157,9 +157,13 @@ func isPrivateHost(_ host: String) -> Bool {
   }
 }
 
-/** What a Mac signs to prove it holds this token (src/main/watch-pairing.ts · watchProof). */
-public func helloProof(token: String, nonce: String) -> String {
-  let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
+/**
+ * What a Mac signs to prove it holds this token AND is the machine at `host`, the address it was asked at
+ * (src/main/watch-pairing.ts · watchProofAt). It signs for no address that is not its own now, so a machine that
+ * has the Mac's old address and passes the question on gets nothing it can answer with.
+ */
+public func helloProof(token: String, nonce: String, host: String) -> String {
+  let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/2 \(nonce) \(host)".utf8), using: SymmetricKey(data: Data(token.utf8)))
   return base64urlEncoded(Data(code))
 }
 

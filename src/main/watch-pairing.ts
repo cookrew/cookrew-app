@@ -68,6 +68,14 @@ export const watchProof = (token: string, nonce: string): string =>
   createHmac('sha256', token).update(`cookrew-watch-hello/1 ${nonce}`).digest('base64url')
 
 /**
+ * The same, for the address the watch asked at: a proof given for one address is none for another, and the Mac
+ * gives it only for an address that is its own now (watch-routes.ts · handleWatchHello). So a machine that has the
+ * Mac's old address cannot answer with a proof it got from the Mac. The first form stays for a watch from before.
+ */
+export const watchProofAt = (token: string, nonce: string, host: string): string =>
+  createHmac('sha256', token).update(`cookrew-watch-hello/2 ${nonce} ${host}`).digest('base64url')
+
+/**
  * THE MAC'S ADDRESSES, FOR THE WATCH ALONE. A watch keeps an address it is told, over restarts and networks, so
  * it takes one from nobody but the Mac it was paired with: the list is encrypted and authenticated (AES-256-GCM)
  * under a key made of the pairing's address key and the watch's own nonce. The address key is a secret of its own:
@@ -157,6 +165,11 @@ export class WatchPairing {
   /** The proof for this nonce, or null with no watch paired. */
   proof(nonce: string): string | null {
     return this.token === null ? null : watchProof(this.token, nonce)
+  }
+
+  /** The proof for this nonce at this address, which the caller found to be this Mac's; null with no watch paired. */
+  proofAt(nonce: string, host: string): string | null {
+    return this.token === null ? null : watchProofAt(this.token, nonce, host)
   }
 
   /** Where this Mac is now, for the paired watch's eyes and this nonce; null with no address key to say it under. */
