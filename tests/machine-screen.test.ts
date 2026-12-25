@@ -287,6 +287,36 @@ describe('the card', () => {
     expect(woken).toHaveBeenCalledTimes(1)
   })
 
+  it('joins an attempt still under way on a slow line, never starting over', async () => {
+    let opens = 0
+    const slow: MachineCall = async (route, init) => {
+      if (route === 'api/use/sources/open') {
+        opens += 1
+        await new Promise((r) => setTimeout(r, 300))
+      }
+      return far.call(route, init)
+    }
+    device = new MachineScreenDevice(parseUseUrl(URL_THERE)!, { call: slow, name: () => 'Linux box', changed: () => undefined, answerMs: 1500, offlineMs: 150, wait: async () => undefined })
+    const first = device.open()
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await Promise.all([first, device.open()])).toEqual([{ width: 800, height: 450 }, { width: 800, height: 450 }])
+    expect(opens).toBe(1)
+    expect(far.bridge.size()).toBe(1)
+    await device.close()
+    await vi.waitFor(() => expect(far.bridge.size()).toBe(0))
+    // Closed while it was being opened: nothing is left open there.
+    const late = device.open()
+    await device.close()
+    await expect(late).rejects.toThrow('the card was closed')
+    expect(far.bridge.size()).toBe(0)
+  })
+
+  it('gives up on a machine that never answers, in words', async () => {
+    const silent: MachineCall = (_route, init) => new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+    device = new MachineScreenDevice(parseUseUrl(URL_THERE)!, { call: silent, name: () => 'Linux box', changed: () => undefined, askMs: 40 })
+    await expect(device.open()).rejects.toThrow('Linux box: it did not answer in time')
+  })
+
   it('says a session that cannot be shared, as its picker does', async () => {
     far.wayland = true
     expect(await near.look()).toBeNull()

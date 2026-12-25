@@ -32,6 +32,7 @@ export interface MachineScreenDeps {
   /** How long a first picture, or a grant, may take. */
   readonly answerMs?: number
   readonly offlineMs?: number
+  readonly askMs?: number
 }
 
 const ANSWER_MS = 13_000
@@ -39,6 +40,8 @@ const ANSWER_MS = 13_000
 const OFFLINE_SETTLES_MS = 3_000
 /** Past what that machine remembers of its display (remote-probe.ts · SESSION_FRESH_MS) and of its screens: before that it still says asleep. */
 const WAKE_MS = SESSION_FRESH_MS + 500
+/** One small question to that machine. Its list of windows may take it 12 s by itself. */
+const ASK_MS = 30_000
 const PASTE_MAX = 4096
 const KEYS: Readonly<Record<string, string>> = {
   return: 'Enter', delete: 'Backspace', tab: 'Tab', escape: 'Escape', space: 'Space',
@@ -100,6 +103,9 @@ export class MachineScreenDevice implements PixelDevice {
   private offlineAt: number | null = null
   /** Its display was woken for this card since it last rested. */
   private woke = false
+  /** The attempt under way, and which stretch of use it belongs to: resting or closing starts another. */
+  private opening: Promise<ScreenPoints> | null = null
+  private visit = 0
   /** The viewer here that took control. */
   private holder: ViewerWho | null = null
   private readonly waiting = new Set<() => void>()
@@ -166,8 +172,11 @@ export class MachineScreenDevice implements PixelDevice {
   }
 
   private async ask(route: string, body?: unknown): Promise<Record<string, unknown>> {
-    const init: RequestInit = body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-    const answer = await this.deps.call(route, init)
+    const signal = AbortSignal.timeout(this.deps.askMs ?? ASK_MS)
+    const init: RequestInit = body === undefined ? { signal } : { signal, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+    const answer = await this.deps.call(route, init).catch(() => {
+      throw this.say('it did not answer in time')
+    })
     if (answer === null) throw this.say('it cannot be reached right now. Is Cookrew open there, on the same account?')
     const said = record(await answer.json().catch(() => null))
     if (!answer.ok) throw this.say(text(said.error) ?? `it answered ${answer.status}`)
@@ -185,12 +194,27 @@ export class MachineScreenDevice implements PixelDevice {
     this.far = UNHEARD
   }
 
-  async open(): Promise<ScreenPoints> {
+  /**
+   * One attempt at a time. A card gives an open 15 s and asks again; on a slow line each ask used to
+   * throw the last one away as it was about to answer, so the card never opened and the line that
+   * carries everything else to that machine stayed full. The next ask joins the attempt under way.
+   */
+  open(): Promise<ScreenPoints> {
+    if (this.opening !== null) return this.opening
+    const opening = this.attempt().finally(() => {
+      if (this.opening === opening) this.opening = null
+    })
+    this.opening = opening
+    return opening
+  }
+
+  private async attempt(): Promise<ScreenPoints> {
+    const visit = this.visit
     try {
-      return await this.connect()
+      return await this.connect(visit)
     } catch (error) {
-      if (!(await this.wake())) throw error
-      return this.connect()
+      if (visit !== this.visit || !(await this.wake())) throw error
+      return this.connect(visit)
     }
   }
 
@@ -214,11 +238,13 @@ export class MachineScreenDevice implements PixelDevice {
     }
   }
 
-  private async connect(): Promise<ScreenPoints> {
+  private async connect(visit: number): Promise<ScreenPoints> {
     this.drop()
     const source = this.target.kind === 'window' ? `window:${this.target.windowId}` : `screen:${this.target.name}`
     const card = record((await this.ask('api/use/sources/open', { source })).card)
     if (typeof card.id !== 'string') throw this.say('it did not make a card of its screen')
+    // Let go of while it was asked: nothing may be left open there.
+    if (visit !== this.visit) throw this.say('the card was closed')
     this.card = card.id
     const line = openCastLine(this.deps.call, card.id, {
       frame: (frame) => {
@@ -350,6 +376,8 @@ export class MachineScreenDevice implements PixelDevice {
     const { card } = this
     this.holder = null
     this.woke = false
+    this.visit += 1
+    this.opening = null
     if (card !== null && this.held()) void this.ask('api/use/sources/control', { card, on: false }).catch(() => undefined)
     this.drop()
   }
