@@ -347,6 +347,7 @@ import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
 import { StuckSends } from './stuck-send'
 import { boxTaken, dropOldMark } from './box-free'
+import { createQueueStore } from './dispatch-queue-store'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -6634,6 +6635,7 @@ function openNotices(): void {
     if (Date.now() - record.updatedAt > REPORT_FRESH_MS) dispatchService.reportTold(record.id)
     else askEnded(record)
   }
+  dispatchService.openQueue()
   agentNotices.open()
 }
 
@@ -6854,6 +6856,7 @@ const dispatchService = new DispatchService({
   // across a commercial lifetime instead of parsing every historical line
   // on every restart forever.
   compactRegistry: () => void compactDispatchRegistry(defaultDispatchRegistry()),
+  queueStore: createQueueStore(),
   // "Cannot say" (absent liveness) must never classify a failure as death —
   // only a positive dead answer routes delivery errors to 'interrupted'.
   backendAlive: () => {
