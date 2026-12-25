@@ -64,8 +64,11 @@ function herdrCli(dir: string): void {
   process.env.PATH = `${dir}${path.delimiter}${process.env.PATH ?? ''}`
 }
 
+/** Starting a child process takes seconds on a loaded machine: the tests that start one wait this long. */
+const CHILD_MS = 20_000
+
 // A unix socket and a shell script stand in for herdr here.
-describe.skipIf(process.platform === 'win32')('createStatusAsk', () => {
+describe.skipIf(process.platform === 'win32')('createStatusAsk', { timeout: CHILD_MS + 5_000 }, () => {
   it('asks over the socket, and calls that answer cheap', async () => {
     const dir = folder()
     const herdr = await herdrSocket(dir)
@@ -88,7 +91,7 @@ describe.skipIf(process.platform === 'win32')('createStatusAsk', () => {
     delete process.env.COOKREW_HERDR_SOCKET
     const ask = createStatusAsk('cookrew-test', path.join(dir, 'none.toml'))
 
-    const answer = await ask(['agent', 'list'], 5000)
+    const answer = await ask(['agent', 'list'], CHILD_MS)
 
     expect(answer.cheap).toBe(false)
     expect(agentsFrom(answer.text)).toEqual([{ paneId: 'cli:p9', status: 'idle', seq: 1 }])
@@ -103,7 +106,7 @@ describe.skipIf(process.platform === 'win32')('createStatusAsk', () => {
     const ask = createStatusAsk('cookrew-test', path.join(dir, 'none.toml'))
 
     // `agent list --json` is a spelling the socket does not carry: the CLI's.
-    expect((await ask(['agent', 'list', '--json'], 5000)).cheap).toBe(false)
+    expect((await ask(['agent', 'list', '--json'], CHILD_MS)).cheap).toBe(false)
     expect((await ask(['agent', 'list'], 2000)).cheap).toBe(true)
   })
 
@@ -115,7 +118,7 @@ describe.skipIf(process.platform === 'win32')('createStatusAsk', () => {
     process.env.COOKREW_HERDR_SOCKET = '0'
     const ask = createStatusAsk('cookrew-test', path.join(dir, 'none.toml'))
 
-    const answer = await ask(['agent', 'list'], 5000)
+    const answer = await ask(['agent', 'list'], CHILD_MS)
 
     expect(answer.cheap).toBe(false)
     expect(agentsFrom(answer.text)).toEqual([{ paneId: 'cli:p9', status: 'idle', seq: 1 }])
