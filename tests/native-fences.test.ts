@@ -4,21 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 const file = readFileSync('.github/workflows/native-fences.yml', 'utf8')
 
-const FENCES: Record<string, string[]> = {
-  'native/app': [
-    'TestTranscriptFootHoldsStillWhilePinned',
-    'TestTranscriptScrollsUpFromTheFoot',
-    'TestTranscriptKeyboardKeepsTheFoot',
-    'TestPhoneKeyboardLiftsTheFeedOffTheEnd',
-    'TestPhoneKeyboardKeepsTheFeedEnd',
-    'TestKeepFootY',
-    'TestOfflineWithBackgroundWorkSaysItsWatch',
-    'TestTheDefaultLooksWordsReadInBothSchemes',
-    'TestCodeAndPrimaryButtonsReadInBothSchemes',
-    'TestAnItemsInitialReadsOnItsTintInTheDark'
-  ],
-  'native/core/source': ['TestRemoteReplySeenConfirmsTheNamedIdentity', 'TestRemoteReplySeenConfirmsAnUuidlessRead', 'TestRemoteReplySeenRequiresTheCheckpointReceipt']
-}
+/** What the workflow itself runs: each step's package and the names in its -run pattern. */
+const FENCES = [...file.matchAll(/go test [^\n]*? \.\/(\S+) -run\s+'\^\(?([\w|]+)\)?(\$?)'/g)].map(([, pkg, names, end]) => ({ pkg: `native/${pkg}`, names: names.split('|'), whole: end === '$' }))
 
 const go = (dir: string): string =>
   readdirSync(dir)
@@ -35,14 +22,12 @@ describe('native-fences.yml', () => {
     expect(file).toMatch(/fences:\n    runs-on: ubuntu-latest/)
   })
 
+  // `go test -run` with a name that matches nothing runs nothing and is green.
   it('names tests that exist, each in the package its step runs', () => {
-    for (const [pkg, names] of Object.entries(FENCES)) {
+    expect(FENCES).toHaveLength(file.split('go test -count').length - 1)
+    for (const { pkg, names, whole } of FENCES) {
       const text = go(pkg)
-      for (const name of names) {
-        // ./core/source runs its three by their common head.
-        expect(file, 'workflow names ' + name).toContain(pkg === 'native/app' ? name : name.slice(0, 'TestRemoteReplySeen'.length))
-        expect(text, name + ' in ' + pkg).toContain('func ' + name + '(')
-      }
+      for (const name of names) expect(new RegExp(`^func ${name}${whole ? '\\(' : ''}`, 'm').test(text), `${name} in ${pkg}`).toBe(true)
     }
   })
 })
