@@ -8,7 +8,8 @@ import "encoding/json"
 // A store with no prefs file kept nothing, so the pinned card stood beside the conversation
 // again on every load of a page and every return to a machine, hidden or not. Such a store
 // keeps the same map with what the page or the phone keeps (localStorage, the app's file): a
-// console a machine at a time, a machine's own page for itself.
+// console a machine at a time, a member's room under its sandbox's id, a machine's own page
+// for itself.
 
 // paneKeptKey is where machine id's panes are kept; a machine's own page has no id to name.
 func paneKeptKey(id string) string {
