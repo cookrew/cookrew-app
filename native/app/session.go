@@ -196,7 +196,11 @@ func (h *Host) Wire(st *Store, d Door) {
 		st.KeepPanesIn(h.Kept, d.scope())
 		st.WinFull = pageWindowFull(h.Fullscreen)
 		if d.Kind == DoorRoom {
-			return // sessionGaps: room-account
+			// The person's own face on the bar and the page's full screen in its menu, as in a
+			// machine of theirs; nothing of their account is ordered or opened from inside
+			// another account's room (sessionGaps: gapRoom).
+			st.ConsoleAccount, st.PageFullscreen = h.Account, h.Fullscreen
+			return
 		}
 		h.wireAccount(st)
 	case DoorDevices:
