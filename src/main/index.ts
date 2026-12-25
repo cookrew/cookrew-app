@@ -286,6 +286,7 @@ import {
   resolveClaudeSessionId
 } from './claude-fork'
 import { pacedMap } from './paced'
+import { historyAsks } from './turn-history-asks'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
@@ -3584,9 +3585,12 @@ function isDoorCard(terminalId: string): boolean {
   return node?.kind === 'terminal' && transcriptSourceFor(node) === 'door'
 }
 
+/** A local card's history; the first reads asked for together wait their turn (turn-history-asks.ts). */
+const localHistoryOf = historyAsks(turns)
+
 const turnHistoryFor = async (terminalId: string) => {
   const door = await doorTranscriptFor(terminalId)
-  return door ? door.turns() : turns.history(terminalId)
+  return door ? door.turns() : localHistoryOf(terminalId)
 }
 
 

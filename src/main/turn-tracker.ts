@@ -995,6 +995,14 @@ export class TurnTracker extends EventEmitter {
     return snapshot
   }
 
+  /**
+   * Whether history() answers from memory. False means the answer is a first
+   * read of the ledger: a whole parse on this thread (turn-history-asks.ts).
+   */
+  historyHeld(terminalId: string): boolean {
+    return this.histories.has(terminalId)
+  }
+
   /** The tracker-private live buffer (lazy-loaded). NEVER handed outside. */
   private liveHistory(terminalId: string): TurnRecord[] {
     const cached = this.histories.get(terminalId)
