@@ -16,6 +16,16 @@
 # drops all of ICU's brkitr data, and Intl.Segmenter then takes the process down
 # (segfault, 2026-12-20). The daemon segments graphemes (shared/workspace-door.ts),
 # so the filter is changed to keep it.
+#
+# THE MACS BUILD ON macos-15, NOT ON THE LATEST IMAGE. V8 specializes std::hash for
+# every type its own hash takes (deps/v8/src/base/hashing.h). Xcode 16's libc++ has a
+# full specialization for int, which wins; Xcode 26's has none, so std::hash<int> is
+# V8's in V8's files and the library's in Node's, and the linker keeps one copy of each
+# function of std::unordered_set<int>: inserted with one hash, erased with the other.
+# The arm64 build of 2026-12-23 was such a one: a worker thread closed every descriptor
+# it had opened once more when it ended, whoever held the number by then
+# (postmortem/2026-12-25-daemon-killed-half-a-minute-after-its-first-start.md). The
+# probe before the build and the worker line of CHECKS fail the job on such a toolchain.
 name: Node runtime
 
 on:
@@ -31,7 +41,7 @@ env:
   NODE_VERSION: 24.19.0
   # nodejs.org's SHASUMS256.txt for node-v24.19.0.tar.xz.
   NODE_SOURCE_SHA256: f6d95e10a0431ee1067fc6aabe9f762908b4716dd35324e1ddb4b1466b76659f
-  RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh
+  RELEASE_TAG: node-runtime-v24.19.0-icu-en-zh-2
   # Amaro strips types from .ts files Node is asked to run; the daemon is one bundled .js.
   CONFIGURE: --with-intl=small-icu --with-icu-locales=en,zh --without-npm --without-corepack --without-amaro
   KEEP_BREAK_RULES: |
@@ -60,6 +70,23 @@ env:
     assert.strictEqual(new URL("https://例子.测试/").hostname, "xn--fsqu00a.xn--0zwm56d")
     assert.ok(typeof require("node:crypto").createECDH === "function" && typeof require("node:sqlite").DatabaseSync === "function")
     assert.ok(require("node:tls").rootCertificates.length > 50 && require("node:inspector").url() === undefined)
+    new (require("node:worker_threads").Worker)("process.on('warning', (w) => { throw w }); const fs = require('node:fs'); fs.closeSync(fs.openSync(process.execPath))", { eval: true }).on("error", (e) => { console.error(e); process.exit(1) })
+  # Exits 0 where the library's own hash for int stands against a specialization like V8's.
+  HASH_PROBE: |
+    #include <cstddef>
+    #include <functional>
+    namespace engine {
+    template <typename T>
+    struct hash {
+      std::size_t operator()(const T&) const { return 42; }
+    };
+    }  // namespace engine
+    namespace std {
+    template <typename T>
+      requires requires { typename engine::hash<T>; }
+    struct hash<T> : engine::hash<T> {};
+    }  // namespace std
+    int main() { return std::hash<int>()(7) == 7 ? 0 : 1; }
 
 jobs:
   mac:
@@ -67,7 +94,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, arch: arm64 }
+          - { os: macos-15, arch: arm64 }
           - { os: macos-15-intel, arch: x64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
@@ -83,6 +110,13 @@ jobs:
         run: |
           python3 -c "$KEEP_BREAK_RULES"
           cat tools/icu/icu_small.json
+
+      - name: The library's own hash for int
+        run: |
+          printf '%s\n' "$HASH_PROBE" > probe.cc
+          c++ --version
+          c++ -std=c++20 -o probe probe.cc
+          ./probe
 
       - name: Build
         working-directory: node-v${{ env.NODE_VERSION }}
