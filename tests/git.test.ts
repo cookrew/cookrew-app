@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { GitInfoCache, addWorktree, gitInfo, parseAheadBehind } from '../src/main/git'
+import { describe, expect, it, vi } from 'vitest'
+import { GitInfoCache, addWorktree, gitInfo, parseAheadBehind, parseBranch } from '../src/main/git'
 import type { GitInfo } from '../src/shared/model'
 
 function initRepo(): string {
@@ -31,7 +31,28 @@ describe('parseAheadBehind', () => {
   })
 })
 
+describe('parseBranch', () => {
+  it('reads the branch from every header git writes', () => {
+    expect(parseBranch('## main')).toBe('main')
+    expect(parseBranch('## feat/a.b-c...origin/feat/a.b-c [ahead 2, behind 3]')).toBe('feat/a.b-c')
+    expect(parseBranch('## main...origin/main [gone]')).toBe('main')
+    expect(parseBranch('## HEAD (no branch)')).toBeNull()
+    expect(parseBranch('## No commits yet on main')).toBeNull()
+    expect(parseBranch('## No commits yet on main...origin/main [gone]')).toBeNull()
+    expect(parseBranch('')).toBeNull()
+  })
+})
+
 describe('gitInfo', () => {
+  it('has no branch when detached, or before the first commit', async () => {
+    const dir = initRepo()
+    execFileSync('git', ['checkout', '--detach'], { cwd: dir, stdio: 'ignore' })
+    expect(await gitInfo(dir)).toMatchObject({ isRepo: true, branch: null, dirty: false })
+    const fresh = mkdtempSync(path.join(tmpdir(), 'cookrew-unborn-'))
+    execFileSync('git', ['init', '-b', 'main'], { cwd: fresh, stdio: 'ignore' })
+    expect(await gitInfo(fresh)).toMatchObject({ isRepo: true, branch: null })
+  })
+
   it('reports a clean repo with its branch and root', async () => {
     const dir = initRepo()
     const info = await gitInfo(dir)
@@ -47,6 +68,13 @@ describe('gitInfo', () => {
     const info = await gitInfo(dir)
     expect(info.isRepo).toBe(true)
     expect(info.dirty).toBe(true)
+  })
+
+  it('finds the repo from a folder deep inside it', async () => {
+    const dir = initRepo()
+    const deep = path.join(dir, 'a', 'b')
+    mkdirSync(deep, { recursive: true })
+    expect(await gitInfo(deep)).toMatchObject({ isRepo: true, branch: 'main', root: (await gitInfo(dir)).root })
   })
 
   it('reports not-a-repo for a plain directory', async () => {
@@ -80,6 +108,47 @@ describe('GitInfoCache', () => {
     })
     await Promise.all([cache.info('/r', 0), cache.info('/r', 0)])
     expect(calls).toBe(1)
+  })
+
+  it('a glance never waits for a refresh, shows it next time, and waits after an invalidate', async () => {
+    const answers: Array<(info: GitInfo) => void> = []
+    const on = (branch: string): GitInfo => ({ isRepo: true, root: '/r', branch, dirty: false, ahead: 0, behind: 0 })
+    const cache = new GitInfoCache(() => new Promise((resolve) => answers.push(resolve)))
+    const first = cache.glance('/r', 0) // never answered for: this one waits
+    answers[0](on('one'))
+    expect((await first).branch).toBe('one')
+    // Past the TTL: the old answer now, twice, while ONE refresh is out.
+    expect((await cache.glance('/r', 10_000)).branch).toBe('one')
+    expect((await cache.glance('/r', 10_001)).branch).toBe('one')
+    expect(answers).toHaveLength(1) // no process was started before the answer was out
+    await vi.waitFor(() => expect(answers).toHaveLength(2))
+    const acting = cache.info('/r', 10_002) // whoever acts on it waits for the new one
+    answers[1](on('two'))
+    expect((await acting).branch).toBe('two')
+    expect((await cache.glance('/r', 10_003)).branch).toBe('two')
+    cache.invalidate('/r')
+    const after = cache.glance('/r', 10_004)
+    answers[2](on('three'))
+    expect((await after).branch).toBe('three')
+  })
+
+  it('refreshes one folder at a time behind the glances', async () => {
+    let running = 0
+    let most = 0
+    let asked = 0
+    const cache = new GitInfoCache(async () => {
+      asked += 1
+      most = Math.max(most, (running += 1))
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      running -= 1
+      return { isRepo: false, root: null, branch: null, dirty: false, ahead: 0, behind: 0 }
+    })
+    const dirs = ['/a', '/b', '/c', '/d']
+    for (const dir of dirs) await cache.info(dir, 0)
+    most = 0
+    await Promise.all(dirs.map((dir) => cache.glance(dir, 10_000)))
+    await vi.waitFor(() => expect(asked).toBe(8))
+    expect(most).toBe(1)
   })
 
   it('invalidate forces a re-query', async () => {

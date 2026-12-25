@@ -91,6 +91,16 @@ describe('foldRun', () => {
     expect(Object.keys(play([run(red()), run(win, ...whole)]).book.red)).toEqual(['windows tests/a.test.ts > works'])
   })
 
+  it('reads no log of a system where everything passed, and still knows the range of its next red', () => {
+    const read: string[] = []
+    const jobs = [job('check (ubuntu-latest, 1/2)', 'success'), job('check (ubuntu-latest, 2/2)', 'success')]
+    const whole = readRun({ id: 900, sha: 'whole', at: '', url: '' }, jobs, (j) => { read.push(j.name); return '' })
+    expect(read).toEqual([])
+    const next = readRun({ id: 901, sha: 'next', at: '', url: '' }, [job('check (ubuntu-latest, 1/2)', 'failure')], () => vitest({ 'tests/a.test.ts': ['works'] }))
+    const { fresh } = play([whole, next])
+    expect(fresh[1][0]).toMatchObject({ seen: 'new', after: { sha: 'whole', run: 900 } })
+  })
+
   it('names the step when a job failed with no test named', () => {
     const { fresh } = play([run([job('native (test, 1/1)', 'failure', [{ name: 'gofmt, go vet, WebAssembly vet', conclusion: 'failure' }]), ''])])
     expect(fresh[0][0].key).toBe('native (test, 1/1): gofmt, go vet, WebAssembly vet')

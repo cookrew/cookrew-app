@@ -1776,7 +1776,7 @@ export async function handle(
     // The full canvas — the mobile client mirrors the desktop layout, so
     // every node ships with its position/size, not just terminals.
     const running = (id: string): boolean => deps.ptys.get(id) !== undefined
-    const json = await liteStateJson(scopedState(), deps.ops.gitInfo, running, { activities, voiceEnabled: deps.voice.enabled })
+    const json = await liteStateJson(scopedState(), deps.ops.gitGlance ?? deps.ops.gitInfo, running, { activities, voiceEnabled: deps.voice.enabled })
     respondJsonText(response, 200, json)
     return
   }

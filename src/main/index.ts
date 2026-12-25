@@ -47,6 +47,7 @@ import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
 import { LEDGER_RECHECK_MS, TurnStore } from './turn-store'
+import { watchLedgers } from './ledger-watch'
 import {
   DispatchService,
   appendDispatchRecord,
@@ -710,6 +711,7 @@ statusFeed()?.on('status', ({ sessionName }: StatusObservation) => boots.ready(s
 // the WHOLE ledger (turnStore.loadAll()) to span workspaces the tracker cannot
 // see. A second TurnStore would be a second cache serving stale turns.
 const turnStore = new TurnStore(undefined, undefined, undefined, { recheckMs: LEDGER_RECHECK_MS })
+watchLedgers([turnStore.dir, turnStore.annotationsDir])
 // Read-only SCOPE token, persisted 0600 (~/.cookrew/wall-token). Authorizes
 // GETs on the same routes as the pairing token — not a separate interface.
 const wallToken = loadOrCreateReadOnlyToken()
@@ -7776,6 +7778,8 @@ async function removeNode(id: string, opContext: { actor?: EventActor; via?: str
   if (node?.kind === 'terminal') {
     const [survivor] = await endTerminals([id], 'terminal removed')
     if (survivor) return { ok: false, error: survivor.error }
+    // Its turn ends on the TODO board: what it held goes for review, or nobody could ever take it up.
+    boardTurnsNow?.forget(id)
     // Its roles were installed for this card alone (role-session.ts): they go with it.
     roleService.removed(id)
   }
@@ -10364,6 +10368,7 @@ app.whenReady().then(async () => {
     setPrimaryDir,
     setTerminalCwd,
     gitInfo: (dir: string) => gitCache.info(dir),
+    gitGlance: (dir: string) => gitCache.glance(dir),
     teamFork,
     teamSave: teamSaveTracked,
     teamList: () => teams.list(),

@@ -5,6 +5,8 @@
 // ask freely without ever blocking a PTY spawn.
 
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import type { GitInfo } from '../shared/model'
 
 /** How long a gitInfo result is served from cache before a re-query. */
@@ -24,7 +26,7 @@ const NOT_A_REPO: GitInfo = {
 interface CacheEntry {
   at: number
   pending: Promise<GitInfo>
-  /** The answer once `pending` has settled (peek reads it). */
+  /** The newest answer there is: `pending`'s once it settled, until then the one before it (glance reads it). */
   settled?: GitInfo
 }
 
@@ -53,32 +55,39 @@ export function parseAheadBehind(statusBranchLine: string): { ahead: number; beh
   }
 }
 
+/**
+ * The branch in `git status -sb` porcelain's header, null when detached or with
+ * no commit yet: those say it in words ("HEAD (no branch)", "No commits yet on
+ * main"), and a branch name holds neither a space nor "..".
+ */
+export function parseBranch(statusBranchLine: string): string | null {
+  const name = statusBranchLine.replace(/^## /, '').split('...')[0].replace(/ \[.*$/, '')
+  return name === '' || name.includes(' ') ? null : name
+}
+
+/** Is there a `.git` here or above? Without one git would only say no, for the price of a process. */
+function mayBeRepo(dir: string): boolean {
+  for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+    if (existsSync(path.join(at, '.git'))) return true
+    if (at === path.dirname(at)) return false
+  }
+}
+
+/** Two processes, side by side, for a folder in a repo; none for any other. */
 async function queryGit(dir: string): Promise<GitInfo> {
-  let root: string
-  try {
-    root = await git(dir, ['rev-parse', '--show-toplevel'])
-  } catch {
-    // Not a git repo (or git missing) — the common, non-error case.
-    return NOT_A_REPO
-  }
-  try {
-    const [branch, status] = await Promise.all([
-      git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).catch(() => 'HEAD'),
-      git(dir, ['status', '-sb', '--porcelain=v1'])
-    ])
-    const lines = status.split('\n')
-    const header = lines.find((l) => l.startsWith('##')) ?? ''
-    const dirty = lines.some((l) => l.length > 0 && !l.startsWith('##'))
-    return {
-      isRepo: true,
-      root,
-      branch: branch === 'HEAD' ? null : branch,
-      dirty,
-      ...parseAheadBehind(header)
-    }
-  } catch (error) {
-    return { ...NOT_A_REPO, isRepo: true, root, error: gitErrorMessage(error) }
-  }
+  if (!mayBeRepo(dir)) return NOT_A_REPO
+  const [top, status] = await Promise.allSettled([
+    git(dir, ['rev-parse', '--show-toplevel']),
+    git(dir, ['status', '-sb', '--porcelain=v1'])
+  ])
+  // Not a git repo (or git missing) — the common, non-error case.
+  if (top.status === 'rejected') return NOT_A_REPO
+  const root = top.value
+  if (status.status === 'rejected') return { ...NOT_A_REPO, isRepo: true, root, error: gitErrorMessage(status.reason) }
+  const lines = status.value.split('\n')
+  const header = lines.find((l) => l.startsWith('##')) ?? ''
+  const dirty = lines.some((l) => l.length > 0 && !l.startsWith('##'))
+  return { isRepo: true, root, branch: parseBranch(header), dirty, ...parseAheadBehind(header) }
 }
 
 function gitErrorMessage(error: unknown): string {
@@ -87,6 +96,9 @@ function gitErrorMessage(error: unknown): string {
 
 export class GitInfoCache {
   private cache = new Map<string, CacheEntry>()
+  /** Folders glance() found past the TTL, and when. */
+  private due = new Map<string, number>()
+  private refreshing = false
 
   constructor(private query: (dir: string) => Promise<GitInfo> = queryGit) {}
 
@@ -98,12 +110,46 @@ export class GitInfoCache {
       ...NOT_A_REPO,
       error: gitErrorMessage(error)
     }))
-    const entry: CacheEntry = { at: now, pending }
+    const entry: CacheEntry = { at: now, pending, settled: hit?.settled }
     this.cache.set(dir, entry)
     void pending.then((info) => {
       entry.settled = info
     })
     return pending
+  }
+
+  /**
+   * The last known answer AT ONCE, asked again behind it when it is past the TTL.
+   * Waits only for a directory never answered for, or invalidated. For the
+   * canvas routes: a chip a poll late is nothing, and every open waiting
+   * 100-400 ms on a dozen `git status` was not. Whoever ACTS on the answer
+   * (`cookrew git`, a fork, a lane) asks info().
+   *
+   * The refreshes go one folder at a time, after the answer is out: STARTING a
+   * process holds the main thread for about 4 ms, whoever waits for its end.
+   */
+  glance(dir: string, now = Date.now()): Promise<GitInfo> {
+    const hit = this.cache.get(dir)
+    if (hit?.settled === undefined) return this.info(dir, now)
+    if (now - hit.at >= CACHE_TTL_MS) {
+      this.due.set(dir, now)
+      void this.refreshDue()
+    }
+    return Promise.resolve(hit.settled)
+  }
+
+  private async refreshDue(): Promise<void> {
+    if (this.refreshing) return
+    this.refreshing = true
+    try {
+      for (const [dir, now] of this.due) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        this.due.delete(dir)
+        await this.info(dir, now)
+      }
+    } finally {
+      this.refreshing = false
+    }
   }
 
   /** Drop a directory's cached result (e.g. after a worktree add). */

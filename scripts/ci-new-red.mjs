@@ -71,9 +71,15 @@ export function readRun(run, jobs, logOf) {
     if (!platforms.has(name)) platforms.set(name, { ran: new Set(), failed: new Map(), whole: true, judged: 0 })
     return platforms.get(name)
   }
-  for (const job of jobs) {
-    if (job.name === 'scope' || job.name === 'trust' || job.conclusion === 'skipped') continue
+  const counted = jobs.filter((job) => job.name !== 'scope' && job.name !== 'trust' && job.conclusion !== 'skipped')
+  // Everything ran and passed on a system: that is all its logs would say, and they are megabytes.
+  const clean = (name) => counted.filter((job) => platformOf(job.name) === name).every((job) => job.name !== 'related' && job.conclusion === 'success' && (job.steps ?? []).length > 0)
+  for (const job of counted) {
     const p = of(platformOf(job.name))
+    if (clean(platformOf(job.name))) {
+      p.judged += 1
+      continue
+    }
     // `related` runs some tests; a shard of `check` all of its own.
     if (job.name === 'related' || job.conclusion === 'cancelled' || (job.steps ?? []).length === 0) p.whole = false
     if (job.conclusion !== 'success' && job.conclusion !== 'failure') continue
@@ -100,7 +106,7 @@ export const emptyBook = () => ({ red: {}, green: {} })
 /**
  * The book after one more run, oldest first: `red` holds every standing red with
  * the last run that had its test green, `green` the last sha each unit was green
- * at, `last` the newest run read and `judged` the newest with a result. Answers
+ * at (`<system> *`: the last at which everything on that system was), `last` the newest run read and `judged` the newest with a result. Answers
  * what is new in this run.
  */
 export function foldRun(book, run) {
@@ -121,13 +127,14 @@ export function foldRun(book, run) {
         continue
       }
       const unit = `${platform} ${one.unit}`
-      const after = green[unit] ?? null
+      const [own, all] = [green[unit], green[`${platform} *`]]
+      const after = (own && all ? (all.run > own.run ? all : own) : (own ?? all)) ?? null
       red[id] = { id, platform, key: one.key, unit: one.unit, file: one.file, after, sha: run.sha, at: run.at, failing, seen: after === null || after.run !== book.judged ? 'first seen' : 'new' }
       fresh.push(red[id])
     }
     // A unit with a red in it was still green for its other tests: the range of the next red starts here.
     for (const unit of p.ran) green[`${platform} ${unit}`] = { sha: run.sha, run: run.id }
-    if (p.whole) for (const unit of Object.keys(green)) if (unit.startsWith(`${platform} `)) green[unit] = { sha: run.sha, run: run.id }
+    if (p.whole) green[`${platform} *`] = { sha: run.sha, run: run.id }
   }
   return { book: { red, green, last: run.id, judged: run.id }, fresh }
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
@@ -125,7 +126,8 @@ func (s *Store) chatCanTryAgain(a FleetAgent) bool {
 	if s.member != nil || a.Failure == nil || a.Phase != "replied" && a.Phase != "idle" && !s.failedUnseen(a) {
 		return false
 	}
-	if _, sending := s.sent[a.ID]; sending || runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0 {
+	// Only for its own few seconds: nothing on this page clears the mark (card.go does, on the canvas).
+	if sent, ok := s.sent[a.ID]; ok && time.Since(sent.at) < sentShown || runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0 {
 		return false
 	}
 	if a.GoesOnAt != nil && (*a.GoesOnAt == 0 || chatTime(*a.GoesOnAt).After(chatClock())) {
@@ -149,5 +151,6 @@ func (s *Store) chatTryAgain(a FleetAgent) {
 		return
 	}
 	s.sendWords(a.ID, tryAgainWords, func() {})
+	s.wakeAfter(sentShown + 10*time.Millisecond) // it may have failed again by then: offer it again
 	s.leaveToast(a.Name, tryAgainWords)
 }
