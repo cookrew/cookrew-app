@@ -64,24 +64,25 @@ const GuestBodyMax = 8 << 20
 var ErrGuestCall = errors.New("source: the guest's call failed")
 
 func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch")
+	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch", GuestBodyMax)
 }
 
-// doorTrip is one call through one of main's doors (the guest's, a room's): the
-// ask sent on channel with a nonce, its answer on the port main opens for it.
-func (o *Owner) doorTrip(req *http.Request, scheme, channel string) (*http.Response, error) {
+// doorTrip is one call through one of main's doors (the guest's, a room's, this machine's
+// own): the ask sent on channel with a nonce, its answer on the port main opens for it.
+// bodyMax is the most the door takes as a request's body.
+func (o *Owner) doorTrip(req *http.Request, scheme, channel string, bodyMax int) (*http.Response, error) {
 	if req.URL.Scheme != scheme {
 		return nil, fmt.Errorf("source: %s is not on the %s door", req.URL.Scheme, scheme)
 	}
 	var body []byte
 	if req.Body != nil {
-		b, err := io.ReadAll(io.LimitReader(req.Body, GuestBodyMax+1))
+		b, err := io.ReadAll(io.LimitReader(req.Body, int64(bodyMax)+1))
 		req.Body.Close()
 		if err != nil {
 			return nil, err
 		}
-		if len(b) > GuestBodyMax {
-			return nil, errors.New("source: the guest's request is too large")
+		if len(b) > bodyMax {
+			return nil, errors.New("source: the request is too large for the door")
 		}
 		body = b
 	}
@@ -262,7 +263,7 @@ func RoomBase(owner, deviceID string) string {
 type RoomTransport struct{ Owner *Owner }
 
 func (t RoomTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return t.Owner.doorTrip(req, RoomScheme, "room-guest:fetch")
+	return t.Owner.doorTrip(req, RoomScheme, "room-guest:fetch", GuestBodyMax)
 }
 
 // RoomDoor is the room's door as a transport (the desktop's: main over the owner link).

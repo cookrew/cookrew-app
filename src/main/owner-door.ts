@@ -38,6 +38,14 @@ export const OWNER_DOOR_PORT = 'machine-own:port'
 /** Asked by the window before its first request: answered once the door's channel is heard. */
 export const OWNER_DOOR_READY = 'machine-own:ready'
 
+/**
+ * The most the door takes as a request's body. No relay stands on this road, only one line of
+ * the owner link, where the bytes cross as base64 (daemon/owner-link.ts · MAX_LINE): what a
+ * channel carried, an attachment saved from the window, still fits (native/core/source/own.go ·
+ * OwnBodyMax).
+ */
+export const OWNER_DOOR_BODY_MAX = 44 * 1024 * 1024
+
 /** The door's scheme: `cookrew-own://this/api/…` is this machine's `/api/…`. */
 export const OWNER_DOOR_SCHEME = 'cookrew-own'
 /** The one host the door answers at; the address names no machine because there is only this one. */

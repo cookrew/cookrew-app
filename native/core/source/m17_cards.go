@@ -113,16 +113,6 @@ type EventQuery interface {
 	QueryEvents(ctx context.Context, query map[string]any) ([]json.RawMessage, error)
 }
 
-func (o *Owner) QueryEvents(ctx context.Context, query map[string]any) ([]json.RawMessage, error) {
-	raw, err := o.invoke(ctx, "events:query", query)
-	if err != nil {
-		return nil, err
-	}
-	var rows []json.RawMessage
-	err = json.Unmarshal(raw, &rows)
-	return rows, err
-}
-
 func (r *Remote) QueryEvents(ctx context.Context, query map[string]any) ([]json.RawMessage, error) {
 	params := url.Values{}
 	for _, key := range []string{"workspaceId", "type", "since", "until", "limit", "limitPerType"} {

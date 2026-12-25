@@ -37,6 +37,12 @@ const (
 	OwnBase   = OwnScheme + "://this"
 )
 
+// OwnBodyMax is the most the own door takes as a request's body (owner-door.ts ·
+// OWNER_DOOR_BODY_MAX): no relay stands on this road, only one line of the owner link, where the
+// bytes cross as base64 (ownerlink.MaxLine). What a channel carried, an attachment saved from
+// the window, still fits.
+const OwnBodyMax = 44 << 20
+
 // OwnTransport is this machine's own HTTP API through main's own door, as an http.RoundTripper.
 type OwnTransport struct{ Owner *Owner }
 
@@ -44,7 +50,7 @@ func (t OwnTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.Owner.ownReady(req.Context()); err != nil {
 		return nil, err
 	}
-	return t.Owner.doorTrip(req, OwnScheme, "machine-own:fetch")
+	return t.Owner.doorTrip(req, OwnScheme, "machine-own:fetch", OwnBodyMax)
 }
 
 // ErrNoLink is a call through the own door on an Owner with no link to a daemon.
@@ -91,5 +97,5 @@ func ownMachine(o *Owner) *Remote {
 	// A refusal reads in the window as it did by its channel: the machine's words, no status after them.
 	client.PlainRefusals = true
 	client.Enter(api.Scope{Base: OwnBase})
-	return &Remote{API: client, BodyMax: GuestBodyMax}
+	return &Remote{API: client, BodyMax: OwnBodyMax}
 }

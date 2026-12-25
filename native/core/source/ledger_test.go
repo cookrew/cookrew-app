@@ -55,21 +55,21 @@ const (
 
 var ledgerBoth = map[string][]string{
 	bothSame: {
-		"Activities", "AnswerMenu", "CheckWorkspace",
+		"Activities", "CheckWorkspace",
 		"DeskAccess",
 		"DeskRestart", "DeskSettings", "ForkTerminal", "Gauges",
-		"MetricEvents", "OpenUseSource",
+		"OpenUseSource",
 		"RemoteCardControl", "RemoveNode",
 		"RoleList",
-		"RouteSetDefault", "RouteSetSharedMcp", "SaveAttachment",
+		"RouteSetDefault", "RouteSetSharedMcp",
 		"SetupLineNow", "SetupLineStart", "Skin",
 		"TeamList", "TeamSave", "TemplateImport",
 		"UseSources",
 		"WorkspaceTemplates", "Workspaces",
 	},
 	bothDrift: {
-		"AccountStatus", "ListPresets", "ListTurns", "QueryEvents", "ReadImage", "RouteState",
-		"SecretList", "SecretPut", "SpeakAudio", "SpeakAvailable", "SpeakCancel", "StreamBlocks", "StreamIndex",
+		"AccountStatus", "ListTurns", "ReadImage", "RouteState",
+		"SecretList", "SecretPut", "StreamBlocks", "StreamIndex",
 		"StreamOpen", "StreamOpenWithWindow", "TurnHistory", "Workspace",
 	},
 	bothFocus: {

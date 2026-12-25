@@ -445,7 +445,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
-import { OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, OWNER_DOOR_READY, ownerDoorPathOf } from './owner-door'
+import { OWNER_DOOR_BODY_MAX, OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, OWNER_DOOR_READY, ownerDoorPathOf } from './owner-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -12440,7 +12440,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.on(OWNER_DOOR_CHANNEL, (event, ask: unknown, nonce: unknown) => {
     if (!ownerFrame(event)) return
     if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
-    const checked = parseGuestFetchAsk(ask, (url) => ownerDoorPathOf(url) !== null)
+    const checked = parseGuestFetchAsk(ask, (url) => ownerDoorPathOf(url) !== null, OWNER_DOOR_BODY_MAX)
     const { port1, port2 } = new MessageChannelMain()
     event.sender.postMessage(OWNER_DOOR_PORT, { nonce }, [port2])
     if (checked === null) {

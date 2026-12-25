@@ -21,10 +21,10 @@ func lockFixture(locked *bool, touches *int) *accountFixture {
 			return map[string]any{"ok": true}
 		case "account:requests":
 			return map[string]any{"pending": []any{}, "answered": []any{}}
-		case "hitl:book":
+		case "GET /api/hitl/book":
 			return map[string]any{"cutoff": 0, "rows": []any{}}
-		case "hitl:cutoff":
-			return 0
+		case "GET /api/hitl/cutoff":
+			return map[string]any{"cutoff": 0}
 		}
 		return []any{}
 	}}

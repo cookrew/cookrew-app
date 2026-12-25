@@ -22,6 +22,7 @@ type Shared interface {
 	ArtifactDesk
 	CardLaunch
 	CardRoutes
+	EventQuery
 	FileSending
 	GitReader
 	Handoffs
@@ -29,7 +30,9 @@ type Shared interface {
 	Lanes
 	LooseBook
 	Makers
+	Metrics
 	Nodes
+	Prompting
 	Renamer
 	RoleBook
 	Roles

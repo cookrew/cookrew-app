@@ -137,9 +137,6 @@ type Metrics interface {
 	MetricEvents(context.Context, int64, int) ([]MetricEvent, error)
 }
 
-func (o *Owner) MetricEvents(ctx context.Context, since int64, limit int) ([]MetricEvent, error) {
-	return ownerResult[[]MetricEvent](ctx, o, "events:query", map[string]any{"since": since, "limit": limit})
-}
 func (r *Remote) MetricEvents(ctx context.Context, since int64, limit int) ([]MetricEvent, error) {
 	var result struct{ Events []MetricEvent }
 	query := url.Values{"since": {strconv.FormatInt(since, 10)}, "limit": {strconv.Itoa(limit)}}

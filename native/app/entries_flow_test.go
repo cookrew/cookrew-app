@@ -52,9 +52,9 @@ func TestSeatsOpenTeam(t *testing.T) {
 				"id": "seat-9", "team": team, "account": "fixture", "source": "granted", "by": "bob 🚀", "createdAt": 1}}}})
 		case "account:requests":
 			return map[string]any{"pending": []any{}, "answered": []any{}}
-		case "serve:browse":
+		case "POST /api/serve/browse":
 			return map[string]any{"ok": false, "reason": "not-account"}
-		case "serve:inspect":
+		case "POST /api/serve/inspect":
 			return map[string]any{"ok": false, "reason": "not-serving"}
 		}
 		return nil
@@ -76,7 +76,7 @@ func TestSeatsOpenTeam(t *testing.T) {
 	f.mu.Lock()
 	calls := slices.Clone(f.calls)
 	f.mu.Unlock()
-	if !slices.Contains(calls, "serve:inspect") {
+	if !slices.Contains(calls, "POST /api/serve/inspect") {
 		t.Fatalf("no look-up: %q", calls)
 	}
 }

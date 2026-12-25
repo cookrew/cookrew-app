@@ -713,4 +713,44 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		gotShots, errB := owner.WorkspaceShots(ctx)
 		same("the wall's pictures", wantShots, gotShots, errA, errB)
 	}
+	// The prompt box: the presets a new agent can be made of, a file saved for a prompt, a
+	// menu's answer, the machine's voice.
+	{
+		want, errA := viaChannel[[]source.Preset](t, ctx, owner, "preset:list")
+		got, errB := owner.ListPresets(ctx)
+		same("the presets", want, got, errA, errB)
+		if len(got) == 0 {
+			t.Error("no preset through the door")
+		}
+		// Thirty megabytes: more than the relay's roads carry, and what the window's channel took.
+		big := bytes.Repeat([]byte("door"), 30<<18)
+		path, err := owner.SaveAttachment(ctx, "door.bin", big)
+		if err != nil || path == "" {
+			t.Fatalf("a file saved through the door: %q %v", path, err)
+		}
+		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, big) {
+			t.Errorf("the machine kept %d bytes of %d at %s (%v)", len(kept), len(big), path, err)
+		}
+		wantMenu, errA := viaChannel[source.MenuResult](t, ctx, owner, "menu:answer", a, map[string]any{"menu": "no-such-menu", "act": map[string]any{"kind": "row", "index": 0}})
+		gotMenu, errB := owner.AnswerMenu(ctx, a, source.MenuAnswer{Menu: "no-such-menu", Act: map[string]any{"kind": "row", "index": 0}})
+		same("an answer to a menu that is not on screen", wantMenu, gotMenu, errA, errB)
+		wantVoice, errA := viaChannel[bool](t, ctx, owner, "speak:available")
+		gotVoice, errB := owner.SpeakAvailable(ctx)
+		same("whether the machine has a voice", wantVoice, gotVoice, errA, errB)
+	}
+	// The event log, asked as the bar and the Activity panel ask it.
+	{
+		want, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
+		got, errB := owner.QueryEvents(ctx, map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
+		same("the log by types", want, got, errA, errB)
+		wantAll, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"since": 0, "limit": 50})
+		gotAll, errB := owner.MetricEvents(ctx, 0, 50)
+		var gotRows []json.RawMessage
+		if raw, err := json.Marshal(gotAll); err == nil {
+			_ = json.Unmarshal(raw, &gotRows)
+		}
+		if errA != nil || errB != nil || len(wantAll) != len(gotRows) || len(gotRows) == 0 {
+			t.Errorf("the log's last rows: the channel has %d (%v), the door %d (%v)", len(wantAll), errA, len(gotRows), errB)
+		}
+	}
 }

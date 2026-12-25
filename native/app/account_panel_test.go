@@ -3,12 +3,14 @@ package app
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,7 +55,23 @@ func (f *accountFixture) serve(conn net.Conn) {
 			ID         int64
 			Args       []json.RawMessage
 		}
-		if json.Unmarshal(sc.Bytes(), &call) != nil || call.T != "invoke" {
+		if json.Unmarshal(sc.Bytes(), &call) != nil {
+			continue
+		}
+		// The window's own door (core/source/own.go): what the app asks of its machine's HTTP
+		// API reaches the fixture as "GET /api/…" with the request's body, and its answer is
+		// the route's JSON; nil is a route this fixture does not have (404).
+		if call.T == "send" && call.Channel == "machine-own:fetch" && len(call.Args) == 2 {
+			go f.serveDoor(conn, &wmu, call.Args[0], call.Args[1])
+			continue
+		}
+		if call.T != "invoke" {
+			continue
+		}
+		if call.Channel == "machine-own:ready" {
+			wmu.Lock()
+			json.NewEncoder(conn).Encode(map[string]any{"t": "result", "id": call.ID, "ok": true, "value": true})
+			wmu.Unlock()
 			continue
 		}
 		go func() {
@@ -77,6 +95,57 @@ func (f *accountFixture) serve(conn net.Conn) {
 			json.NewEncoder(conn).Encode(map[string]any{"t": "result", "id": call.ID, "ok": true, "value": value})
 		}()
 	}
+}
+
+// doorPorts numbers the ports the fixtures open for the door's answers.
+var doorPorts atomic.Int64
+
+// serveDoor answers one request of the window's own door: the fixture's handle is asked for
+// "<METHOD> <path>" (the query left off) with the body as its one argument.
+func (f *accountFixture) serveDoor(conn net.Conn, wmu *sync.Mutex, askRaw, nonceRaw json.RawMessage) {
+	var ask struct {
+		URL    string `json:"url"`
+		Method string `json:"method"`
+		Body   *struct {
+			Bytes string `json:"$bytes"`
+		} `json:"body"`
+	}
+	var nonce string
+	if json.Unmarshal(askRaw, &ask) != nil || json.Unmarshal(nonceRaw, &nonce) != nil {
+		return
+	}
+	path := strings.TrimPrefix(ask.URL, source.OwnBase)
+	if i := strings.IndexByte(path, '?'); i >= 0 {
+		path = path[:i]
+	}
+	var args []json.RawMessage
+	if ask.Body != nil {
+		if raw, err := base64.StdEncoding.DecodeString(ask.Body.Bytes); err == nil && json.Valid(raw) {
+			args = []json.RawMessage{raw}
+		}
+	}
+	name := ask.Method + " " + path
+	f.mu.Lock()
+	f.calls = append(f.calls, name)
+	value := f.handle(name, args)
+	f.mu.Unlock()
+	status, body := 200, []byte(nil)
+	if value == nil {
+		status, body = 404, []byte(`{"error":"Not found"}`)
+	} else {
+		body, _ = json.Marshal(value)
+	}
+	id := doorPorts.Add(1) + 9000
+	event := func(channel string, args ...any) {
+		json.NewEncoder(conn).Encode(map[string]any{"t": "event", "channel": channel, "args": args})
+	}
+	wmu.Lock()
+	defer wmu.Unlock()
+	event("$port:open", id, "machine-own:port", map[string]any{"nonce": nonce})
+	event("$port:message", id, map[string]any{"t": "head", "status": status, "statusText": "", "headers": [][]string{{"content-type", "application/json"}}})
+	event("$port:message", id, map[string]any{"t": "chunk", "data": map[string]any{"$bytes": base64.StdEncoding.EncodeToString(body)}})
+	event("$port:message", id, map[string]any{"t": "end"})
+	event("$port:close", id)
 }
 
 type accountHarness struct {
@@ -197,14 +266,14 @@ func TestAccountPanelSignedIn(t *testing.T) {
 			}
 			approved = true
 			return ok(map[string]any{"username": "fixture", "requests": 0})
-		case "hitl:book":
+		case "GET /api/hitl/book":
 			return map[string]any{"cutoff": 0, "rows": []any{}}
-		case "hitl:cutoff":
+		case "GET /api/hitl/cutoff":
 			// And its starting point (m17_artifacts.go · m17MachineCutoff).
-			return 0
-		case "events:query":
+			return map[string]any{"cutoff": 0}
+		case "GET /api/events/query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
-			return []any{}
+			return map[string]any{"events": []any{}}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
@@ -295,14 +364,14 @@ func TestAccountPanelSignedOut(t *testing.T) {
 			return ok(map[string]any{"username": "joiner"})
 		case "account:oauthCancel":
 			return true
-		case "hitl:book":
+		case "GET /api/hitl/book":
 			return map[string]any{"cutoff": 0, "rows": []any{}}
-		case "hitl:cutoff":
+		case "GET /api/hitl/cutoff":
 			// And its starting point (m17_artifacts.go · m17MachineCutoff).
-			return 0
-		case "events:query":
+			return map[string]any{"cutoff": 0}
+		case "GET /api/events/query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
-			return []any{}
+			return map[string]any{"events": []any{}}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil
