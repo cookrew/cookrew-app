@@ -87,9 +87,15 @@ function join(doc, who, rest, idOf) {
   return { patch: { roster }, result: ok(`${who} joined as ${kind}${kind === 'coordinator' ? ` (${lane})` : ''}`) }
 }
 
-function add(doc, who, rest, via, idOf) {
+function add(doc, who, rest, via, idOf, owner) {
   const text = oneLine(rest)
   if (!text) return { result: no(400, 'write the TODO after the colon') }
+  // The person's own task (the `owner` mark below): a line nobody holds yet, to be given to an agent.
+  if (owner) {
+    if (doc.lines.filter((l) => l.status !== 'done').length >= MAX_LINES) return { result: no(409, 'this board is full: 500 lines are not done') }
+    const { line, next } = newLine(doc, { text, by: who })
+    return { patch: { lines: [...doc.lines, line], next }, result: ok(`${who} added ${line.id}`, line.id) }
+  }
   // The agent's own words take over the line Cookrew added for its turn (an
   // agent slower than Cookrew's 20 s): one line per task, never two.
   const auto = via ? null : doc.lines.find((l) => l.claim === who && (!l.claimId || !idOf(who) || l.claimId === idOf(who)) && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
@@ -111,7 +117,7 @@ function claimRefusal(doc, who, line) {
   return null
 }
 
-function lineOp(doc, who, id, rest, crew, idOf) {
+function lineOp(doc, who, id, rest, crew, idOf, owner) {
   const line = doc.lines.find((l) => l.id === id)
   if (!line) return { result: no(404, `no line ${id}`) }
   const [verbWord, ...words] = rest.split(/\s+/)
@@ -192,7 +198,8 @@ function lineOp(doc, who, id, rest, crew, idOf) {
       return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} split ${made.line.id} from ${id}`, made.line.id) }
     }
     case 'assign': {
-      if (!parent || parent.claim !== who || kind !== 'orchestrator') return { result: no(403, 'only the orchestrator holding the parent assigns its children', id) }
+      // The person gives any line that is free to any agent (the `owner` mark); an agent only its own children.
+      if (!owner && (!parent || parent.claim !== who || kind !== 'orchestrator')) return { result: no(403, 'only the orchestrator holding the parent assigns its children', id) }
       if (!arg) return { result: no(400, 'assign takes a name', id) }
       const name = asName(arg)
       if (kindOf(doc, name) === 'coordinator') return { result: no(403, `${name} is a coordinator and takes no work lines`, id) }
@@ -244,6 +251,11 @@ function lineOp(doc, who, id, rest, crew, idOf) {
  * One command, from an input on the page or the HTTP API: {input: 'join' | 'new' | 'L<n>', value: 'Name: …'}.
  * `crew`, when the machine knows it, is its agents' card ids by the names they wear now: a line keeps
  * the id of who holds it and of who finished it, which a rename goes by (renameAgent).
+ *
+ * `owner: true` marks a command of the PERSON the machine belongs to, sent from their own signed-in
+ * coboard (src/main/app-board-remote.ts), never one an agent can send (server.mjs drops the mark
+ * from the HTTP API): `new` then adds a line nobody holds, and `assign` gives any free line to an
+ * agent, which is how a task is handed out from another device.
  */
 export function applyOp(doc, op, now, crew = null) {
   const input = typeof op?.input === 'string' ? op.input : ''
@@ -253,10 +265,11 @@ export function applyOp(doc, op, now, crew = null) {
   // 'cookrew': the app wrote it for the agent, from the agent's turn (src/main/board-turns.ts).
   const via = op?.via === 'cookrew' ? 'cookrew' : null
   const idOf = (who) => (crew && Object.hasOwn(crew, who) ? crew[who] : null)
+  const owner = op?.owner === true
   const step =
     input === 'join' ? join(doc, name, rest, idOf)
-    : input === 'new' ? add(doc, name, rest, via, idOf)
-    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest, crew, idOf)
+    : input === 'new' ? add(doc, name, rest, via, idOf, owner)
+    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest, crew, idOf, owner)
     : { result: no(400, 'input must be join, new or a line id') }
   // What the agent made in its turn (src/main/board-turns.ts), shown in the line's result.
   const made = via === 'cookrew' && step.result.ok && step.result.line ? artifactsOf(op?.artifacts) : []

@@ -336,3 +336,25 @@ func indexOf(ids []string, id string) int {
 	}
 	return -1
 }
+
+// The shipped look (the flat one, sorbet_test.go) wears the same two cards: the pinned card
+// beside the conversation, a card beside an agent in full whose name still reads, and a phone's sheet.
+func TestTheCardsInTheShippedLook(t *testing.T) {
+	sorbetOn(t)
+	for _, w := range []int{1440, 1180, 390} {
+		s, tt, settle := paneWorld(t, w)
+		k := mobileInk(InkOf("ink", false), float32(w))
+		setFaceLook(k)
+		settle()
+		shelfShot(tt, "look-docked-"+itoa(w)+".png")
+		a, _ := chatTwoAgents(t, s)
+		s.openFull(a.ID)
+		settle()
+		s.openItem("rr-note")
+		settle()
+		shelfShot(tt, "look-beside-agent-"+itoa(w)+".png")
+		if s.full != a.ID || s.item != "rr-note" {
+			t.Fatalf("w %d: agent %q, item %q", w, s.full, s.item)
+		}
+	}
+}

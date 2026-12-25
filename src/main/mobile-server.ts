@@ -222,6 +222,8 @@ export interface MobileServerDeps {
   artifactDesk?: MobileApiDeps['artifactDesk']
   /** This person's MCP endpoint for outside harnesses (artifact-mcp-remote.ts): POST /api/mcp, admitted by its own token. */
   remoteMcp?: (request: http.IncomingMessage, response: http.ServerResponse) => Promise<void>
+  /** This computer's sheets for the person's coboard on the web (app-board-remote.ts): /api/apps/note/…, admitted by its own token and the relay's mark. */
+  appBoard?: (request: http.IncomingMessage, response: http.ServerResponse, url: URL) => Promise<void>
   /** A card's real page on the owner's phone (card-signin.ts), handed on to mobile-api.ts whole. */
   cardSignin?: MobileApiDeps['cardSignin']
   /** Guides (guide-book.ts), handed on to mobile-api.ts whole. */
@@ -1360,6 +1362,10 @@ export async function handle(
   // A PERSON'S MCP ENDPOINT (artifact-mcp-remote.ts): its own registry-signed token admits it, checked there, and
   // it answers that route alone; no pairing token, guest pass or session is read for it.
   if (url.pathname === '/api/mcp' && deps.remoteMcp) return deps.remoteMcp(request, response)
+
+  // THE PERSON'S COBOARD ON THE WEB (app-board-remote.ts): admitted the same way, by its own registry-signed
+  // token and by having come down the relay, checked there; it answers under that prefix alone.
+  if (url.pathname.startsWith('/api/apps/note/') && deps.appBoard) return deps.appBoard(request, response, url)
 
   // A GUEST PASS IS ANSWERED HERE AND NOWHERE ELSE (main/room/routes.ts): a room route for an admitted
   // guest, a 403 for every other route, before any of them (and the sealed-only refusal, which a guest

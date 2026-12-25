@@ -26,7 +26,7 @@ import "github.com/egoist/mygo/ui"
 // kept per workspace (shell_state.go · cookrew.agents-rail).
 
 const (
-	paneConvMinW = 380 // the conversation's least width beside an artifact card
+	paneConvMinW = 440 // the conversation's least width beside an artifact card: an agent's head keeps its name
 	paneMinW     = 420 // the card's least width beside the conversation
 	paneConvPart = 0.4 // the conversation's share of the room, until the line is dragged
 	paneLineW    = 10  // the line's grip, over the gap between the two cards

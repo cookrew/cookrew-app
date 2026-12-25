@@ -134,7 +134,7 @@ func (s *Store) closeFull() {
 func (s *Store) fullHeadBar(c *ui.Context, k Ink, a *FleetAgent, sw float64, g fullGeo) float64 {
 	var tools []barTool
 	if !s.recordless(a) {
-		tools = append(tools, s.lookTool(c, k, a)) // a plain shell keeps no record, and has no look
+		tools = append(tools, s.lookTool(c, k, a, sw < fullHeadNarrowW)) // a plain shell keeps no record, and has no look
 	}
 	tools = append(tools, s.moreTool(c, k, "full-more", a.Name))
 	keys := []cardKey{backKey("full-back", s.fullBackWord(), func() { s.openFull("") })}

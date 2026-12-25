@@ -23,7 +23,10 @@ import type { V2Identity } from './v2-http'
  *   ONE ORIGIN MAY CALL IT FROM A PAGE: the console's, compared whole. Its
  *   preflight is answered here. A caller that is not a browser sends no Origin
  *   and is judged by its credential alone. The relay path does its own
- *   answering of this (v2-canvas-relay.ts), by the same rule.
+ *   answering of this (v2-canvas-relay.ts), by the same rule. ONE PREFIX IS
+ *   ANOTHER PAGE'S: `/v2/apps/` is called by the apps of the site (cookrew.dev/apps,
+ *   apps-edge.ts), so there the one origin is the site's, and the console's is
+ *   not answered. Neither origin is ever granted the other's routes.
  *
  * Routing is by the exact Host the configured API origin names — never a
  * suffix, never a forwarded header.
@@ -35,13 +38,18 @@ export const API_CORS_METHODS = 'GET, HEAD, POST, PUT, DELETE'
 /** Ten minutes, the ceiling OWASP names (main/companion-cors.ts). */
 export const API_CORS_MAX_AGE = '600'
 
+/** The apps' resources (apps-edge.ts · APPS_EDGE_PREFIX): the site's pages call these. */
+const APPS_PREFIX = '/v2/apps/'
 /** The path prefixes that are the API. Everything else on this host is not there. */
-const API_PREFIXES = ['/v1/', '/v2/', '/api/m/']
+const API_PREFIXES = ['/v1/', '/v2/', '/api/m/', APPS_PREFIX]
 /** The relay path answers its own origin question and its own preflight. */
 const RELAY_PREFIX = '/api/m/'
 /** The relay's one address (shared/machine-relay.ts · relayAtOneAddress): the relay's too, exactly this path. */
 const RELAY_ONE_ADDRESS = '/api/m'
 const isRelay = (path: string): boolean => path === RELAY_ONE_ADDRESS || path.startsWith(RELAY_PREFIX)
+/** The one page origin that may call this path: the site's for an app's resource, the console's for the rest. */
+const pageOriginFor = (v2: V2Identity, path: string): string | null =>
+  path.startsWith(APPS_PREFIX) ? (v2.origin ? v2.origin.replace(/\/+$/, '') : null) : v2.consoleOrigin
 
 /** The exact host[:port] of the API origin, lowercased; null on a registry that is one host. */
 export const apiHostOf = (v2: V2Identity | undefined): string | null =>
@@ -125,7 +133,8 @@ export function enterApiHost(v2: V2Identity, request: IncomingMessage, response:
     }
     return false
   }
-  const console_ = typeof origin === 'string' && v2.consoleOrigin !== null && origin === v2.consoleOrigin
+  const page = pageOriginFor(v2, path)
+  const console_ = typeof origin === 'string' && page !== null && origin === page
   if (method === 'OPTIONS') {
     if (!console_) {
       refuse(response, 403, 'bad_origin')
@@ -134,7 +143,7 @@ export function enterApiHost(v2: V2Identity, request: IncomingMessage, response:
     // THE PREFLIGHT, before auth: a browser sends it with no credential by
     // construction, and its answer is a list of names, the same for every path.
     response.writeHead(204, {
-      'access-control-allow-origin': v2.consoleOrigin as string,
+      'access-control-allow-origin': page as string,
       'access-control-allow-methods': API_CORS_METHODS,
       'access-control-allow-headers': API_CORS_HEADERS,
       'access-control-max-age': API_CORS_MAX_AGE,
@@ -148,6 +157,6 @@ export function enterApiHost(v2: V2Identity, request: IncomingMessage, response:
   // grant, so its browser shows it nothing; its writes are refused by the
   // routes' own origin rule (v2-http.ts · writeOriginOk), and no cookie of its
   // visitor's can ride along because none is read here.
-  if (console_) response.setHeader('access-control-allow-origin', v2.consoleOrigin as string)
+  if (console_) response.setHeader('access-control-allow-origin', page as string)
   return false
 }

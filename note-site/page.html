@@ -7,17 +7,23 @@
 <meta name="robots" content="noindex, nofollow">
 <!-- This page draws its agents' cursors itself; Cookrew draws none over it (native/app/native_page.go, use/UseOverlay.tsx). -->
 <meta name="cookrew-cursors" content="page">
-<title>coboard · note.cookrew.dev</title>
+<title>coboard · Cookrew</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%231d1a16'/><text x='50' y='72' font-size='58' text-anchor='middle' fill='%23fbf8f1'>☑</text></svg>">
 <style>
 /* ONE SHEET (owner, 12-05: "就是一张 google sheet，分成 todo 常见的类目，agent
-   在做什么就在对应类目下添一行并占住，做完划掉归到 done"). Three kinds of rows:
-   a group (To do · In progress · Done, plus the two plans), a task, and the blank
-   row where a new task is typed. Every task is one line, one holder, one result.
-   Agent first: one stable id per command (#new, #join, #act-L<n>), the next
-   command written on the row, the document at #ax-state, and a redraw that keeps
-   the caret. The look is the app's ink: paper, hairlines, serif title, mono labels,
-   red only for waiting. */
+   在做什么就在对应类目下添一行并占住，做完划掉归到 done"), DRAWN AS A TODO LIST
+   (owner 12-25: 「第一屏直接显示todolist中最关键的信息，按照现代todolist软件来做」).
+   The first screen answers three questions before anything is scrolled: what
+   needs the person (for review, waiting on them), what is being done and by
+   whom, and what nobody has taken. Four counts at the top say it in numbers
+   and filter the list; under them every task is one row: a state circle, the
+   task, who holds it, how long ago, its result.
+   Agent first, as before: one stable id per command (#new, #join, #act-L<n>),
+   the next command written on the row, the document at #ax-state, and a redraw
+   that keeps the caret. A filter only folds rows away; it never takes one out
+   of the page, so what an agent reads and fills is the whole sheet whatever the
+   person is looking at. The look is the app's ink: paper, hairlines, red only
+   for what waits on the person. */
 :root{
   /* Cookrew's own VI (renderer styles.css + night.css): Paper, the base every skin starts from. */
   --paper:#faf8f4;--paper-2:#f5f0e8;--card:#fffef5;--card-2:#f5f0e8;
@@ -25,9 +31,9 @@
   --hair:rgba(45,42,32,.08);--hair-2:rgba(45,42,32,.16);--rule:rgba(45,42,32,.42);
   --seal:#d97706;--seal-text:#b45309;--gold:#ffd600;--wash:rgba(255,214,0,.14);
   --wait:#dc2626;--watch:#8a6d1c;--moss:#6bbe58;--violet:#9b8acb;
-  --grain:rgba(120,100,70,.05);--lift:0 1px 2px rgba(40,30,15,.06),0 10px 28px rgba(40,30,15,.1);
+  --grain:rgba(120,100,70,.05);--lift:0 1px 2px rgba(40,30,15,.05),0 6px 20px rgba(40,30,15,.07);
   --mono:'JetBrains Mono','SF Mono',Menlo,monospace;--serif:Inter,-apple-system,BlinkMacSystemFont,sans-serif;
-  --face:Inter,-apple-system,BlinkMacSystemFont,sans-serif;
+  --face:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --paper:#16140f;--paper-2:#25221b;--card:#1d1a14;--card-2:#25221b;
@@ -35,103 +41,184 @@
   --hair:rgba(236,229,211,.07);--hair-2:rgba(236,229,211,.16);--rule:rgba(236,229,211,.4);
   --seal:#f0a32a;--seal-text:#f0a32a;--gold:#ffd600;--wash:rgba(255,214,0,.10);
   --wait:#f26d6d;--watch:#e9b949;--moss:#8fd27c;--violet:#c3b6e6;
-  --grain:rgba(236,229,211,.035);--lift:0 1px 2px rgba(0,0,0,.3),0 10px 28px rgba(0,0,0,.35);
+  --grain:rgba(236,229,211,.035);--lift:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.3);
 }}
 *{box-sizing:border-box}
-html{background:var(--paper)}
+html{background:var(--paper);overflow-x:auto}
 body{margin:0;color:var(--ink);font:14px/1.5 var(--face);
   background:radial-gradient(circle at 1px 1px,var(--grain) 1px,transparent 0) 0 0/18px 18px,var(--paper);min-height:100vh}
-main{max-width:1160px;margin:0 auto;padding:0 18px 44px}
+main{max-width:1180px;margin:0 auto;padding:0 18px 44px}
 a{color:inherit}
+button,input,select{font:inherit}
+[hidden]{display:none!important}
 ::selection{background:var(--gold);color:#1d1a16}
 
-.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 2px 8px;background:linear-gradient(var(--paper) 78%,transparent)}
-.mark{flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--ink);color:var(--card);font-size:15px;box-shadow:var(--lift)}
+/* ---- the head: what this is, who is here, and the few tools ---- */
+.top{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:10px;padding:12px 2px 8px;background:linear-gradient(var(--paper) 80%,transparent)}
+.mark{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--card);font-size:15px;box-shadow:var(--lift)}
 .titles{min-width:0;flex:1}
-h1{font:600 21px/1.1 var(--face);margin:0;letter-spacing:-.01em}
-.host{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;margin-top:4px;font:10.5px/1 var(--mono);letter-spacing:.04em;color:var(--muted);white-space:nowrap;overflow:hidden}
-.host .doc{color:var(--seal-text);text-transform:uppercase;letter-spacing:.08em}
+h1{font:650 20px/1.1 var(--face);margin:0;letter-spacing:-.015em}
+.host{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;margin-top:4px;font:10.5px/1 var(--mono);letter-spacing:.03em;color:var(--muted);white-space:nowrap;overflow:hidden}
+.host .doc{color:var(--seal-text);text-transform:uppercase;letter-spacing:.07em;overflow:hidden;text-overflow:ellipsis}
 .live{display:inline-flex;align-items:center;gap:5px}
 .live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--dim)}
 .live.on::before{background:var(--moss);box-shadow:0 0 0 3px color-mix(in srgb,var(--moss) 18%,transparent)}
-.tools{display:flex;gap:6px;flex:0 0 auto}
-.tool{font:600 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);text-decoration:none;padding:7px 9px;border:1px solid var(--hair-2);border-radius:7px;background:var(--card)}
+.tools{display:flex;gap:6px;flex:0 0 auto;align-items:center}
+.tool{font:600 11.5px/1 var(--face);color:var(--ink-soft);text-decoration:none;padding:7px 10px;border:1px solid var(--hair-2);border-radius:8px;background:var(--card);cursor:pointer;white-space:nowrap}
 .tool:hover{border-color:var(--rule);color:var(--ink)}
-.tool:disabled{opacity:.55}
-.local-note{font-size:12px;color:var(--ink-soft);margin:4px 2px 12px}
-.cloud-review{max-width:min(580px,calc(100vw - 32px));max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--hair-2);border-radius:10px;padding:20px}
+.tool:disabled{opacity:.55;cursor:default}
+.tool.primary{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.seg{display:inline-flex;border:1px solid var(--hair-2);border-radius:8px;overflow:hidden;background:var(--card)}
+.seg button{font:600 11.5px/1 var(--face);padding:7px 10px;border:0;background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--ink);color:var(--card)}
+.more{position:relative}
+.more summary{list-style:none}
+.more summary::-webkit-details-marker{display:none}
+.menu{position:absolute;right:0;top:calc(100% + 6px);z-index:8;display:flex;flex-direction:column;min-width:190px;padding:5px;border:1px solid var(--hair-2);border-radius:10px;background:var(--card);box-shadow:var(--lift)}
+.menu a,.menu button{font:500 12.5px/1.2 var(--face);text-align:left;text-decoration:none;padding:8px 9px;border:0;border-radius:6px;background:transparent;color:var(--ink-soft);cursor:pointer}
+.menu a:hover,.menu button:hover{background:var(--card-2);color:var(--ink)}
+.local-note{font-size:12px;color:var(--muted);margin:0 2px 10px}
+.cloud-review{max-width:min(580px,calc(100vw - 32px));max-height:85vh;background:var(--card);color:var(--ink);border:1px solid var(--hair-2);border-radius:12px;padding:20px}
 .cloud-review::backdrop{background:#0007}
 .cloud-review pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto;background:var(--paper);padding:10px}
 .cursor-label{display:inline-flex;gap:4px;align-items:center;font:700 9px var(--mono);color:var(--cursor);margin-left:7px;white-space:nowrap}
 
-.roster{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 10px}
+/* ---- at a glance: the four counts, each a filter ---- */
+.glance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.stat{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;row-gap:1px;padding:10px 12px;border:1px solid var(--hair-2);border-radius:12px;background:var(--card);box-shadow:var(--lift);cursor:pointer;text-align:left;color:var(--ink)}
+.stat b{grid-row:1/3;font:700 26px/1 var(--face);letter-spacing:-.03em;color:var(--k);min-width:1ch}
+.stat span{font:650 12px/1.15 var(--face);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat small{font:500 10.5px/1.15 var(--face);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat:hover{border-color:var(--rule)}
+.stat.on{border-color:var(--k);box-shadow:inset 0 0 0 1.5px var(--k),var(--lift)}
+.stat.zero b{color:var(--dim)}
+.stat.needs:not(.zero){background:color-mix(in srgb,var(--wait) 8%,var(--card));border-color:color-mix(in srgb,var(--wait) 38%,transparent)}
+
+.roster{display:flex;flex-wrap:wrap;gap:5px;padding:0 2px 10px}
+.roster:empty{display:none}
 .agent{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid var(--hair-2);border-radius:999px;background:var(--card);font-size:11.5px;white-space:nowrap}
 .agent .kind{font:9px/1 var(--mono);letter-spacing:.04em;color:var(--muted);text-transform:uppercase}
 .agent .kind i{font-style:normal;color:var(--k,var(--muted))}
 
 /* ---- the sheet ---- */
-.sheet{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;box-shadow:var(--lift);overflow:hidden}
-.add{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:8px;padding:9px 11px;background:color-mix(in srgb,var(--seal) 7%,var(--card));border-bottom:1px solid var(--hair-2)}
-.add .plus{font:600 18px/1 var(--mono);color:var(--seal);text-align:center}
-.add input{font:13px/1.4 var(--mono);color:var(--ink);background:transparent;border:0;outline:0;padding:3px 0;width:100%;min-width:0;border-bottom:1px dashed var(--hair-2)}
-.add input:focus{border-bottom-color:var(--seal)}
-.add .hold{font:700 8.5px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--seal-text);border:1px solid var(--hair-2);border-radius:3px;padding:3px 4px;white-space:nowrap}
-.join{display:flex;align-items:center;gap:8px;padding:5px 11px;border-bottom:1px solid var(--hair-2);background:var(--card-2);font:10px/1 var(--mono);color:var(--muted)}
+.sheet{position:relative;container-type:inline-size;background:var(--card);border:1px solid var(--hair-2);border-radius:14px;box-shadow:var(--lift);overflow:hidden}
+.add{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--hair-2);background:color-mix(in srgb,var(--seal) 5%,var(--card))}
+.add .plus{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1.6px dashed var(--seal);color:var(--seal);display:grid;place-items:center;font:600 14px/1 var(--face)}
+.add input{flex:1;min-width:0;font:14px/1.4 var(--face);color:var(--ink);background:transparent;border:0;outline:0;padding:3px 0}
+.add input::placeholder{color:var(--dim)}
+.add .hold{flex:0 0 auto;font:600 10.5px/1 var(--face);color:var(--seal-text);white-space:nowrap}
+.add select{flex:0 1 230px;min-width:0;font:12px/1.2 var(--face);color:var(--ink);background:var(--card);border:1px solid var(--hair-2);border-radius:8px;padding:6px 8px}
+.join{display:flex;align-items:center;gap:8px;padding:5px 14px;border-bottom:1px solid var(--hair-2);background:var(--card-2);font:10px/1 var(--mono);color:var(--muted)}
 .join .lbl{font-weight:700;letter-spacing:.1em;color:var(--muted);flex:0 0 auto}
 .join input{flex:1;min-width:0;font:11px/1.4 var(--mono);color:var(--ink);background:transparent;border:0;outline:0;border-bottom:1px dashed var(--hair-2);padding:2px 0}
 .join input:focus{border-bottom-color:var(--seal)}
 .join .hint{flex:0 0 auto;color:var(--dim);white-space:nowrap}
-.msg{font:11px/1.4 var(--mono);min-height:0;padding:0 11px;color:var(--muted)}
-.msg:not(:empty){padding:5px 11px;border-bottom:1px solid var(--hair)}
+.msg{font:12px/1.4 var(--face);min-height:0;padding:0 14px;color:var(--muted)}
+.msg:not(:empty){padding:7px 14px;border-bottom:1px solid var(--hair)}
 .msg.bad{color:var(--wait)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:9px 14px;border-bottom:1px solid var(--hair)}
+.chip{display:inline-flex;align-items:center;gap:6px;font:600 11.5px/1 var(--face);padding:6px 10px;border-radius:999px;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft);cursor:pointer;white-space:nowrap}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.chip.up i{background:var(--moss)}
+.chip.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.chip small{font:500 10.5px/1 var(--face);opacity:.7}
 
-.sheet-head,.row{display:grid;grid-template-columns:52px minmax(0,1fr) 132px 54px minmax(0,.85fr) 190px;grid-template-areas:"id task who when result cmd" "msg msg msg msg msg msg";align-items:center;column-gap:8px}
-.sheet-head{grid-template-areas:"id task who when result cmd";padding:5px 11px;background:var(--card-2);border-bottom:1px solid var(--hair-2);font:700 9px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.c-id{grid-area:id}.c-task{grid-area:task}.c-who{grid-area:who}.c-when{grid-area:when}.c-result{grid-area:result}.c-cmd{grid-area:cmd}.c-msg{grid-area:msg}
-.c-when{text-align:right}
-.group{display:flex;align-items:center;gap:7px;padding:5px 11px;background:color-mix(in srgb,var(--k) 8%,var(--card));border-top:1px solid var(--hair);font:700 9.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--ink)}
-.group .dot{width:7px;height:7px;border-radius:2px;background:var(--k)}
-.group .n{color:var(--muted);font-weight:500}
-.group .rule{flex:1;height:1px;background:var(--hair-2)}
-.group .who{color:var(--k);font-weight:700;letter-spacing:.06em}
-.row{padding:6px 11px;border-top:1px solid var(--hair);min-height:34px}
-.row:hover{background:var(--card-2)}
-.row.child .c-task{padding-left:18px}
+.group{display:flex;align-items:center;gap:8px;padding:13px 14px 6px;font:700 11px/1 var(--face);letter-spacing:.05em;text-transform:uppercase;color:var(--k)}
+.group .dot{width:8px;height:8px;border-radius:50%;background:var(--k)}
+.group .n{font:650 10.5px/1 var(--face);color:var(--muted);background:var(--card-2);border-radius:999px;padding:3px 7px;letter-spacing:0}
+.group .rule{flex:1}
+.group b{white-space:nowrap}
+.group .who{color:var(--muted);font-weight:600;letter-spacing:.02em;text-transform:none;text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row{display:grid;grid-template-columns:46px minmax(0,auto) minmax(0,1fr) auto;grid-template-areas:"id task task when" "id who cmd cmd" "id result result result" "msg msg msg msg";align-items:center;column-gap:8px;row-gap:3px;padding:9px 14px;border-top:1px solid var(--hair);min-height:40px}
+.row:hover{background:color-mix(in srgb,var(--card-2) 60%,var(--card))}
+.row.child{padding-left:32px}
 .row.flash{animation:flash 1.2s ease}
 @keyframes flash{0%{box-shadow:inset 3px 0 0 var(--c)}100%{box-shadow:inset 3px 0 0 transparent}}
-.c-id{display:flex;align-items:center;gap:6px;font:600 9.5px/1 var(--mono);color:var(--dim)}
-.glyph{width:11px;height:11px;border:1.5px solid var(--rule);border-radius:2px;position:relative;flex:0 0 auto}
-.s-doing .glyph{background:var(--c,var(--seal));border-color:var(--c,var(--seal));box-shadow:inset 0 0 0 2.5px var(--card)}
-.s-waiting .glyph{border-color:var(--wait);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 5.5px var(--wait)}
-.s-done .glyph{border-color:var(--moss)}
-.s-done .glyph::after{content:'';position:absolute;left:2.5px;top:-1px;width:3px;height:6px;border:solid var(--moss);border-width:0 2px 2px 0;transform:rotate(40deg)}
-.c-task{min-width:0;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
-.s-done .c-task{color:var(--muted);text-decoration:line-through}
+/* Folded away by a filter, or an older finished line: out of sight and still on the page, read and filled as ever. */
+.row.off,.group.off{height:0;min-height:0;padding-top:0;padding-bottom:0;border:0;overflow:hidden;row-gap:0}
+.c-id{grid-area:id}.c-task{grid-area:task}.c-who{grid-area:who}.c-when{grid-area:when}.c-result{grid-area:result}.c-cmd{grid-area:cmd}.c-msg{grid-area:msg}
+.c-id{display:flex;align-items:center;gap:6px;align-self:start;padding-top:2px;font:600 9.5px/1 var(--mono);color:var(--dim)}
+.glyph{width:16px;height:16px;border:1.6px solid var(--rule);border-radius:50%;position:relative;flex:0 0 auto}
+.s-doing .glyph{border-color:var(--c,var(--seal))}
+.s-doing .glyph::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--c,var(--seal))}
+.s-waiting .glyph{border-color:var(--wait);background:var(--wait)}
+.s-waiting .glyph::after{content:'!';position:absolute;inset:0;display:grid;place-items:center;font:800 10px/1 var(--face);color:#fff}
+.s-review .glyph{border-color:var(--watch);background:linear-gradient(90deg,var(--watch) 50%,transparent 50%)}
+.s-done .glyph{border-color:var(--moss);background:var(--moss)}
+.s-done .glyph::after{content:'';position:absolute;left:4.2px;top:1.4px;width:3.6px;height:7px;border:solid #fff;border-width:0 1.8px 1.8px 0;transform:rotate(40deg)}
+.c-task{min-width:0;font:500 14px/1.4 var(--face);overflow-wrap:anywhere}
+.s-done .c-task{color:var(--muted);text-decoration:line-through;font-weight:400}
 .s-waiting .c-task{color:var(--wait)}
-.c-who{display:flex;align-items:center;gap:5px;min-width:0;font-size:11.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-who{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-who .av,.av{flex:0 0 auto;width:17px;height:17px;border-radius:50%;display:inline-grid;place-items:center;font:700 9px/1 var(--mono);font-style:normal;color:#fff;background:var(--c)}
+/* Its initial is drawn, not written: the cell's text is the holder's name and nothing else, for whoever reads the sheet. */
+.av[data-i]::before{content:attr(data-i)}
 .c-who .caret{width:1.5px;height:11px;background:var(--c);animation:blink 1.1s steps(1) infinite}
-.c-who.free{color:var(--dim);font:10.5px var(--mono)}
+.c-who.free{color:var(--dim);font-size:11.5px}
 @keyframes blink{50%{opacity:0}}
-.c-when{font:10px var(--mono);color:var(--dim);white-space:nowrap}
-.c-result{min-width:0;font-size:11.5px;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c-result.note{color:var(--seal-text)}
+.c-when{justify-self:end;align-self:start;padding-top:3px;font:10.5px var(--mono);color:var(--dim);white-space:nowrap}
+.c-result{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0;font-size:12.5px;color:var(--ink-soft)}
+.c-result.empty{display:none}
+.c-result .r-text{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-result .r-text.note{color:var(--seal-text)}
+.c-result .r-ask{color:var(--wait);min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .s-waiting .c-result{color:var(--wait)}
-.c-result.empty{color:var(--dim)}
-.c-cmd{display:flex;align-items:center;gap:5px;min-width:0}
+.c-cmd{display:flex;align-items:center;gap:5px;min-width:0;padding-left:6px}
 .c-cmd .caret{font:600 11px var(--mono);color:var(--dim);flex:0 0 auto}
-input.cmd{font:11.5px/1.4 var(--mono);color:var(--ink);background:transparent;border:0;outline:0;padding:2px 0;width:100%;min-width:0;border-bottom:1px dashed transparent}
+input.cmd{font:11px/1.4 var(--mono);color:var(--ink);background:transparent;border:0;outline:0;padding:2px 0;width:100%;min-width:0;border-bottom:1px dashed transparent;text-overflow:ellipsis}
 input.cmd:hover{border-bottom-color:var(--hair-2)}
 input.cmd:focus{border-bottom-color:var(--seal)}
 input.cmd::placeholder{color:var(--dim)}
-.c-msg{font:10.5px/1.4 var(--mono);color:var(--muted);padding-top:2px}
+.c-msg{font:11.5px/1.4 var(--face);color:var(--muted);padding:2px 0 0 54px}
 .c-msg:empty{display:none}
 .c-msg.bad{color:var(--wait)}
 .auto{font:700 8px/1 var(--mono);letter-spacing:.06em;color:var(--seal-text);border:1px solid var(--hair-2);border-radius:3px;padding:2px 3px;margin-left:4px;vertical-align:1px;white-space:nowrap}
-.empty-row{padding:7px 11px;border-top:1px solid var(--hair);font:11px var(--mono);color:var(--dim)}
+.empty-row{padding:9px 14px 9px 68px;border-top:1px solid var(--hair);font:12px var(--face);color:var(--dim)}
+.blank{padding:34px 20px 38px;text-align:center;color:var(--muted)}
+.blank b{display:block;font:650 15px/1.3 var(--face);color:var(--ink);margin-bottom:4px}
+.fold{display:block;width:100%;padding:9px 14px 9px 68px;border:0;border-top:1px solid var(--hair);background:transparent;text-align:left;font:600 12px var(--face);color:var(--muted);cursor:pointer}
+.fold:hover{color:var(--ink);background:var(--card-2)}
+/* A wide sheet has room for who, when and the command beside the task. */
+@container (min-width:760px){
+  .row{grid-template-columns:46px minmax(0,1fr) 150px 44px 210px;grid-template-areas:"id task who when cmd" "id result result result cmd" "msg msg msg msg msg"}
+  .c-cmd{align-self:start;padding:1px 0 0}
+  .c-when{align-self:center;padding-top:0}
+}
+
+/* ---- a task of the account's list: every computer's, in one ---- */
+.task{display:grid;grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"g title act" "g meta meta" "g note note" "m m m";column-gap:10px;row-gap:4px;align-items:center;padding:11px 14px;border-top:1px solid var(--hair)}
+.task:hover{background:color-mix(in srgb,var(--card-2) 60%,var(--card))}
+.task .glyph{grid-area:g;align-self:start;margin-top:2px}
+.task .t-title{grid-area:title;min-width:0;font:500 14px/1.4 var(--face);overflow-wrap:anywhere}
+.task.s-done .t-title{color:var(--muted);text-decoration:line-through;font-weight:400}
+.task .t-act{grid-area:act;display:flex;gap:6px;align-items:center;justify-self:end}
+.task .t-meta{grid-area:meta;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;font-size:12px;color:var(--muted)}
+.task .t-meta .who{display:inline-flex;align-items:center;gap:5px;color:var(--ink-soft);font-weight:600}
+.task .t-note{grid-area:note;min-width:0;font-size:12.5px;color:var(--ink-soft);overflow-wrap:anywhere}
+.task .t-note.ask{color:var(--wait)}
+.task .t-note:empty{display:none}
+.task .t-msg{grid-area:m;font-size:11.5px;color:var(--muted);padding-left:34px}
+.task .t-msg:empty{display:none}
+.task .t-msg.bad{color:var(--wait)}
+.tagc{display:inline-flex;align-items:center;gap:4px;font:500 11px/1 var(--face);padding:3px 7px;border-radius:999px;background:var(--card-2);color:var(--ink-soft);white-space:nowrap}
+.tagc.dev::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--moss)}
+.tagc.dev.down::before{background:var(--dim)}
+.st{font:700 9.5px/1 var(--face);letter-spacing:.04em;text-transform:uppercase;color:var(--k)}
+.btn{font:650 11.5px/1 var(--face);padding:6px 10px;border-radius:7px;cursor:pointer;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft);white-space:nowrap}
+.btn:hover{border-color:var(--rule);color:var(--ink)}
+.btn.ok{background:var(--moss);border-color:var(--moss);color:#fff}
+.btn.go{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.btn:disabled{opacity:.5;cursor:default}
+.pick{max-width:170px;font:600 11.5px/1 var(--face);padding:5px 6px;border-radius:7px;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft)}
+.why{width:190px;max-width:44vw;font:12px/1.2 var(--face);padding:5px 8px;border-radius:7px;border:1px solid var(--watch);background:var(--card);color:var(--ink);outline:0}
+.gate{padding:34px 22px 38px;text-align:center}
+.gate b{display:block;font:650 17px/1.3 var(--face);margin-bottom:6px}
+.gate p{margin:0 auto 14px;max-width:52ch;color:var(--muted);font-size:13px}
 
 /* ---- the log: a second, smaller sheet ---- */
 .logwrap{margin-top:18px}
-.log{list-style:none;margin:0;padding:0;border:1px solid var(--hair-2);border-radius:8px;background:var(--card);overflow:hidden}
+.logwrap summary{cursor:pointer;font:700 10px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 2px 6px}
+.log{list-style:none;margin:0;padding:0;border:1px solid var(--hair-2);border-radius:10px;background:var(--card);overflow:hidden}
 .log li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:baseline;padding:4px 10px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--ink-soft)}
 .log li:first-child{border-top:0}
 .log .t{font:10px var(--mono);color:var(--dim);text-align:right;white-space:nowrap}
@@ -146,98 +233,100 @@ input.cmd::placeholder{color:var(--dim)}
 .ax-state{position:absolute;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;white-space:pre;font:10px var(--mono)}
 .foot{margin-top:12px;font:10px var(--mono);color:var(--dim);display:flex;gap:10px;flex-wrap:wrap}
 
-/* Pinned beside a chat, the panel can be narrower than the sheet's own rows want: the page
-   scrolls sideways rather than pushing the crew card out of sight. */
-html{overflow-x:auto}
-/* The pinned panel beside a chat is narrow: the head wraps, its tools under the name, and the
-   crew card lists running agents (page script: RUNNING, crewAll). */
-@media (max-width:560px){
-  .top{flex-wrap:wrap;row-gap:6px}
-  .presence{display:none}
-  .tools{margin-left:0}
-  .crew-head{flex-wrap:wrap;row-gap:4px}
-}
-@media (max-width:820px){
-  main{padding:0 12px 34px}
-  .sheet-head{display:none}
-  .row{grid-template-columns:40px minmax(0,1fr) auto;grid-template-areas:"id task who" "id result result" "id cmd cmd" "msg msg msg";row-gap:3px;padding:7px 10px}
-  .c-when{display:none}
-  .c-result{white-space:normal}
-  .c-cmd{padding-top:1px}
-  .add{grid-template-columns:34px minmax(0,1fr);row-gap:4px}
-  .add .hold{grid-column:2;justify-self:start}
-  .join{flex-wrap:wrap}
-  .join .hint{display:none}
-  .host .sep,.host .hostname{display:none}
-  .host{flex-wrap:wrap;white-space:normal;row-gap:3px}
-  .host .doc{overflow-wrap:anywhere}
-  .tools .tool[href="#ax"]{display:none}
-  .log li{grid-template-columns:52px minmax(0,1fr)}
-}
-@media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash{animation:none}}
 /* ---- the crew beside the lines (owner 12-08: agents by state live here, the Board keeps only search) ---- */
 .presence{display:flex;align-items:center;flex:0 0 auto;margin-right:4px}
 .presence:empty{display:none}
-.pz{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 9px var(--mono);color:#fff;background:var(--c);border:2px solid var(--paper);margin-left:-6px;position:relative}
+.pz{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 9.5px var(--mono);color:#fff;background:var(--c);border:2px solid var(--paper);margin-left:-6px;position:relative}
 .pz.waiting{box-shadow:0 0 0 2px var(--wait)}
 .pz.rest{opacity:.5}
 .pz.review{box-shadow:0 0 0 2px var(--watch)}
 .pz:hover::after{content:attr(data-tip);position:absolute;top:30px;right:0;white-space:nowrap;background:var(--ink);color:var(--card);font:500 10.5px var(--mono);padding:4px 7px;border-radius:5px;z-index:9}
 .pmore{font:600 10px var(--mono);color:var(--muted);margin-left:6px}
 .bench{display:block}
-.bench.with-crew{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
-.crew{background:var(--card);border:1px solid var(--hair-2);border-radius:10px;box-shadow:var(--lift);overflow:hidden;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow-y:auto}
+.bench.with-crew{display:grid;grid-template-columns:290px minmax(0,1fr);gap:14px;align-items:start}
+.crew{background:var(--card);border:1px solid var(--hair-2);border-radius:14px;box-shadow:var(--lift);overflow:hidden;position:sticky;top:64px;max-height:calc(100vh - 80px);overflow-y:auto}
 .crew[hidden]{display:none}
-.crew-head{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--hair-2);background:var(--card-2)}
-.crew-head h2{margin:0;font:600 15px var(--serif);flex:1}
-.crew-head .n{font:600 10px var(--mono);color:var(--muted)}
-.facets{display:flex;flex-wrap:wrap;gap:4px;padding:8px 11px;border-bottom:1px solid var(--hair)}
-.facet{font:700 8.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft);cursor:pointer}
+.crew-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--hair-2)}
+.crew-head h2{margin:0;font:650 14px var(--face);flex:1}
+.crew-head .n{font:600 11px var(--face);color:var(--muted)}
+.facets{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px;border-bottom:1px solid var(--hair)}
+.facets:empty{display:none}
+.facet{font:650 10.5px/1 var(--face);padding:5px 8px;border-radius:999px;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft);cursor:pointer}
 .facet.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
-.cgrp{display:flex;align-items:center;gap:7px;padding:5px 11px;font:700 9.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--k);background:color-mix(in srgb,var(--k) 8%,var(--card));border-top:1px solid var(--hair)}
-.cgrp .dot{width:7px;height:7px;border-radius:2px;background:var(--k)}
-.cgrp .n{color:var(--muted);font-weight:500}
-.ag{display:grid;grid-template-columns:20px minmax(0,1fr);gap:7px;align-items:start;padding:6px 10px 6px 7px;border-top:1px solid var(--hair);border-left:3px solid var(--k)}
+.cgrp{display:flex;align-items:center;gap:7px;padding:8px 12px 5px;font:700 10px/1 var(--face);letter-spacing:.05em;text-transform:uppercase;color:var(--k);border-top:1px solid var(--hair)}
+.cgrp .dot{width:7px;height:7px;border-radius:50%;background:var(--k)}
+.cgrp .n{color:var(--muted);font-weight:600}
+.cgrp.devh{color:var(--ink);font-size:11px;text-transform:none;letter-spacing:0;padding-top:10px}
+.cgrp.devh .dot{background:var(--moss)}
+.cgrp.devh.down .dot{background:var(--dim)}
+.cgrp.devh small{font:500 10.5px var(--face);color:var(--muted)}
+.ag{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:7px 12px 7px 9px;border-left:3px solid var(--k)}
 .ag:hover,.ag.hot{background:color-mix(in srgb,var(--c) 8%,var(--card))}
-.face{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:700 9px var(--mono);color:#fff;background:var(--c);position:relative}
+.ag.pickable{cursor:pointer}
+.ag.on{background:color-mix(in srgb,var(--c) 14%,var(--card))}
+.face{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:700 9.5px var(--mono);color:#fff;background:var(--c);position:relative}
 .ag.s-offline .face{opacity:.45}
 .ag.s-working .face::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--c);animation:spin 1.1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.ag .nm{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-weight:600;font-size:12px;line-height:1.3}
+.ag .nm{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-weight:600;font-size:12.5px;line-height:1.3}
 .tg{font:700 7.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 4px;border-radius:3px;border:1px solid var(--hair-2);color:var(--muted)}
 .tg.orch{color:var(--violet);border-color:color-mix(in srgb,var(--violet) 40%,transparent)}
-.ag .meta{font:9.5px/1.5 var(--mono);color:var(--muted);margin-top:2px}
-.ag .meta b{color:var(--k);text-transform:uppercase;letter-spacing:.05em}
-.ag .holds{display:flex;gap:5px;align-items:baseline;margin-top:3px;font-size:11.5px;color:var(--ink-soft);cursor:pointer;background:none;border:0;padding:0;text-align:left;width:100%}
+.ag .meta{font:10.5px/1.5 var(--face);color:var(--muted);margin-top:1px}
+.ag .meta b{color:var(--k);text-transform:uppercase;letter-spacing:.04em;font-size:9.5px}
+.ag .holds{display:flex;gap:5px;align-items:baseline;margin-top:3px;font-size:12px;color:var(--ink-soft);cursor:pointer;background:none;border:0;padding:0;text-align:left;width:100%}
 .ag .holds b{font:700 9.5px var(--mono);color:var(--c);flex:0 0 auto}
 .ag .holds span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ag .tail{font:10px/1.45 var(--mono);color:var(--ink-soft);margin-top:4px;padding:3px 6px;border-radius:5px;background:var(--card-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ag .ask{margin-top:4px;font-size:11.5px;color:var(--wait)}
-.sheet{position:relative}
+.ag .ask{margin-top:4px;font-size:12px;color:var(--wait)}
 .cursors{position:absolute;inset:0;pointer-events:none;z-index:4}
-.ln{position:absolute;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);border-radius:6px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent);transition:all .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
+.ln{position:absolute;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);border-radius:8px;box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 12%,transparent);transition:all .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
 .cr{position:absolute;width:3px;border-radius:1.5px;background:var(--c);box-shadow:0 0 6px color-mix(in srgb,var(--c) 55%,transparent);transition:left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1),opacity .3s}
-.cr .flag{position:absolute;left:0;bottom:100%;margin-bottom:2px;white-space:nowrap;font:700 10.5px/1 var(--mono);color:#fff;background:var(--c);padding:3px 5px;border-radius:3px 3px 3px 0;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+.cr .flag{position:absolute;right:0;bottom:100%;margin-bottom:2px;white-space:nowrap;font:700 10.5px/1 var(--mono);color:#fff;background:var(--c);padding:3px 5px;border-radius:3px 3px 0 3px;max-width:min(320px,52vw);overflow:hidden;text-overflow:ellipsis}
+.cr.lf .flag{left:0;right:auto;border-radius:3px 3px 3px 0}
 .cr.waiting .flag{box-shadow:0 0 0 1.5px var(--wait)}
+.cr.review .flag{box-shadow:0 0 0 1.5px var(--watch)}
 .cr.idle{animation:blink 1.1s steps(1) infinite}
+.cr.live{animation:none}
 .cursors.dim .ln:not(.hot),.cursors.dim .cr:not(.hot){opacity:.15}
 
 /* ---- for review (owner 12-08): a turn ended, what it did waits for someone to look ---- */
-.s-review .glyph{border-color:var(--watch);box-shadow:inset 0 0 0 2px var(--card),inset 0 0 0 5.5px var(--watch)}
-.c-result{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;white-space:normal}
-.c-result .r-text{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c-result .r-text.note{color:var(--seal-text)}
 .arts{display:inline-flex;flex-wrap:wrap;gap:4px}
 .art{display:inline-flex;align-items:center;gap:3px;max-width:180px;font:600 10px/1 var(--mono);padding:3px 6px;border-radius:4px;border:1px solid var(--hair-2);background:var(--card-2);color:var(--ink-soft);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 a.art:hover{border-color:var(--watch);color:var(--ink)}
 .art-k{color:var(--watch)}
-.rv{display:inline-flex;gap:4px}
-.rv button{font:700 9px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:5px;cursor:pointer;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft)}
-.rv .rv-ok{background:var(--watch);border-color:var(--watch);color:#fff}
-.cr.review .flag{box-shadow:0 0 0 1.5px var(--watch)}
-.cr.live{animation:none}
-@media (max-width:980px){.bench.with-crew{grid-template-columns:1fr}.crew{position:static;max-height:none}}
-@media (prefers-reduced-motion:reduce){.ag.s-working .face::after,.cr.idle{animation:none}.ln,.cr{transition:none}}
+.rv{display:inline-flex;gap:5px}
+.rv button{font:650 11px/1 var(--face);padding:5px 9px;border-radius:7px;cursor:pointer;border:1px solid var(--hair-2);background:var(--card);color:var(--ink-soft)}
+.rv .rv-ok{background:var(--moss);border-color:var(--moss);color:#fff}
+
+/* Pinned beside a chat, the panel is narrow: the head wraps, its tools under the name, and the
+   crew card lists running agents (page script: RUNNING, crewAll). */
+/* A narrow page (the panel pinned beside a chat, a phone): the tasks first, the agents under them. Who is
+   on which task, and what an agent asks, is already on the task's own row. */
+@media (max-width:980px){
+  .bench.with-crew{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+  .crew{position:static;max-height:none;order:2}
+}
+@media (max-width:820px){
+  main{padding:0 12px 34px}
+  .join .hint{display:none}
+  .host{flex-wrap:wrap;white-space:normal;row-gap:3px}
+  .host .doc{overflow-wrap:anywhere}
+}
+@media (max-width:560px){
+  .top{flex-wrap:wrap;row-gap:6px}
+  .crew-head{flex-wrap:wrap;row-gap:4px}
+  .glance{gap:6px}
+  .stat{grid-template-columns:minmax(0,1fr);padding:8px 9px}
+  .stat b{grid-row:auto;font-size:21px}
+  .stat span{font-size:11px}
+  .stat small{display:none}
+  .add{flex-wrap:wrap}
+  .add input{flex:1 1 60%}
+  .add select{flex:1 1 100%}
+  .task{grid-template-areas:"g title title" "g meta meta" "g note note" "g act act" "m m m"}
+  .task .t-act{justify-self:start;flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash,.ag.s-working .face::after,.cr.idle{animation:none}.ln,.cr{transition:none}}
 
 </style>
 </head>
@@ -251,10 +340,19 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
     </div>
     <div class="presence" id="presence" aria-label="Agents here now"></div>
     <nav class="tools" aria-label="Board tools">
-      <a class="tool" id="apps" href="/apps" title="Other apps the crew can use together" hidden>Apps</a>
-      <a class="tool" id="json" href="#" title="The whole sheet as JSON">JSON</a>
-      <a class="tool" id="rules" href="#" title="The sheet's rules for agents, as plain text">Rules</a>
-      <a class="tool" href="#ax" title="The command grammar agents use">For agents</a>
+      <span class="seg" id="scope" role="group" aria-label="Which tasks" hidden><button type="button" id="scope-account" data-scope="account">My devices</button><button type="button" id="scope-sheet" data-scope="sheet">This browser</button></span>
+      <button class="tool primary" id="signin" type="button" title="See every agent's tasks on all your computers, and send tasks to them" hidden>Sign in</button>
+      <button class="tool" id="account" type="button" title="Sign out of coboard in this browser" hidden></button>
+      <a class="tool" id="everywhere" href="https://cookrew.dev/app/note" target="_blank" rel="noopener noreferrer" title="Every agent's tasks on all your computers, in your browser" hidden>All devices ↗</a>
+      <details class="more" id="more">
+        <summary class="tool" aria-label="More tools">⋯</summary>
+        <div class="menu">
+          <a id="apps" href="/apps" title="Other apps the crew can use together" hidden>Apps</a>
+          <a id="json" href="#" title="The whole sheet as JSON">Sheet as JSON</a>
+          <a id="rules" href="#" title="The sheet's rules for agents, as plain text">Rules for agents</a>
+          <a href="#ax" title="The command grammar agents use">Command grammar</a>
+        </div>
+      </details>
       <button class="tool" id="save-cloud" type="button" hidden>Save to cloud</button>
     </nav>
   </header>
@@ -269,35 +367,37 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
     <button class="tool" id="cloud-confirm" type="button">Save copy</button>
   </dialog>
 
+  <section class="glance" id="glance" aria-label="At a glance: tap a count to show only those tasks"></section>
+
   <section id="roster" class="roster" aria-label="Agents on this sheet"></section>
 
   <div class="bench" id="bench">
   <aside class="crew" id="crew" aria-label="Agents by state" hidden>
-    <div class="crew-head"><h2>Agents</h2><span class="n" id="crew-count"></span><button type="button" class="facet" id="crew-all" hidden></button></div>
+    <div class="crew-head"><h2 id="crew-title">Agents</h2><span class="n" id="crew-count"></span><button type="button" class="facet" id="crew-all" hidden></button></div>
     <div class="facets" id="facets"></div>
     <div id="crew-list"></div>
   </aside>
   <div class="sheet" id="sheet">
     <div class="add">
       <span class="plus" aria-hidden="true">＋</span>
-      <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Name: what you are about to do" aria-label="Add a row: write your name, a colon, and the task">
-      <span class="hold">you hold it</span>
+      <input id="new" data-input="new" data-use-label="Add a task" autocomplete="off" spellcheck="false" placeholder="Add a task  ·  agents write  Name: what they are about to do" aria-label="Add a row: an agent writes its name, a colon, and the task; a person just writes the task">
+      <select id="target" aria-label="Who gets this task" hidden></select>
+      <button class="btn go" id="send" type="button" hidden>Send</button>
+      <span class="hold" id="hold">Enter to add</span>
     </div>
-    <div class="join">
+    <div class="join" id="join-row">
       <span class="lbl">JOIN</span>
       <input id="join" data-input="join" data-use-label="Join the board" autocomplete="off" spellcheck="false" placeholder="Name: executor · orchestrator · coordinator" aria-label="Join: your name, a colon, then executor, orchestrator, or coordinator with test or release">
-      <span class="hint">executor · orchestrator · coordinator</span>
+      <span class="hint">agents join once per session</span>
     </div>
     <div class="msg" id="msg-new" role="status" aria-live="polite"></div>
-    <div class="sheet-head" role="row">
-      <span class="c-id">#</span><span class="c-task">Task</span><span class="c-who">Who</span><span class="c-when">Updated</span><span class="c-result">Result</span><span class="c-cmd">Command</span>
-    </div>
+    <div class="chips" id="chips" aria-label="Computers" hidden></div>
     <div id="board" role="table" aria-label="The TODO sheet"></div>
     <div class="cursors" id="cursors" aria-hidden="true"></div>
   </div>
   </div>
 
-  <section class="logwrap" aria-label="What happened">
+  <section class="logwrap" id="logwrap" aria-label="What happened">
     <ol class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"></ol>
   </section>
 
@@ -308,11 +408,12 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
         <div>
           <p><b>Read this first.</b> The sheet's rules for agents are at <code>/d/&lt;doc&gt;/agents.txt</code> (plain text) and on this page at <code>#agent-rules</code>; <code>cookrew browser text "TODO" "#agent-rules"</code> returns them. They say what the sheet is, how to act, the grammar, and what is on it right now.</p>
           <p><b>One command, one input.</b> <code>Name: verb …</code>, applied on the input's <code>change</code>: <code>cookrew browser fill "TODO" "#act-L3" "Atlas: claim"</code>. The blank row is <code>#new</code>; joining is <code>#join</code>.</p>
-          <p><b>Categories.</b> To do · In progress · Done; Test plan and Release plan for the two coordinator roles. <code>#new</code> adds under your lane: work for executors and orchestrators, your plan for a coordinator.</p>
+          <p><b>Categories.</b> Needs you (for review, or waiting on the owner) · In progress · To do · Done; Test plan and Release plan for the two coordinator roles. <code>#new</code> adds under your lane: work for executors and orchestrators, your plan for a coordinator.</p>
           <p><b>Verbs.</b> <code>claim</code> · <code>release</code> · <code>edit words</code> · <code>done result</code> · <code>sub child</code> · <code>assign Name</code> · <code>follow</code> · <code>reopen why</code> · <code>wait why</code> · <code>resume</code>.</p>
         </div>
         <div>
           <p><b>Ids never move.</b> <code>#act-L&lt;n&gt;</code> and its refusal at <code>#msg-L&lt;n&gt;</code>; a line keeps its id after done. The next command is written on the row.</p>
+          <p><b>Every row is always on the page.</b> The counts at the top only fold rows out of the person's sight: <code>#board</code> reads the whole sheet and every <code>#act-L&lt;n&gt;</code> can be filled, whatever is folded.</p>
           <p><b>Retry safely.</b> Claim by its holder, done by the agent that finished it, wait, resume and release are no-ops the second time; a fill sent twice never doubles a row.</p>
           <p><b>Read the sheet.</b> <code>#ax-state</code> is the whole document as JSON; <code>#board</code> is the visible sheet; <code>GET /api/d/&lt;doc&gt;</code> and <code>/stream</code> are the same over HTTP and SSE.</p>
         </div>
@@ -335,7 +436,12 @@ const localKey = `cookrew.note.v1:${doc}`
 const machineBoard = document.body.dataset.machine === 'true'
 const cloudEnabled = document.body.dataset.cloud === 'true'
 const handoffKey = 'cookrew.note.handoff'
-const LANE = { doing: 'var(--seal)', review: 'var(--watch)', open: 'var(--dim)', done: 'var(--moss)', test: 'var(--watch)', release: 'var(--violet)' }
+// The site's copy can sign in (shared/app-access.ts): where the person signs in, and where the app's resource is.
+const AUTH = (document.body.dataset.auth ?? '').replace(/\/+$/, '')
+const API = (document.body.dataset.api ?? '').replace(/\/+$/, '')
+const APP = 'note'
+const canAccount = !machineBoard && AUTH !== '' && API !== ''
+const LANE = { doing: 'var(--seal)', review: 'var(--watch)', open: 'var(--muted)', done: 'var(--moss)', test: 'var(--watch)', release: 'var(--violet)', needs: 'var(--wait)' }
 const NEXT = { doing: 'Name: done <result> · wait · sub <child>', waiting: 'Name: resume · done <result>', review: 'Name: accept · reopen <why>', open: 'Name: claim', done: 'Name: reopen <why>' }
 const colorOf = (name) => `hsl(${hueOf(Object.hasOwn(state?.agentIds ?? {}, name) ? state.agentIds[name] : name)} 72% 42%)`
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -343,6 +449,8 @@ const $ = (id) => document.getElementById(id)
 let state = null
 let lastSeen = 0
 let pendingSnapshot = null
+/** 'sheet': this page's own sheet. 'account': every computer of the signed-in person (the site's copy only). */
+let scope = 'sheet'
 const msgs = new Map()
 const snapshotText = (items) => items.map(({ text, status, result }) =>
   `[${{ open: 'To do', doing: 'In progress', waiting: 'Waiting', review: 'For review', done: 'Done' }[status]}] ${text}${result ? `\n  ${result}` : ''}`).join('\n')
@@ -352,6 +460,8 @@ $('json').href = machineBoard ? api : '#ax-state'
 $('rules').href = document.body.dataset.rules ?? `/d/${doc}/agents.txt`
 // The apps live beside the machine's own sheet; a browser-only copy has none.
 if (machineBoard) Object.assign($('apps'), { href: `/apps?ws=${doc}`, hidden: false })
+// The machine's sheet is one computer's; every computer's is the site's copy, signed in.
+$('everywhere').hidden = !machineBoard
 const alt = document.createElement('link')
 alt.rel = 'alternate'
 alt.type = 'text/plain'
@@ -362,24 +472,75 @@ function loadRules() {
   $('agent-rules').textContent = agentRules({ doc, url: location.href.split('#')[0], api: machineBoard ? `${location.origin}${api}` : null, card: 'TODO', state })
 }
 
-/** "3m" — when this line last changed, from the log it wrote. */
-function whenOf(id) {
-  const at = (state.log ?? []).filter((e) => e.line === id).reduce((max, e) => Math.max(max, e.at), 0)
-  if (!at) return '—'
+/** Sets an element's HTML when it differs from what this page last set there. */
+const drawnHtml = new Map()
+function put(id, html) {
+  if (drawnHtml.get(id) === html) return
+  drawnHtml.set(id, html)
+  $(id).innerHTML = html
+}
+/** Draws an element's children from their HTML, one element each: only those that differ are replaced. */
+const drawnParts = new Map()
+function putEach(id, parts) {
+  const el = $(id)
+  const was = drawnParts.get(id)
+  drawnParts.set(id, parts)
+  if (!was || was.length !== parts.length || el.children.length !== parts.length) { el.innerHTML = parts.join(''); return }
+  const kids = [...el.children]
+  parts.forEach((html, i) => { if (html !== was[i]) kids[i].outerHTML = html })
+}
+function agoOf(at) {
+  if (!at) return ''
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))
-  if (s < 60) return 'now'
-  if (s < 3600) return `${Math.round(s / 60)}m`
-  if (s < 86400) return `${Math.round(s / 3600)}h`
-  return `${Math.round(s / 86400)}d`
+  return s < 60 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`
+}
+const initialOf = (n) => (Array.from(String(n).trim())[0] ?? '?').toUpperCase()
+
+// ---- AT A GLANCE (owner 12-25: the first screen says what matters) ----
+// Four counts, each a filter: what needs the person (for review, or an agent waiting on them),
+// what is being done, what nobody has taken, what is finished. A filter folds the other rows out
+// of sight and leaves them on the page: an agent reads and fills the whole sheet all the same.
+const STATS = [
+  { id: 'needs', label: 'Needs you', hint: 'to review · waiting on you', k: 'var(--wait)' },
+  { id: 'doing', label: 'In progress', hint: 'an agent is on it', k: 'var(--seal)' },
+  { id: 'open', label: 'To do', hint: 'nobody has it yet', k: 'var(--muted)' },
+  { id: 'done', label: 'Done', hint: 'finished', k: 'var(--moss)' }
+]
+const bucketOf = (status) => (status === 'review' || status === 'waiting' ? 'needs' : status === 'doing' ? 'doing' : status === 'done' ? 'done' : 'open')
+/** How many finished tasks stay unfolded; the rest wait behind one row. */
+const DONE_SHOWN = 6
+const view = { filter: null, doneAll: false }
+function drawGlance(counts) {
+  put('glance', STATS.map((s) =>
+    `<button type="button" class="stat ${s.id}${view.filter === s.id ? ' on' : ''}${counts[s.id] ? '' : ' zero'}" data-filter="${s.id}" style="--k:${s.k}" aria-pressed="${view.filter === s.id}" title="${view.filter === s.id ? 'Show every task' : `Show only: ${s.label}`}"><b>${counts[s.id]}</b><span>${s.label}</span><small>${s.hint}</small></button>`).join(''))
+}
+$('glance').addEventListener('click', (ev) => {
+  const id = ev.target.closest('[data-filter]')?.dataset.filter
+  if (!id) return
+  view.filter = view.filter === id ? null : id
+  redraw()
+})
+function redraw() {
+  if (scope === 'account') renderAccount()
+  else if (state) render()
 }
 
-function row(l, child) {
+/** When this line last changed (ms), from the log it wrote; 0 when the log no longer holds it. */
+function atOf(id, log = state.log) {
+  return (log ?? []).filter((e) => e.line === id).reduce((max, e) => Math.max(max, e.at), 0)
+}
+/** "3m" — when this line last changed. */
+function whenOf(id) {
+  return agoOf(atOf(id)) || '—'
+}
+
+function row(l, child, off) {
   const holder = l.claim
   const who = holder
-    ? `<span class="c-who" style="--c:${colorOf(holder)}">${esc(holder)}<i class="caret" aria-hidden="true"></i></span>`
+    ? `<span class="c-who" style="--c:${colorOf(holder)}"><i class="av" data-i="${esc(initialOf(holder))}" aria-hidden="true"></i>${esc(holder)}<i class="caret" aria-hidden="true"></i></span>`
     : l.doneBy
       ? `<span class="c-who free">done · ${esc(l.doneBy)}</span>`
-      : '<span class="c-who free">open</span>'
+      : '<span class="c-who free">nobody yet</span>'
   // What the agent made in its turn rides in the result (owner 12-08: 「artifacts可以放到results里面」).
   const made = (Array.isArray(l.artifacts) ? l.artifacts : []).map((a) => {
     const name = `<span class="art-k">${a.kind === 'note' ? '✎' : '▣'}</span>${esc(a.name)}`
@@ -387,18 +548,22 @@ function row(l, child) {
       ? `<a class="art" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" title="${esc(a.url)}">${name}</a>`
       : `<span class="art" title="${a.kind === 'note' ? 'A note on the canvas' : 'A card on the canvas'}">${name}</span>`
   }).join('')
+  // What its holder asks of the person, while it waits: said on the line it waits on.
+  const asker = holder ? crewNow().find((a) => a.name === holder && a.state === 'waiting' && a.ask) : null
+  const ask = asker && l.status !== 'done' && heldBy(holder)?.id === l.id ? `<span class="r-ask" title="${esc(asker.ask)}">⚑ ${esc(asker.ask)}</span>` : ''
+  // Its result; else its note, unless its holder's own question is said in its place.
   const words = l.result
     ? `<span class="r-text" title="${esc(l.result)}">${esc(l.result)}</span>`
-    : l.note ? `<span class="r-text note" title="${esc(l.note)}">${esc(l.note)}</span>` : made ? '' : '—'
+    : l.note && !ask ? `<span class="r-text note" title="${esc(l.note)}">${esc(l.note)}</span>` : ''
   const review = l.status === 'review'
     ? `<span class="rv"><button type="button" class="rv-ok" data-accept="${l.id}">Accept</button><button type="button" class="rv-back" data-reopen="${l.id}">Reopen</button></span>`
     : ''
-  const result = `<span class="c-result${!l.result && l.note ? ' note' : ''}${!l.result && !l.note && !made ? ' empty' : ''}">${words}${made ? `<span class="arts">${made}</span>` : ''}${review}</span>`
+  const result = `<span class="c-result${!l.result && l.note ? ' note' : ''}${!words && !made && !ask && !review ? ' empty' : ''}">${ask}${words}${made ? `<span class="arts">${made}</span>` : ''}${review}</span>`
   const m = msgs.get(l.id)
   const cursors = (state.agents ? [] : cursorsOf(state.log, l.id)).map((name) =>
     `<span class="cursor-label" data-until="${state.log.find((entry) => entry.ok && entry.via !== 'cookrew' && entry.by === name && entry.line === l.id).at + 12000}" style="--cursor:${colorOf(name)}" aria-label="${esc(name)} recently acted here">↖ ${esc(name)}</span>`).join('')
   const label = esc(Array.from(`${l.id} · ${l.text}`).slice(0, 60).join(''))
-  return `<div class="row s-${l.status}${child ? ' child' : ''}" id="${l.id}" role="row" data-use-target data-use-label="${label}" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
+  return `<div class="row s-${l.status}${child ? ' child' : ''}${off ? ' off' : ''}" id="${l.id}" role="row" data-use-target data-use-label="${label}" data-line="${l.id}" data-status="${l.status}" data-claim="${esc(l.claim ?? '')}" data-lane="${esc(l.lane)}"${l.parent ? ` data-parent="${esc(l.parent)}"` : ''} style="--c:${colorOf(l.claim || l.doneBy || '')}">
     <span class="c-id"><span class="glyph" aria-hidden="true"></span>${l.id}</span>
     <span class="c-task">${esc(l.text)}${l.via === 'cookrew' ? ' <span class="auto" title="Kept by Cookrew from this agent\'s turn">AUTO</span>' : ''}${cursors}</span>
     ${who}
@@ -409,44 +574,63 @@ function row(l, child) {
   </div>`
 }
 
-function tree(tops, all) {
-  return tops.map((t) => row(t, false) + all.filter((c) => c.parent === t.id).map((c) => row(c, true)).join('')).join('')
-}
-
-function group(key, title, html, n, who = '') {
-  return `<div class="group" role="row" data-group="${key}" style="--k:${LANE[key] ?? 'var(--dim)'}">
-    <span class="dot" aria-hidden="true"></span><b>${title}</b><span class="n">${n}</span><span class="rule"></span>${who ? `<span class="who">${who}</span>` : ''}</div>
-    ${n ? html : '<div class="empty-row" role="row">Nothing here yet.</div>'}`
-}
-
 function render() {
   loadRules()
   const lines = state.lines
   const tops = lines.filter((l) => l.lane === 'work' && !l.parent)
+  const kids = (t) => lines.filter((c) => c.parent === t.id)
   const busy = (t) => t.claim || lines.some((c) => c.parent === t.id && c.claim)
-  const review = tops.filter((t) => t.status === 'review')
-  const doing = tops.filter((t) => t.status !== 'done' && t.status !== 'review' && busy(t))
-  const open = tops.filter((t) => t.status !== 'done' && t.status !== 'review' && !busy(t))
-  const done = tops.filter((t) => t.status === 'done')
+  // What needs the person, first: work up for review, and work whose holder waits on them.
+  const needs = [...tops.filter((t) => t.status === 'review'), ...tops.filter((t) => t.status === 'waiting')]
+  const doing = tops.filter((t) => bucketOf(t.status) !== 'needs' && t.status !== 'done' && busy(t))
+  const open = tops.filter((t) => bucketOf(t.status) !== 'needs' && t.status !== 'done' && !busy(t))
+  // The newest finished work first: what just ended is what the person looks for.
+  const done = tops.filter((t) => t.status === 'done').reverse()
   const test = lines.filter((l) => l.lane === 'test')
   const release = lines.filter((l) => l.lane === 'release')
-  const rows = (section) => section.reduce((n, t) => n + 1 + lines.filter((c) => c.parent === t.id).length, 0)
+
+  const counts = { needs: 0, doing: 0, open: 0, done: 0 }
+  for (const l of lines) counts[bucketOf(l.status)] += 1
+  drawGlance(counts)
+
+  // A row is folded by the count picked, and an older finished one by the fold under Done.
+  const folded = new Set(view.filter === 'done' || view.doneAll ? [] : done.slice(DONE_SHOWN).flatMap((t) => [t.id, ...kids(t).map((c) => c.id)]))
+  const off = (l) => (view.filter !== null && bucketOf(l.status) !== view.filter) || folded.has(l.id)
+  const tree = (section) => section.flatMap((t) => [[t, false], ...kids(t).map((c) => [c, true])])
+  const flat = (section) => section.map((l) => [l, false])
+  const group = (key, title, entries, who = '', more = '') => {
+    if (!entries.length) return ''
+    const shown = entries.filter(([l]) => !off(l)).length
+    // The count beside a title is the count at the top: the tasks in that state (a sub-task in another state is under its parent, and counted where its state is).
+    const n = STATS.some((x) => x.id === key) ? entries.filter(([l]) => bucketOf(l.status) === key).length : entries.length
+    return `<div class="group${shown ? '' : ' off'}" role="row" data-group="${key}" style="--k:${LANE[key] ?? 'var(--dim)'}">
+    <span class="dot" aria-hidden="true"></span><b>${title}</b><span class="n">${n}</span><span class="rule"></span>${who ? `<span class="who">${who}</span>` : ''}</div>
+    ${entries.map(([l, child]) => row(l, child, off(l))).join('')}${more}`
+  }
+  const earlier = folded.size && view.filter === null
+    ? `<button type="button" class="fold" id="fold-done" data-fold="done">Show ${done.length - DONE_SHOWN} earlier finished ${done.length - DONE_SHOWN === 1 ? 'task' : 'tasks'}</button>`
+    : view.doneAll && done.length > DONE_SHOWN && view.filter === null ? '<button type="button" class="fold" id="fold-done" data-fold="done">Show only the newest finished tasks</button>' : ''
 
   const focus = document.activeElement
   const kept = focus && focus.tagName === 'INPUT' ? { id: focus.id, value: focus.value, at: focus.selectionStart } : null
 
-  $('board').innerHTML =
-    group('doing', 'In progress', tree(doing, lines), rows(doing)) +
-    group('review', 'For review', tree(review, lines), rows(review), 'accept or reopen') +
-    group('open', 'To do', tree(open, lines), rows(open)) +
-    group('test', 'Test plan', test.map((l) => row(l, false)).join(''), test.length, '◆ test manager') +
-    group('release', 'Release plan', release.map((l) => row(l, false)).join(''), release.length, '◆ release manager') +
-    group('done', 'Done', tree(done, lines), rows(done))
+  const nothing = view.filter !== null && counts[view.filter] === 0
+    ? `<div class="blank" role="row"><b>Nothing ${{ needs: 'needs you', doing: 'is in progress', open: 'is waiting to be taken', done: 'is finished yet' }[view.filter]}.</b>Tap the count again to see every task.</div>`
+    : ''
+  $('board').innerHTML = lines.length === 0
+    ? '<div class="blank" role="row"><b>No tasks yet.</b>Write one above and press Enter, or let an agent add its own: every agent puts its task here before it starts.</div>'
+    : nothing +
+      group('needs', 'Needs you', tree(needs), 'accept or reopen · answer who waits') +
+      group('doing', 'In progress', tree(doing)) +
+      group('open', 'To do', tree(open)) +
+      group('test', 'Test plan', flat(test), '◆ test manager') +
+      group('release', 'Release plan', flat(release), '◆ release manager') +
+      group('done', 'Done', tree(done), '', earlier)
 
   $('roster').innerHTML = Object.entries(state.roster).filter(([n]) => !(state.agents ?? []).some((a) => a.name === n)).map(([n, r]) =>
     `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join('')
 
-  $('log').innerHTML = state.log.slice(0, 12).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
+  $('log').innerHTML = state.log.slice(0, 8).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
 
   const nm = msgs.get('new') ?? msgs.get('join')
   $('msg-new').textContent = nm ? `${nm.ok ? '' : `[${nm.code ?? '4xx'}] `}${nm.msg}` : ''
@@ -457,7 +641,7 @@ function render() {
   $('ax-state').textContent = JSON.stringify({
     doc, rev: state.rev, asOf: Date.now(),
     ids: { add: '#new', join: '#join', act: '#act-L<n>', msg: '#msg-L<n>', sheet: '#board', state: '#ax-state' },
-    groups: ['doing', 'open', 'test', 'release', 'done'],
+    groups: ['needs', 'doing', 'open', 'test', 'release', 'done'],
     verbs: ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume'],
     roster: state.roster, lines
   })
@@ -494,13 +678,7 @@ const RUNNING = new Set(['waiting', 'working', 'replied'])
 const narrowCrew = matchMedia('(max-width: 560px)')
 let crewAll = false
 let hotAgent = null
-const initialOf = (n) => (Array.from(String(n).trim())[0] ?? '?').toUpperCase()
 const stateOf = (id) => STATES.find((x) => x.id === id) ?? STATES[3]
-function agoOf(at) {
-  if (!at) return ''
-  const s = Math.max(0, Math.round((Date.now() - at) / 1000))
-  return s < 60 ? 'now' : s < 3600 ? `${Math.round(s / 60)}m` : s < 86400 ? `${Math.round(s / 3600)}h` : `${Math.round(s / 86400)}d`
-}
 // Which of its lines an agent's cursor sits on, by its state (owner 12-08: working shows its cursor all
 // along, needs-you and replied wait for the person to look, idle hides it): the line it works on, the line it
 // waits on, the line up for review.
@@ -513,30 +691,15 @@ function heldBy(name, agentState = null) {
   const last = (state.log ?? []).find((e) => e.by === name && e.ok && mine.some((l) => l.id === e.line))
   return mine.find((l) => l.id === last?.line) ?? mine.reduce((a, b) => (Number(b.id.slice(1)) > Number(a.id.slice(1)) ? b : a))
 }
-/** Sets an element's HTML when it differs from what this page last set there. */
-const drawnHtml = new Map()
-function put(id, html) {
-  if (drawnHtml.get(id) === html) return
-  drawnHtml.set(id, html)
-  $(id).innerHTML = html
-}
-/** Draws an element's children from their HTML, one element each: only those that differ are replaced. */
-const drawnParts = new Map()
-function putEach(id, parts) {
-  const el = $(id)
-  const was = drawnParts.get(id)
-  drawnParts.set(id, parts)
-  if (!was || was.length !== parts.length || el.children.length !== parts.length) { el.innerHTML = parts.join(''); return }
-  const kids = [...el.children]
-  parts.forEach((html, i) => { if (html !== was[i]) kids[i].outerHTML = html })
-}
 function crewNow() {
-  return Array.isArray(state?.agents) ? state.agents : []
+  return scope === 'sheet' && Array.isArray(state?.agents) ? state.agents : []
 }
 function renderCrew() {
+  if (scope !== 'sheet') return
   const crew = crewNow()
   $('crew').hidden = !crew.length
   $('bench').classList.toggle('with-crew', crew.length > 0)
+  $('crew-title').textContent = 'Agents'
   const order = (a) => STATES.findIndex((x) => x.id === a.state)
   const here = crew.filter((a) => a.state !== 'offline').sort((a, b) => order(a) - order(b))
   put('presence', here.slice(0, 7).map((a) => `<span class="pz${a.state === 'waiting' ? ' waiting' : ''}${a.state === 'replied' ? ' review' : ''}${a.state === 'idle' ? ' rest' : ''}" style="--c:${colorOf(a.name)}" data-tip="${esc(`${a.name} · ${stateOf(a.state).label}${heldBy(a.name) ? ` · ${heldBy(a.name).id}` : ''}`)}">${esc(initialOf(a.name))}</span>`).join('') +
@@ -580,7 +743,6 @@ function cursorsNow() {
     const flag = a.state === 'waiting' ? `${a.name} · needs you` : a.state === 'replied' ? `${a.name} · for review` : a.name
     if (held) out.set(a.name, { line: held.id, flag, state: a.state, acted: false })
   }
-  const known = new Set(crew.map((a) => a.name))
   const now = Date.now()
   const seen = new Set()
   for (const e of state.log) {
@@ -598,7 +760,7 @@ function keep(el, name, value) {
 }
 function placeCursors() {
   const layer = $('cursors')
-  if (!state || !crewNow().length) { layer.innerHTML = ''; return }
+  if (scope !== 'sheet' || !state || !crewNow().length) { layer.innerHTML = ''; return }
   const base = $('sheet').getBoundingClientRect()
   const want = cursorsNow()
   for (const el of [...layer.children]) if (!want.has(el.dataset.n)) el.remove()
@@ -607,7 +769,8 @@ function placeCursors() {
   const places = [...want].map(([name, c]) => {
     const row = $(c.line)
     const input = $(`act-${c.line}`)
-    const shown = row && input && row.getClientRects().length > 0
+    // A row folded out of sight has no place for a cursor.
+    const shown = row && input && !row.classList.contains('off') && row.getClientRects().length > 0
     return { name, c, r: shown ? row.getBoundingClientRect() : null, i: shown ? input.getBoundingClientRect() : null }
   })
   for (const { name, c, r, i } of places) {
@@ -624,13 +787,28 @@ function placeCursors() {
     const flag = cr.querySelector('.flag')
     if (flag.textContent !== c.flag) flag.textContent = c.flag
     // Working: a steady caret. Needs you and for review: it blinks, waiting for the person.
-    keep(cr, 'class', `cr${c.state === 'waiting' ? ' waiting idle' : c.state === 'replied' ? ' review idle' : ' live'}${hotAgent === name ? ' hot' : ''}`)
+    // Its flag opens toward the side of the sheet that has the room for it.
+    keep(cr, 'class', `cr${c.state === 'waiting' ? ' waiting idle' : c.state === 'replied' ? ' review idle' : ' live'}${i.left - base.left < base.width / 2 ? ' lf' : ''}${hotAgent === name ? ' hot' : ''}`)
     keep(ln, 'class', `ln${hotAgent === name ? ' hot' : ''}`)
   }
   layer.classList.toggle('dim', Boolean(hotAgent && want.has(hotAgent)))
 }
+
+/** One command on this page's own sheet: the machine's over HTTP, the browser's copy in its storage. */
+async function sendOp(operation) {
+  return machineBoard
+    ? (await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(operation) })).json()
+    : updateLocal(operation)
+}
+function say(key, out) {
+  msgs.set(key, out)
+  setTimeout(() => { if (msgs.get(key) === out) { msgs.delete(key); if (scope === 'sheet' && state) render() } }, 9000)
+}
+
 // FOR REVIEW: the person looks, then accepts (done in the holder's name) or sends it back with why.
 $('board').addEventListener('click', async (ev) => {
+  if (scope === 'account') return void accountClick(ev)
+  if (ev.target.closest('[data-fold]')) { view.doneAll = !view.doneAll; return render() }
   const ok = ev.target.closest('[data-accept]')
   const back = ev.target.closest('[data-reopen]')
   if (back) {
@@ -643,11 +821,7 @@ $('board').addEventListener('click', async (ev) => {
   if (!ok) return
   const operation = { input: ok.dataset.accept, value: 'You: accept' }
   try {
-    const out = machineBoard
-      ? await (await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(operation) })).json()
-      : await updateLocal(operation)
-    msgs.set(operation.input, out)
-    setTimeout(() => { if (msgs.get(operation.input) === out) { msgs.delete(operation.input); if (state) render() } }, 9000)
+    say(operation.input, await sendOp(operation))
   } catch {
     msgs.set(operation.input, { ok: false, code: 0, msg: 'Not saved: the sheet is unreachable.' })
   }
@@ -655,13 +829,14 @@ $('board').addEventListener('click', async (ev) => {
 })
 $('facets').addEventListener('click', (ev) => {
   const b = ev.target.closest('.facet')
-  if (!b) return
+  if (!b || scope !== 'sheet') return
   crewFilter[b.dataset.f] = crewFilter[b.dataset.f] === b.dataset.v ? null : b.dataset.v
   renderCrew()
 })
 $('crew-all').addEventListener('click', () => { crewAll = !crewAll; renderCrew() })
 narrowCrew.addEventListener('change', () => { if (state) renderCrew() })
 $('crew-list').addEventListener('mouseover', (ev) => {
+  if (scope !== 'sheet') return
   const name = ev.target.closest('.ag')?.dataset.agent ?? null
   if (name === hotAgent) return
   hotAgent = name
@@ -670,19 +845,23 @@ $('crew-list').addEventListener('mouseover', (ev) => {
 })
 $('crew-list').addEventListener('mouseleave', () => { hotAgent = null; for (const el of document.querySelectorAll('.ag.hot')) el.classList.remove('hot'); placeCursors() })
 $('crew-list').addEventListener('click', (ev) => {
+  if (scope === 'account') return void accountCrewClick(ev)
   const id = ev.target.closest('.holds')?.dataset.line
   const row = id && $(id)
   if (!row) return
-  row.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash')
+  // The line may be folded away by a count: the person asked for it, so every task shows again.
+  if (row.classList.contains('off')) { view.filter = null; view.doneAll = true; render() }
+  const shown = $(id)
+  shown.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  shown.classList.remove('flash'); void shown.offsetWidth; shown.classList.add('flash')
 })
 new ResizeObserver(() => placeCursors()).observe($('sheet'))
 addEventListener('resize', placeCursors)
 // A cursor that acted comes back to its line; "3m" ages.
-setInterval(() => { if (state && crewNow().length) { placeCursors(); renderCrew() } }, 2000)
+setInterval(() => { if (scope === 'sheet' && state && crewNow().length) { placeCursors(); renderCrew() } }, 2000)
 // The rows' "3m" ages too, with no redraw of the sheet.
 setInterval(() => {
-  if (!state) return
+  if (scope !== 'sheet' || !state) return
   for (const row of $('board').querySelectorAll('.row[data-line]')) {
     const when = row.querySelector('.c-when')
     const said = whenOf(row.dataset.line)
@@ -700,37 +879,43 @@ function flashLast() {
   el.classList.add('flash')
 }
 
+/** "Name: …", as the board's grammar reads the head of a command (board.mjs · splitCommand). */
+const NAMED = /^\s*[^:：\n]{1,32}?\s*[:：]/
 document.addEventListener('change', async (ev) => {
   const el = ev.target
   if (!(el instanceof HTMLInputElement) || !el.dataset.input) return
-  const value = el.value
-  if (!value.trim()) return
+  // On the account's list the box is the person's alone, sent with Enter or Send (compose below).
+  if (scope === 'account') return
+  const typed = el.value
+  if (!typed.trim()) return
+  // A PERSON JUST WRITES THE TASK. An agent names itself ("Atlas: fix the sort"); words with no
+  // name are the person's own, added as a to-do nobody holds yet (board.mjs · owner).
+  const own = el.dataset.input === 'new' && !NAMED.test(typed)
+  const value = own ? `You: ${typed.trim()}` : typed
   el.value = ''
   el.blur()
   try {
-    const operation = { input: el.dataset.input, value }
-    const out = machineBoard
-      ? await (await fetch(`${api}/op`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify(operation) })).json()
-      : await updateLocal(operation)
-    msgs.set(el.dataset.input, out)
-    setTimeout(() => { if (msgs.get(el.dataset.input) === out) { msgs.delete(el.dataset.input); if (state) render() } }, 9000)
+    const operation = { input: el.dataset.input, value, ...(own ? { owner: true } : {}) }
+    say(el.dataset.input, await sendOp(operation))
   } catch {
-    el.value = value
+    el.value = typed
     msgs.set(el.dataset.input, { ok: false, code: 0, msg: machineBoard ? 'Not saved: the local sheet is unreachable.' : 'Not saved: this browser refused local storage.' })
   }
   if (state) render()
 })
 
 /**
- * What the rows are drawn from: the sheet's revision (every op makes a new one), and who the crew
- * is. A crew that only moved on (its state, its latest output) draws the crew and its cursors, not
- * every row: running agents change every read, and redrawing the sheet for each took a core.
+ * What the rows are drawn from: the sheet's revision (every op makes a new one), who the crew
+ * is, and what each waits on (said on its line). A crew that only moved on (its latest output)
+ * draws the crew and its cursors, not every row: running agents change every read, and redrawing
+ * the sheet for each took a core.
  */
-const sheetKey = (s) => JSON.stringify([s.rev, s.agentIds ?? null, (s.agents ?? []).map((a) => a.name)])
+const sheetKey = (s) => JSON.stringify([s.rev, s.agentIds ?? null, (s.agents ?? []).map((a) => [a.name, a.state === 'waiting' ? a.ask : null])])
 function take(next) {
   const same = state !== null && sheetKey(state) === sheetKey(next)
   state = next
   if (!lastSeen && state.last) lastSeen = state.last.at
+  if (scope !== 'sheet') return
   if (!same) return render()
   renderCrew()
   placeCursors()
@@ -741,7 +926,7 @@ function connect() {
   // Over the phone's line the stream comes one answer at a time and reopens every couple of
   // seconds (loopback-forward.ts · sseCut): only a stream still shut after a while is "reconnecting".
   let shut = 0
-  es.onopen = () => { clearTimeout(shut); $('live').textContent = 'Local · live'; $('live').className = 'live on' }
+  es.onopen = () => { clearTimeout(shut); $('live').textContent = 'This computer · live'; $('live').className = 'live on' }
   // The account's skin changed in Cookrew: this page wears it at once, no reload (server.mjs · watchSkin).
   es.addEventListener('skin', (m) => {
     try { const skin = JSON.parse(m.data); if (typeof skin === 'string') document.documentElement.dataset.skin = skin } catch {}
@@ -751,7 +936,7 @@ function connect() {
   es.addEventListener('crew', (m) => { if (state) take({ ...state, ...JSON.parse(m.data) }) })
   es.onerror = () => {
     clearTimeout(shut)
-    shut = setTimeout(() => { $('live').textContent = 'Local · reconnecting'; $('live').className = 'live' }, 5000)
+    shut = setTimeout(() => { $('live').textContent = 'This computer · reconnecting'; $('live').className = 'live' }, 5000)
   }
 }
 
@@ -772,6 +957,7 @@ async function updateLocal(operation) {
 
 if (machineBoard) connect()
 else {
+  $('live').textContent = 'This browser'
   try { state = readLocal() } catch {
     state = emptyDoc()
     $('local-note').textContent = 'This browser could not read local storage.'
@@ -779,9 +965,488 @@ else {
   render()
   addEventListener('storage', (event) => {
     if (event.key !== localKey) return
-    try { state = readLocal(); render() } catch {}
+    try { state = readLocal(); if (scope === 'sheet') render() } catch {}
   })
 }
+
+// ---- EVERY COMPUTER OF THE ACCOUNT (owner 12-25: 「单账号多设备下显示所有agents的任务，并支持跨设备调度」) ----
+// The site's copy, signed in (shared/app-access.ts): the person signs in at the auth host and
+// allows coboard there; the code that comes back in the fragment is spent for a token kept in
+// this tab alone. With it the page asks the registry's edge who the person's computers are, and
+// each computer for its own sheets, carried over the relay and kept nowhere on the way. One list
+// of every agent's task on every computer; and a task handed to an agent on any of them: the
+// computer adds the line, gives it to the agent, and sends the agent the words.
+const sessionKey = 'cookrew.app.note.session'
+const pkceKey = 'cookrew.app.note.pkce'
+const scopeKey = 'cookrew.app.note.scope'
+const targetKey = 'cookrew.app.note.target'
+const POLL_MS = 3000
+const acct = { session: null, machines: null, boards: new Map(), machine: null, agent: null, reopening: null, said: new Map(), note: null, doneAll: false, error: null }
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+const hue = (id) => `hsl(${hueOf(id || '?')} 72% 42%)`
+
+function loadSession() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
+    return kept && typeof kept.token === 'string' && kept.exp > Date.now() + 5000 ? kept : null
+  } catch { return null }
+}
+/**
+ * Is app sign-in there at all? A registry from before it answers this page's question with no
+ * leave to read the answer, which a browser reports as a failure; one that has it answers (a
+ * refusal of the empty code, which is an answer). Asked first, so nobody is sent to a dead address.
+ */
+async function signInOffered() {
+  try {
+    await fetch(`${AUTH}/apps/token`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, code: '', verifier: '' }) })
+    return true
+  } catch { return false }
+}
+async function signIn() {
+  if (!(await signInOffered())) {
+    $('local-note').textContent = 'Signing in to coboard is not available from Cookrew just now. This browser keeps its own sheet as before; try again later.'
+    return
+  }
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)))
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  const state = b64u(crypto.getRandomValues(new Uint8Array(18)))
+  sessionStorage.setItem(pkceKey, JSON.stringify({ verifier, state }))
+  location.assign(`${AUTH}/apps/authorize?app=${APP}&code_challenge=${challenge}&state=${state}`)
+}
+function signOut(why = null) {
+  sessionStorage.removeItem(sessionKey)
+  Object.assign(acct, { session: null, machines: null, boards: new Map(), machine: null, agent: null, note: why })
+  setScope('sheet')
+}
+/** The way back from the auth host: `#code=…&state=…`, or `#error=access_denied&state=…`. */
+async function comeBack() {
+  const params = new URLSearchParams(location.hash.slice(1))
+  if (!params.has('state') || (!params.has('code') && !params.has('error'))) return
+  // Off the address bar before anything else: a code is spent once, and is nobody's to copy.
+  history.replaceState(null, '', location.pathname)
+  let kept = null
+  try { kept = JSON.parse(sessionStorage.getItem(pkceKey) ?? 'null') } catch {}
+  sessionStorage.removeItem(pkceKey)
+  if (!kept || kept.state !== params.get('state')) { acct.note = 'Sign-in could not finish: it was not started from this tab. Press Sign in again.'; return }
+  if (params.has('error')) { acct.note = 'Not signed in: coboard was not allowed. This browser still keeps its own sheet.'; return }
+  try {
+    const res = await fetch(`${AUTH}/apps/token`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, code: params.get('code'), verifier: kept.verifier }) })
+    if (!res.ok) throw new Error()
+    const body = await res.json()
+    acct.session = { token: body.access_token, exp: Date.now() + body.expires_in * 1000, username: body.username }
+    sessionStorage.setItem(sessionKey, JSON.stringify(acct.session))
+    sessionStorage.setItem(scopeKey, 'account')
+  } catch { acct.note = 'Sign-in could not finish. Press Sign in again.' }
+}
+/** One call to the app's resource at the registry's edge. A 401 is a sign-in that ended. */
+async function edge(path, init = {}) {
+  const res = await fetch(`${API}/v2/apps/${APP}${path}`, { ...init, redirect: 'error', headers: { authorization: `Bearer ${acct.session.token}`, ...(init.body ? { 'content-type': 'application/json' } : {}) } })
+  // The edge's own 401 is a sign-in that ended. A computer's 401, carried back, is that computer's
+  // word about itself (an older Cookrew, or another account's): the person stays signed in.
+  if (res.status === 401) {
+    let body = {}
+    try { body = await res.clone().json() } catch {}
+    if (body.at === 'edge') {
+      signOut('Your sign-in ended. Sign in again to see your computers.')
+      throw new Error('signed out')
+    }
+  }
+  return res
+}
+async function pollMachines() {
+  const res = await edge('')
+  if (!res.ok) throw new Error(String(res.status))
+  const body = await res.json()
+  acct.machines = Array.isArray(body.machines) ? body.machines : []
+  for (const id of [...acct.boards.keys()]) if (!acct.machines.some((m) => m.id === id)) acct.boards.delete(id)
+}
+async function pollBoard(m) {
+  const had = acct.boards.get(m.id)
+  try {
+    const res = await edge(`/m/${m.id}/board${had?.tag ? `?known=${had.tag}` : ''}`)
+    if (!res.ok) return void acct.boards.set(m.id, { ...(had ?? {}), tag: null, error: res.status })
+    const body = await res.json()
+    acct.boards.set(m.id, body.same ? { ...had, error: null, at: Date.now() } : { ...body, error: null, at: Date.now() })
+  } catch (error) {
+    if (error.message === 'signed out') throw error
+    acct.boards.set(m.id, { ...(had ?? {}), tag: null, error: 0 })
+  }
+}
+let polling = false
+let ticks = 0
+async function poll(force = false) {
+  if (polling || scope !== 'account' || !acct.session || (!force && document.hidden)) return
+  polling = true
+  try {
+    if (force || acct.machines === null || ticks % 5 === 0) await pollMachines()
+    ticks += 1
+    await Promise.all(acct.machines.filter((m) => m.online).map(pollBoard))
+    acct.error = null
+  } catch (error) {
+    if (error.message !== 'signed out') acct.error = 'Cookrew could not be reached just now. Trying again.'
+  }
+  polling = false
+  // Drawn again only when something changed: a picker held open is not shut every three seconds.
+  const key = JSON.stringify([(acct.machines ?? []).map((m) => [m.id, m.name, m.online, m.online ? 0 : m.lastSeenAt]), [...acct.boards].map(([id, b]) => [id, b.tag, b.error]), acct.error])
+  if (scope === 'account' && (force || key !== polledKey)) {
+    polledKey = key
+    renderAccount()
+  }
+}
+let polledKey = ''
+setInterval(() => void poll(), POLL_MS)
+// "3m" ages, when nobody is in the middle of choosing or typing in the list.
+setInterval(() => { if (scope === 'account' && !document.hidden && !$('board').contains(document.activeElement)) renderAccount() }, 60_000)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void poll(true) })
+
+/** Every task of every computer, each with where it is. */
+function accountTasks() {
+  const out = []
+  for (const m of acct.machines ?? []) {
+    for (const w of acct.boards.get(m.id)?.workspaces ?? []) {
+      for (const l of w.lines) out.push({ m, w, l, key: `${m.id}/${w.doc}/${l.id}` })
+    }
+  }
+  return out
+}
+/** Every agent of every computer: where it is, and its card's id there (what a task is sent to). */
+function accountAgents() {
+  const out = []
+  for (const m of acct.machines ?? []) {
+    for (const w of acct.boards.get(m.id)?.workspaces ?? []) {
+      for (const a of w.agents ?? []) out.push({ m, w, a, id: w.agentIds?.[a.name] ?? null, key: `${m.id}/${w.doc}/${a.name}` })
+    }
+  }
+  return out
+}
+const ORDER = ['waiting', 'working', 'replied', 'idle', 'offline']
+/** The agents a task can be given to, as the options of a picker, by computer and workspace. */
+function agentOptions(chosen = '') {
+  const agents = accountAgents().filter((x) => x.id && x.a.state !== 'offline')
+  const places = new Map()
+  for (const x of agents) {
+    const label = `${x.m.name} · ${x.w.name}`
+    places.set(label, [...(places.get(label) ?? []), x])
+  }
+  return [...places].map(([label, list]) =>
+    `<optgroup label="${esc(label)}">${list.sort((a, b) => ORDER.indexOf(a.a.state) - ORDER.indexOf(b.a.state)).map((x) => {
+      const value = `agent|${x.m.id}|${x.w.doc}|${x.id}`
+      return `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(x.a.name)} · ${esc(stateOf(x.a.state).label.toLowerCase())}</option>`
+    }).join('')}</optgroup>`).join('')
+}
+function drawTarget() {
+  const chosen = $('target').value || sessionStorage.getItem(targetKey) || ''
+  const todo = (acct.machines ?? []).flatMap((m) => (acct.boards.get(m.id)?.workspaces ?? []).map((w) => {
+    const value = `todo|${m.id}|${w.doc}`
+    return `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${esc(m.name)} · ${esc(w.name)}</option>`
+  }))
+  put('target', `<option value="">Give it to…</option>${agentOptions(chosen)}${todo.length ? `<optgroup label="Leave it as a to-do on">${todo.join('')}</optgroup>` : ''}`)
+}
+const whereOf = (t) => `${t.m.name} · ${t.w.name}`
+
+function taskRow(t) {
+  const { m, w, l, key } = t
+  const agent = l.claim ? (w.agents ?? []).find((a) => a.name === l.claim) : null
+  const c = hue(w.agentIds?.[l.claim ?? l.doneBy ?? ''] ?? l.claim ?? l.doneBy ?? '')
+  const st = agent ? stateOf(agent.state) : null
+  const who = l.claim
+    ? `<span class="who"><i class="av" style="--c:${c}" aria-hidden="true">${esc(initialOf(l.claim))}</i>${esc(l.claim)}</span>${st ? `<span class="st" style="--k:${st.k}">${st.label}</span>` : ''}`
+    : l.doneBy ? `<span>done by ${esc(l.doneBy)}</span>` : '<span>nobody yet</span>'
+  const at = atOf(l.id, w.log)
+  // What it asks is said once: on the line it waits on, else on the newest it holds.
+  const mine = agent?.state === 'waiting' && agent.ask ? w.lines.filter((x) => x.claim === l.claim && x.status !== 'done') : []
+  const asked = mine.find((x) => x.status === 'waiting') ?? mine.at(-1)
+  const ask = asked?.id === l.id ? agent.ask : null
+  const note = ask ? `⚑ ${ask}` : l.result ?? l.note ?? ''
+  let act = ''
+  if (l.status === 'review') {
+    act = acct.reopening === key
+      ? `<input class="why" id="why" data-why="${esc(key)}" placeholder="Why? Then Enter" aria-label="Why it goes back" autocomplete="off"><button type="button" class="btn" data-cancel="1">Cancel</button>`
+      : `<button type="button" class="btn ok" data-do="accept" data-key="${esc(key)}">Accept</button><button type="button" class="btn" data-do="reopen" data-key="${esc(key)}">Reopen</button>`
+  } else if (l.status === 'open' && !l.claim) {
+    act = `<select class="pick" data-give="${esc(key)}" aria-label="Give this task to an agent"><option value="">Give to…</option>${agentOptions()}</select>`
+  }
+  const said = acct.said.get(key)
+  return `<div class="task s-${esc(l.status)}" role="row" data-key="${esc(key)}" style="--c:${c}">
+    <span class="glyph" aria-hidden="true"></span>
+    <span class="t-title">${esc(l.text)}</span>
+    <span class="t-act">${act}</span>
+    <span class="t-meta">${who}<span class="tagc dev${m.online ? '' : ' down'}">${esc(m.name)}</span><span class="tagc">${esc(w.name)}</span><span>${esc(l.id)}${at ? ` · ${agoOf(at)}` : ''}</span></span>
+    <span class="t-note${ask ? ' ask' : ''}">${esc(note)}</span>
+    <span class="t-msg${said && !said.ok ? ' bad' : ''}" role="status">${said ? esc(said.msg) : ''}</span>
+  </div>`
+}
+
+function renderAccount() {
+  if (scope !== 'account') return
+  const signed = acct.session
+  $('live').textContent = signed ? `@${signed.username}` : 'Not signed in'
+  $('live').className = `live${signed && !acct.error ? ' on' : ''}`
+  if (!signed) return
+  const machines = acct.machines
+  const all = accountTasks()
+  const inPlace = all.filter((t) => (!acct.machine || t.m.id === acct.machine) && (!acct.agent || `${t.m.id}/${t.w.doc}/${t.l.claim ?? t.l.doneBy ?? ''}` === acct.agent))
+  const counts = { needs: 0, doing: 0, open: 0, done: 0 }
+  for (const t of inPlace) counts[bucketOf(t.l.status)] += 1
+  // What a computer no longer sends is counted there all the same (app-board-remote.ts · DONE_KEPT).
+  if (!acct.agent) for (const m of machines ?? []) if (!acct.machine || m.id === acct.machine) for (const w of acct.boards.get(m.id)?.workspaces ?? []) counts.done += Math.max(0, (w.doneCount ?? 0) - w.lines.filter((l) => l.status === 'done').length)
+  drawGlance(counts)
+
+  const online = (machines ?? []).filter((m) => m.online).length
+  $('docname').textContent = machines === null ? 'finding your computers…' : `${machines.length} ${machines.length === 1 ? 'computer' : 'computers'} · ${online} online`
+  put('chips', (machines ?? []).length > 1
+    ? `<button type="button" class="chip${acct.machine ? '' : ' on'}" data-machine="">All computers</button>` + machines.map((m) => {
+      const n = all.filter((t) => t.m.id === m.id && t.l.status !== 'done').length
+      return `<button type="button" class="chip${m.online ? ' up' : ''}${acct.machine === m.id ? ' on' : ''}" data-machine="${esc(m.id)}" title="${m.online ? 'Online' : m.lastSeenAt ? `Last seen ${agoOf(m.lastSeenAt)} ago` : 'Offline'}"><i></i>${esc(m.name)}<small>${m.online ? n : 'offline'}</small></button>`
+    }).join('')
+    : '')
+  $('chips').hidden = (machines ?? []).length < 2
+  drawTarget()
+  $('local-note').textContent = acct.error ?? acct.note ?? `Signed in as @${signed.username}. Tasks are read live from your own computers through Cookrew's relay; none is kept on Cookrew's servers.`
+
+  const focus = document.activeElement
+  const kept = focus && (focus.id === 'why') ? { value: focus.value, at: focus.selectionStart } : null
+  const byNew = (a, b) => atOf(b.l.id, b.w.log) - atOf(a.l.id, a.w.log) || Number(b.l.id.slice(1)) - Number(a.l.id.slice(1))
+  const shown = view.filter ? inPlace.filter((t) => bucketOf(t.l.status) === view.filter) : inPlace
+  const part = (bucket) => shown.filter((t) => bucketOf(t.l.status) === bucket).sort(byNew)
+  const group = (key, title, list, more = '') => (list.length || more
+    ? `<div class="group" role="row" data-group="${key}" style="--k:${LANE[key]}"><span class="dot" aria-hidden="true"></span><b>${title}</b><span class="n">${list.length}</span></div>${list.map(taskRow).join('')}${more}`
+    : '')
+  const done = part('done')
+  const doneShown = view.filter === 'done' || acct.doneAll ? done : done.slice(0, DONE_SHOWN)
+  const foldDone = done.length > DONE_SHOWN && view.filter !== 'done'
+    ? `<button type="button" class="fold" data-fold="done">${acct.doneAll ? 'Show only the newest finished tasks' : `Show ${done.length - DONE_SHOWN} more finished tasks`}</button>` : ''
+  const problems = (machines ?? []).flatMap((m) => {
+    const b = acct.boards.get(m.id)
+    if (!m.online || !b || b.error === null || b.error === undefined) return []
+    return [`<div class="empty-row" role="row">${esc(m.name)}: ${b.error === 404 || b.error === 401 ? 'update Cookrew on it to see its tasks here.' : b.error === 503 ? 'it went offline.' : 'it did not answer just now.'}</div>`]
+  }).join('')
+  let body
+  if (machines === null) body = '<div class="blank" role="row"><b>Finding your computers…</b></div>'
+  else if (machines.length === 0) body = '<div class="blank" role="row"><b>No computer is signed in to this account yet.</b>Open Cookrew on a computer and sign in there: its agents and their tasks show here.</div>'
+  else if (online === 0) body = '<div class="blank" role="row"><b>None of your computers is online.</b>Their tasks show here while Cookrew runs on them.</div>'
+  else if (shown.length === 0) body = `<div class="blank" role="row"><b>${view.filter || acct.machine || acct.agent ? 'Nothing here.' : 'No tasks yet.'}</b>${view.filter || acct.machine || acct.agent ? 'Clear the filter to see every task.' : 'Write a task above, pick an agent on any computer, and press Send.'}</div>`
+  else {
+    body = group('needs', 'Needs you', part('needs')) + group('doing', 'In progress', part('doing')) + group('open', 'To do', part('open')) + group('done', 'Done', doneShown, foldDone)
+  }
+  $('board').innerHTML = problems + body
+  if (kept && $('why')) {
+    const el = $('why')
+    el.value = kept.value
+    el.focus()
+    try { el.setSelectionRange(kept.at, kept.at) } catch {}
+  }
+  renderAccountCrew()
+  const sm = acct.said.get('new')
+  $('msg-new').textContent = sm ? sm.msg : ''
+  $('msg-new').className = `msg${sm && !sm.ok ? ' bad' : ''}`
+  $('rev').textContent = `${all.length} tasks`
+  $('count').textContent = `${accountAgents().length} agents on ${(machines ?? []).length} computers`
+  $('ax-state').textContent = JSON.stringify({
+    scope: 'account', asOf: Date.now(), username: signed.username,
+    machines: (machines ?? []).map((m) => ({ id: m.id, name: m.name, online: m.online, workspaces: (acct.boards.get(m.id)?.workspaces ?? []).map((w) => ({ doc: w.doc, name: w.name, lines: w.lines, agents: w.agents })) }))
+  })
+}
+
+/** The account's agents, by computer: each one's state, what it holds, what it says. Picking one shows its tasks. */
+function renderAccountCrew() {
+  const agents = accountAgents()
+  const machines = acct.machines ?? []
+  $('crew').hidden = machines.length === 0
+  $('bench').classList.toggle('with-crew', machines.length > 0)
+  $('crew-title').textContent = 'Agents'
+  $('crew-all').hidden = true
+  put('facets', '')
+  put('presence', '')
+  $('crew-count').textContent = `${agents.filter((x) => x.a.state !== 'offline').length} running`
+  putEach('crew-list', machines.flatMap((m) => {
+    const mine = agents.filter((x) => x.m.id === m.id).sort((a, b) => ORDER.indexOf(a.a.state) - ORDER.indexOf(b.a.state))
+    const head = `<div class="cgrp devh${m.online ? '' : ' down'}"><span class="dot"></span>${esc(m.name)}<small>${m.online ? `${mine.length} ${mine.length === 1 ? 'agent' : 'agents'}` : m.lastSeenAt ? `offline · seen ${agoOf(m.lastSeenAt)} ago` : 'offline'}</small></div>`
+    return [head, ...mine.map((x) => {
+      const st = stateOf(x.a.state)
+      const held = x.w.lines.filter((l) => l.claim === x.a.name && l.status !== 'done').at(-1)
+      return `<div class="ag pickable s-${esc(x.a.state)}${acct.agent === x.key ? ' on' : ''}" data-pick="${esc(x.key)}" style="--k:${st.k};--c:${hue(x.id ?? x.a.name)}" title="Show only ${esc(x.a.name)}'s tasks">
+        <span class="face" aria-hidden="true">${esc(initialOf(x.a.name))}</span>
+        <div>
+          <div class="nm">${esc(x.a.name)}<span class="tg">${esc(x.a.harness)}</span>${x.a.orch ? '<span class="tg orch">Orch</span>' : ''}${x.a.role ? `<span class="tg">${esc(x.a.role)}</span>` : ''}</div>
+          <div class="meta"><b>${st.label}</b> · ${esc(x.w.name)}${x.a.since ? ` · ${agoOf(x.a.since)}` : ''}</div>
+          ${held ? `<div class="holds"><b>${esc(held.id)}</b><span>${esc(held.text)}</span></div>` : ''}
+          ${x.a.ask ? `<div class="ask">⚑ ${esc(x.a.ask)}</div>` : x.a.tail ? `<div class="tail" title="${esc(x.a.tail)}">${esc(x.a.tail)}</div>` : ''}
+        </div>
+      </div>`
+    })]
+  }))
+}
+function accountCrewClick(ev) {
+  const key = ev.target.closest('[data-pick]')?.dataset.pick
+  if (!key) return
+  acct.agent = acct.agent === key ? null : key
+  renderAccount()
+}
+$('chips').addEventListener('click', (ev) => {
+  const chip = ev.target.closest('[data-machine]')
+  if (!chip) return
+  acct.machine = chip.dataset.machine || null
+  acct.agent = null
+  renderAccount()
+})
+
+function tell(key, ok, msg) {
+  const out = { ok, msg }
+  acct.said.set(key, out)
+  setTimeout(() => { if (acct.said.get(key) === out) { acct.said.delete(key); if (scope === 'account') renderAccount() } }, 9000)
+  if (scope === 'account') renderAccount()
+}
+const post = (machine, route, body) => edge(`/m/${machine}/${route}`, { method: 'POST', body: JSON.stringify(body) })
+async function answerOf(res) {
+  try { return await res.json() } catch { return {} }
+}
+/** One board command as the person, on one computer's sheet. */
+async function boardOp(t, command) {
+  const res = await post(t.m.id, 'op', { doc: t.w.doc, input: t.l.id, command })
+  const body = await answerOf(res)
+  return { ok: res.ok && body.ok !== false, msg: body.msg ?? body.message ?? (res.ok ? 'Done.' : `Not done (${res.status}).`) }
+}
+/** Hand a task to an agent: on its own sheet when `line` is given, else as a new line there. */
+async function dispatch(target, text, line = null) {
+  const res = await post(target.m, 'dispatch', { doc: target.doc, agent: target.agent, ...(line ? { line } : { text }) })
+  const body = await answerOf(res)
+  return { ok: res.status === 202, body, msg: res.status === 202 ? `Sent to ${body.agent} as ${body.line}${body.queued ? ': it takes it when its turn ends' : ''}.` : body.message ?? `Not sent (${res.status}).` }
+}
+const readTarget = (value) => {
+  const [kind, m, doc, agent] = String(value).split('|')
+  return kind === 'agent' || kind === 'todo' ? { kind, m, doc, agent: agent ?? null } : null
+}
+const findTask = (key) => accountTasks().find((t) => t.key === key) ?? null
+
+async function accountClick(ev) {
+  if (ev.target.closest('[data-fold]')) { acct.doneAll = !acct.doneAll; return renderAccount() }
+  if (ev.target.closest('[data-cancel]')) { acct.reopening = null; return renderAccount() }
+  const button = ev.target.closest('[data-do]')
+  if (!button) return
+  const t = findTask(button.dataset.key)
+  if (!t) return
+  if (button.dataset.do === 'reopen') {
+    acct.reopening = t.key
+    renderAccount()
+    return $('why')?.focus()
+  }
+  button.disabled = true
+  try {
+    const out = await boardOp(t, 'accept')
+    tell(t.key, out.ok, out.ok ? 'Accepted.' : out.msg)
+  } catch { tell(t.key, false, 'Not done: that computer could not be reached.') }
+  void poll(true)
+}
+$('board').addEventListener('keydown', async (ev) => {
+  if (scope !== 'account' || ev.key !== 'Enter' || !ev.target.dataset?.why) return
+  const t = findTask(ev.target.dataset.why)
+  const why = ev.target.value.trim()
+  if (!t || !why) return
+  acct.reopening = null
+  try {
+    const out = await boardOp(t, `reopen ${why}`)
+    tell(t.key, out.ok, out.ok ? `Sent back to ${t.l.claim ?? 'its agent'}.` : out.msg)
+  } catch { tell(t.key, false, 'Not done: that computer could not be reached.') }
+  void poll(true)
+})
+// A to-do given to an agent: on its own sheet it is that line; on another computer it is sent
+// there as a new line, and the one here is closed saying where it went.
+$('board').addEventListener('change', async (ev) => {
+  const pick = ev.target.closest?.('[data-give]')
+  if (scope !== 'account' || !pick || !pick.value) return
+  const t = findTask(pick.dataset.give)
+  const target = readTarget(pick.value)
+  if (!t || !target) return
+  pick.disabled = true
+  try {
+    const here = target.m === t.m.id && target.doc === t.w.doc
+    const out = await dispatch(target, t.l.text, here ? t.l.id : null)
+    if (out.ok && !here) {
+      const to = accountAgents().find((x) => x.m.id === target.m && x.w.doc === target.doc && x.id === target.agent)
+      await boardOp(t, 'claim')
+      await boardOp(t, `done moved to ${to ? `${to.a.name} on ${to.m.name}` : 'another computer'}`)
+    }
+    tell(t.key, out.ok, out.msg)
+  } catch { tell(t.key, false, 'Not sent: that computer could not be reached.') }
+  void poll(true)
+})
+
+/** The box at the top, on the account's list: a task for an agent on any computer, or a to-do left on one. */
+async function compose() {
+  const text = $('new').value.trim()
+  const target = readTarget($('target').value)
+  if (!text) return $('new').focus()
+  if (!target) return tell('new', false, 'Choose who gets it: an agent on one of your computers, or a to-do list.')
+  sessionStorage.setItem(targetKey, $('target').value)
+  $('send').disabled = true
+  try {
+    if (target.kind === 'agent') {
+      const out = await dispatch(target, text)
+      if (out.ok) $('new').value = ''
+      tell('new', out.ok, out.msg)
+    } else {
+      const res = await post(target.m, 'op', { doc: target.doc, input: 'new', command: text })
+      const body = await answerOf(res)
+      const ok = res.ok && body.ok !== false
+      if (ok) $('new').value = ''
+      tell('new', ok, ok ? `Added as ${body.line ?? 'a to-do'}.` : body.msg ?? body.message ?? `Not added (${res.status}).`)
+    }
+  } catch { tell('new', false, 'Not sent: that computer could not be reached.') }
+  $('send').disabled = false
+  void poll(true)
+}
+$('send').addEventListener('click', () => void compose())
+$('new').addEventListener('keydown', (ev) => { if (scope === 'account' && ev.key === 'Enter') { ev.preventDefault(); void compose() } })
+
+/** Which list the page shows, and the head and the box that go with it. */
+function setScope(next) {
+  scope = next === 'account' && acct.session ? 'account' : 'sheet'
+  if (canAccount) sessionStorage.setItem(scopeKey, scope)
+  const signed = acct.session !== null
+  $('signin').hidden = !canAccount || signed
+  $('account').hidden = !signed
+  $('account').textContent = signed ? `@${acct.session.username} · Sign out` : ''
+  $('scope').hidden = !signed
+  $('scope-account').classList.toggle('on', scope === 'account')
+  $('scope-sheet').classList.toggle('on', scope === 'sheet')
+  const account = scope === 'account'
+  for (const id of ['join-row', 'logwrap', 'roster', 'hold']) $(id).hidden = account
+  for (const id of ['target', 'send']) $(id).hidden = !account
+  $('chips').hidden = true
+  $('new').placeholder = account ? 'A task for one of your agents…' : 'Add a task  ·  agents write  Name: what they are about to do'
+  $('new').value = ''
+  view.filter = null
+  drawnHtml.clear()
+  drawnParts.clear()
+  $('cursors').innerHTML = ''
+  if (account) {
+    renderAccount()
+    void poll(true)
+    return
+  }
+  $('live').textContent = machineBoard ? 'This computer' : 'This browser'
+  $('live').className = 'live'
+  $('docname').textContent = doc
+  $('local-note').textContent = acct.note ?? (canAccount && !signed
+    ? 'This sheet is kept in this browser. Sign in to see every agent\'s tasks on all your computers, and to send tasks to them.'
+    : 'Edits stay on this device.')
+  $('msg-new').textContent = ''
+  if (state) render()
+}
+if (canAccount) {
+  $('signin').addEventListener('click', () => void signIn().catch(() => { $('local-note').textContent = 'Sign-in could not start in this browser.' }))
+  $('account').addEventListener('click', () => signOut(null))
+  $('scope').addEventListener('click', (ev) => {
+    const next = ev.target.closest('[data-scope]')?.dataset.scope
+    if (next) setScope(next)
+  })
+  await comeBack()
+  acct.session = acct.session ?? loadSession()
+  setScope(acct.session && sessionStorage.getItem(scopeKey) !== 'sheet' ? 'account' : 'sheet')
+}
+// A menu left open is closed by a click anywhere else.
+document.addEventListener('click', (ev) => { if (!ev.target.closest('#more')) $('more').open = false })
 
 if (cloudEnabled) {
   const review = $('cloud-review')

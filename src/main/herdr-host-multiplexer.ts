@@ -52,6 +52,7 @@ import { TEST_WORKER_CAPS } from './pane-env'
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { commandWithArgs, routeExports } from './tmux-multiplexer'
 import { promptViaHerdr, submitViaHerdr, waitForAgentState } from './herdr-agent-wait'
 import { isTransientHerdrError, runWithHerdrRetry } from './herdr-retry'
@@ -81,9 +82,11 @@ import {
   type MultiplexerCapabilities,
   type PaneCardInfo,
   type PaneLaunch,
-  type ScrollState, observedRunner } from './multiplexer'
+  type ScrollState, answeredBy, observedRunner } from './multiplexer'
 import { HERDR_SESSION } from './herdr-session'
 import { startHerdrServerUnderLaunchd } from './herdr-server-launchd'
+import { herdrSocketPath } from './herdr-session-claim'
+import { createSocketHerdrRunner } from './herdr-socket'
 
 /** Cookrew's own herdr session, isolated from the user's — tmux's `-L cookrew` (herdr-session.ts). */
 export { HERDR_SESSION }
@@ -536,6 +539,31 @@ export function createAsyncHerdrRunner(env: NodeJS.ProcessEnv): AsyncCliRunner {
 }
 
 /**
+ * What the backend asks and tells herdr beside the main thread: a question
+ * goes over the server's socket (herdr-socket.ts) and everything else runs
+ * the CLI, as does a question the socket left unanswered. Each is reported
+ * to the health readout by the way it went. COOKREW_HERDR_SOCKET=0 keeps
+ * every call with the CLI.
+ */
+export function createDefaultAsyncRunner(session: string, env: NodeJS.ProcessEnv): AsyncCliRunner {
+  const child = createAsyncHerdrRunner(env)
+  const cli: AsyncCliRunner = async (args, timeoutMs, signal) => {
+    const started = performance.now()
+    try {
+      return await child(args, timeoutMs, signal)
+    } finally {
+      answeredBy('child', 'herdr', args, performance.now() - started)
+    }
+  }
+  if (env.COOKREW_HERDR_SOCKET === '0') return cli
+  return createSocketHerdrRunner({
+    socketPath: () => herdrSocketPath(session, env),
+    fallback: cli,
+    observe: (args, ms) => answeredBy('socket', 'herdr', args, ms)
+  })
+}
+
+/**
  * Wait between polls instead of spinning.
  *
  * Every settle loop below probes herdr by SPAWNING ITS CLI — measured at ~9ms
@@ -593,9 +621,10 @@ export interface HerdrHostOptions {
   configPath: string
   runner?: CommandRunner
   /**
-   * The async refresh behind the admission cache (Sol r8 P1). Defaults to a
-   * bounded execFile against `herdr` with the sanitized env
-   * (createAsyncHerdrRunner). Injectable so tests can drive malformed stdout,
+   * The async refresh behind the admission cache (Sol r8 P1), and every other
+   * call beside the main thread. Defaults to createDefaultAsyncRunner: a
+   * question over herdr's socket, anything else a bounded execFile against
+   * `herdr` with the sanitized env. Injectable so tests can drive malformed stdout,
    * error envelopes, timeouts, fast failures and recovery through the REAL
    * publish/backoff logic — the previous hard-coded execFile made that path
    * untestable, which is how a malformed exit-0 response came to publish as
@@ -816,7 +845,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     this.session = options.session
     this.configPath = options.configPath
     this.runner = observedRunner(options.runner ?? createHerdrRunner(env))
-    this.asyncRunner = options.asyncRunner ?? createAsyncHerdrRunner(env)
+    this.asyncRunner = options.asyncRunner ?? createDefaultAsyncRunner(options.session, env)
     this.exec = options.exec ?? createAsyncExec(env)
     this.pause = options.pause ?? pauseFor
     this.startServer = options.startServer ?? (() => spawnHerdrServer(env))
@@ -2663,6 +2692,21 @@ export class HerdrHostMultiplexer implements Multiplexer {
   }
 
   /**
+   * The same exact reading, asked BESIDE the main thread: a fresh listing over
+   * the async runner, never the bounded-stale inventory. What a turn's start
+   * anchor reads (turn-tracker.ts), which is why it may not be stale; the
+   * answer comes sooner than the waited-for child's did, and nothing waits
+   * for it. Nulls when herdr gave no answer, as for a pane that is not there.
+   */
+  async scrollStateAsync(name: string): Promise<ScrollState> {
+    try {
+      return toScrollState((await this.panesAsync()).find((pane) => pane.label === name) ?? null)
+    } catch {
+      return { scrollRow: null, historySize: null }
+    }
+  }
+
+  /**
    * Bounded-stale scroll position for the ACTIVITY/LOD readout — served from the
    * async inventory (paneFromInventory), never a synchronous fork. activityOf
    * runs per tracked terminal on every output change AND on every /api/state and
@@ -2714,6 +2758,18 @@ export class HerdrHostMultiplexer implements Multiplexer {
     if (!pane) return null
     try {
       const result = parseEnvelope(this.herdr(['pane', 'process-info', '--pane', pane.pane_id]))
+      return agentPidOf(result?.process_info)
+    } catch {
+      return null
+    }
+  }
+
+  /** paneAgentPid beside the main thread: a fresh listing, then the pane's processes, both over the async runner. */
+  async paneAgentPidAsync(name: string): Promise<number | null> {
+    try {
+      const pane = (await this.panesAsync()).find((candidate) => candidate.label === name)
+      if (!pane) return null
+      const result = parseEnvelope(await this.runAsync(['pane', 'process-info', '--pane', pane.pane_id], 3000))
       return agentPidOf(result?.process_info)
     } catch {
       return null

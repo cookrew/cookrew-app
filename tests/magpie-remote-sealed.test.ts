@@ -9,6 +9,7 @@ import { loopbackDialer } from '../src/main/canvas-bridge'
 import type { SealPeer } from '../src/main/canvas-seal-terminus'
 import { createBoundKeys, keyHash, memoryStorage, type BoundKeys } from '../src/main/magpie-remote/bound-keys'
 import { createMagpieForwarder } from '../src/main/magpie-remote/forward'
+import { CallerUnread } from '../src/main/magpie-remote/caller'
 import { createMagpieServe, presentedKey } from '../src/main/magpie-remote/serve'
 import { magpieHeaders, modelRoute } from '../src/shared/remote-magpie'
 import type { KeyRow } from '../src/main/route/share-keys'
@@ -830,6 +831,32 @@ describe('review M1: an unbind holds even when its write does not land', () => {
     const seen = world.magpie.seen.length
     expect((await call('/v1/messages')).status).toBe(401)
     expect(world.magpie.seen).toHaveLength(seen)
+  })
+})
+
+describe('a caller nobody could read is asked again, and never told it is not Magpie (owner 12-25: a 403 at load 126 ended a subagent)', () => {
+  it('answers 503 with nothing sent on, and the next request on the same connection is served', async () => {
+    world.a.check = () => Promise.reject(new CallerUnread('lsof gave no answer in 3000 ms'))
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+    const ask = (): Promise<{ status: number; port: number }> =>
+      new Promise((resolve, reject) => {
+        const request = http.request(
+          { host: '127.0.0.1', port: world.forwardPort, agent, method: 'POST', path: `/peer/${B_PEER}/v1/messages`, headers: { 'content-type': 'application/json', 'x-api-key': SEALED_PLACEHOLDER_KEY } },
+          (response) => {
+            const port = response.socket.localPort ?? 0
+            response.resume().on('end', () => resolve({ status: response.statusCode ?? 0, port }))
+          }
+        )
+        request.on('error', reject)
+        request.end('{"model":"claude/claude-opus-5-5","stream":true}')
+      })
+    const first = await ask()
+    expect(first.status).toBe(503)
+    expect(world.a.opened).toBe(0)
+    world.a.check = undefined
+    const second = await ask()
+    agent.destroy()
+    expect(second).toEqual({ status: 200, port: first.port })
   })
 })
 

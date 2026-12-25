@@ -49,10 +49,14 @@ export function boardBase(env: NodeJS.ProcessEnv = process.env, home: string = c
   }
 }
 
-/** A workspace's document on the board: its URL slug, or one made of its id. */
+/** A workspace's document on the board, by name: its URL slug, or one made of its id. */
+export function boardDoc(slug: string | undefined, workspaceId: string): string {
+  return slug && DOC.test(slug) ? slug : `w-${workspaceId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) || 'workspace'}`
+}
+
+/** A workspace's document on the board: its address. */
 export function boardUrl(base: string, slug: string | undefined, workspaceId: string): string {
-  const doc = slug && DOC.test(slug) ? slug : `w-${workspaceId.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) || 'workspace'}`
-  return `${base}/d/${doc}`
+  return `${base}/d/${boardDoc(slug, workspaceId)}`
 }
 
 /** A name as the board's "Name: command" grammar reads it: no colon, one line, at most 32 characters. */

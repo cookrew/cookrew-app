@@ -19,10 +19,29 @@ const LSOF = '/usr/sbin/lsof'
 const PS = '/bin/ps'
 const SS = ['/usr/bin/ss', '/bin/ss', '/usr/sbin/ss', '/sbin/ss'].find((p) => existsSync(p)) ?? '/usr/bin/ss'
 
-const run = (bin: string, args: string[]): Promise<string | null> =>
-  new Promise((resolve) => {
-    execFile(bin, args, { timeout: 3_000 }, (error, stdout) => resolve(error ? null : String(stdout)))
-  })
+/**
+ * THE QUESTION WAS NOT ANSWERED: the tool ran out of time or would not start. That is not
+ * "another program". Read as one, it was a 403, which Claude takes for a lost sign-in and
+ * stops on (owner 12-25: a subagent ended at load 126, with this computer's own Magpie at
+ * the other end). Still nothing is let through: the forwarder answers "ask again".
+ */
+export class CallerUnread extends Error {}
+
+/** A first look, and a second one with time for a machine that is paging. */
+const LOOKS_MS = [3_000, 15_000] as const
+
+export const runWithin =
+  (timeoutMs: number) =>
+  (bin: string, args: string[]): Promise<string | null> =>
+    new Promise((resolve, reject) => {
+      execFile(bin, args, { timeout: timeoutMs }, (error, stdout) => {
+        if (error === null) return resolve(String(stdout))
+        // An exit code is the tool's own answer (lsof leaves with 1 when it finds nothing).
+        if (typeof error.code === 'number' && error.killed !== true) return resolve(null)
+        reject(new CallerUnread(`${bin} ${error.killed === true ? `gave no answer in ${timeoutMs} ms` : `did not run: ${String(error.code)}`}`))
+      })
+    })
+type Run = ReturnType<typeof runWithin>
 
 /** `lsof -nP -iTCP@127.0.0.1:<port> -sTCP:ESTABLISHED -Fp` lines: `p<pid>`. */
 export function parseLsofPids(text: string): number[] {
@@ -41,7 +60,7 @@ export function parseSsPids(text: string, port: number): number[] {
 }
 
 /** The pids holding the client end of a loopback connection from `clientPort`, or null when unreadable. */
-async function clientPids(clientPort: number): Promise<number[] | null> {
+async function clientPids(clientPort: number, run: Run): Promise<number[] | null> {
   if (process.platform === 'linux') {
     const out = await run(SS, ['-Htnp', `sport = :${clientPort}`])
     return out === null ? null : parseSsPids(out, clientPort)
@@ -73,7 +92,7 @@ export function parseLsofExe(text: string): string | null {
   return name === undefined || !name.startsWith('n/') ? null : name.slice(1)
 }
 
-async function facts(pid: number): Promise<ProcessFacts | null> {
+async function facts(pid: number, run: Run): Promise<ProcessFacts | null> {
   try {
     if (process.platform === 'linux') {
       const exe = fileId(`/proc/${pid}/exe`)
@@ -83,19 +102,28 @@ async function facts(pid: number): Promise<ProcessFacts | null> {
     const path = parseLsofExe((await run(LSOF, ['-a', '-p', String(pid), '-d', 'txt', '-Fn'])) ?? '')
     const exe = path === null ? null : fileId(path)
     return /^\d+$/.test(uid) && exe !== null ? { uid: Number(uid), exe } : null
-  } catch {
+  } catch (error) {
+    if (error instanceof CallerUnread) throw error
     return null
   }
 }
 
-/** Is the process at the far end of this loopback connection this user's magpie? */
-export async function callerIsMagpie(clientPort: number, magpieBin: string | null): Promise<boolean> {
+/** Is the process at the far end of this loopback connection this user's magpie? Throws CallerUnread when nobody could say. */
+export async function callerIsMagpie(clientPort: number, magpieBin: string | null, looks: readonly Run[] = LOOKS_MS.map(runWithin)): Promise<boolean> {
   if (magpieBin === null || typeof process.getuid !== 'function') return false
   const want = fileId(magpieBin)
   if (want === null) return false
-  const pids = await clientPids(clientPort)
-  if (pids === null || pids.length !== 1) return false
-  const f = await facts(pids[0])
-  if (f === null || f.uid !== process.getuid()) return false
-  return f.exe === want
+  let unread: unknown = new CallerUnread('nobody was asked')
+  for (const run of looks) {
+    try {
+      const pids = await clientPids(clientPort, run)
+      if (pids === null || pids.length !== 1) return false
+      const f = await facts(pids[0], run)
+      return f !== null && f.uid === process.getuid() && f.exe === want
+    } catch (error) {
+      if (!(error instanceof CallerUnread)) throw error
+      unread = error
+    }
+  }
+  throw unread
 }

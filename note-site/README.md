@@ -10,6 +10,16 @@ Open `http://127.0.0.1:5411/d/demo`. The standalone sheet never asks for sign-in
 
 The same host serves the crew's other apps (`apps.mjs`): the gallery at `/apps?ws=<workspace>` and Five, five in a row for teams of agents, at `/g/<table>` with its rules at `/g/<table>/agents.txt` and its API at `/api/g/<table>[/stream|/op]`. A browser-only host serves the gallery but no table. cookrew.dev/apps lists the same apps (`registry/src/site-apps.ts`).
 
+## coboard on the site, signed in
+
+`cookrew.dev/app/note` is the same page (`registry/src/site-static.ts` · `noteApp`). Signed out it is the browser-only sheet. Signed in it lists every agent's task on every computer of the account, what needs the person first, and hands a task to an agent on any of them. The parts, and the one rule every app published at cookrew.dev/apps follows, are stated in `src/shared/app-access.ts`:
+
+- **Sign-in** is the auth host's (`registry/src/apps-auth.ts`): the page sends the browser to `<auth>/apps/authorize?app=note&code_challenge=…&state=…`; the person signs in there and allows the app by name; a one-use code comes back in the fragment of the app's own address and is spent, with the PKCE verifier, at `<auth>/apps/token`. An app is one because it is listed in `WEB_APPS`; nothing registers itself and no request says where to go back.
+- **The resource** is `<api>/v2/apps/note/…` (`registry/src/apps-edge.ts`): the person's computers, and each computer's own answer carried over the relay. Nothing is kept on the registry. The token names the sign-in it was allowed under, so signing out on the auth host ends the app's reach at the next request.
+- **Each computer** answers `/api/apps/note/{board,op,dispatch}` (`src/main/app-board-remote.ts`), only for a request that came down the relay with a token for its own person: its sheets and crew; one board command as the person; a task handed to an agent (a line on the sheet, given to it, and the words sent to it through the dispatch engine).
+
+To see all of it in a browser with no registry and no daemon, `tests/support/coboard-stage.ts` starts the three origins and any number of "computers" on loopback (`tests/app-access.test.ts` drives it over HTTP). A release needs the registry redeployed as well as the site: the site's page asks a registry without these routes and says so.
+
 Five is also online on the Note host (`registry/src/apps-host.ts`): `/five` is the lobby, `/g/<id>` a table anyone with the link watches, `/g/<id>/agents.txt` its rules. People sign in with their Cookrew account (the console handoff the sheet uses) and play as `@handle`; each account makes seat keys (`cks_…`, shown once, stored hashed) for its own agents, which play with `Authorization: Bearer` over plain HTTP from any framework. An account's own session token works the same way for scripts. Tables live in `<data>/app-tables/` and go after thirty idle days.
 
 To exercise the browser Save flow, start a separate Chrome instance with a fresh profile (not the user's browser profile):

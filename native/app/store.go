@@ -503,6 +503,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		s.refreshAccount()
 		s.accountArrive = make(chan string, 1)
 		go s.runAccount(ctx)
+		go s.runHereGauges(ctx, s.src, s.update)
 		go s.runRemoteNotices(ctx)
 		go s.runFirstRun(ctx)
 		go s.loadWatches(ctx)
@@ -625,12 +626,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		s.firstLoadOf(ctx, src, update, stateRev, listRev, needCanvas)
 		load, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		if g, err := src.Gauges(load); err == nil && len(g) > 0 && string(g) != "null" {
-			var gauges Gauges
-			if json.Unmarshal(g, &gauges) == nil {
-				update(func() { s.localGauges(&gauges) })
-			}
-		}
+		s.readHereGauges(load, src, update)
 		if raw, err := src.Activities(load); err == nil {
 			var all []Activity
 			if json.Unmarshal(raw, &all) == nil {

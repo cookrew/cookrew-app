@@ -77,12 +77,33 @@ func headBar(c *ui.Context, k Ink, tools []barTool, keys []cardKey, sw, cy float
 // lookSegW is one segment of the look's control.
 const lookSegW = 42.0
 
+// fullHeadNarrowW is the card's width under which an agent's head is the narrow one: beside an
+// artifact's card (artifact_pane.go) the toolbar would leave the name no room, so the look is
+// one segment there and the state word stands under the name.
+const fullHeadNarrowW = 520.0
+
 // looks is the transcript's looks in the control's order.
 var looks = []string{LookChat, LookLog, LookLive}
 
 // lookTool is the agent's look as a segmented control (chat · log · live): all three in sight,
 // the one showing filled, rather than a toggle that names one and cycles. Live keeps the seal.
-func (s *Store) lookTool(c *ui.Context, k Ink, a *FleetAgent) barTool {
+// A narrow card (compact) has room for one segment: the look showing, and a press shows the next.
+func (s *Store) lookTool(c *ui.Context, k Ink, a *FleetAgent, compact bool) barTool {
+	if compact {
+		return barTool{w: lookSegW, draw: func() {
+			now := s.lookOf(a)
+			fg := k.Ink
+			if now == LookLive {
+				fg = k.Seal
+			}
+			words := "Showing " + now + " — switch to " + nextLook(now)
+			seg := ui.Box(c).Size(lookSegW, fullKeyD).Radius(k.R(fullKeyD/2)).AlignItems(ui.Center).Justify(ui.Center).
+				Background(k.Paper2).InsetShadow(0, 0, 0, 1, k.Hair2).Key("full-look").Label(words).Tooltip(words).Children(func() {
+				ui.Text(c, lookLabel[now]).Font(Mono).FontSize(9.5).LetterSpacing(1).TextColor(fg).NoWrap().Translate(0, -1)
+			})
+			tapButton(seg, k.Ink, k.R(fullKeyD/2), false, func() { s.look = nextLook(now) })
+		}}
+	}
 	return barTool{w: lookSegW * float64(len(looks)), draw: func() {
 		now := s.lookOf(a)
 		ui.Row(c.Key("full-looks")).Height(fullKeyD).Children(func() {

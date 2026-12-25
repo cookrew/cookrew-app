@@ -2,6 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame, type RelayFrame, type StreamId } from '../shared/relay-frame'
 import type { CallerTransport } from './relay-caller'
+import { textLines } from './text-lines'
 
 /**
  * REACHING A DOOR THROUGH THE RELAY.
@@ -73,16 +74,11 @@ export function reachOverHttp(options: RelayReachOptions): CallerTransport {
           fail(frame.id, res.statusCode === 404 ? 'not-serving' : `relay-${res.statusCode ?? 0}`)
           return
         }
-        let buffer = ''
         res.setEncoding('utf8')
-        res.on('data', (chunk: string) => {
-          buffer += chunk
-          let at = buffer.indexOf('\n')
-          while (at >= 0) {
-            const line = buffer.slice(0, at)
-            buffer = buffer.slice(at + 1)
-            at = buffer.indexOf('\n')
-            if (line.length === 0) continue
+        res.on(
+          'data',
+          textLines((line) => {
+            if (line.length === 0) return
             // Retired BEFORE delivering, so the response ending behind a
             // terminal frame reads as a finished exchange rather than as the
             // relay having dropped one.
@@ -92,8 +88,8 @@ export function reachOverHttp(options: RelayReachOptions): CallerTransport {
               bodied.delete(frame.id)
             }
             deliver(line)
-          }
-        })
+          })
+        )
         res.on('end', () => {
           // The stream ending without an `end` frame is the relay or the
           // network giving up, and a caller waiting on a line must be told.

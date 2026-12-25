@@ -195,6 +195,26 @@ function broadcast(slug, doc) {
   publish(slug, view(slug, doc))
 }
 
+/** One command on a workspace's sheet, kept and told to every open page; the result. */
+function sheetApply(slug, op) {
+  const { doc: next, result } = applyOp(load(slug), op, Date.now(), crewIds(slug))
+  save(slug, next)
+  docs.set(slug, next)
+  broadcast(slug, next)
+  return result
+}
+
+/**
+ * A workspace's sheet for the daemon itself (src/main/app-board-remote.ts): what its page shows,
+ * and one command applied. A command from here may carry the person's mark (board.mjs · owner).
+ */
+function sheetOf(slug) {
+  return SLUG.test(slug) ? view(slug, load(slug)) : null
+}
+function applyTo(slug, op) {
+  return SLUG.test(slug) ? sheetApply(slug, op) : { ok: false, code: 400, msg: 'bad document name', line: null }
+}
+
 /** Subscribe a response to a key's frames, the first frame being `state`. */
 function stream(res, key, state) {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
@@ -335,10 +355,10 @@ async function handle(req, res) {
     } catch {
       return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
     }
-    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewIds(doc))
-    save(doc, next)
-    docs.set(doc, next)
-    broadcast(doc, next)
+    // The person's mark gives a line away, and that is the daemon's to say (applyTo below), never a
+    // caller's of this API. On `new` it only leaves the line free (the page's box, for a person).
+    if (input && typeof input === 'object' && input.input !== 'new') delete input.owner
+    const result = sheetApply(doc, input)
     return send(res, result.ok ? 200 : result.code, result)
   }
   return send(res, 405, { ok: false, msg: 'method not allowed' })
@@ -358,5 +378,5 @@ const server = createServer((req, res) => {
     else res.end()
   })
 })
-return Object.assign(server, { renameAgent: renamed })
+return Object.assign(server, { renameAgent: renamed, sheet: sheetOf, apply: applyTo })
 }

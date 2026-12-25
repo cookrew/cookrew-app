@@ -137,7 +137,7 @@ func (ac agentCard) window(sw, sh float64, g fullGeo) cardWindow {
 	f := func(v float64) float32 { return float32(v) }
 	// On narrow desk sheets the activity word needs the space below the tools; a phone's
 	// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
-	activityBelowTools := !g.phone && sw < 520 && len(s.monsOf(a.ID)) > 0
+	activityBelowTools := !g.phone && sw < fullHeadNarrowW && len(s.monsOf(a.ID)) > 0
 	return cardWindow{
 		key: "full-sheet", g: g, headBand: 65,
 		head: func(look fullCardLook) { ac.head(look, sw, g, activityBelowTools) },
@@ -163,6 +163,12 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 	s.agentHold(face, a.ID, a.Name)
 	toolsX := s.fullTools(c, head, a, sw)
 	whoW := g.headWhoWidth(f(sw), toolsX)
+	// A desk's head with its toolbar: the name has the room up to it, as an artifact's has
+	// (card_window.go), and on a narrow card the row to itself, its state under it.
+	narrow := s.fullKeysShown() && sw < fullHeadNarrowW
+	if s.fullKeysShown() {
+		whoW = cardWhoWidth(g, float64(toolsX))
+	}
 	// Its field or refusal over the head's foot and the body under it.
 	who := ui.Column(c).Gap(g.whoGap)
 	if g.phone {
@@ -184,6 +190,10 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 		}
 		if k.sorbet != nil {
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
+				if narrow {
+					name(whoW)
+					return
+				}
 				name(max(1, whoW-70))
 				if !activityBelowTools && !s.recordless(a) {
 					s.stateWordSized(c, head, a, status, g.state)
@@ -193,7 +203,19 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 				ui.Box(c).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) }) // its folder, on the line an agent's model has
 			}
 			if !s.recordless(a) { // a shell runs no model
-				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
+				tune := func() ui.Element {
+					return s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt)
+				}
+				if narrow {
+					ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(6).Children(func() {
+						if !activityBelowTools {
+							s.stateWordSized(c, head, a, status, g.state)
+						}
+						tune()
+					})
+				} else {
+					tune().AlignSelf(ui.Start)
+				}
 			}
 			return
 		}

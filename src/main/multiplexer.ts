@@ -340,12 +340,19 @@ export interface Multiplexer {
    * to scrollState. MUST NOT feed a checkpoint anchor — see scrollState.
    */
   scrollStateStale?(name: string): ScrollState
+  /**
+   * scrollState's exact reading, asked beside the main thread. Optional: a
+   * backend whose scrollState holds nothing has no need of it.
+   */
+  scrollStateAsync?(name: string): Promise<ScrollState>
   panePid(name: string): number | null
   /**
    * The agent's pid when it is not the pane's own process (an agent the pane's
    * shell started rather than exec'd). Optional: without it, panePid is it.
    */
   paneAgentPid?(name: string): number | null
+  /** paneAgentPid asked beside the main thread. Optional: without it, the caller waits for paneAgentPid. */
+  paneAgentPidAsync?(name: string): Promise<number | null>
   paneLaunch(name: string): PaneLaunch | null
 
   /** Scroll the pane to the most recent occurrence of `text`. */
@@ -528,6 +535,28 @@ export function shellLabel(file: string, args: readonly string[]): `shell:${stri
   const bin = file.split('/').pop() ?? file
   const words = args.slice(0, 2).filter((a) => WORD.test(a))
   return `shell:${[bin, ...words].join(' ')}`
+}
+
+/**
+ * How a multiplexer was asked something BESIDE the main thread: over its
+ * socket (`socket:herdr pane list`) or by a child process (`child:herdr pane
+ * close`). The time is how long the answer took to come, not a thread held;
+ * the count says which way the daemon's questions go.
+ */
+export type AnswerObserver = (label: `socket:${string}` | `child:${string}`, ms: number) => void
+
+let answerObserver: AnswerObserver | null = null
+
+/** Install the one observer (loop-health's); null removes it. */
+export function setAnswerObserver(observer: AnswerObserver | null): void {
+  answerObserver = observer
+}
+
+/** Report one answer that came beside the main thread. */
+export function answeredBy(by: 'socket' | 'child', file: string, args: readonly string[], ms: number): void {
+  if (answerObserver === null) return
+  const words = shellLabel(file, args).slice('shell:'.length)
+  answerObserver(by === 'socket' ? `socket:${words}` : `child:${words}`, ms)
 }
 
 /** A runner whose every call is reported to the shell observer, label and duration. */

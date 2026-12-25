@@ -81,7 +81,7 @@ import { answerGuestFetch, parseGuestFetchAsk } from './machine-guest'
 import { machineGuestUrl } from '../shared/machine-guest'
 import { createRemoteRevalidation } from './remote-revalidate'
 import type { RemoteMachineCall } from '../shared/remote-machine-calls'
-import { setShellObserver } from './multiplexer'
+import { setAnswerObserver, setShellObserver } from './multiplexer'
 import { createLoopHealth } from './loop-health'
 import { loadOrCreateReadOnlyToken } from './readonly-token'
 import { loadOrCreatePairingToken } from './pairing-token'
@@ -288,12 +288,15 @@ import { reportMissed, reportText } from './ask-report'
 import { takeUpAsks } from './ask-takeup'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
-import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
+import { boardApi, boardBase, boardDoc, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
 import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
+import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
 import { BoardTurns, type BoardArtifact } from './board-turns'
+import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
+import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -352,7 +355,9 @@ import {
   oracleVerdict,
   ORACLE_BOOT_DELAYS_MS,
   ORACLE_SWEEP_MS,
-  PanePidCache
+  PANE_PID_MISS_TTL_MS,
+  PanePidCache,
+  processAlive
 } from './claude-session-oracle'
 import { RebindDamper } from './rebind-damper'
 import { createRestoreHandlers, registerRestoreIpc, RestoreHandlers } from './restore'
@@ -3223,6 +3228,7 @@ const loopHealth = createLoopHealth({
 // under its command's name, so a multi-second stall on /api/health says
 // which `herdr` or `tmux` call held the thread (multiplexer.ts).
 setShellObserver((label, ms) => loopHealth.observe(label, ms))
+setAnswerObserver((label, ms) => loopHealth.observe(label, ms))
 
 const boardProbe = createProbeSampler(
   tmuxProbeDeps({
@@ -5406,7 +5412,7 @@ function pollPidHeldBind(harness: HarnessEntry, resolveByPid: PidHeldBind['resol
     setTimeout(async () => {
       try {
         if (!unbound()) return
-        const pid = ptys.agentPid(t.id)
+        const pid = await ptys.agentPidSoon(t.id)
         const probe = await probeHeld(pid)
         // The card may have closed, or been bound, while the processes were read.
         if (!unbound()) return
@@ -5598,6 +5604,7 @@ async function followHeldSession(terminalId: string, hinted = false): Promise<vo
     if (typeof bound !== 'string' || harness.resumeKey(bound) === null) return
     const hint = supportFor(MOVED_HINT, harness.id)
     if (hinted && (!hint || !hint(node, bound))) return
+    await panePids.warm(terminalId)
     const pid = panePids.pidOf(terminalId)
     const probe = await probeHeld(pid)
     // Closed, relaunched or bound anew while the processes were read: the next sweep asks again.
@@ -5646,7 +5653,15 @@ const claimedReported = new Map<string, string>()
 // shellPid, not panePid: the direct backend has no multiplexer to ask, and its
 // pane's process IS the pty child. panePid answered null there, so no
 // pid-held card (codex, opencode, agy) ever bound on the direct backend.
-const panePids = new PanePidCache((terminalId) => ptys.agentPid(terminalId))
+// A caller that can await asks beside the main thread first (warm): under herdr
+// the waited-for lookup is two child processes.
+const panePids = new PanePidCache(
+  (terminalId) => ptys.agentPid(terminalId),
+  processAlive,
+  Date.now,
+  PANE_PID_MISS_TTL_MS,
+  (terminalId) => ptys.agentPidSoon(terminalId)
+)
 
 /**
  * Bindings a card has recently walked away from (rebind-damper.ts). A move
@@ -5887,7 +5902,13 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
       const node = store.nodeAcrossWorkspaces(id)?.node
       if (!node || node.kind !== 'terminal' || !node.claudeSessionId) continue
       // Left nominated: the next sweep warms it, a minute later.
-      if (!panePids.isWarm(id) && coldLookups++ >= sleepColdLookups(machinePressure)) continue
+      if (!panePids.isWarm(id)) {
+        if (coldLookups++ >= sleepColdLookups(machinePressure)) continue
+        await panePids.warm(id)
+        // The card may have gone, or moved to another session, while its pane was asked.
+        const still = store.nodeAcrossWorkspaces(id)?.node
+        if (still?.kind !== 'terminal' || still.claudeSessionId !== node.claudeSessionId) continue
+      }
       const holders = liveSessionHolders()
       const now = Date.now()
       const holder = paneHolder(panePids.pidOf(id), holders, node.cwd, realCwd, node.claudeSessionId)
@@ -6130,6 +6151,10 @@ async function rebindRotatedClaudeSession(
   mode: 'scan' | 'oracle' = 'scan'
 ): Promise<void> {
   try {
+    // The pane's pid is asked beside the main thread when it is not in memory
+    // yet (once per pane's life), BEFORE the card is read: everything below
+    // still runs in one JS turn, on what is true after the answer.
+    if (!panePids.isWarm(terminalId)) await panePids.warm(terminalId)
     const hit = store.nodeAcrossWorkspaces(terminalId)
     if (!hit || hit.node.kind !== 'terminal') return
     const node = hit.node as TerminalNodeData
@@ -9744,12 +9769,12 @@ app.whenReady().then(async () => {
         data: path.join(cookrewHome(), 'todo-boards'),
         assets: path.join(app.getAppPath(), 'note-site'),
         agentIds: (doc) => {
-          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
         },
         // The workspace's crew by state, beside the lines (note-crew.ts).
         agents: (doc) => {
-          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           if (!workspace) return []
           const terminals = store.workspaceState(workspace.id).nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
           return noteCrew(terminals, {
@@ -10510,6 +10535,24 @@ app.whenReady().then(async () => {
   // answered would name doors this Mac may turn out not to be holding.
   setTimeout(publishDoorClaims, 5_000).unref?.()
 
+  // The person's coboard on the web (app-board-remote.ts): this computer's sheets, and a task handed to an agent here.
+  const appBoard = localNoteServer
+    ? createAppBoard({
+        person: () => accounts.account()?.username ?? null,
+        resource: () => appResourceFor(registryOrigin(), APP_BOARD_ID),
+        signed: registrySigned,
+        relayed: (request) => relayedRequest(request),
+        machineName: () => localDeviceName(),
+        boards: () => store.list().workspaces
+          .filter((workspace) => !workspace.served)
+          .map((workspace) => ({ id: workspace.id, doc: boardDoc(workspace.slug, workspace.id), name: workspace.name ?? boardDoc(workspace.slug, workspace.id) })),
+        sheet: (doc) => localNoteServer?.sheet(doc) ?? null,
+        apply: (doc, op) => localNoteServer?.apply(doc, op) ?? { ok: false, code: 404, msg: 'no sheet', line: null },
+        // The person's own words: a busy agent takes them when its turn ends (DispatchInput.queue).
+        dispatch: (agentId, text) => dispatchService.dispatch(agentId, { text, queue: true, consumer: 'owner' })
+      })
+    : undefined
+
   startMobileServer({
     appVersion: () => app.getVersion(),
     credit: () => machineCredit.read(),
@@ -10649,6 +10692,7 @@ app.whenReady().then(async () => {
     noteLine,
     artifactDesk,
     remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
+    appBoard,
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,

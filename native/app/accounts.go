@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
 // The account's other machines on the devices level (use-zoom-fleet.ts):
@@ -26,6 +28,40 @@ type accountAnswer struct {
 	OK       bool             `json:"ok"`
 	Reason   string           `json:"reason"`
 	Machines []AccountMachine `json:"machines"`
+}
+
+// hereEvery is how often this machine's own gauges are read. Under the daemon's
+// 15 s (machine-gauges.ts · CPU_BASE_MAX_MS), so its CPU is the share of the
+// whole time since the last reading, not of a quarter of a second.
+var hereEvery = 10 * time.Second
+
+// readHereGauges reads this machine's gauges once.
+func (s *Store) readHereGauges(ctx context.Context, src source.Source, update func(func())) {
+	raw, err := src.Gauges(ctx)
+	if err != nil || len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	var g Gauges
+	if json.Unmarshal(raw, &g) == nil {
+		update(func() { s.localGauges(&g) })
+	}
+}
+
+// runHereGauges keeps this machine's gauges current until ctx ends: read once at
+// launch, they showed the launch's own load (CPU 99%) for as long as the app ran.
+func (s *Store) runHereGauges(ctx context.Context, src source.Source, update func(func())) {
+	tick := time.NewTicker(hereEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			c, cancel := context.WithTimeout(ctx, 15*time.Second)
+			s.readHereGauges(c, src, update)
+			cancel()
+		}
+	}
 }
 
 // runAccount keeps s.Machines' others current until ctx ends.

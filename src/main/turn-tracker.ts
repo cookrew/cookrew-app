@@ -563,8 +563,10 @@ interface TrackedTerminal {
   unprovenBox: boolean
   prompt: string | null
   snapshot: string
-  /** Scrollback line where the current turn began (checkpoint mapping). */
+  /** Scrollback line where the current turn began (checkpoint mapping). Null until known (anchorTurn). */
   turnStartLine: number | null
+  /** Counts the start lines asked beside the main thread: only the newest ask's answer is kept. */
+  anchorAsk: number
   reply: string | null
   replyStartedAt: number
   /** Latest Sous (local model) summary of the current turn. */
@@ -2298,6 +2300,7 @@ export class TurnTracker extends EventEmitter {
       outputRev: 0,
       activityCache: null,
       turnStartLine: null,
+      anchorAsk: 0,
       reply: null,
       replyStartedAt: 0,
       title: null,
@@ -3211,14 +3214,41 @@ export class TurnTracker extends EventEmitter {
     return 'allow'
   }
 
+  /**
+   * Where the turn starts in the pane's history, read off the snapshot just
+   * taken. A backend that can be asked beside the main thread (herdr) is: its
+   * exact reading was a child process waited for at every turn's start, a
+   * fifth of a second to a second of everything on a loaded Mac. Until the
+   * answer the line is unknown, which every reader takes (no stamp, no
+   * scrollLine yet), and an answer that a later turn's ask overtook is dropped.
+   */
+  private anchorTurn(t: TrackedTerminal): void {
+    const snapshot = t.snapshot
+    const asked = (t.anchorAsk += 1)
+    const soon = t.session.scrollAnchorSoon?.() ?? null
+    if (soon === null) {
+      // Monotonic tmux anchor when available; the screen-derived count is the
+      // non-tmux fallback only (under tmux it saturates at pane rows).
+      t.turnStartLine = t.session.scrollAnchor?.() ?? scrollLineOf(snapshot)
+      return
+    }
+    t.turnStartLine = null
+    void soon
+      .then(
+        (line) => line,
+        () => null
+      )
+      .then((line) => {
+        if (t.anchorAsk === asked) t.turnStartLine = line ?? scrollLineOf(snapshot)
+      })
+  }
+
   private startTurn(t: TrackedTerminal, prompt: string): void {
     const startedAt = Date.now()
     this.acknowledgePreviousRound(t, prompt, startedAt)
     t.snapshot = t.session.fullText()
     t.outputRev += 1
-    // Monotonic tmux anchor when available; the screen-derived count is the
-    // non-tmux fallback only (under tmux it saturates at pane rows).
-    t.turnStartLine = t.session.scrollAnchor?.() ?? scrollLineOf(t.snapshot)
+    this.anchorTurn(t)
     t.startStatus = lastStatusLine(t.session.viewportText())?.text ?? null
     t.phase = 'thinking'
     t.lastSubmitAt = 0
@@ -3673,7 +3703,7 @@ export class TurnTracker extends EventEmitter {
     if (t.turnStartedAt === 0) {
       t.snapshot = t.session.fullText()
     t.outputRev += 1
-      t.turnStartLine = t.session.scrollAnchor?.() ?? scrollLineOf(t.snapshot)
+      this.anchorTurn(t)
       t.startStatus = lastStatusLine(t.session.viewportText())?.text ?? null
       t.turnStartedAt = Date.now()
       // Prompt-of-record, strongest first: a confirmed native delivery's

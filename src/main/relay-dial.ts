@@ -2,6 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame } from '../shared/relay-frame'
 import type { RelaySocket } from './relay-client'
+import { textLines } from './text-lines'
 
 /**
  * DIALLING OUT TO THE RELAY, from a laptop nobody can dial into.
@@ -126,16 +127,11 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
       shutDown(`the relay refused the door (${res.statusCode ?? 0})`)
       return
     }
-    let buffer = ''
     res.setEncoding('utf8')
-    res.on('data', (chunk: string) => {
-      buffer += chunk
-      let at = buffer.indexOf('\n')
-      while (at >= 0) {
-        const line = buffer.slice(0, at)
-        buffer = buffer.slice(at + 1)
-        at = buffer.indexOf('\n')
-        if (line.length === 0) continue
+    res.on(
+      'data',
+      textLines((line) => {
+        if (line.length === 0) return
         const frame = decodeFrame(line)
         // `ready` is the relay confirming the name; it is answered here rather
         // than handed on, because relay-client has no use for it.
@@ -143,18 +139,18 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
           lastHeard = Date.now()
           openUplink()
           settle(frame.name)
-          continue
+          return
         }
         // THE PULSE: answered on the uplink, which is the whole point — the
         // pong proves to the relay that this door's answers still arrive.
         if (frame?.t === 'ping') {
           lastHeard = Date.now()
           sendUp(encodeFrame({ t: 'pong', at: frame.at }))
-          continue
+          return
         }
         if (frame?.t === 'abort' && frame.id === 'x') {
           shutDown(`the relay would not serve this name (${frame.reason})`)
-          continue
+          return
         }
         // Said BEFORE the line ends, because after it there is nothing to say
         // it on — and told to the listeners before shutDown runs, so serving
@@ -162,11 +158,11 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
         if (frame?.t === 'superseded') {
           supersededListeners.forEach((l) => l(frame.by))
           shutDown(`another machine took this name (${frame.by})`)
-          continue
+          return
         }
         listeners.forEach((l) => l(line))
-      }
-    })
+      })
+    )
     res.on('end', () => shutDown('the relay closed the line'))
     res.on('error', (error) => shutDown(String(error)))
   })

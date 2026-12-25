@@ -97,11 +97,16 @@ export class PanePidCache {
   /** Terminals whose lookup answered nothing, with when to ask again. */
   private readonly misses = new Map<string, number>()
 
+  /** Lookups beside the main thread in flight, by terminal (warm). */
+  private readonly warming = new Map<string, Promise<void>>()
+
   constructor(
     private readonly lookup: (terminalId: string) => number | null,
     private readonly alive: (pid: number) => boolean = processAlive,
     private readonly now: () => number = Date.now,
-    private readonly missTtlMs: number = PANE_PID_MISS_TTL_MS
+    private readonly missTtlMs: number = PANE_PID_MISS_TTL_MS,
+    /** The same lookup asked beside the main thread, where the backend has one. */
+    private readonly lookupSoon?: (terminalId: string) => Promise<number | null>
   ) {}
 
   pidOf(terminalId: string): number | null {
@@ -113,7 +118,10 @@ export class PanePidCache {
     // cleaned up. Bounded by the TTL so a pane that appears later is found.
     const retryAt = this.misses.get(terminalId)
     if (retryAt !== undefined && retryAt > this.now()) return null
-    const pid = this.lookup(terminalId)
+    return this.keep(terminalId, this.lookup(terminalId))
+  }
+
+  private keep(terminalId: string, pid: number | null): number | null {
     if (pid === null || !this.alive(pid)) {
       this.misses.set(terminalId, this.now() + this.missTtlMs)
       return null
@@ -121,6 +129,30 @@ export class PanePidCache {
     this.misses.delete(terminalId)
     this.pids.set(terminalId, pid)
     return pid
+  }
+
+  /**
+   * Have the answer in memory before pidOf() is asked, by a lookup BESIDE the
+   * main thread. pidOf()'s own lookup is a child process waited for (two under
+   * herdr); a caller that can await does this first and pidOf() then answers
+   * from memory, a hit or a miss. One lookup per terminal at a time.
+   */
+  async warm(terminalId: string): Promise<void> {
+    if (this.lookupSoon === undefined || this.isWarm(terminalId)) return
+    const flying = this.warming.get(terminalId)
+    if (flying) return flying
+    const flight = this.lookupSoon(terminalId)
+      .then(
+        (pid) => pid,
+        () => null
+      )
+      .then((pid) => {
+        this.warming.delete(terminalId)
+        // An answer that came by another road meanwhile stands.
+        if (!this.isWarm(terminalId)) this.keep(terminalId, pid)
+      })
+    this.warming.set(terminalId, flight)
+    return flight
   }
 
   /** Whether pidOf() would answer from memory — a live pid or a fresh miss. */
