@@ -4,7 +4,7 @@
 // the live dials already follow (pi-tuning.ts): a guessed value is a model the
 // binary may not have.
 
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, rmSync, utimesSync, writeFileSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -65,6 +65,36 @@ describe('codex', () => {
   it('becomes a command codex takes', () => {
     const offer = codexLaunchOffer({ codexHome: codexHome('model = "gpt-6-luna"\n', CODEX_CATALOG) })
     expect(launchCommand('codex', { model: 'openai/gpt-5-pro', effort: 'high' }, offer)).toBe('codex -m openai/gpt-5-pro -c model_reasoning_effort=high')
+  })
+
+  // Perf 2026-12-25: every list of presets read and parsed codex's whole catalog again, 20 ms
+  // for 220 models. It is parsed once and kept while the file is the one that was read.
+  it('offers the catalog as it is now when the file has changed', () => {
+    const home = codexHome('', CODEX_CATALOG)
+    expect(codexLaunchOffer({ codexHome: home })?.model).toEqual(['gpt-6.1-sol', 'gpt-6-luna', 'openai/gpt-5-pro'])
+    writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-7', supported_reasoning_levels: levels('high') }] }))
+    expect(codexLaunchOffer({ codexHome: home })?.model).toEqual(['gpt-7'])
+    writeFileSync(path.join(home, 'models_cache.json'), '{torn')
+    expect(codexLaunchOffer({ codexHome: home })).toBeNull()
+    rmSync(path.join(home, 'models_cache.json'))
+    expect(codexLaunchOffer({ codexHome: home })).toBeNull()
+    writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify(CODEX_CATALOG))
+    expect(codexLaunchOffer({ codexHome: home })?.model).toHaveLength(3)
+  })
+
+  it('does not parse again a catalog whose file has not moved', () => {
+    const home = codexHome('', { models: [{ slug: 'aaaa', supported_reasoning_levels: levels('high') }] })
+    const file = path.join(home, 'models_cache.json')
+    const changed = new Date(1_700_000_000_000)
+    utimesSync(file, changed, changed)
+    expect(codexLaunchOffer({ codexHome: home })?.model).toEqual(['aaaa'])
+    // Other words of the same length, in place, with the file's time put back: to a stat it is
+    // the file that was read. Only a second parse would show them.
+    const fd = openSync(file, 'r+')
+    writeSync(fd, JSON.stringify({ models: [{ slug: 'bbbb', supported_reasoning_levels: levels('high') }] }), 0)
+    closeSync(fd)
+    utimesSync(file, changed, changed)
+    expect(codexLaunchOffer({ codexHome: home })?.model).toEqual(['aaaa'])
   })
 })
 

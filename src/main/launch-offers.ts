@@ -16,7 +16,7 @@
 // (pi-tuning.ts): an unlisted model is a session that cannot start, or a pi
 // pane stranded in its model picker. No catalog → no offer → no chip.
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { launchOffer, type LaunchOffer } from '../shared/launch-tune'
@@ -47,15 +47,41 @@ function readText(file: string): string | null {
   }
 }
 
-function readJson(file: string): unknown {
-  const text = readText(file)
-  if (text === null) return null
+/**
+ * A catalog as last parsed, kept while its file is the one that was read:
+ * same size, same time of change, same file. Every prompt box asks for the
+ * offers and so does every list of presets, and codex's catalog is 220 models:
+ * 20 ms to read and parse each time it was asked (measured 2026-12-25). What
+ * is kept is read, never changed, by the offers made from it.
+ */
+const parsedCatalogs = new Map<string, { stamp: string; value: unknown }>()
+
+function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)
   } catch {
     // A half-written catalog is "we do not know", never "anything goes".
     return null
   }
+}
+
+function readJson(file: string): unknown {
+  let stamp: string
+  try {
+    const stat = statSync(file)
+    stamp = `${stat.size}:${stat.mtimeMs}:${stat.ino}`
+  } catch {
+    // Absent is the normal case for a harness this machine does not use.
+    parsedCatalogs.delete(file)
+    return null
+  }
+  const held = parsedCatalogs.get(file)
+  if (held !== undefined && held.stamp === stamp) return held.value
+  const text = readText(file)
+  if (text === null) return null
+  const value = parseJson(text)
+  parsedCatalogs.set(file, { stamp, value })
+  return value
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
