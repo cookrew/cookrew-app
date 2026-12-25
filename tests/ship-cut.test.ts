@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildingRelease, decide, HAND_CUT_GRACE_MS, newestTag, nextVersion, RERUNS_MOST, SHIPS, starved } from '../scripts/ship-cut.mjs'
+import { buildingRelease, decide, HAND_CUT_GRACE_MS, newestTag, nextVersion, RERUNS_MOST, SHIPS, starved, starvedEachTry } from '../scripts/ship-cut.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
@@ -104,6 +104,15 @@ describe('a release that lost only its macOS runner', () => {
     expect(starved(failed, [{ ...mac, steps: [{}, {}] }])).toBe(false)
     expect(starved({ ...failed, conclusion: 'cancelled' }, [mac, ...rest])).toBe(false)
     expect(starved({ ...failed, attempt: RERUNS_MOST + 1 }, [mac, ...rest])).toBe(false)
+  })
+
+  // Ship's rerun is built on Intel, which cannot run the arm64 checks: it must not follow a red one.
+  it('is not one with an earlier try that got its Mac and failed there', () => {
+    const red = [{ ...mac, conclusion: 'failure', steps: [{}, {}] }, ...rest]
+    const none = [mac, ...rest]
+    expect(starvedEachTry({ ...failed, attempt: 2 }, [none, none])).toBe(true)
+    expect(starvedEachTry({ ...failed, attempt: 2 }, [red, none])).toBe(false)
+    expect(starvedEachTry(failed, [])).toBe(false)
   })
 })
 

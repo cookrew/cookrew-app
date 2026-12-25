@@ -15,6 +15,7 @@ import { accessSync, constants, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import type { LaunchFailure } from '../shared/launch-failure'
 import { isBroadFolder } from './claude-trust'
+import { oncePerStretch } from './one-stretch'
 
 /** How long after a start an exit counts as the start failing. */
 export const LAUNCH_WINDOW_MS = 20_000
@@ -44,20 +45,26 @@ const certainlyAbsent = (error: unknown): boolean => {
   return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
-/** Is it a program? Null when this cannot tell. */
-function isExecutableFile(file: string): boolean | null {
-  try {
-    if (!statSync(file).isFile()) return false
-  } catch (error) {
-    return certainlyAbsent(error) ? false : null
-  }
-  try {
-    accessSync(file, constants.X_OK)
-    return true
-  } catch {
-    return false
-  }
-}
+/**
+ * Is it a program? Null when this cannot tell. Inside a stretch (one-stretch.ts)
+ * a file is looked at once: every card's search walks the same PATH folders.
+ */
+const isExecutableFile = oncePerStretch(
+  (file: string): boolean | null => {
+    try {
+      if (!statSync(file).isFile()) return false
+    } catch (error) {
+      return certainlyAbsent(error) ? false : null
+    }
+    try {
+      accessSync(file, constants.X_OK)
+      return true
+    } catch {
+      return false
+    }
+  },
+  (file) => file
+)
 
 /**
  * The files a command word can be. Windows runs `claude` as claude.cmd or
@@ -79,11 +86,19 @@ const mayRun = (file: string): boolean => runnableFiles(file).some((candidate) =
 /** Certainly there and runnable. */
 const surelyRuns = (file: string): boolean => runnableFiles(file).some((candidate) => isExecutableFile(candidate) === true)
 
-/** False only when it certainly is not there: a folder it may not read could hold it. */
-function resolves(word: string, cwd: string, searchPath: string): boolean {
-  if (word.includes('/')) return mayRun(path.resolve(cwd, word))
-  return searchDirs(searchPath).some((dir) => mayRun(path.join(path.resolve(cwd, dir), word)))
-}
+/**
+ * False only when it certainly is not there: a folder it may not read could hold
+ * it. Inside a stretch (one-stretch.ts) the PATH is walked once for a word asked
+ * from the same folder, which a relative PATH entry is read from: a sweep walked
+ * it again for every card.
+ */
+const resolves = oncePerStretch(
+  (word: string, cwd: string, searchPath: string): boolean => {
+    if (word.includes('/')) return mayRun(path.resolve(cwd, word))
+    return searchDirs(searchPath).some((dir) => mayRun(path.join(path.resolve(cwd, dir), word)))
+  },
+  (word, cwd, searchPath) => `${word}\0${cwd}\0${searchPath}`
+)
 
 /**
  * Is the program SEEN here? The other way round from `resolves`, for a card nobody
@@ -105,22 +120,38 @@ const failure = (over: Pick<LaunchFailure, 'kind' | 'why' | 'fix'> & Partial<Lau
   ...over
 })
 
+/** What a stat says is at a card's folder; `unsaid` when it failed for a reason that proves nothing. */
+type FolderAt = 'folder' | 'file' | 'absent' | 'unsaid'
+
+/** Asked once in a stretch (one-stretch.ts): many cards of a workspace start in the same folder. */
+const folderAt = oncePerStretch(
+  (cwd: string): FolderAt => {
+    try {
+      return statSync(cwd).isDirectory() ? 'folder' : 'file'
+    } catch (error) {
+      return certainlyAbsent(error) ? 'absent' : 'unsaid'
+    }
+  },
+  (cwd) => cwd
+)
+
 export function folderFailure(cwd: string): LaunchFailure | null {
-  try {
-    if (statSync(cwd).isDirectory()) return null
+  const at = folderAt(cwd)
+  if (at === 'file') {
     return failure({
       kind: 'folder-not-directory',
       why: `${cwd} is a file, not a folder.`,
       fix: 'Point this workspace at a folder, then send again.'
     })
-  } catch (error) {
-    if (!certainlyAbsent(error)) return null
+  }
+  if (at === 'absent') {
     return failure({
       kind: 'folder-missing',
       why: `The folder ${cwd} does not exist.`,
       fix: 'Create or restore it, then send again.'
     })
   }
+  return null
 }
 
 /** How a broad folder reads in a sentence (claude-trust.ts · isBroadFolder). */

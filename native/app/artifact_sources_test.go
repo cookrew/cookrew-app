@@ -23,28 +23,37 @@ import (
 // One view code draws all of them, but each is a differently wired store, and the wiring is
 // where they drift apart. Three stand in a desk's window: a store nested in the window is drawn
 // in a box of the window's, reads a machine over the network, has no prefs file and no window
-// of its own to take full screen, and Esc and ⌘W reach the window's store before it. Two are a
-// console's: the store ConsoleApp makes for a machine is the whole page's, reads the machine
+// of its own to take full screen, and Esc and ⌘W reach the window's store before it. The
+// others are a console's: the store ConsoleApp makes is the whole page's, reads the machine
 // over the network, and has no prefs file; a browser's page has no web view and takes the
 // browser's own full screen, the phone app has its web view and is the whole screen already.
-// onEverySource runs one check on each of the five, so a check of an artifact's UI written
-// with it covers them by construction:
+// A sandbox is reached from each of them: in a desk's window, and as a member's room in a
+// console's page and in the phone app, which is one more store of the console's. So the five
+// ways in are seven stores, and onEverySource runs one check on each: a check of an
+// artifact's UI written with it covers them by construction:
 //
 //   - own agents: this Mac's own, the window's store;
 //   - another machine: a machine of the account entered in the window (p6_machine_guest.go · openGuest);
 //   - a sandbox: a room's sandbox where the person is a member (p6_room_app.go · p6RoomAppOpen);
 //   - the console: a machine in a browser's page (console_app.go · machineStore);
-//   - a phone: a machine in the phone app, the same store with the phone's web view.
+//   - a phone: a machine in the phone app, the same store with the phone's web view;
+//   - a room in the console, a room on a phone: a sandbox where the person is a member, in a
+//     browser's page and in the phone app (console_room.go · roomStore).
 
 const (
-	sourceOwn     = "own agents"
-	sourceRemote  = "another machine"
-	sourceSandbox = "a sandbox"
-	sourceConsole = "the console"
-	sourcePhone   = "a phone"
+	sourceOwn         = "own agents"
+	sourceRemote      = "another machine"
+	sourceSandbox     = "a sandbox"
+	sourceConsole     = "the console"
+	sourcePhone       = "a phone"
+	sourceConsoleRoom = "a room in the console"
+	sourcePhoneRoom   = "a room on a phone"
 )
 
-var sourceKinds = []string{sourceOwn, sourceRemote, sourceSandbox, sourceConsole, sourcePhone}
+var sourceKinds = []string{sourceOwn, sourceRemote, sourceSandbox, sourceConsole, sourcePhone, sourceConsoleRoom, sourcePhoneRoom}
+
+// consoleKinds are the ways in a console wires: its page is the store's own.
+var consoleKinds = []string{sourceConsole, sourcePhone, sourceConsoleRoom, sourcePhoneRoom}
 
 // remoteLike is the fixture's source as a machine reached from another reads it (source.Remote):
 // its artifacts are fetched from it, not read off this disk (source.Artifacts).
@@ -70,11 +79,18 @@ type sourceWorld struct {
 	settle func()
 	asked  []bool // what the window (a browser's page) was asked of its own full screen, in order
 	w, h   int
+	page   *ConsoleApp // the console whose page this is, nil in a desk's window
 }
 
 // windowed is whether this way in has a full screen of its own for an artifact's to take: a
 // desk's window, a browser's page. The phone app is the whole screen already.
-func (sw *sourceWorld) windowed() bool { return sw.kind != sourcePhone }
+func (sw *sourceWorld) windowed() bool { return !sw.onPhone() }
+
+// onPhone is whether this is the phone app: its web view, a finger for a pointer.
+func (sw *sourceWorld) onPhone() bool { return sw.kind == sourcePhone || sw.kind == sourcePhoneRoom }
+
+// member is whether the person is a member of a room here, in its owner's sandbox.
+func (sw *sourceWorld) member() bool { return sw.s.member != nil }
 
 // nested is whether the machine shown is entered in a desk's window, under this Mac's own page.
 func (sw *sourceWorld) nested() bool { return sw.win != sw.s }
@@ -91,15 +107,17 @@ func (p *pageFull) On() bool      { return p.on }
 func (p *pageFull) Toggle()       { p.on = !p.on; *p.asked = append(*p.asked, p.on) }
 
 // consoleWorld is the fixture's machine as a console shows it: the store ConsoleApp wires for a
-// machine entered (console_app.go · machineStore), read as a far machine is. A browser's page
-// has its own full screen and no web view; the phone app has its web view, asked for by hand,
-// and a finger for a pointer.
+// machine entered (console_app.go · machineStore) or for a room the person is a member of
+// (console_room.go · roomStore), read as a far machine is. A browser's page has its own full
+// screen and no web view; the phone app has its web view, asked for by hand, and a finger for
+// a pointer.
 func consoleWorld(t *testing.T, kind string, w int) *sourceWorld {
 	t.Helper()
 	return consoleWorldOf(t, kind, w, "studio", &console.MemKV{})
 }
 
-// consoleWorldOf is consoleWorld for machine id, on a page or a phone that keeps things in kept.
+// consoleWorldOf is consoleWorld for machine id (a room's sandbox), on a page or a phone that
+// keeps things in kept.
 func consoleWorldOf(t *testing.T, kind string, w int, id string, kept *console.MemKV) *sourceWorld {
 	t.Helper()
 	dockMergedOn = true
@@ -110,6 +128,7 @@ func consoleWorldOf(t *testing.T, kind string, w int, id string, kept *console.M
 	updates := make(chan func(), 256)
 	update := func(fn func()) { updates <- fn }
 	sw := &sourceWorld{kind: kind, w: w, h: 760}
+	room := kind == sourceConsoleRoom || kind == sourcePhoneRoom
 	a := NewConsoleApp(console.New(console.Platform{
 		Config: console.Config{APIOrigin: "http://127.0.0.1:9", AuthOrigin: "http://127.0.0.1:9"},
 		Kept:   kept, Pending: &console.MemKV{}, Devices: &console.MemDevices{},
@@ -117,14 +136,22 @@ func consoleWorldOf(t *testing.T, kind string, w int, id string, kept *console.M
 	}))
 	a.ctx, a.update = ctx, update
 	prefs := ui.Preferences{TextScale: 1}
-	if kind == sourcePhone {
+	if sw.onPhone() {
 		a.Native = &phoneNative{fakeNative: fakeNative{ready: true}}
 		prefs.AnyPointer = ui.PointerCoarse
 	} else {
 		a.Fullscreen = &pageFull{asked: &sw.asked}
 	}
-	st := a.machineStore(id)
-	st.Machines, st.Skin, st.stop, st.PathDesktop = fx.Machines, "ink", StopAgents, "Studio"
+	var st *Store
+	if room {
+		r := &consoleRoom{room: p4RoomView{ID: "room-1", DeviceID: id, Account: "anvztor", Workspace: "Release Room"}, state: "open"}
+		st = a.roomStore(r, api.NewConsole(func() string { return "" }))
+		r.st, a.room = st, r
+	} else {
+		st = a.machineStore(id)
+		st.PathDesktop = "Studio"
+	}
+	st.Machines, st.Skin, st.stop = fx.Machines, "ink", StopAgents
 	st.src, st.ctx, st.update = remoteLike{&accountSource{fx: fx}}, ctx, update
 	st.shell.chatTour = "done"
 	for _, act := range fx.Activity {
@@ -137,7 +164,7 @@ func consoleWorldOf(t *testing.T, kind string, w int, id string, kept *console.M
 	st.applyWorkspace(raw)
 	tt := ui.NewTester(st.View, w, 760)
 	tt.SetPreferences(prefs)
-	sw.win, sw.s, sw.tt = st, st, tt
+	sw.win, sw.s, sw.tt, sw.page = st, st, tt, a
 	sw.settle = func() {
 		for i := 0; i < 20; i++ {
 			for len(updates) > 0 {
@@ -165,13 +192,16 @@ func (sw *sourceWorld) inside() bool {
 		return sw.win.p6.guest != nil
 	case sourceSandbox:
 		return sw.win.p7MemberPlace() != nil && sw.win.p6.roomApp != nil
+	case sourceConsoleRoom, sourcePhoneRoom:
+		// The page leaves a room whose store went up to the devices (console_room.go · roomView).
+		return sw.page.room != nil && sw.page.room.st == sw.s && sw.s.stop != StopDevices
 	}
 	return true
 }
 
 func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	t.Helper()
-	if kind == sourceConsole || kind == sourcePhone {
+	if slices.Contains(consoleKinds, kind) {
 		return consoleWorld(t, kind, w)
 	}
 	win, tt, settle := chatFullWorld(t, w)
@@ -216,7 +246,7 @@ func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	return sw
 }
 
-// onEverySource runs check on each of the five ways in, in a window w wide.
+// onEverySource runs check on each store of the five ways in, in a window w wide.
 func onEverySource(t *testing.T, w int, check func(t *testing.T, sw *sourceWorld)) {
 	t.Helper()
 	for _, kind := range sourceKinds {
@@ -408,7 +438,7 @@ func TestThePinnedCardDocksOnEverySource(t *testing.T) {
 // then, before the next frame is drawn, and the frame after does not ask again. A machine
 // entered in a desk's window asks the window the same way.
 func TestFullScreenIsAskedAtThePress(t *testing.T) {
-	for _, kind := range []string{sourceConsole, sourceRemote} {
+	for _, kind := range []string{sourceConsole, sourceConsoleRoom, sourceRemote} {
 		t.Run(kind, func(t *testing.T) {
 			sw := newSourceWorld(t, kind, 1440)
 			s := sw.s
@@ -431,10 +461,10 @@ func TestFullScreenIsAskedAtThePress(t *testing.T) {
 }
 
 // A console keeps the pane as a desk's window does: a pinned card hidden stays hidden on the
-// page's next load and on the next return to the machine, the phone app's too, and one
-// machine's choice is never another's.
+// page's next load and on the next return to the machine, the phone app's too, a member's room
+// as a machine, and one machine's choice is never another's.
 func TestAConsoleKeepsThePaneHidden(t *testing.T) {
-	for _, kind := range []string{sourceConsole, sourcePhone} {
+	for _, kind := range consoleKinds {
 		t.Run(kind, func(t *testing.T) {
 			kept := &console.MemKV{}
 			sw := consoleWorldOf(t, kind, 1440, "studio", kept)
@@ -610,6 +640,10 @@ func TestCmdWWalksTheSameOnEverySource(t *testing.T) {
 		case sourceConsole, sourcePhone:
 			if closed {
 				t.Fatal("⌘W closed something of the page with nothing open")
+			}
+		case sourceConsoleRoom, sourcePhoneRoom:
+			if closed || !sw.inside() {
+				t.Fatal("⌘W left the room: its ‹ does that")
 			}
 		}
 	})

@@ -1,6 +1,6 @@
 name: Native fences
 
-# A short list of native tests that pin bugs that came back, run on Linux: an
+# A short list of native tests of what must not be lost again, run on Linux: an
 # Ubuntu runner is there at once, where the macOS job waits or does not come
 # (a third of its jobs on 2026-12-25 got no runner). It reports; nothing waits.
 on:
@@ -28,8 +28,9 @@ jobs:
           go-version-file: native/go.mod
           cache-dependency-path: native/go.sum
 
-      # Each names the report it holds (postmortem/README.md): a rewrite that loses
-      # one turns this red on the push, not a release later.
+      # Four of these six hold postmortem/2026-12-04-chat-cannot-be-scrolled-off-its-end.md;
+      # the other tests here have no report. `go test -run` is green on a name that matches
+      # nothing: tests/native-fences.test.ts reads the names here and finds each in its package.
       - name: The chat keeps its foot, the keyboard never hides it
         working-directory: native
         run: >-

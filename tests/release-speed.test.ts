@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
 
-type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Record<string, string> }
+type Step = { id?: string; uses?: string; run?: string; if?: string; with?: Record<string, string>; env?: Record<string, string> }
 type Job = { needs?: string | string[]; if?: string; 'runs-on'?: string; strategy?: { matrix: { include: { os: string }[] } }; steps: Step[] }
 type Workflow = { jobs: Record<string, Job> }
 const workflow = (name: string) => yaml.load(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as Workflow
@@ -20,14 +20,44 @@ it('builds after the tag’s checks and its one draft, and nothing else (release
   expect(build.if).toContain("!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped'")
 })
 
-it('tries the Mac build on arm64 first, and on Intel once GitHub had no arm64 Mac to give', () => {
-  const on = (attempt: number, os: string): string => {
+it('builds the Mac on arm64, and on Intel only when Ship runs a release again that got no arm64 Mac', () => {
+  const on = (attempt: number, os: string, by = 'github-actions[bot]'): string => {
     const expression = /^\$\{\{ (.*) \}\}$/.exec(build['runs-on'] ?? '')?.[1] ?? ''
-    return new Function('github', 'matrix', `return ${expression}`)({ run_attempt: attempt }, { os }) as string
+    return new Function('github', 'matrix', `return ${expression}`)({ run_attempt: attempt, triggering_actor: by }, { os }) as string
   }
   expect(build.strategy?.matrix.include.map((one) => one.os)).toEqual(['macos-latest', 'windows-2022'])
-  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest'))).toEqual(['macos-latest', 'macos-15-intel', 'macos-15-intel'])
+  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest'))).toEqual(['macos-latest', 'macos-26-intel', 'macos-26-intel'])
+  // By hand it may follow a red arm64 check, which an Intel Mac cannot run: it is asked again, not passed over.
+  expect([1, 2, 4].map((attempt) => on(attempt, 'macos-latest', 'a-person'))).toEqual(['macos-latest', 'macos-latest', 'macos-latest'])
   expect([1, 2].map((attempt) => on(attempt, 'windows-2022'))).toEqual(['windows-2022', 'windows-2022'])
+})
+
+// What an Intel Mac could not start is said in the release's notes, not only in a green job's log.
+it.skipIf(process.platform === 'win32')('writes into the release\'s notes that nothing started the arm64 app, and takes it out once something did', () => {
+  const check = build.steps.findIndex((step) => step.id === 'bundle')
+  const say = build.steps.findIndex((step) => step.run?.includes('--notes'))
+  expect(build.steps[check].run).toContain('scripts/check-mygo-bundle.mjs')
+  expect(say).toBeGreaterThan(check)
+  expect(build.steps[say].env?.UNSTARTED).toBe('${{ steps.bundle.outputs.unstarted }}')
+  const dir = mkdtempSync(resolve(tmpdir(), 'cookrew-notes-'))
+  try {
+    const body = resolve(dir, 'body')
+    // A `gh` that knows one release: view prints its notes, edit takes the last argument as them.
+    writeFileSync(resolve(dir, 'gh'), `#!/bin/sh\nif [ "$2" = view ]; then cat "${body}"; else for last; do :; done; printf '%s' "$last" > "${body}"; fi\n`, { mode: 0o755 })
+    const after = (notes: string, unstarted: string): string => {
+      writeFileSync(body, notes)
+      execFileSync('bash', ['-e', '-c', build.steps[say].run ?? ''], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, UNSTARTED: unstarted, GITHUB_REF_NAME: 'v0.0.1', GITHUB_REPOSITORY: 'a/b' } })
+      return readFileSync(body, 'utf8').trim()
+    }
+    const line = 'Nothing has started the arm64 Mac app of this build: it was made on an Intel Mac.'
+    expect(after('', line)).toBe(line)
+    expect(after(line, line)).toBe(line)
+    expect(after(`Fixed a thing.\n${line}`, '')).toBe('Fixed a thing.')
+    expect(after('Fixed a thing.', line)).toBe(`Fixed a thing.\n${line}`)
+    expect(after('', '')).toBe('')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 it('restores only exact installed trees, with CI alone saving after a real install on pushes to main', () => {

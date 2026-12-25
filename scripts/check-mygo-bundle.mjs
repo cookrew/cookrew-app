@@ -18,11 +18,12 @@
  * COOKREW_DAEMON_RUNTIME=electron checks the fallback instead (cookrewd the Electron
  * binary, the app in Resources/app or, as 0.7.x shipped, app.asar).
  *
- * Exit 0 when it is, 1 when not, 2 on a bad argument. Launches nothing but cookrewd
+ * Exit 0 when it is, 1 when not, 2 on a bad argument. What this Mac could not start is said
+ * in the job's summary and handed on as the step's output `unstarted`. Launches nothing but cookrewd
  * itself, to ask what it is and to load node-pty (no pty is opened).
  */
 import { execFileSync } from 'node:child_process'
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -36,6 +37,7 @@ if (!app) {
 }
 const contents = path.join(app, 'Contents')
 let failed = 0
+const notRun = []
 const pass = (what) => console.log(`  PASS  ${what}`)
 const fail = (what, why) => {
   console.log(`  FAIL  ${what}`)
@@ -93,7 +95,10 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   else pass('no Electron Framework in the bundle')
   // An Intel Mac (the release's second try) cannot start an arm64 program; the other way round Rosetta does.
   const foreign = bundleArchs(runtime).every((arch) => arch === 'arm64') && !appleSilicon()
-  const unrun = (what) => console.log(`  ----  ${what}: NOT RUN, an Intel Mac cannot start it${process.env.GITHUB_ACTIONS ? `\n::warning::${what}: not run on this Intel runner` : ''}`)
+  const unrun = (what) => {
+    notRun.push(what)
+    console.log(`  ----  ${what}: NOT RUN, an Intel Mac cannot start it`)
+  }
   // The runtime, asked: a plain node says no Electron version. Its environment is
   // emptied of what would make it something else.
   // Three minutes: the Intel bundle's node runs under Rosetta on an arm64 runner, and its
@@ -130,7 +135,7 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   } catch (error) {
     fail('cookrewd loads the bundle\'s node-pty', error)
   }
-  // npm ships node-pty's prebuilt spawn-helper without its execute bit; the Intel
+  // npm ships node-pty's prebuilt spawn-helper without its execute bit; a Mac
   // bundle runs the prebuild, and every pty would fail (mygo-graft.cjs · pruneApp).
   const pty = path.join(root, 'node_modules', 'node-pty')
   const helpers = ['build/Release', ...(existsSync(path.join(pty, 'prebuilds')) ? readdirSync(path.join(pty, 'prebuilds')).map((d) => `prebuilds/${d}`) : [])]
@@ -191,9 +196,12 @@ for (const file of binaries) {
     const m = /cmd LC_BUILD_VERSION[\s\S]*?^\s*minos (\S+)/m.exec(cmd) ?? /cmd LC_VERSION_MIN_MACOSX[\s\S]*?^\s*version (\S+)/m.exec(cmd)
     return m ? [m[1]] : []
   })
+  // The SDK it was linked with: AppKit draws a window's title bar and buttons by it, so a
+  // build on another image is another look (0.8.315, made on macOS 15: 15.5, not 26.5).
+  const sdks = [...new Set([...load.matchAll(/cmd LC_BUILD_VERSION[\s\S]*?^\s*sdk (\S+)/gm)].map((m) => m[1]))].join(', ')
   const newest = minos.sort((a, b) => version(b) - version(a))[0]
   if (newest && version(newest) > version(floor)) fail(`${name} loads on macOS ${floor}`, `it is built for macOS ${newest}`)
-  else pass(`${name} loads on macOS ${floor} (built for ${newest ?? 'any'})`)
+  else pass(`${name} loads on macOS ${floor} (built for ${newest ?? 'any'}, SDK ${sdks || 'not said'})`)
   const archs = execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8' }).trim().split(/\s+/)
   const missing = appArchs.filter((a) => !archs.includes(a))
   if (missing.length) fail(`${name} runs on ${appArchs.join(', ')}`, `it holds ${archs.join(', ')}`)
@@ -205,6 +213,14 @@ try {
   else pass('NSPrincipalClass is NSApplication')
 } catch (error) {
   fail('NSPrincipalClass is NSApplication', error)
+}
+
+// Loud, where a release is read: a green job that skipped a check looks like one that ran it.
+if (notRun.length > 0) {
+  const line = `Nothing has started the ${appArchs.join(' and ')} Mac app of this build: it was made on an Intel Mac, which cannot. Not run: ${notRun.join('; ')}.`
+  console.log(process.env.GITHUB_ACTIONS ? `::warning::${line}` : `  ----  ${line}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**NOT RUN.** ${line}\n`)
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `unstarted=${line}\n`)
 }
 
 process.exit(failed)
