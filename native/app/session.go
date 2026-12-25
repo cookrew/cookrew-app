@@ -61,6 +61,12 @@ type Host struct {
 	// Kept is this device's lasting storage, RunKept its memory for this run only.
 	Kept    keptKV
 	RunKept keptKV
+	// KeptOfMachines is where this device keeps what it holds of another machine to unlock
+	// it (its connect code, its unlock key as checked; unlock_kept.go). Nil is Kept: a
+	// phone's and a page's storage is the app's alone. The desktop gives its run's memory,
+	// so a machine entered there is asked for its code once a run and not at every visit,
+	// and nothing of another machine is written where every process of the person's reads.
+	KeptOfMachines keptKV
 	// OpenMachine and OpenMachineAt go into another machine of the account where
 	// the app has a router for it (the console's, the phone app's); nil where a
 	// machine is entered inside this window (the desktop's).
@@ -168,6 +174,8 @@ func (h *Host) Wire(st *Store, d Door) {
 			// The paperclip: this device's picks, read here and saved there. A member's
 			// room takes words only (its door carries no attachment; pickFiles says so).
 			st.PickToSend = h.pickToSend()
+			// What this device holds of that machine to unlock it, under its id.
+			st.Kept, st.RunKept = h.keptOfMachines(), h.RunKept
 		}
 		if d.Inside != nil {
 			h.wireInside(st, d)
@@ -177,7 +185,6 @@ func (h *Host) Wire(st *Store, d Door) {
 		if d.Kind == DoorRoom {
 			return // sessionGaps: room-account
 		}
-		st.Kept, st.RunKept = h.Kept, h.RunKept
 		h.wireAccount(st)
 	case DoorDevices:
 		// The console's Devices level: every machine of the account, none of them local.
@@ -209,6 +216,24 @@ func (h *Host) wireInside(st *Store, d Door) {
 	}
 	st.pane.scope = scope                  // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
 	st.Native = d.Inside.awayNative(scope) // its file artifacts show their page in the window's web views (native_away.go)
+}
+
+// keptOfMachines is where what this device holds of another machine is kept.
+func (h *Host) keptOfMachines() keptKV {
+	if h.KeptOfMachines != nil {
+		return h.KeptOfMachines
+	}
+	return h.Kept
+}
+
+// forgetMachines lets go of what this run held of the account's other machines: the
+// account that reached them is no longer the one signed in.
+func (h *Host) forgetMachines() {
+	for _, kv := range []keptKV{h.RunKept, h.KeptOfMachines} {
+		if f, ok := kv.(interface{ Forget() }); ok {
+			f.Forget()
+		}
+	}
 }
 
 // pickToSend is the paperclip of a machine that is not this device: the device's own

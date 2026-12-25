@@ -47,24 +47,25 @@ func (sessionNative) Held() []NativeHold                                 { retur
 // value here (TestSessionHostIsWhole), so the table says where it lands.
 func fullHost() *Host {
 	return &Host{
-		SchemeAuto:    true,
-		Skin:          func() string { return "ink" },
-		KeepSkin:      func(string) {},
-		Native:        sessionNative{},
-		PickFiles:     func() ([]string, error) { return nil, nil },
-		PickFolder:    func() (string, error) { return "", nil },
-		PickToSend:    func(context.Context) ([]PickedFile, error) { return nil, nil },
-		Ear:           sessionEar{},
-		Kept:          &console.MemKV{},
-		RunKept:       &console.MemKV{},
-		OpenMachine:   func(string) {},
-		OpenMachineAt: func(string, string) {},
-		MoreMachines:  func() []Machine { return nil },
-		OpenRoom:      func(source.RoomRow) {},
-		Account:       &ConsoleAccount{},
-		Fullscreen:    sessionFull{},
-		Clouds:        &console.Sandboxes{},
-		Rooms:         &phoneRooms{},
+		SchemeAuto:     true,
+		Skin:           func() string { return "ink" },
+		KeepSkin:       func(string) {},
+		Native:         sessionNative{},
+		PickFiles:      func() ([]string, error) { return nil, nil },
+		PickFolder:     func() (string, error) { return "", nil },
+		PickToSend:     func(context.Context) ([]PickedFile, error) { return nil, nil },
+		Ear:            sessionEar{},
+		Kept:           &console.MemKV{},
+		RunKept:        NewRunMemory(),
+		KeptOfMachines: NewRunMemory(),
+		OpenMachine:    func(string) {},
+		OpenMachineAt:  func(string, string) {},
+		MoreMachines:   func() []Machine { return nil },
+		OpenRoom:       func(source.RoomRow) {},
+		Account:        &ConsoleAccount{},
+		Fullscreen:     sessionFull{},
+		Clouds:         &console.Sandboxes{},
+		Rooms:          &phoneRooms{},
 	}
 }
 
@@ -86,24 +87,25 @@ func TestSessionHostIsWhole(t *testing.T) {
 // sessionPartsOf is which of the host's parts a store was handed, by the Host field's name.
 func sessionPartsOf(st *Store) map[string]bool {
 	return map[string]bool{
-		"SchemeAuto":    st.SchemeAuto,
-		"Skin":          st.KeptSkin != "",
-		"KeepSkin":      st.KeepSkin != nil,
-		"Native":        st.Native != nil,
-		"PickFiles":     st.PickFiles != nil,
-		"PickFolder":    st.PickWorkspaceFolder != nil,
-		"PickToSend":    st.PickToSend != nil,
-		"Ear":           st.PhoneEar != nil,
-		"Kept":          st.Kept != nil,
-		"RunKept":       st.RunKept != nil,
-		"OpenMachine":   st.OpenMachine != nil,
-		"OpenMachineAt": st.OpenMachineAt != nil,
-		"MoreMachines":  st.MoreMachines != nil,
-		"OpenRoom":      st.OpenRoom != nil,
-		"Account":       st.ConsoleAccount != nil,
-		"Fullscreen":    st.PageFullscreen != nil,
-		"Clouds":        st.Clouds != nil,
-		"Rooms":         st.Rooms != nil,
+		"SchemeAuto":     st.SchemeAuto,
+		"Skin":           st.KeptSkin != "",
+		"KeepSkin":       st.KeepSkin != nil,
+		"Native":         st.Native != nil,
+		"PickFiles":      st.PickFiles != nil,
+		"PickFolder":     st.PickWorkspaceFolder != nil,
+		"PickToSend":     st.PickToSend != nil,
+		"Ear":            st.PhoneEar != nil,
+		"Kept":           st.Kept != nil,
+		"RunKept":        st.RunKept != nil,
+		"KeptOfMachines": st.Kept != nil && st.MachineID != "",
+		"OpenMachine":    st.OpenMachine != nil,
+		"OpenMachineAt":  st.OpenMachineAt != nil,
+		"MoreMachines":   st.MoreMachines != nil,
+		"OpenRoom":       st.OpenRoom != nil,
+		"Account":        st.ConsoleAccount != nil,
+		"Fullscreen":     st.PageFullscreen != nil,
+		"Clouds":         st.Clouds != nil,
+		"Rooms":          st.Rooms != nil,
 	}
 }
 
@@ -123,12 +125,14 @@ const (
 	gapRoomWords = "a room takes a member's words only"
 	// The Devices level is no machine: it has no page, no prompt box and no terminal of its own.
 	gapDevices = "the Devices level is no machine"
+	// The machine one sits at is not unlocked from afar: no connect code of it is asked or kept here.
+	gapOwnCode = "the machine is this device"
 
 	// NOT YET: differences with no reason but that nobody wired them. Each is a line of work.
 	todoInsideEar   = "TODO: a machine entered on the desktop has no ear"
-	todoInsideKept  = "TODO: a machine entered on the desktop keeps nothing of it between visits"
 	todoRoomAccount = "TODO: a member's room on the console drops the account's avatar and its rows"
 	todoRoomKept    = "TODO: a member's room keeps its reads by its own road (newMemberReads)"
+	todoPageCode    = "TODO: a machine's own page keeps no connect code (it has no machine id to keep it under)"
 	todoDevicesLazy = "TODO: the Devices level takes these as it first draws (console_pages.go, console_shared_rooms.go)"
 )
 
@@ -152,8 +156,8 @@ var sessionDoors = []struct {
 
 // sessionGaps is every part a way in goes without, and why.
 var sessionGaps = map[string]map[string]string{
-	"own":  {},
-	"page": {},
+	"own":  {"KeptOfMachines": gapOwnCode},
+	"page": {"KeptOfMachines": todoPageCode},
 	"machine": {
 		"PickFiles": gapPaths, "PickFolder": gapPaths,
 		"Skin": gapSkin, "KeepSkin": gapSkin,
@@ -163,15 +167,14 @@ var sessionGaps = map[string]map[string]string{
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
-		"Ear":  todoInsideEar,
-		"Kept": todoInsideKept, "RunKept": todoInsideKept,
+		"Ear": todoInsideEar,
 	},
 	"room": {
 		"PickFiles": gapPaths, "PickFolder": gapPaths, "PickToSend": gapRoomWords,
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachineAt": gapRoom, "MoreMachines": gapRoom, "OpenRoom": gapRoom, "Clouds": gapRoom, "Rooms": gapRoom,
 		"OpenMachine": todoRoomAccount, "Account": todoRoomAccount, "Fullscreen": todoRoomAccount,
-		"Kept": todoRoomKept, "RunKept": todoRoomKept,
+		"Kept": todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
 	},
 	"room-inside": {
 		"PickFiles": gapPaths, "PickFolder": gapPaths,
@@ -179,12 +182,12 @@ var sessionGaps = map[string]map[string]string{
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
 		"PickToSend": gapRoomWords, "Ear": todoInsideEar,
-		"Kept": todoRoomKept, "RunKept": todoRoomKept,
+		"Kept": todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
 	},
 	"devices": {
 		"SchemeAuto": gapDevices, "Skin": gapDevices, "KeepSkin": gapDevices, "Native": gapDevices,
 		"PickFiles": gapDevices, "PickFolder": gapDevices, "PickToSend": gapDevices, "Ear": gapDevices,
-		"RunKept": gapDevices, "OpenMachineAt": gapDevices, "MoreMachines": gapDevices, "OpenRoom": gapDevices,
+		"RunKept": gapDevices, "KeptOfMachines": gapDevices, "OpenMachineAt": gapDevices, "MoreMachines": gapDevices, "OpenRoom": gapDevices,
 		"Fullscreen": gapDevices,
 		"Account":    todoDevicesLazy, "Rooms": todoDevicesLazy,
 	},

@@ -47,6 +47,10 @@ func main() {
 		// (main.tsx · applyTheme(storedTheme())).
 		door.Kind = app.DoorPage
 		host.Skin, host.KeepSkin = app.PageKeptSkin, app.KeepPageSkin
+	} else {
+		// What the desktop is told of another machine to unlock it lasts this run only, in memory.
+		held := app.NewRunMemory()
+		host.RunKept, host.KeptOfMachines = held, held
 	}
 	// A browser's paperclip is its own file picker (console_pick_js.go).
 	if pagePickFiles != nil {

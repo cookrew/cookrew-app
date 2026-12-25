@@ -272,6 +272,11 @@ func (s *Store) applyAccountStatus(status source.AccountStatus) {
 	a := &s.account
 	if a.status.Username != status.Username {
 		a.face = source.AccountFace{}
+		// Signed out, or another account in: what this run held of the first one's
+		// machines goes with it (session.go · forgetMachines), as on the console.
+		if a.read && s.doorKind == DoorOwn {
+			s.hostOf().forgetMachines()
+		}
 	}
 	changed := !a.read || a.status.Username != status.Username || a.status.Locked != status.Locked || a.status.SessionExpired != status.SessionExpired
 	a.status, a.read, a.problem = status, true, ""
