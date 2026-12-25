@@ -38,7 +38,7 @@ type chatCleared struct {
 // and an agent watching a monitor or its subagents is still working.
 func (s *Store) chatBlockStatus(a FleetAgent) (status string, watching bool) {
 	status = s.statusOf(a)
-	if s.slipUnreadOffline(a) {
+	if status != "failed" && s.slipUnreadOffline(a) {
 		status = "done"
 	}
 	watching = s.chatWatching(a)
