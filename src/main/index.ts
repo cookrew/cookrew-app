@@ -276,10 +276,12 @@ import {
   claudeSessionFile,
   claudeSpawnCommand,
   claudeCwdRepair,
+  keepSessionScans,
   locateClaudeSessionFile,
   realCwd,
   resolveClaudeSessionId
 } from './claude-fork'
+import { pacedMap } from './paced'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
@@ -5847,9 +5849,30 @@ function reportSleepSweep(
   writeSleepReport(SLEEP_REPORT_FILE, sleepReport({ at: Date.now(), pressure: machinePressure, windowMs, cards }))
 }
 
+// What was read of each session file (its last continuation marker, its prompt keys) is
+// kept across a restart: the first sweep of a run read 1.3 GB of them again on the main
+// thread. COOKREW_KEEP_SCANS=0 keeps nothing: every restart reads every file again.
+if (process.env.COOKREW_KEEP_SCANS !== '0') keepSessionScans(path.join(cookrewHome(), 'session-scans.json'))
+
+/**
+ * Whether the card's own conversation can be resumed. A session filed under
+ * another directory is resumable too: the spawn moves the card there first
+ * (claudeCwdRepair), so it is not a lost one.
+ */
+function sleepResumable(n: TerminalNodeData): boolean {
+  return (
+    harnessHas('idleSleep', n.command) &&
+    !!n.claudeSessionId &&
+    (canRestoreExact(n) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null)
+  )
+}
+
+let sweepingSleep = false
+
 /** One multiplexer listing per sweep — the same price as the liveness sweep. */
 async function sleepSweep(): Promise<void> {
-  if (IDLE_SLEEP_MS <= 0) return
+  if (IDLE_SLEEP_MS <= 0 || sweepingSleep) return
+  sweepingSleep = true
   void readMachinePressure()
   try {
     const windowMs = sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
@@ -5862,15 +5885,16 @@ async function sleepSweep(): Promise<void> {
     // A pane focused in herdr itself (the owner's own client, Alma on the
     // phone) has a person at it that Cookrew's viewer count cannot see.
     const focused = new Set(inView.focused)
-    const running = store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
+    const inPanes = (): TerminalNodeData[] => store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
+    // Read from the cards' session files, a whole file the first time one is asked
+    // (a restart, a new card): asked between turns of the loop, so that sweep is
+    // many short holds of the thread and not one of seconds. Everything else is
+    // asked after it, at one instant, of the cards there are then.
+    const resumable = new Map(await pacedMap(inPanes(), (n) => [n.id, sleepResumable(n)] as const))
+    const running = inPanes()
     const facts = running.map((n) => ({
       id: n.id,
-      // A session filed under another directory is resumable too: the spawn
-      // moves the card there first (claudeCwdRepair), so it is not a lost one.
-      resumable:
-        harnessHas('idleSleep', n.command) &&
-        !!n.claudeSessionId &&
-        (canRestoreExact(n) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null),
+      resumable: resumable.get(n.id) ?? sleepResumable(n),
       served: n.servedSession != null || ptys.isServed(n.id) || isServedWorkspace(store.ownerOf(n.id)),
       busy: agentBusy(n.id) || focused.has(sessionNameFor(n.id))
     }))
@@ -5879,6 +5903,8 @@ async function sleepSweep(): Promise<void> {
     if (due.length > 0) void confirmSleep(due, windowMs)
   } catch (error) {
     console.error('Idle sleep sweep failed:', error)
+  } finally {
+    sweepingSleep = false
   }
 }
 
