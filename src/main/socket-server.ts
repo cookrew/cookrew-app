@@ -43,7 +43,7 @@ import type { RenameOutcome } from './agent-rename'
 import { deliverToRecruit, type RecruitDeliveryOptions, type RecruitEvidence, type RecruitWitness } from './recruit-delivery'
 import { PtyManager, multiplexer, sessionNameFor, type PtySession } from './pty'
 import { askRaw, askTerminal, decodeRawEscapes, waitForReady } from './ask'
-import { waitForBox, type BoxWait } from './box-free'
+import { boxRefusal, waitForBox, type BoxWait } from './box-free'
 import { adoptRequestPictures } from './picture-adopt'
 import { browserVerbKind, browserVerbUsesCard, noteVerbKind } from '../shared/cable-signal'
 import { servedUseRefusal } from './use-commands'
@@ -127,7 +127,7 @@ export interface SocketServerDeps {
   /** Join the shared wake, including an in-flight resume, before sending input. */
   wakeAgent?: (id: string) => Promise<PtySession | undefined>
   /** Does a person's unsent text stand in this agent's box (box-free.ts)? Absent: never. */
-  boxTaken?: (id: string) => Promise<boolean>
+  boxTaken?: (id: string) => Promise<boolean | 'unread'>
   /** End a teammate and take its card, once the process is proved gone (index.ts · removeNode). */
   dismissTerminal: (id: string, by?: 'orch' | 'agent') => Promise<CloseOutcome>
   /**
@@ -1657,9 +1657,8 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
   // Never behind the person's own words: --no-wait has its queue, this waits here (box-free.ts).
   // Nothing is awaited between its answer and askTerminal's lease, so no key slips in between.
   const taken = deps.boxTaken
-  if (taken && !(await waitForBox(() => taken(target.id), deps.boxWait))) {
-    throw new DeliveryError('busy', target.name, `${target.name}: busy — the person has unsent words in its input box; nothing was typed. Ask again later, or send it with --no-wait and it goes in when the box is free.`)
-  }
+  const box = taken ? await waitForBox(() => taken(target.id), deps.boxWait) : 'free'
+  if (box !== 'free') throw new DeliveryError('busy', target.name, boxRefusal(target.name, box))
   // Same verified path the phone uses — the order lives in deliverAndConfirm.
   deps.signal?.({ from: me.id, to: target.id, kind: 'ask' })
   const { reply, submitRetries } = await deliverAndConfirm({

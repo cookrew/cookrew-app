@@ -5967,7 +5967,7 @@ const dropOldDraftMark = async (id: string): Promise<boolean> => {
 }
 
 /** A person's unsent text in this agent's box (box-free.ts). */
-const personsTextIn = (id: string): Promise<boolean> =>
+const personsTextIn = (id: string): Promise<boolean | 'unread'> =>
   boxTaken(id, {
     composing: (at) => turns.ownerComposing(at),
     draft: (at) => turns.hasDraft(at),
