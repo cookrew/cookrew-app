@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -48,6 +49,9 @@ func (d *roomDesk) seen() string {
 
 type roomRewrite struct{ d *roomDesk }
 
+// memberBootQuery is the one query a member's event stream may carry (room-guest-routes.ts).
+var memberBootQuery = regexp.MustCompile(`^boot=[A-Za-z0-9_-]{1,64}$`)
+
 func (r roomRewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Scheme != source.RoomScheme {
 		return nil, fmt.Errorf("off the room's door: %s", req.URL)
@@ -56,6 +60,17 @@ func (r roomRewrite) RoundTrip(req *http.Request) (*http.Response, error) {
 	r.d.mu.Lock()
 	r.d.asked = append(r.d.asked, req.Method+" "+req.URL.Host+" "+route)
 	r.d.mu.Unlock()
+	// The room's door answers a member's streams only as its table has them
+	// (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES): the events with their boot nonce
+	// and nothing else, the fleet feed with no query at all. Anything more is 404 there.
+	if refused := (route == "/api/events" && req.URL.RawQuery != "" && !memberBootQuery.MatchString(req.URL.RawQuery)) ||
+		(route == "/api/fleet/stream" && req.URL.RawQuery != ""); refused {
+		r.d.mu.Lock()
+		r.d.asked = append(r.d.asked, "REFUSED "+route+"?"+req.URL.RawQuery)
+		r.d.mu.Unlock()
+		return &http.Response{StatusCode: 404, Status: "404 Not Found", Header: http.Header{"Content-Type": {"application/json"}},
+			Body: io.NopCloser(strings.NewReader(`{"error":"Not in this room"}`)), Request: req}, nil
+	}
 	// The transcript, as the sandbox's stream routes answer it (the fixture's, as the desk's own source reads it).
 	if id, leaf, ok := strings.Cut(strings.TrimPrefix(route, "/api/terminal/"), "/stream"); ok && strings.HasPrefix(route, "/api/terminal/") {
 		var body []byte

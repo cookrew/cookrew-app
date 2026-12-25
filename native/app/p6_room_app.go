@@ -135,7 +135,7 @@ func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSo
 	st := s.hostOf().Stand(Door{Kind: DoorRoom, Name: "@" + owner + "’s sandbox", Scope: deviceID, Inside: s, Member: member, Stop: StopAgents, FirstCanvas: canvas})
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel
-	st.Run(ctx, &source.Remote{API: roomClient(door, owner, deviceID), RoomLoose: true}, s.update)
+	st.Run(ctx, source.RoomMember(roomClient(door, owner, deviceID)), s.update)
 }
 
 // p6RoomAppClose lets go of the open room's app.

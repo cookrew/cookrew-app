@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // ANOTHER MACHINE OF THE ACCOUNT, DRAWN IN THIS WINDOW (shared/machine-guest.ts,
@@ -259,3 +261,13 @@ func (t RoomTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // RoomDoor is the room's door as a transport (the desktop's: main over the owner link).
 func (o *Owner) RoomDoor() http.RoundTripper { return RoomTransport{o} }
+
+// RoomMember is a room member's source on client, whichever door the client rides (the
+// console's relay as a guest, the desktop's room door). A member's streams name no route
+// schema: the room's guest routes take no such query and answer 404 to one
+// (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES), which ends a stream for good. Set
+// here, where the member's source is made, so no door can stand a room without it.
+func RoomMember(client *api.Client) *Remote {
+	client.NoRouteSchema = true
+	return &Remote{API: client, RoomLoose: true}
+}
