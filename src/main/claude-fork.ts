@@ -22,6 +22,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { homedir } from 'node:os'
+import { readFileLines } from './file-lines'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import type { TurnRecord } from '../shared/turn'
@@ -567,7 +568,7 @@ function readCandidates(
     .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)
     .slice(0, CANDIDATE_FILES)
   return files.map((file) => {
-    const lines = readFileSync(file, 'utf8').split('\n')
+    const lines = readFileLines(file)
     return { file, lines, score: scoreSessionMatch(sessionPrompts(lines), turns) }
   })
 }
@@ -586,7 +587,7 @@ function readSourceLines(
   if (options.sourceLines) return { lines: options.sourceLines, exact: true }
   if (options.sessionId) {
     const file = path.join(dir, `${options.sessionId}.jsonl`)
-    if (existsSync(file)) return { lines: readFileSync(file, 'utf8').split('\n'), exact: true }
+    if (existsSync(file)) return { lines: readFileLines(file), exact: true }
   }
   // Newest-first order breaks score ties in favor of the most recent file.
   const best = readCandidates(dir, options.turns).reduce<Candidate | null>(
