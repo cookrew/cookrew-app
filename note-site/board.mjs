@@ -50,23 +50,25 @@ function record(doc, by, result, now, patch = {}, via = null) {
 const asName = (name) => String(name).replace(/[:：\s]+/g, ' ').trim().slice(0, 32).trimEnd()
 
 /**
- * An agent's new name, everywhere the sheet keeps it: the lines it holds, the lines it
- * finished (reopen gives those back to it) and its kind. The same document when it is on none.
+ * An agent's new name on the lines it holds, the lines it finished (reopen gives those back
+ * to it) and its kind: those written down with its card's id, and no others. Several agents
+ * wear one stand-in name in turn ("Agent (5)"), and whose a line without an id was is a guess.
+ * The same document when nothing here is its own.
  */
-export function renameAgent(doc, was, name) {
+export function renameAgent(doc, id, was, name) {
   const from = asName(was)
   const to = asName(name)
-  if (!from || !to || from === to) return doc
-  const onLines = doc.lines.some((l) => l.claim === from || l.doneBy === from)
-  if (!onLines && !Object.hasOwn(doc.roster, from)) return doc
-  const { [from]: kind, ...others } = doc.roster
+  if (!id || !from || !to || from === to) return doc
+  const holds = (l) => l.claim === from && l.claimId === id
+  const did = (l) => l.doneBy === from && l.doneById === id
+  const joined = Object.hasOwn(doc.roster, from) && doc.roster[from].id === id
+  if (!joined && !doc.lines.some((l) => holds(l) || did(l))) return doc
+  const { [from]: entry, ...others } = doc.roster
   return {
     ...doc,
     rev: doc.rev + 1,
-    roster: kind ? { ...others, [to]: kind } : doc.roster,
-    lines: doc.lines.map((l) => (l.claim === from || l.doneBy === from
-      ? { ...l, claim: l.claim === from ? to : l.claim, doneBy: l.doneBy === from ? to : l.doneBy }
-      : l))
+    roster: joined ? { ...others, [to]: entry } : doc.roster,
+    lines: doc.lines.map((l) => (holds(l) || did(l) ? { ...l, claim: holds(l) ? to : l.claim, doneBy: did(l) ? to : l.doneBy } : l))
   }
 }
 
@@ -77,26 +79,26 @@ function newLine(doc, fields) {
   return { line, next: doc.next + 1 }
 }
 
-function join(doc, who, rest) {
+function join(doc, who, rest, idOf) {
   const [kind, lane] = rest.toLowerCase().split(/\s+/)
   if (!KINDS.includes(kind)) return { result: no(400, `kind must be one of ${KINDS.join(', ')}`) }
   if (kind === 'coordinator' && !LANES.includes(lane)) return { result: no(400, 'a coordinator names its lane: test or release') }
-  const roster = { ...doc.roster, [who]: { kind, lane: kind === 'coordinator' ? lane : null } }
+  const roster = { ...doc.roster, [who]: { kind, lane: kind === 'coordinator' ? lane : null, ...(idOf(who) ? { id: idOf(who) } : {}) } }
   return { patch: { roster }, result: ok(`${who} joined as ${kind}${kind === 'coordinator' ? ` (${lane})` : ''}`) }
 }
 
-function add(doc, who, rest, via) {
+function add(doc, who, rest, via, idOf) {
   const text = oneLine(rest)
   if (!text) return { result: no(400, 'write the TODO after the colon') }
   // The agent's own words take over the line Cookrew added for its turn (an
   // agent slower than Cookrew's 20 s): one line per task, never two.
-  const auto = via ? null : doc.lines.find((l) => l.claim === who && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
+  const auto = via ? null : doc.lines.find((l) => l.claim === who && (!l.claimId || !idOf(who) || l.claimId === idOf(who)) && l.via === 'cookrew' && l.lane === 'work' && l.status !== 'done')
   if (auto) {
     return { patch: { lines: withLine(doc.lines, auto.id, { text, via: null, localOnly: true, by: who }) }, result: ok(`${who} took over ${auto.id}`, auto.id) }
   }
   if (doc.lines.filter((l) => l.status !== 'done').length >= MAX_LINES) return { result: no(409, 'this board is full: 500 lines are not done') }
   const coordinator = kindOf(doc, who) === 'coordinator'
-  const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, status: 'doing', by: who, via })
+  const { line, next } = newLine(doc, { text, lane: coordinator ? laneOf(doc, who) : 'work', claim: who, claimId: idOf(who), status: 'doing', by: who, via })
   return { patch: { lines: [...doc.lines, line], next }, result: ok(`${who} added and holds ${line.id}`, line.id) }
 }
 
@@ -109,7 +111,7 @@ function claimRefusal(doc, who, line) {
   return null
 }
 
-function lineOp(doc, who, id, rest, crew) {
+function lineOp(doc, who, id, rest, crew, idOf) {
   const line = doc.lines.find((l) => l.id === id)
   if (!line) return { result: no(404, `no line ${id}`) }
   const [verbWord, ...words] = rest.split(/\s+/)
@@ -126,15 +128,16 @@ function lineOp(doc, who, id, rest, crew) {
       const refused = claimRefusal(doc, who, line)
       if (refused) return { result: refused }
       // Retries are no-ops, so a fill sent twice never changes a line.
-      if (line.claim === who) return { result: ok(`${who} already holds ${id}`, id) }
-      return { patch: { lines: withLine(doc.lines, id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${id}`, id) }
+      if (line.claim === who && (line.claimId || !idOf(who))) return { result: ok(`${who} already holds ${id}`, id) }
+      if (line.claim === who) return { patch: { lines: withLine(doc.lines, id, { claimId: idOf(who) }) }, result: ok(`${who} already holds ${id}`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { claim: who, claimId: idOf(who), status: 'doing' }) }, result: ok(`${who} holds ${id}`, id) }
     }
     case 'release':
       if (!holds) {
         if (!line.claim && line.status !== 'done') return { result: ok(`${id} is already open`, id) }
         return { result: notHeld }
       }
-      return { patch: { lines: withLine(doc.lines, id, { claim: null, status: 'open' }) }, result: ok(`${who} let go of ${id}`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { claim: null, claimId: null, status: 'open' }) }, result: ok(`${who} let go of ${id}`, id) }
     case 'edit':
       if (!holds) return { result: notHeld }
       if (!arg) return { result: no(400, 'edit takes the new words', id) }
@@ -158,7 +161,7 @@ function lineOp(doc, who, id, rest, crew) {
       if (!holds) return { result: notHeld }
       const open = children.filter((c) => c.status !== 'done')
       if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
-      return { patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, doneBy: who, result: arg || null, note: null }) }, result: ok(`${who} finished ${id}`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, claimId: null, doneBy: who, doneById: line.claimId ?? idOf(who), result: arg || null, note: null }) }, result: ok(`${who} finished ${id}`, id) }
     }
     // FOR REVIEW (owner 12-08: 「agent做完并没有让他闭环，或者交给人/agent去处理」): the holder's
     // turn ended and what it did waits for someone to look. The person, or a
@@ -177,7 +180,7 @@ function lineOp(doc, who, id, rest, crew) {
       const open = children.filter((c) => c.status !== 'done')
       if (open.length) return { result: no(409, `${id} has ${open.length} open: ${open.map((c) => c.id).join(', ')}`, id) }
       return {
-        patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, doneBy: line.claim ?? who, result: arg || line.result || null, note: `accepted by ${who}` }) },
+        patch: { lines: withLine(doc.lines, id, { status: 'done', claim: null, claimId: null, doneBy: line.claim ?? who, doneById: line.claimId ?? null, result: arg || line.result || null, note: `accepted by ${who}` }) },
         result: ok(`${who} accepted ${id}`, id)
       }
     }
@@ -196,8 +199,8 @@ function lineOp(doc, who, id, rest, crew) {
       if (line.status === 'done') return { result: no(409, `${id} is done`, id) }
       if (line.claim && line.claim !== name) return { result: no(409, `${id} is held by ${line.claim}`, id) }
       // A name nobody wears (an agent renamed since, or gone) would hold the line for good.
-      if (crew && !crew().includes(name)) return { result: no(404, `no agent here is called ${name}; it may have been renamed (cookrew list)`, id) }
-      return { patch: { lines: withLine(doc.lines, id, { claim: name, status: 'doing', note: `assigned by ${who}` }) }, result: ok(`${who} gave ${id} to ${name}`, id) }
+      if (crew && !idOf(name)) return { result: no(404, `no agent here is called ${name}; it may have been renamed (cookrew list)`, id) }
+      return { patch: { lines: withLine(doc.lines, id, { claim: name, claimId: idOf(name), status: 'doing', note: `assigned by ${who}` }) }, result: ok(`${who} gave ${id} to ${name}`, id) }
     }
     case 'follow': {
       if (kind !== 'coordinator') return { result: no(403, 'only a coordinator follows work into its lane', id) }
@@ -207,9 +210,9 @@ function lineOp(doc, who, id, rest, crew) {
       if (existing) {
         const refused = claimRefusal(doc, who, existing)
         if (refused) return { result: refused }
-        return { patch: { lines: withLine(doc.lines, existing.id, { claim: who, status: 'doing' }) }, result: ok(`${who} holds ${existing.id} for ${id}`, existing.id) }
+        return { patch: { lines: withLine(doc.lines, existing.id, { claim: who, claimId: idOf(who), status: 'doing' }) }, result: ok(`${who} holds ${existing.id} for ${id}`, existing.id) }
       }
-      const made = newLine(doc, { text: line.text, lane, for: id, claim: who, status: 'doing', by: who, localOnly: line.localOnly || line.via === 'cookrew' })
+      const made = newLine(doc, { text: line.text, lane, for: id, claim: who, claimId: idOf(who), status: 'doing', by: who, localOnly: line.localOnly || line.via === 'cookrew' })
       return { patch: { lines: [...doc.lines, made.line], next: made.next }, result: ok(`${who} put ${id} in the ${lane} lane as ${made.line.id}`, made.line.id) }
     }
     case 'reopen': {
@@ -221,13 +224,13 @@ function lineOp(doc, who, id, rest, crew) {
       if (!mayReopen) return { result: no(403, 'a coordinator, or the holder of its parent, reopens a line', id) }
       if (line.status !== 'done') return { result: no(409, `${id} is not done`, id) }
       if (!arg) return { result: no(400, 'reopen takes the reason', id) }
-      let lines = withLine(doc.lines, id, { status: 'doing', claim: line.doneBy, result: null, note: `reopened by ${who}: ${arg}` })
+      let lines = withLine(doc.lines, id, { status: 'doing', claim: line.doneBy, claimId: line.doneById ?? null, result: null, note: `reopened by ${who}: ${arg}` })
       // A finished parent whose child comes back is not finished: its summary
       // is no longer true, so it returns to its own doer too.
       for (let pid = line.parent; pid; ) {
         const p = doc.lines.find((l) => l.id === pid)
         if (!p) break
-        if (p.status === 'done') lines = withLine(lines, p.id, { status: 'doing', claim: p.doneBy ?? p.claim, result: null, note: `reopened by ${who}: ${id} came back` })
+        if (p.status === 'done') lines = withLine(lines, p.id, { status: 'doing', claim: p.doneBy ?? p.claim, claimId: p.doneById ?? null, result: null, note: `reopened by ${who}: ${id} came back` })
         pid = p.parent
       }
       return { patch: { lines }, result: ok(`${who} reopened ${id} for ${line.doneBy ?? 'anyone'}`, id) }
@@ -239,7 +242,8 @@ function lineOp(doc, who, id, rest, crew) {
 
 /**
  * One command, from an input on the page or the HTTP API: {input: 'join' | 'new' | 'L<n>', value: 'Name: …'}.
- * `crew()`, when the machine knows it, is the names its agents wear now.
+ * `crew`, when the machine knows it, is its agents' card ids by the names they wear now: a line keeps
+ * the id of who holds it and of who finished it, which a rename goes by (renameAgent).
  */
 export function applyOp(doc, op, now, crew = null) {
   const input = typeof op?.input === 'string' ? op.input : ''
@@ -248,10 +252,11 @@ export function applyOp(doc, op, now, crew = null) {
   const { name, rest } = parsed
   // 'cookrew': the app wrote it for the agent, from the agent's turn (src/main/board-turns.ts).
   const via = op?.via === 'cookrew' ? 'cookrew' : null
+  const idOf = (who) => (crew && Object.hasOwn(crew, who) ? crew[who] : null)
   const step =
-    input === 'join' ? join(doc, name, rest)
-    : input === 'new' ? add(doc, name, rest, via)
-    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest, crew)
+    input === 'join' ? join(doc, name, rest, idOf)
+    : input === 'new' ? add(doc, name, rest, via, idOf)
+    : /^L\d{1,5}$/.test(input) ? lineOp(doc, name, input, rest, crew, idOf)
     : { result: no(400, 'input must be join, new or a line id') }
   // What the agent made in its turn (src/main/board-turns.ts), shown in the line's result.
   const made = via === 'cookrew' && step.result.ok && step.result.line ? artifactsOf(op?.artifacts) : []

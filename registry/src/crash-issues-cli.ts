@@ -382,8 +382,10 @@ const tell = async (s: CliSettings, deps: CliDeps, events: readonly CrashIssueEv
   writeNotices(deps.home, left)
 }
 
+/** One desktop notification, from the system: `cookrew notify` is the Orch's alone, and this job has no pane. */
 const notePerson = async (deps: CliDeps, text: string): Promise<void> => {
-  const r = await deps.run('cookrew', ['notify', text])
+  const script = ['on run argv', 'display notification (item 1 of argv) with title "Cookrew"', 'end run']
+  const r = await deps.run('osascript', [...script.flatMap((line) => ['-e', line]), text])
   if (r.code !== 0) deps.err(`could not notify: ${firstLine(r.stderr) || firstLine(r.stdout)}`)
 }
 

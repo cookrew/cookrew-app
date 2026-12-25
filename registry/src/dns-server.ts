@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { createSocket, type Socket } from 'node:dgram'
 import { createServer, type Server, type Socket as TcpSocket } from 'node:net'
 import {
@@ -466,10 +467,16 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
    * UDP's ephemeral port can already be in use or reserved for TCP. The
    * second bind can report EADDRINUSE or, on Windows, EACCES. Only a caller
    * asking for any port can draw again.
+   *
+   * THE SECOND DRAW IS OURS, NOT THE KERNEL'S. Windows deals UDP ports in
+   * order and reserves TCP ports in blocks of a hundred: inside one, eight
+   * draws were eight neighbours, all refused. A random number leaves it.
    */
   const PORT_0_ATTEMPTS = 8
+  const drawn = (): number => randomInt(20_000, 60_000)
+  const busy = (error: NodeJS.ErrnoException): boolean => options.port === 0 && (error.code === 'EADDRINUSE' || error.code === 'EACCES')
 
-  const listenOnce = (address: string): Promise<number | 'taken'> =>
+  const listenOnce = (address: string, port: number): Promise<number | 'taken'> =>
     new Promise<number | 'taken'>((resolve, reject) => {
       /**
        * ONE SOCKET FOR BOTH FAMILIES. `udp6` with `ipv6Only` unset is dual
@@ -497,10 +504,13 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
        * 'error' listener as fatal, so removing them without putting
        * something back would trade silence for a dead process.
        */
-      socket.on('error', reject)
+      const unbound = (error: NodeJS.ErrnoException): void => {
+        socket.close(() => (busy(error) ? resolve('taken') : reject(error)))
+      }
+      socket.on('error', unbound)
       socket.on('message', onDatagram)
-      socket.bind(options.port, address, () => {
-        socket.off('error', reject)
+      socket.bind(port, address, () => {
+        socket.off('error', unbound)
         socket.on('error', (error) => note(`dns: the udp socket errored (${error.message})`))
         // BOUND FROM THE UDP PORT, not from the flag: a test asks for port 0
         // and both listeners must still be the same port, or a resolver's
@@ -511,12 +521,7 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
           // The pair is abandoned WHOLE — a half-open UDP socket on a port
           // this server does not serve TCP on is worse than no server.
           server.close(() => undefined)
-          socket.close(() => {
-            if (options.port === 0 && (error.code === 'EADDRINUSE' || error.code === 'EACCES')) {
-              return resolve('taken')
-            }
-            reject(error)
-          })
+          socket.close(() => (busy(error) ? resolve('taken') : reject(error)))
         }
         server.once('error', refused)
         server.listen(bound, address, () => {
@@ -536,13 +541,11 @@ export function createDnsServer(options: DnsServerOptions): DnsServer {
     start: async () => {
       const address = options.address ?? '::'
       const attempts = options.port === 0 ? PORT_0_ATTEMPTS : 1
-      for (let left = attempts; left > 1; left -= 1) {
-        const bound = await listenOnce(address)
+      for (let made = 0; made < attempts; made += 1) {
+        const bound = await listenOnce(address, made === 0 ? options.port : drawn())
         if (bound !== 'taken') return bound
       }
-      const last = await listenOnce(address)
-      if (last === 'taken') throw new Error('dns: could not find a free udp+tcp port pair')
-      return last
+      throw new Error('dns: could not find a free udp+tcp port pair')
     },
     stop: async () => {
       for (const socket of open) socket.destroy()

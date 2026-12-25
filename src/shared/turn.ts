@@ -1050,6 +1050,39 @@ export function uiCommandOpen(screen: string): boolean {
   return false
 }
 
+/** The input box's own row, Claude's or Codex's. */
+const BOX_ROW_RE = /^\s*[>❯›](?:\s|$)/
+/** A status row stands at the pane's edge; words quoted in a reply are indented under their entry. */
+const EDGE_STATUS_RE = /^[✻✽✳✢✶✦✺✹✸✷·∗*+]\s+(\S.*)$/
+/** Codex's: "• Working (12s • esc to interrupt)". */
+const CODEX_LIVE_ROW_RE = /^•\s.*esc to interrupt\)\s*$/i
+/** "… · esc to interrupt · …": a part of the footer under the box, there only while a turn runs (Claude 2.1.35x, Codex 0.179). */
+const FOOTER_LIVE_RE = /(?:^|·)\s*esc to interrupt\s*(?:·|\s{2}|$)/i
+const STATUS_REACH = 15
+
+/**
+ * Does the screen, as it stands, show a turn running? Only the rows a TUI says
+ * so in: the status row nearest above the input box, and the footer under it.
+ * detectLiveWork below also reads chunks of output, so it takes the words
+ * anywhere, and a resting agent whose reply quotes "esc to interrupt" reads as
+ * working there.
+ */
+export function liveStatusOn(screen: string): boolean {
+  const rows = stripTermNoise(screen).replace(CSI_RE, '').split('\n').map((row) => row.trimEnd()).filter((row) => row !== '')
+  const box = rows.findLastIndex((row) => BOX_ROW_RE.test(row))
+  if (box >= 0) {
+    // Past the box's lower rule, where there is one: a draft's own rows stand above it.
+    const rule = rows.findLastIndex((row) => RULE_LINE_RE.test(row))
+    if (rows.slice(Math.max(box, rule) + 1).some((row) => FOOTER_LIVE_RE.test(row))) return true
+  }
+  for (const row of rows.slice(0, box < 0 ? undefined : box).slice(-STATUS_REACH).reverse()) {
+    if (CODEX_LIVE_ROW_RE.test(row)) return true
+    const status = EDGE_STATUS_RE.exec(row)?.[1]
+    if (status !== undefined && STATUS_HINT_RE.test(status)) return isLiveStatus(status)
+  }
+  return false
+}
+
 export function detectLiveWork(chunk: string): boolean {
   const plain = stripTermNoise(chunk).replace(CSI_RE, '')
   if (/esc to interrupt/i.test(plain)) return true

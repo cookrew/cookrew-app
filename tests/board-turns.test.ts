@@ -37,15 +37,15 @@ function fakeBoard() {
     get doc() {
       return doc
     },
-    seed(input: string, value: string) {
-      doc = applyOp(doc, { input, value }, 1).doc
+    seed(input: string, value: string, crew?: Record<string, string>) {
+      doc = applyOp(doc, { input, value }, 1, crew).doc
     },
     rename(was: string, name: string) {
-      doc = renameAgent(doc, was, name)
+      doc = renameAgent(doc, 't1', was, name)
     },
     post: vi.fn(async (_url: string, op: { input: string; value: string; via: 'cookrew' }) => {
       posts.push(`${op.input} ${op.value}`)
-      const step = applyOp(doc, op, 1)
+      const step = applyOp(doc, op, 1, { [op.value.split(':')[0]]: 't1' })
       doc = step.doc
       return step.result
     }),
@@ -114,6 +114,16 @@ describe('Cookrew keeps a line per turn', () => {
     await settle()
     expect(board.doc.lines).toHaveLength(1)
     expect(board.doc.lines[0]).toMatchObject({ claim: 'Board Sorter', status: 'review', result: 'Sorted.' })
+  })
+
+  it('leaves the line of an earlier agent of the same name where it is', async () => {
+    board.seed('new', 'Remy: what the agent before it did', { Remy: 'gone' })
+    board.seed('L1', 'Remy: review done')
+    turns.onActivity(act('thinking', { title: 'Sort the board' }))
+    await settle(CLAIM_DELAY_MS)
+    turns.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    expect(board.doc.lines.map((l) => [l.claimId, l.status, l.result])).toEqual([['gone', 'review', 'done'], ['t1', 'review', 'Sorted.']])
   })
 
   it('leaves a short turn off the board', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, type NoticeSent } from '../src/main/agent-notice'
+import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, noticeSent, type NoticeSent } from '../src/main/agent-notice'
 import { REPORT_REPLY_MAX, lineOf, reportText } from '../src/main/ask-report'
 import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
 import { cmdTell } from '../src/main/socket-server'
@@ -57,6 +57,7 @@ describe('a message from Cookrew to an agent', () => {
       setTimer: (fn, ms) => setTimeout(fn, ms),
       now: () => Date.now()
     })
+    notices.open()
   })
   afterEach(() => vi.useRealTimers())
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
@@ -107,6 +108,25 @@ describe('a message from Cookrew to an agent', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it('holds everything until the panes are back after a start, then sends it', async () => {
+    const early = new AgentNotices({ exists: () => true, atRest: () => true, send: async (_id, text) => (sent.push(text), 'sent'), setTimer: (fn, ms) => setTimeout(fn, ms), now: () => Date.now() })
+    early.post({ to: 'a', key: '1', text: 'one' })
+    await pass(5 * 60_000)
+    expect(sent).toEqual([])
+    early.open()
+    await pass(NOTICE_GATHER_MS)
+    expect(sent).toEqual(['one'])
+  })
+
+  it('is not sent while the person took the box or the pane asks for a password: nothing was typed', () => {
+    expect(noticeSent({ state: 'interrupted', error: 'interrupted: owner took the input box' })).toBe('later')
+    expect(noticeSent({ state: 'interrupted', error: 'interrupted: the pane is at a hidden prompt' })).toBe('later')
+    // These came after it was in the pane: sent again it would be there twice.
+    expect(noticeSent({ state: 'interrupted', error: 'preempted by owner input' })).toBe('sent')
+    expect(noticeSent({ state: 'running' })).toBe('sent')
+    expect(noticeSent({ state: 'failed', error: 'context-full' })).toBe('failed')
+  })
+
   it('keeps a message the agent cannot take just now, for as long as that lasts', async () => {
     answer = 'later'
     notices.post({ to: 'a', key: '1', text: 'one' })
@@ -121,7 +141,7 @@ describe('cookrew tell', () => {
   const request = (more: object = {}) => ({ id: '1', cmd: 'tell', args: ['card-1', 'a new red'], flags: { key: 'run-9' }, terminalId: null, ...more }) as unknown as Parameters<typeof cmdTell>[0]
   it('posts a job’s words to a card by id, and says when there is none', () => {
     const tellAgent = vi.fn((id: string) => id === 'card-1')
-    expect(cmdTell(request(), { tellAgent })).toContain('Posted')
+    expect(cmdTell(request(), { tellAgent })).toMatch(/^Posted: .*restarts before that, it is lost/)
     expect(tellAgent).toHaveBeenCalledWith('card-1', 'run-9', 'a new red')
     expect(() => cmdTell(request({ args: ['Remy', 'x'] }), { tellAgent })).toThrow('nothing was sent')
   })

@@ -104,7 +104,18 @@ func TestTryAgain(t *testing.T) {
 			t.Errorf("%s: offered %v, want %v", tc.name, got, tc.want)
 		}
 	}
+	// Let go by the app and not read yet, it is still failed and can still be tried again; read, it rests.
 	a := fail(&source.TurnFailure{Kind: "service"}, nil, "API Error: made up")
+	away := a
+	away.Phase = "offline"
+	if status, _ := s.chatBlockStatus(away); status != "failed" || s.benchStatus(away) != "failed" || !s.chatCanTryAgain(away) {
+		t.Errorf("unwatched: block %q, bench %q, try again %v", status, s.benchStatus(away), s.chatCanTryAgain(away))
+	}
+	s.slips.read = map[string]bool{id: true}
+	if s.statusOf(away) == "failed" || s.chatCanTryAgain(away) {
+		t.Error("read, it still asks")
+	}
+	s.slips.read = nil
 	shot(t, tt, "failed-block.png")
 	if err := tt.Click("Try again: " + a.Name); err != nil {
 		t.Fatalf("no Try again: %v\n%q", err, tt.Texts())

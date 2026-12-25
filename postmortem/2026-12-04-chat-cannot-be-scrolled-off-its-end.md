@@ -31,7 +31,7 @@ fix of 12-04 brought such a test for the full view. The feed, written after it, 
 | commit | what it does | first version |
 | --- | --- | --- |
 | `046509c25` | full view: any move up lets go of the foot, only a move down takes it again; the foot is written only when the view is off it | 0.7.5 |
-| `d09465d27` | feed: the same rule. That version of the feed was taken back a day later (`e53b9025a`) | 0.8.89 |
+| `d09465d27` | feed: the same rule. That version of the feed was taken back 16 minutes later (`e53b9025a`) | none: 0.8.88 was never published, and 0.8.89 has the revert |
 | `12479a51c` | feed: when its height changes, what stood at the foot stays there (`keepFootY`) | 0.8.145 |
 | `cc9b2a412` | full view: the same, with the same helper | 0.8.146 |
 

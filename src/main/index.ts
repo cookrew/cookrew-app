@@ -282,7 +282,7 @@ import {
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
-import { AgentNotices } from './agent-notice'
+import { AgentNotices, noticeSent } from './agent-notice'
 import { reportText } from './ask-report'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
@@ -3587,7 +3587,7 @@ const paneNow = async (terminalId: string): Promise<string | null> => (await pty
 const stopTurn = createTurnStopper({
   running: (id) => {
     const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
-    return phase === 'thinking' || phase === 'waiting'
+    return phase === undefined ? null : phase === 'thinking' || phase === 'waiting'
   },
   // Running with no mirror (after a restart) it gets one, as an answer to its menu does; asleep it stays asleep.
   ready: async (id) => ptys.get(id) !== undefined || (turns.runningWithoutMirror().includes(id) && (await wakeAgent(id)) !== undefined),
@@ -3596,7 +3596,8 @@ const stopTurn = createTurnStopper({
     const session = ptys.get(id)
     return session !== undefined && (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
   },
-  lastTurn: (id) => turns.history(id).at(-1),
+  turns: (id) => turns.history(id),
+  readNow: (id) => sessionSync.readNow(id),
   turnBegan: (id) => turns.turnBegan(id)
 })
 
@@ -6303,22 +6304,22 @@ const agentNotices = new AgentNotices({
     // The delivery leg may run as long as the turn: a refusal shows at once, in a second or two.
     const dispatchId = String(body.dispatchId)
     await Promise.race([dispatchService.settled(dispatchId), new Promise((resolve) => setTimeout(resolve, NOTICE_LANDS_MS).unref())])
-    return dispatchService.get(dispatchId)?.state === 'failed' ? 'failed' : 'sent'
+    return noticeSent(dispatchService.get(dispatchId))
   },
   setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
   now: () => Date.now(),
   log: (message) => console.error(message)
 })
 const NOTICE_LANDS_MS = 15_000
-const OWED_REPORTS_AFTER_MS = 60_000
+/** Once the panes are back and their turns are known. */
+const NOTICES_OPEN_AFTER_MS = 60_000
 /** An ask that ended while nobody could be told is still news for this long after a restart. */
 const REPORT_FRESH_MS = 24 * 60 * 60_000
 const reportKey = (dispatchId: string): string => `ask:${dispatchId}`
-let askReportsOpen = false
 
-/** `ask --report`: its asker is told how it ended, once. Before the app is ready the row keeps the debt. */
+/** `ask --report`: its asker is told how it ended, once. The row keeps the debt until it was. */
 function askEnded(record: DispatchRecord): void {
-  if (!askReportsOpen || record.origin === undefined) return
+  if (record.origin === undefined) return
   const told = (): void => dispatchService.reportTold(record.id)
   agentNotices.post({
     to: record.origin,
@@ -6329,13 +6330,13 @@ function askEnded(record: DispatchRecord): void {
   })
 }
 
-/** What ended while the app was going down or away. */
-function tellOwedReports(): void {
-  askReportsOpen = true
+/** What ended while the app was going down or away, and what was posted since the start. */
+function openNotices(): void {
   for (const record of dispatchService.owedReports()) {
     if (Date.now() - record.updatedAt > REPORT_FRESH_MS) dispatchService.reportTold(record.id)
     else askEnded(record)
   }
+  agentNotices.open()
 }
 
 /**
@@ -6481,9 +6482,13 @@ const dispatchService = new DispatchService({
   hasFinalAnswer: (agentId, prompt, armedAt) => turns.hasFinalAnswer(agentId, prompt, armedAt),
   // An agent herdr calls idle while its own file still moves, or while it waits on a subagent or monitor.
   ownTurnMoving: (agentId, prompt, armedAt) =>
-    turns.ownTurnMoving(agentId, prompt, armedAt, () =>
-      statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)
-    ),
+    turns.ownTurnMoving(agentId, prompt, armedAt, () => {
+      if (!statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)) return false
+      // A monitor outlives its agent on the transcript: it counts only while Claude itself runs.
+      const node = store.nodeAcrossWorkspaces(agentId)?.node
+      const session = node?.kind === 'terminal' ? node.claudeSessionId : null
+      return !session || holderOf(session, liveSessionHolders()) !== null
+    }),
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
@@ -7181,14 +7186,12 @@ function updateNode(id: string, patch: Partial<CanvasNode>, by?: string): Canvas
 /** Every agent's turn on the TODO board; set once the app is ready. */
 let boardTurnsNow: BoardTurns | null = null
 
-/** The workspace's sheet follows an agent's new name, unless another card still wears the old one there. */
+/** The workspace's sheet follows an agent's new name, on the lines kept under its card's id. */
 function renameOnBoard(node: CanvasNode, was: string): void {
   const workspaceId = store.ownerOf(node.id)
   if (!localNoteServer || !workspaceId || isServedWorkspace(workspaceId)) return
   try {
-    const shared = store.workspaceState(workspaceId).nodes
-      .some((other) => other.kind === 'terminal' && other.id !== node.id && boardName(other.name) === boardName(was))
-    if (!shared) localNoteServer.renameAgent(boardUrl('', store.slugOf(workspaceId), workspaceId).slice('/d/'.length), was, node.name)
+    localNoteServer.renameAgent(boardUrl('', store.slugOf(workspaceId), workspaceId).slice('/d/'.length), node.id, was, node.name)
   } catch (error) {
     console.error('[cookrew] todo board: a rename did not reach it:', error)
   }
@@ -10230,8 +10233,7 @@ app.whenReady().then(async () => {
   )
   ipcMain.handle('listen:stop', () => listener.stop())
 
-  // Once the panes are back and their turns are known, or a working agent would read as at rest.
-  setTimeout(tellOwedReports, OWED_REPORTS_AFTER_MS).unref()
+  setTimeout(openNotices, NOTICES_OPEN_AFTER_MS).unref()
   cliSocket = startSocketServer({
     store,
     ptys,

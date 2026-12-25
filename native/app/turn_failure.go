@@ -104,6 +104,12 @@ func (s *Store) m17Why(id, raw string) (key, words string) {
 	return failureKey(f, raw), failureWords(f, raw)
 }
 
+// failedUnseen is an agent no longer watched whose last turn failed, until its person has read it:
+// the app lets a resting agent go after a while, and its failure read as done from then on.
+func (s *Store) failedUnseen(a FleetAgent) bool {
+	return a.Phase == "offline" && (a.Failure != nil || s.m17Refused(a) != "") && s.slipUnreadOffline(a)
+}
+
 // tryAgainKeys are the failures a second try can cure by itself: not a limit, a sign-in, a refused
 // request or a conversation that is full.
 var tryAgainKeys = map[string]bool{"service": true, "reach": true, "limit": true}
@@ -116,7 +122,7 @@ const tryAgainWords = "Continue"
 // over words waiting on its line, which the Enter would send along, and not for a room member,
 // whose words go through the room.
 func (s *Store) chatCanTryAgain(a FleetAgent) bool {
-	if s.member != nil || a.Failure == nil || a.Phase != "replied" && a.Phase != "idle" {
+	if s.member != nil || a.Failure == nil || a.Phase != "replied" && a.Phase != "idle" && !s.failedUnseen(a) {
 		return false
 	}
 	if _, sending := s.sent[a.ID]; sending || runningCount(s.subsOf(a.ID)) > 0 || len(s.monsOf(a.ID)) > 0 {
@@ -125,12 +131,16 @@ func (s *Store) chatCanTryAgain(a FleetAgent) bool {
 	if a.GoesOnAt != nil && (*a.GoesOnAt == 0 || chatTime(*a.GoesOnAt).After(chatClock())) {
 		return false
 	}
-	act := s.activityOf(a)
-	if act == nil || act.PendingInput != nil && jsTrim(*act.PendingInput) != "" {
-		return false
+	line := a.Said
+	if act := s.activityOf(a); act != nil {
+		if act.PendingInput != nil && jsTrim(*act.PendingInput) != "" {
+			return false
+		}
+		if said := turnFailureLine(*act); said != "" {
+			line = said
+		}
 	}
-	line := turnFailureLine(*act)
-	return line != "" && tryAgainKeys[failureKey(a.Failure, line)]
+	return tryAgainKeys[failureKey(a.Failure, line)]
 }
 
 // chatTryAgain asks the agent to go on, as its person would.

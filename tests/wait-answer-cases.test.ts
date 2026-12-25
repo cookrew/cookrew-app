@@ -85,6 +85,12 @@ describe('the names in an answer to a menu, as native/app/prompt_wait.go gives t
     expect(answered(name, c.menu)).toEqual(c)
   })
 
+  // The kept menus alone would not show the daemon's reader changing: the app would then answer menus of another shape.
+  it('is what the daemon reads off the panes today', () => {
+    const read = JSON.parse(JSON.stringify(captures().map(([name, choice]) => answered(name, choice)))) as Case[]
+    expect(cases.slice(0, read.length)).toEqual(read)
+  })
+
   it('covers the menus people meet', () => {
     const has = (test: (m: WaitChoice) => boolean): boolean => cases.some((c) => test(c.menu))
     expect(cases.length).toBeGreaterThan(30)

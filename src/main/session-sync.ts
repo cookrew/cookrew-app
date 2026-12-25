@@ -524,6 +524,11 @@ export class SessionTurnSync {
     return this.isVerified(terminalId)
   }
 
+  /** Take in what a watched file holds this moment, between two polls. Nothing for a file nobody watches. */
+  readNow(terminalId: string): void {
+    if (this.watched.has(terminalId)) this.reconcile(terminalId)
+  }
+
   /** Permanent/rebind release: no dormant context may survive it. */
   unwatch(terminalId: string): void {
     this.dormant.delete(terminalId)

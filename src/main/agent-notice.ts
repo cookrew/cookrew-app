@@ -13,6 +13,8 @@
 // A message starts a turn nobody typed. Send one only to an agent that asked
 // for it, or whose own work it is about.
 
+import { neverTyped, type DispatchRecord } from './dispatch'
+
 export const NOTICE_GATHER_MS = 8_000
 /** How often an agent that is busy, or was not reached, is looked at again. */
 export const NOTICE_RETRY_MS = 5_000
@@ -37,6 +39,12 @@ export interface AgentNotice {
 /** What became of one message: 'later' when the agent could not take it just now. */
 export type NoticeSent = 'sent' | 'later' | 'failed'
 
+/** How the dispatch that carried a message stands, a moment after it went out. */
+export function noticeSent(record: Pick<DispatchRecord, 'state' | 'error'> | undefined): NoticeSent {
+  if (record?.state === 'failed') return 'failed'
+  return record && neverTyped(record) ? 'later' : 'sent'
+}
+
 export interface AgentNoticeDeps {
   /** Is there still such a card? */
   exists(id: string): boolean
@@ -57,6 +65,8 @@ interface Box {
 
 export class AgentNotices {
   private readonly boxes = new Map<string, Box>()
+  /** Shut until `open`: after a start no turn is known yet, and a working agent would read as at rest. */
+  private shut = true
 
   constructor(private readonly deps: AgentNoticeDeps) {}
 
@@ -67,6 +77,12 @@ export class AgentNotices {
     this.arm(notice.to, box, NOTICE_GATHER_MS)
   }
 
+  /** The panes are back and their turns known: what was posted so far goes out. */
+  open(): void {
+    this.shut = false
+    for (const [id, box] of this.boxes) if (box.waiting.length > 0) this.arm(id, box, NOTICE_GATHER_MS)
+  }
+
   /** The agent learned it another way before it went out. */
   withdraw(to: string, key: string): void {
     const box = this.boxes.get(to)
@@ -74,7 +90,7 @@ export class AgentNotices {
   }
 
   private arm(id: string, box: Box, ms: number): void {
-    if (box.armed) return
+    if (this.shut || box.armed) return
     box.armed = true
     this.deps.setTimer(() => {
       box.armed = false

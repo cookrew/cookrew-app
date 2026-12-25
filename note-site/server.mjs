@@ -14,7 +14,7 @@
 // The standalone board needs no sign-in. Only the desktop daemon can offer Cloud Save.
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, watchFile } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc, renameAgent } from './board.mjs'
@@ -92,19 +92,21 @@ const pageFor = (skin) =>
 /**
  * A SKIN CHANGE SHOWS AT ONCE (owner 12-09: 「没有跟随宿主皮肤切换变化」). The app writes
  * ~/.cookrew/skin.json when the skin is picked; watching it repaints every open sheet
- * with no reload (the sheet's stream says `event: skin`).
+ * with no reload (the sheet's stream says `event: skin`). Read while a sheet is open, not
+ * fs.watchFile: that takes its first look in the background, and a change made before it
+ * was never seen.
  */
 let skinNow = null
 function watchSkin() {
-  const root = process.env.COOKREW_HOME || path.join(homedir(), '.cookrew')
   skinNow = currentSkin()
   const tick = () => {
+    if (streams.size === 0) return
     const next = currentSkin()
     if (next === skinNow) return
     skinNow = next
     for (const set of streams.values()) for (const out of set) out.write(`event: skin\ndata: ${JSON.stringify(next)}\n\n`)
   }
-  watchFile(path.join(root, 'skin.json'), { interval: 700 }, tick).unref?.()
+  setInterval(tick, 700).unref()
 }
 
 /** slug -> document; slug -> open event streams. */
@@ -140,10 +142,10 @@ function crewView(slug) {
   return { ...(agentIds ? { agentIds: agentIds(slug) } : {}), ...(agents ? { agents: crewOf(slug) } : {}) }
 }
 
-/** The names the workspace's agents wear now, for the board's rules; null when this server does not know them. */
-function crewNames(slug) {
-  const names = agentIds ? Object.keys(agentIds(slug)) : []
-  return names.length ? () => names : null
+/** The workspace's agents by the names they wear now, for the board's rules; null when this server does not know them. */
+function crewIds(slug) {
+  const ids = agentIds ? agentIds(slug) : {}
+  return Object.keys(ids).length ? ids : null
 }
 
 function crewOf(slug) {
@@ -179,10 +181,10 @@ function pushFrame(key, frame) {
 }
 
 /** An agent of the workspace has a new name: the daemon says so itself, there is no route for it. */
-function renamed(slug, was, name) {
+function renamed(slug, id, was, name) {
   if (!SLUG.test(slug)) return
   const doc = load(slug)
-  const next = renameAgent(doc, was, name)
+  const next = renameAgent(doc, id, was, name)
   if (next === doc) return
   save(slug, next)
   docs.set(slug, next)
@@ -333,7 +335,7 @@ async function handle(req, res) {
     } catch {
       return send(res, 400, { ok: false, msg: 'body must be JSON {input, value}' })
     }
-    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewNames(doc))
+    const { doc: next, result } = applyOp(load(doc), input, Date.now(), crewIds(doc))
     save(doc, next)
     docs.set(doc, next)
     broadcast(doc, next)

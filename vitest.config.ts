@@ -58,6 +58,10 @@ export default defineConfig({
     // and access list (src/main/windows-acl.ts): a few hundred ms to seconds a
     // start on a loaded runner, two per key written and one per key read. The
     // checks are the point, so they are given the time rather than skipped.
+    // A shared runner can be three times slower than the last one (macOS, 12-25: 832 s for a
+    // suite of 300, six limits of time broken, nothing wrong). There a test has longer, and only
+    // a second failure counts, as for the native tests (native-test-shards.mjs · --retry-failed).
+    ...(process.env.CI ? { retry: 1, testTimeout: 20_000 } : {}),
     ...(process.platform === 'win32' ? { testTimeout: 30_000, hookTimeout: 30_000 } : {}),
     // A fork exits when its run is killed, and dies of OOM at 2 GB rather than
     // growing to node's 4 GB default: scripts/test-worker-guard.mjs.
