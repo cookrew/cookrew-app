@@ -926,7 +926,7 @@ function connect() {
   // Over the phone's line the stream comes one answer at a time and reopens every couple of
   // seconds (loopback-forward.ts · sseCut): only a stream still shut after a while is "reconnecting".
   let shut = 0
-  es.onopen = () => { clearTimeout(shut); $('live').textContent = 'This computer · live'; $('live').className = 'live on' }
+  es.onopen = () => { clearTimeout(shut); $('live').textContent = 'Live'; $('live').className = 'live on' }
   // The account's skin changed in Cookrew: this page wears it at once, no reload (server.mjs · watchSkin).
   es.addEventListener('skin', (m) => {
     try { const skin = JSON.parse(m.data); if (typeof skin === 'string') document.documentElement.dataset.skin = skin } catch {}
@@ -936,7 +936,7 @@ function connect() {
   es.addEventListener('crew', (m) => { if (state) take({ ...state, ...JSON.parse(m.data) }) })
   es.onerror = () => {
     clearTimeout(shut)
-    shut = setTimeout(() => { $('live').textContent = 'This computer · reconnecting'; $('live').className = 'live' }, 5000)
+    shut = setTimeout(() => { $('live').textContent = 'Reconnecting'; $('live').className = 'live' }, 5000)
   }
 }
 
@@ -955,8 +955,12 @@ async function updateLocal(operation) {
   return navigator.locks ? navigator.locks.request(localKey, update) : update()
 }
 
-if (machineBoard) connect()
-else {
+// A machine's board is also read from the person's other devices (a phone, another computer's
+// window: native/phone_loopback.go), where "this device" would name the wrong one.
+if (machineBoard) {
+  $('local-note').textContent = 'Kept on the computer this board belongs to. Nothing is sent to the cloud.'
+  connect()
+} else {
   $('live').textContent = 'This browser'
   try { state = readLocal() } catch {
     state = emptyDoc()
@@ -1425,12 +1429,12 @@ function setScope(next) {
     void poll(true)
     return
   }
-  $('live').textContent = machineBoard ? 'This computer' : 'This browser'
+  $('live').textContent = machineBoard ? 'Live' : 'This browser'
   $('live').className = 'live'
   $('docname').textContent = doc
   $('local-note').textContent = acct.note ?? (canAccount && !signed
     ? 'This sheet is kept in this browser. Sign in to see every agent\'s tasks on all your computers, and to send tasks to them.'
-    : 'Edits stay on this device.')
+    : machineBoard ? 'Kept on the computer this board belongs to. Nothing is sent to the cloud.' : 'Edits stay on this device.')
   $('msg-new').textContent = ''
   if (state) render()
 }
