@@ -135,3 +135,35 @@ func TestAnEditOutranksAReadingOfTheSameFrame(t *testing.T) {
 		t.Fatalf("the edit was lost to the reading: %q", got)
 	}
 }
+
+// Words sent whose Enter never took (main/stuck-send.ts) come back into the box they left, over the
+// guard against late readings, and an edit types the line anew: a line break may stand under them.
+func TestWordsTheAgentNeverTookComeBackToTheBox(t *testing.T) {
+	w, writes, _, _ := lateWorld(t)
+	w.tt.Type("fix the login page")
+	w.tt.Frame()
+	w.tt.Key(0, ui.KeyEnter)
+	w.pump("the Enter", func() bool { w.tt.Frame(); return strings.HasSuffix(strings.Join(writes(), ""), "\r") })
+	back := func() {
+		var a Activity
+		if err := json.Unmarshal([]byte(`{"terminalId":"rr-checker","phase":"replied","pendingInput":"fix the login page","unsent":true}`), &a); err != nil {
+			t.Fatal(err)
+		}
+		w.s.putActivity(a)
+		w.tt.Frame()
+	}
+	back()
+	if d := *w.s.draftOf("rr-checker"); d != "fix the login page" || w.s.pr.shown != d {
+		t.Fatalf("the draft is %q, the box shows %q", d, w.s.pr.shown)
+	}
+	sent := len(strings.Join(writes(), ""))
+	w.tt.Key(0, ui.KeyEnd)
+	w.tt.Type("!")
+	w.tt.Frame()
+	want := strings.Repeat(lineBackspace, len("fix the login page")+lineSpareBackspaces) + "fix the login page!"
+	w.pump("the edit", func() bool { w.tt.Frame(); return strings.Join(writes(), "")[sent:] == want })
+	back() // the same reading again is not a second return
+	if d := *w.s.draftOf("rr-checker"); d != "fix the login page!" {
+		t.Fatalf("the edit was lost: %q", d)
+	}
+}

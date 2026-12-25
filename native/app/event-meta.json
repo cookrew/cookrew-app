@@ -386,6 +386,14 @@
 "toast": false,
 "verb": "lost keys"
 },
+"terminal.words-unsent": {
+"hatch": false,
+"icon": "close",
+"label": "Not sent",
+"metric": null,
+"noun": "agent",
+"verb": "did not take your message"
+},
 "terminal.kill-failed": {
 "hatch": false,
 "icon": "close",

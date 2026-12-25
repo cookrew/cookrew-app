@@ -58,6 +58,8 @@ type liveLine struct {
 	editedAt          time.Time
 	// own is what the line held after each edit made here, oldest first, not yet read back.
 	own []string
+	// whole: the words came back unsent, with a line break under them or without; an edit types the line anew.
+	whole bool
 }
 
 // withOwn is the line with one more edit made here waiting to be read back.
@@ -242,6 +244,10 @@ func (s *Store) typeLine(id, text string, force bool) {
 		}
 	}
 	keys := lineKeys(line.typed, want)
+	if line.whole && keys != "" {
+		keys = strings.Repeat(lineBackspace, len([]rune(line.typed))+lineSpareBackspaces) + want
+		line.whole = false
+	}
 	line.typed, line.editedAt = want, now
 	if keys != "" {
 		line = line.withOwn(want)
@@ -271,7 +277,7 @@ func (s *Store) submitLine(id, text string, done func(error)) {
 // endLine: the line was submitted with sent on it, so it holds nothing now.
 func (s *Store) endLine(id, sent string) {
 	line := s.lineOf(id)
-	line.typed, line.seen, line.sent, line.editedAt = "", "", jsTrim(sent), time.Now()
+	line.typed, line.seen, line.sent, line.editedAt, line.whole = "", "", jsTrim(sent), time.Now(), false
 	s.setLine(id, line.withOwn(""))
 }
 
@@ -306,6 +312,12 @@ func (s *Store) observeLine(id string, d *string) {
 	pending := ""
 	if a.PendingInput != nil {
 		pending = *a.PendingInput
+	}
+	// Words this box sent and the agent never took: they stand on its line, and come back to be sent again.
+	if a.Unsent && pending != "" && *d == "" && s.lines[id].seen != pending {
+		s.setLine(id, liveLine{typed: pending, seen: pending, whole: true})
+		*d = pending
+		return
 	}
 	known, ok := s.lines[id]
 	if !ok {

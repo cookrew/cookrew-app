@@ -343,6 +343,7 @@ import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } fro
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
+import { StuckSends } from './stuck-send'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -5914,13 +5915,43 @@ function oldDraftMark(id: string): boolean {
   return mark?.kind === 'owner-dirty' && Date.now() - mark.markedAt >= sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
 }
 
-/** Its box, read off the pane, is drawn and empty. No pane, or no box in it: not empty. */
-async function boxReadsEmpty(id: string): Promise<boolean> {
+/** The pane as it stands now, whether or not a mirror is attached. */
+async function paneScreen(id: string): Promise<string | null> {
   const mux = multiplexer()
   const name = sessionNameFor(id)
-  const screen = (mux?.captureAsync ? await mux.captureAsync(name) : mux?.capture(name)) ?? null
+  return (mux?.captureAsync ? await mux.captureAsync(name) : mux?.capture(name)) ?? null
+}
+
+/** Its box, read off the pane, is drawn and empty. No pane, or no box in it: not empty. */
+async function boxReadsEmpty(id: string): Promise<boolean> {
+  const screen = await paneScreen(id)
   return screen !== null && claudeBoxEmpty(screen)
 }
+
+/** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
+const stuckSends = new StuckSends({
+  screen: paneScreen,
+  free: (id) =>
+    turns.phaseOf(id) !== 'waiting' &&
+    !turns.hasArmedDispatch(id) &&
+    !turns.ownerComposing(id) &&
+    defaultProducerLease().holderOf(id) === null,
+  enter: async (id) => {
+    const session = ptys.get(id)
+    if (session) await ownerSubmit(session, '\r')
+  },
+  gone: (id) => turns.dropDraft(id),
+  left: (id, sent) => {
+    turns.takeBackSent(id, sent)
+    const hit = store.nodeAcrossWorkspaces(id)
+    if (!hit) return
+    store.withOpContext({ actor: 'agent' }, () =>
+      store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, 'Your last message is back in the box, unsent. Press Enter to send it again.')
+    )
+  }
+})
+turns.on('typed', ({ terminalId }) => stuckSends.typed(terminalId))
+turns.on('owner-sent', ({ terminalId, sent }) => stuckSends.sent(terminalId, sent))
 
 /** Anything that means a person or a turn is using this agent right now. */
 function agentBusyWhy(id: string): string | null {

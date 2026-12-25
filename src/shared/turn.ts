@@ -66,6 +66,11 @@ export interface TerminalActivity {
    */
   pendingInput: string | null
   /**
+   * `pendingInput` is what the person SENT: its Enter never took, so the words are
+   * still in the agent's box (main/stuck-send.ts). The app's box takes them back.
+   */
+  unsent?: true
+  /**
    * Summary lines: the live thinking tail while phase is 'thinking' (or the
    * pending question while 'waiting'), otherwise a cleaned viewport tail.
    */

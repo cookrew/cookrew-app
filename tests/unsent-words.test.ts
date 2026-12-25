@@ -10,7 +10,7 @@ import { claudeBoxEmpty, claudeBoxText } from '../src/main/harness-input'
 import { ProducerLease } from '../src/main/producer-lease'
 import type { PtySession } from '../src/main/pty'
 import { TurnTracker } from '../src/main/turn-tracker'
-import { sentWordsInBox } from '../src/main/unsent-words'
+import { enterBecameBreak, sentWordsInBox, type SentWords } from '../src/main/unsent-words'
 
 const RULE = '─'.repeat(60)
 const HINT = '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
@@ -20,6 +20,7 @@ const screenOf = (box: string[], above: string[] = []): string =>
 const SENT = 'please look at the second page of the report and say what is missing there'
 const STUCK = screenOf(['❯\u00a0please look at the second page of the report and say what', '  is missing there', ''])
 const EMPTY = screenOf(['❯\u00a0'])
+const said = (words: string): SentWords => ({ words, open: false })
 
 class FakeSession extends EventEmitter {
   readonly terminalId = 'agent-1'
@@ -79,20 +80,39 @@ describe('a dispatch and words whose Enter never took', () => {
 
 describe('sentWordsInBox', () => {
   it('finds the words wrapped, in part, or beside a picture', () => {
-    expect(sentWordsInBox(STUCK, SENT)).toBe(true)
-    expect(sentWordsInBox(screenOf(['❯\u00a0report and say what', '  is missing there']), SENT)).toBe(true)
-    expect(sentWordsInBox(screenOf(['❯\u00a0look here [Image #1]']), 'look here "/tmp/shot.png"')).toBe(true)
+    expect(sentWordsInBox(STUCK, said(SENT))).toBe(true)
+    expect(sentWordsInBox(screenOf(['❯\u00a0report and say what', '  is missing there']), said(SENT))).toBe(true)
+    expect(sentWordsInBox(screenOf(['❯\u00a0look here [Image #1]']), said('look here "/tmp/shot.png"'))).toBe(true)
   })
 
   it('is no for an empty box, other words, and a screen with no box', () => {
-    expect(sentWordsInBox(EMPTY, SENT)).toBe(false)
-    expect(sentWordsInBox(screenOf(['❯\u00a0Try "write a test for it"']), SENT)).toBe(false)
-    expect(sentWordsInBox(`$ ${SENT}`, SENT)).toBe(false)
+    expect(sentWordsInBox(EMPTY, said(SENT))).toBe(false)
+    expect(sentWordsInBox(screenOf(['❯\u00a0Try "write a test for it"']), said(SENT))).toBe(false)
+    expect(sentWordsInBox(`$ ${SENT}`, said(SENT))).toBe(false)
   })
 
   it('is no when the words went and the box only offers them again', () => {
     const offered = screenOf(['❯\u00a0go on'], ['❯ go on', '⏺ Done.'])
-    expect(sentWordsInBox(offered, 'go on')).toBe(false)
+    expect(sentWordsInBox(offered, said('go on'))).toBe(false)
+  })
+})
+
+describe('enterBecameBreak', () => {
+  it('is yes only for exactly those words over one empty row', () => {
+    expect(enterBecameBreak(STUCK, said(SENT))).toBe(true)
+    // The same words sent before and answered: the empty row still tells.
+    const again = screenOf(['❯\u00a0go on', ''], ['❯ go on', '⏺ Done.'])
+    expect(enterBecameBreak(again, said('go on'))).toBe(true)
+    expect(sentWordsInBox(again, said('go on'))).toBe(true)
+  })
+
+  it('is no when the Enter was not read yet, or anything else stands there', () => {
+    expect(enterBecameBreak(screenOf(['❯\u00a0go on']), said('go on'))).toBe(false)
+    expect(enterBecameBreak(screenOf(['❯\u00a0go on', '', '']), said('go on'))).toBe(false)
+    expect(enterBecameBreak(screenOf(['❯\u00a0go on then', '']), said('go on'))).toBe(false)
+    expect(enterBecameBreak(screenOf(['❯\u00a0on', '']), said('go on'))).toBe(false)
+    expect(enterBecameBreak(EMPTY, said('go on'))).toBe(false)
+    expect(enterBecameBreak(screenOf(['❯\u00a0go on', '']), { words: 'go on', open: true })).toBe(false)
   })
 })
 

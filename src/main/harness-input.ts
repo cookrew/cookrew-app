@@ -35,7 +35,7 @@ export function claudeBoxEmpty(screen: string): boolean {
 }
 
 /** The rows between the last two rules on Claude's screen; null when its box is not drawn there. */
-function claudeBoxRows(screen: string): string[] | null {
+export function claudeBoxRows(screen: string): string[] | null {
   if (!claudeComposerDrawn(screen)) return null
   const lines = screen.split('\n')
   const rules = lines.flatMap((line, at) => (/^\s*[─━]{10,}/.test(line) ? [at] : []))
