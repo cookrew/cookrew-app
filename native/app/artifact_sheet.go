@@ -1,10 +1,8 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -82,8 +80,8 @@ func (a *artifactSheet) settle(r *api.Answer, err error, decode func(*api.Answer
 				if svg, err := ui.ParseSVG(a.payload.Bytes); err == nil {
 					a.picture = svg
 				}
-			} else if img, _, err := image.Decode(bytes.NewReader(a.payload.Bytes)); err == nil {
-				a.picture = ui.NewBitmap(img)
+			} else if pic, err := ui.DecodeBitmap(a.payload.Bytes); err == nil {
+				a.picture = pic // turned as its EXIF says: image.Decode alone leaves a phone's photo on its side
 			}
 		}
 	}
