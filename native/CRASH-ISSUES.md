@@ -204,8 +204,12 @@ With `"ci": { "branches": ["dev", "main"] }` in `config.json`, each sweep also r
   (`cookrew tell <card id>`): the test, the run and that agent's commits since it was green;
 - whose commit it is comes from the session transcripts on this Mac (`registry/src/ci-pushers.ts`);
   nothing of them leaves it. When no one agent is left, the person gets one desktop notification;
-- it is told again only when that agent has pushed since and the test failed again, three times at
-  most. "Not mine" and no push ends it. A red older than a day is left alone;
+- one test, or one type error, is one red, whichever branch and system shows it. On `main` it is
+  told to nobody once `dev` has shown it fixed, and it waits, an hour at most, for the run of a
+  commit on `dev` that may have mended it;
+- it is told again only when that agent has pushed something since that touches the test or what it
+  uses, and it failed again, three times at most. "Not mine" ends it. A red older than a day is
+  left alone;
 - a test ends being red only when a run shows it passing: `dev` runs the tests of what changed.
 
 What is known is in `ci-red.json` in the bridge's folder; delete it and the next sweep learns what is

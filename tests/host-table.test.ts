@@ -135,7 +135,7 @@ describe('a hosted table', () => {
  * hosts blackjack on the Note host with no account; two people play a round against the dealer.
  */
 // The kit asks by name, and Windows knows localhost but no name under it.
-const named = await lookup('note.localhost').then(() => true, () => false)
+const named = process.platform !== 'win32' || (await lookup('note.localhost').then(() => true, () => false))
 
 describe('blackjack hosted by an agent', () => {
   it('never deals one card twice in a round', async () => {

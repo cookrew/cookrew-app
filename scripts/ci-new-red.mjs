@@ -26,6 +26,9 @@ export function platformOf(job) {
   return job.startsWith('native') ? 'native' : job
 }
 
+/** Names every type error may quote, which point at no commit. */
+const BUILT_IN = new Set(['string', 'number', 'boolean', 'unknown', 'never', 'object', 'undefined', 'null', 'void', 'symbol', 'bigint', 'Promise', 'Array', 'Record'])
+
 const plain = (log) => log.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((line) => line.replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').trimEnd())
 
 /**
@@ -44,7 +47,7 @@ export function readLog(log) {
     else if ((m = /^\s*FAIL\s+(\S+\.test\.tsx?)(?:\s+>\s+(.+))?$/.exec(line))) {
       ran.add(m[1])
       red(m[2] ? `${m[1]} > ${m[2]}` : m[1], m[1], m[1])
-    } else if ((m = /(?:##\[error\]|^)(\S+\.[cm]?tsx?)\(\d+,\d+\): error (TS\d+)(.*)/.exec(line))) red(`typecheck: ${m[1]} ${m[2]}`, 'typecheck', m[1], [...m[3].matchAll(/'([A-Za-z_$][\w$]{3,})'/g)].map((q) => q[1]))
+    } else if ((m = /(?:##\[error\]|^)(\S+\.[cm]?tsx?)\(\d+,\d+\): error (TS\d+)(.*)/.exec(line))) red(`typecheck: ${m[1]} ${m[2]}`, 'typecheck', m[1], [...m[3].matchAll(/'([A-Za-z_$][\w$]{3,})'/g)].map((q) => q[1]).filter((name) => !BUILT_IN.has(name)))
     else if ((m = /^--- FAIL: (Test\w+)/.exec(line))) goTests.push({ name: m[1], file: null })
     else if (goTests.length > 0 && (m = /^\s+(\w+_test\.go):\d+:/.exec(line))) goTests.at(-1).file ??= m[1]
     else if ((m = /^(ok|FAIL)\s+\S+?\/(native\S*|phone\S*)\s/.exec(line))) {
