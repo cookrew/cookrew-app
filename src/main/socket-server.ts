@@ -1644,12 +1644,12 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     // box) gets the message as soon as it is free, instead of a `busy` the sender
     // must loop on (owner 12-07: "消息要照发").
     const result = await deps.dispatch.dispatch(target.id, { text: signPrompt(me.name, prompt), origin: me.id, queue: true, ...(report ? { report } : {}) })
-    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number }
+    const body = result.body as { dispatchId?: string; error?: string; queued?: boolean; position?: number; memoryOnly?: boolean }
     if (result.status !== 202 || !body.dispatchId) {
       throw new Error(body.error ?? `dispatch refused (${result.status})`)
     }
     if (body.queued === true) {
-      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). Do not resend. ${report ? REPORT_TOLD : `Await: cookrew dispatch ${body.dispatchId}`})`
+      return `${body.dispatchId}\n(queued — ${target.name} is busy; it gets this as soon as it is free (#${body.position ?? 1} in line). ${body.memoryOnly ? 'It could not be written to disk: if Cookrew restarts first it is lost, and nobody is told; look before you resend.' : 'Do not resend.'} ${report ? REPORT_TOLD : `Await: cookrew dispatch ${body.dispatchId}`})`
     }
     return `${body.dispatchId}\n(started — ${report ? REPORT_TOLD : `await it with: cookrew dispatch ${body.dispatchId}`})`
   }

@@ -174,6 +174,17 @@ describe('a message waiting in line when the app restarts', () => {
     expect(view(after.service, id)).toMatchObject({ state: 'failed' })
   })
 
+  it('says so when the disk takes no file, and still goes in when the agent is free', async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-queue-')), 'a-file')
+    writeFileSync(file, '')
+    const { service } = run(path.join(file, 'dispatch-queue'), [])
+    await ask(service, 'first')
+    const queued = await service.dispatch('agent-1', { text: 'second', queue: true })
+    expect(queued.body).toMatchObject({ queued: true, memoryOnly: true })
+    expect(view(service, String(queued.body.dispatchId))).toMatchObject({ state: 'queued' })
+    expect((await run(freshDir(), []).service.dispatch('agent-1', { text: 'x', queue: true })).body).not.toHaveProperty('memoryOnly')
+  })
+
   it('leaves no words behind of a message whose writing was cut short', async () => {
     const dir = freshDir()
     const { service } = run(dir, [])

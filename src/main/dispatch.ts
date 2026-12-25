@@ -1559,9 +1559,9 @@ export class DispatchService {
     const message: QueuedMessage = { id, input, at: this.now() }
     line.push(message)
     this.waiting.set(agentId, line)
-    this.keepQueued(message, agentId)
+    const kept = this.keepQueued(message, agentId)
     this.startQueueClock()
-    return { status: 202, body: { dispatchId: id, queued: true, position: line.length } }
+    return { status: 202, body: { dispatchId: id, queued: true, position: line.length, ...(kept ? {} : { memoryOnly: true }) } }
   }
 
   private startQueueClock(): void {
@@ -1570,10 +1570,12 @@ export class DispatchService {
     this.drainTimer.unref?.()
   }
 
-  private keepQueued({ id, input, at }: QueuedMessage, agentId: string, ended?: string): void {
+  /** False when the disk took no file: then it waits in memory only. */
+  private keepQueued({ id, input, at }: QueuedMessage, agentId: string, ended?: string): boolean {
     const { text, brief, report, consumer, origin } = input
     const words = input.mayRun ? { checked: true } : { ...(text !== undefined ? { text } : {}), ...(brief !== undefined ? { brief } : {}) }
-    this.deps.queueStore?.put({
+    if (!this.deps.queueStore) return true
+    return this.deps.queueStore.put({
       id, agentId, at, ...(origin !== undefined ? { origin } : {}),
       body: { ...words, ...(report ? { report } : {}), ...(consumer !== undefined ? { consumer } : {}), ...(ended !== undefined ? { ended } : {}) }
     })
