@@ -10,8 +10,8 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
-// ONE WAY INTO A MACHINE (owner 2026-12-25: 「本机访问另一台机器，本机访问本机，本机访问
-// 沙箱；手机访问机器A、机器B；console访问机器A、机器B：这些的体验都要完全一致」).
+// ONE WAY INTO A MACHINE (owner 2026-12-25: this machine, another machine and a sandbox, from
+// the desktop, a phone and the console, are to be one experience).
 //
 // A machine's app is a Store. It used to be made in six places (the desktop's
 // window, a machine entered in that window, a machine on the phone or the

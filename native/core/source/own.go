@@ -12,7 +12,7 @@ import (
 )
 
 // THIS MACHINE, THROUGH THE DOOR EVERY OTHER DEVICE USES (main/owner-door.ts; owner
-// 2026-12-25: 「本机访问另一台机器，本机访问本机，本机访问沙箱……这些的体验都要完全一致」).
+// 2026-12-25: every machine is to be one experience from every device).
 //
 // A phone, the console and another machine of the account all drive a machine through one
 // surface, its HTTP API, with one implementation here: Remote. The desktop's own window drove

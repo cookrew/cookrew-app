@@ -445,7 +445,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
-import { OWNER_DOOR_BODY_MAX, OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, OWNER_DOOR_READY, ownerDoorPathOf } from './owner-door'
+import { OWNER_DOOR_BODY_MAX, ownerDoorPathOf } from './owner-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -12451,13 +12451,13 @@ function registerIpc(handlers: RestoreHandlers): void {
   // lock stands in its way (the window's own lock screen covers what the answers draw, as for the channels).
   // The door stands once this is registered: the window asks before its first request, since a
   // request sent to a channel nobody hears yet is dropped without a word (native/core/source/own.go).
-  ipcMain.handle(OWNER_DOOR_READY, ownerOnly(() => true))
-  ipcMain.on(OWNER_DOOR_CHANNEL, (event, ask: unknown, nonce: unknown) => {
+  ipcMain.handle('machine-own:ready', ownerOnly(() => true))
+  ipcMain.on('machine-own:fetch', (event, ask: unknown, nonce: unknown) => {
     if (!ownerFrame(event)) return
     if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
     const checked = parseGuestFetchAsk(ask, (url) => ownerDoorPathOf(url) !== null, OWNER_DOOR_BODY_MAX)
     const { port1, port2 } = new MessageChannelMain()
-    event.sender.postMessage(OWNER_DOOR_PORT, { nonce }, [port2])
+    event.sender.postMessage('machine-own:port', { nonce }, [port2])
     if (checked === null) {
       port1.postMessage({ t: 'error' })
       port1.close()

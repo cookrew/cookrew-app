@@ -1,6 +1,6 @@
 /**
- * THE OWNER'S OWN DOOR (owner 2026-12-25: 「本机访问另一台机器，本机访问本机，本机访问沙箱；
- * 手机访问机器A、机器B；console访问机器A、机器B：这些的体验都要完全一致」).
+ * THE OWNER'S OWN DOOR (owner 2026-12-25: this machine, another machine and a sandbox, from
+ * the desktop, a phone and the console, are to be one experience).
  *
  * A phone, the console and another machine of the account all read and drive
  * this machine through ONE surface: the HTTP API (mobile-server.ts · handle).
@@ -31,12 +31,6 @@
 import http from 'node:http'
 import { Duplex, Readable } from 'node:stream'
 import type net from 'node:net'
-
-/** The owner link's channel for a request, and the port its answer comes back on (as the guest's door). */
-export const OWNER_DOOR_CHANNEL = 'machine-own:fetch'
-export const OWNER_DOOR_PORT = 'machine-own:port'
-/** Asked by the window before its first request: answered once the door's channel is heard. */
-export const OWNER_DOOR_READY = 'machine-own:ready'
 
 /**
  * The most the door takes as a request's body. No relay stands on this road, only one line of
