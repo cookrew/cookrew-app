@@ -2796,6 +2796,8 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew browser create screen://main|window://App[/Title]|adb://SERIAL|vphone://VM|cam://0 ["Name"]
                                                 A USE card: a Mac display or window (?roi=x,y,w,h), a phone, a camera
   cookrew browser sources                       This machine's displays and windows, front to back, as addresses to create
+                                                and the account's other computers: a card of one's desktop, no sign-in, to
+                                                drive or hand over like any card
   cookrew browser screenshot \"Card\" [file.jpg]   Save what the card shows; prints its point size
   cookrew browser snapshot \"Card\"               On a Mac screen card: the window's controls with refs (e1, e2…), then a
                                                 screenshot. Prefer refs to points: they need no guessing and no pointer

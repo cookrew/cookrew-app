@@ -17,6 +17,8 @@ import { parseVphoneUrl } from './vphone-url'
  *   window://Safari               the frontmost Safari window   computer
  *   window://Simulator/iPhone 17  a window whose title contains computer
  *   window://Safari?id=48213      that one window, and no other computer
+ *   screen://main?machine=<id>    that display of another       computer
+ *                                 machine of the account
  *   adb://emulator-5554           an Android device over adb    phone
  *   adb://default                 the only attached device      phone
  *   vphone://myphone              a vphone-cli virtual iPhone   phone
@@ -58,6 +60,8 @@ export interface UseTarget {
   readonly windowId?: number
   /** The address works only while main holds a lease for this card. */
   readonly phoneScreen?: true
+  /** Another machine of the account, by its device id: the screen (or bound window) is there, not here. */
+  readonly machine?: string
 }
 
 const USE_OF: Record<UseKind, UseTarget['use']> = {
@@ -73,6 +77,8 @@ const DETAIL = /^[^\u0000-\u001f/\\]{1,120}$/
 /** A CGWindowID: a uint32, and never 0. */
 const WINDOW_ID = /^[1-9][0-9]{0,9}$/
 const WINDOW_ID_MAX = 0xffffffff
+/** A machine's device id, as the registry keeps it. */
+const MACHINE = /^[a-z0-9][a-z0-9_-]{7,127}$/
 /** The largest region anyone has a screen for; a bigger number is a typo. */
 const ROI_MAX = 16384
 
@@ -127,17 +133,22 @@ export const parseUseUrl = (url: string): UseTarget | null => {
   const roi = parseRoi(query.get('roi'))
   if (roi === undefined) return null
   if (roi !== null && kind !== 'screen' && kind !== 'window') return null
-  return { kind, use: USE_OF[kind], name, detail: detailRaw, roi, ...(windowId !== null ? { windowId } : {}), ...(phoneScreen ? { phoneScreen: true as const } : {}) }
+  const machine = query.get('machine')?.toLowerCase()
+  // A whole display or one bound window there; that machine finds it by the same id its own picker does.
+  if (machine !== undefined && (!MACHINE.test(machine) || (kind !== 'screen' && windowId === null) || roi !== null || phoneScreen !== null)) return null
+  if (machine !== undefined && kind === 'screen' && !/^(?:main|[1-9][0-9]?)$/.test(name)) return null
+  return { kind, use: USE_OF[kind], name, detail: detailRaw, roi, ...(windowId !== null ? { windowId } : {}), ...(phoneScreen ? { phoneScreen: true as const } : {}), ...(machine !== undefined ? { machine } : {}) }
 }
 
 export const isUseUrl = (url: string): boolean => parseUseUrl(url) !== null
 
 /** The address for a target — the inverse of parseUseUrl. */
-export const useUrl = (target: Pick<UseTarget, 'kind' | 'name' | 'detail' | 'roi' | 'windowId' | 'phoneScreen'>): string => {
+export const useUrl = (target: Pick<UseTarget, 'kind' | 'name' | 'detail' | 'roi' | 'windowId' | 'phoneScreen' | 'machine'>): string => {
   const detail = target.detail ? `/${encodeURIComponent(target.detail)}` : ''
   const query = [
     ...(target.windowId ? [`id=${target.windowId}`] : []),
     ...(target.phoneScreen ? ['phone=1'] : []),
+    ...(target.machine ? [`machine=${target.machine}`] : []),
     ...(target.roi ? [`roi=${target.roi.x},${target.roi.y},${target.roi.width},${target.roi.height}`] : [])
   ]
   return `${target.kind}://${encodeURIComponent(target.name)}${detail}${query.length > 0 ? `?${query.join('&')}` : ''}`

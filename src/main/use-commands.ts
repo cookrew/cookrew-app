@@ -295,12 +295,13 @@ async function elementsText(instance: BrowserInstance, ctx: UseCommandContext): 
  * (use-source-service.ts), so the same served gate and Stop stand in front of it;
  * the pictures stay behind, an agent takes a screenshot of the card it makes.
  */
-export function sourcesText(list: UseSourceList): string {
-  if (list.state !== 'ready') return `No sources: ${list.message ?? 'this machine cannot share its screen right now'}`
+export function sourcesText(list: UseSourceList, others: readonly { readonly id: string; readonly name: string }[] = []): string {
+  const there = others.length === 0 ? [] : ['Other computers of the account (their whole screen, no sign-in):', ...others.map((m) => `  screen://main?machine=${m.id.toLowerCase()} ${m.name}`)]
+  if (list.state !== 'ready') return [`No sources: ${list.message ?? 'this machine cannot share its screen right now'}`, ...there].join('\n')
   const row = (source: UseSource): string =>
     `  ${source.address.padEnd(36)} ${source.title}${source.app && !source.title.startsWith(source.app) ? ` (${source.app})` : ''} — ${source.width}x${source.height}`
   const lines = ['Screens:', ...list.screens.map(row)]
-  lines.push('Windows (front to back):', ...(list.windows.length > 0 ? list.windows.map(row) : [`  ${list.windowsNote ?? 'none on screen'}`]))
+  lines.push('Windows (front to back):', ...(list.windows.length > 0 ? list.windows.map(row) : [`  ${list.windowsNote ?? 'none on screen'}`]), ...there)
   lines.push('Make a card of one: cookrew browser create <address> ["Name"]; a window card shows that window even when covered.')
   return lines.join('\n')
 }
