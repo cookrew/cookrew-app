@@ -38,8 +38,9 @@
 //
 // A DOCUMENT KEPT BY OTHER PARSERS IS NOT READ: each carries the digest of the
 // parsers it was made by (kept-turns.ts · KEPT_TURNS_PARSERS), as a kept
-// answer does. How the reader counts lines and bytes beside the parser is not
-// in that digest: a change there raises KEPT_DOCUMENTS_VERSION.
+// answer does. What the reader counts beside the parser is in that digest too
+// (trace-lines.ts, trace-span.ts). What is written here, and how trace.ts
+// hands it over, is not: a change there raises KEPT_DOCUMENTS_VERSION.
 
 import { createHash } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'

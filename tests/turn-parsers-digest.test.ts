@@ -56,4 +56,15 @@ describe('the digest of the turn parsers', () => {
     expect(digest).toMatch(/^[0-9a-f]{40}$/)
     expect(await turnParsersDigest(root)).toBe(digest)
   })
+
+  // A kept document (src/main/kept-documents.ts) carries a count of the file's lines and the
+  // last block's span beside the parser's state: made another way, it must not be gone on from.
+  it('is another without what a kept document counts beside the parser', async () => {
+    const digest = await turnParsersDigest(root)
+    for (const counted of ['src/main/trace-lines.ts', 'src/main/trace-span.ts']) {
+      expect(TURN_PARSERS).toContain(counted)
+      const without = await turnParsersDigest(root, TURN_PARSERS.filter((entry) => entry !== counted))
+      expect(without, counted).not.toBe(digest)
+    }
+  })
 })
