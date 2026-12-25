@@ -473,6 +473,9 @@ describe("ownTurnMoving: is this brief's own turn open and moving", () => {
     tracker.replaceHistory('term-1', [record({ final: undefined, startedAt: at + 5, endedAt: Date.now() - 20 * MIN })])
     expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(false))).toBe(false)
     expect(tracker.ownTurnMoving('term-1', 'do the task', at, waits(true))).toBe(true)
+    // A monitor with no end does not hold the ask, and the agent's queue behind it, for good.
+    tracker.replaceHistory('term-1', [record({ final: undefined, startedAt: at + 5, endedAt: Date.now() - 24 * 60 * MIN })])
+    expect(tracker.ownTurnMoving('term-1', 'do the task', at - 24 * 60 * MIN, waits(true))).toBe(false)
     tracker.disposeAll()
   })
   it('a finished turn, or another turn on the same agent, does not', () => {

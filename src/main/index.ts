@@ -6482,9 +6482,13 @@ const dispatchService = new DispatchService({
   hasFinalAnswer: (agentId, prompt, armedAt) => turns.hasFinalAnswer(agentId, prompt, armedAt),
   // An agent herdr calls idle while its own file still moves, or while it waits on a subagent or monitor.
   ownTurnMoving: (agentId, prompt, armedAt) =>
-    turns.ownTurnMoving(agentId, prompt, armedAt, () =>
-      statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)
-    ),
+    turns.ownTurnMoving(agentId, prompt, armedAt, () => {
+      if (!statefulCards(subagentSweep.snapshot(), subagentSweep.monitorsSnapshot(), Date.now()).has(agentId)) return false
+      // A monitor outlives its agent on the transcript: it counts only while Claude itself runs.
+      const node = store.nodeAcrossWorkspaces(agentId)?.node
+      const session = node?.kind === 'terminal' ? node.claudeSessionId : null
+      return !session || holderOf(session, liveSessionHolders()) !== null
+    }),
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
