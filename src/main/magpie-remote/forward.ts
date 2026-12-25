@@ -8,6 +8,7 @@ import type { Seal2Stream } from '../../shared/seal2/stream'
 import { ownModels } from './own-models'
 import { remoteSwitchedOn } from './switches'
 import { SWITCH_POLL_MS } from './serve'
+import { CallerUnread } from './caller'
 
 /**
  * THIS COMPUTER'S WAY TO ANOTHER ONE'S MAGPIE: A FORWARDER ONTO THE SEAL.
@@ -135,13 +136,19 @@ export function createMagpieForwarder(deps: ForwardDeps): {
   let bound: number | null = null
 
   const switchedOn = (): boolean => remoteSwitchedOn(() => deps.switches())
-  /** One answer per connection: a keep-alive connection is one caller. */
-  const callers = new WeakMap<object, Promise<boolean>>()
-  const callerOk = (request: http.IncomingMessage): Promise<boolean> => {
+  /** One answer per connection: a keep-alive connection is one caller. "Unread" is no answer: the next request asks again. */
+  const callers = new WeakMap<object, Promise<boolean | 'unread'>>()
+  const callerOk = (request: http.IncomingMessage): Promise<boolean | 'unread'> => {
     const known = callers.get(request.socket)
     if (known !== undefined) return known
-    const asked = deps.callerAllowed(request).catch(() => false)
-    callers.set(request.socket, asked)
+    const socket = request.socket
+    const asked = deps.callerAllowed(request).catch((error: unknown) => {
+      if (!(error instanceof CallerUnread)) return false
+      callers.delete(socket)
+      deps.log(`magpie remote: who is asking could not be read: ${error.message}`)
+      return 'unread' as const
+    })
+    callers.set(socket, asked)
     return asked
   }
 
@@ -154,7 +161,10 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     const [, peer, path] = m
     if (!modelRoute(request.method ?? 'GET', path)) return refuse(response, 404, 'Only model requests go to another computer.')
     if (!switchedOn()) return refuse(response, 403, 'Magpie remote is switched off in Launch settings on this computer.')
-    if (!(await callerOk(request))) return refuse(response, 403, 'Only this computer’s Magpie may use this.')
+    const caller = await callerOk(request)
+    // Not a 403: Claude reads that as a lost sign-in and stops, and a 503 is asked again.
+    if (caller === 'unread') return refuse(response, 503, 'This computer is too busy to check who is asking. Try again in a moment.')
+    if (!caller) return refuse(response, 403, 'Only this computer’s Magpie may use this.')
     if (!(await deps.open().catch(() => false))) return refuse(response, 403, 'A served session runs under an older sandbox: other computers’ Magpies are shut until it is restarted.')
     // Asked again after the slow checks above (caller, gate): a switch turned off while they ran is honoured here.
     if (!switchedOn()) return refuse(response, 403, 'Magpie remote is switched off in Launch settings on this computer.')
