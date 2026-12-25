@@ -183,8 +183,13 @@ func TestRemoteStopTurn(t *testing.T) {
 			t.Errorf("%d %s: %q, %v, by %s", tc.status, tc.body, answer, err, got)
 		}
 	}
-	status, body = 500, `{"error":"no"}`
-	if answer, err := remote.StopTurn(context.Background(), "t-a"); err == nil {
-		t.Errorf("a failure was answered %q", answer)
+	for _, refused := range []struct {
+		status int
+		body   string
+	}{{500, `{"error":"no"}`}, {404, `{"error":"Not in this workspace"}`}, {404, `Not found`}} {
+		status, body = refused.status, refused.body
+		if answer, err := remote.StopTurn(context.Background(), "t-a"); err == nil {
+			t.Errorf("%d %s was answered %q", status, body, answer)
+		}
 	}
 }
