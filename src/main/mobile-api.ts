@@ -86,6 +86,7 @@ import { handleStreamRoutes } from "./stream-routes";
 import { handleStreamAdapters, streamTurnHistory } from "./stream-adapters";
 import type { LoopHealthSnapshot } from "./loop-health";
 import { profileLoop, profileMsOf } from "./loop-profile";
+import { heapSites, stopHeapSites } from "./heap-sites";
 import { ROUTE_ID_RE, type CardRouteState, type RouteState } from "../shared/route";
 import { handleRouteHttp, mayReadRouteDiagnostics, routeCapable } from "./route/http";
 import { routeHttpView } from "./route/http-view";
@@ -1138,6 +1139,22 @@ export async function handleMobileApi(
     } catch (error) {
       console.error("Loop profile failed:", error);
       respondJson(response, 503, { error: "this process cannot profile itself" });
+    }
+    return true;
+  }
+  // What holds the heap, by the function that allocated it (heap-sites.ts): a
+  // sample of what is alive, from the first ask on. For this Mac alone.
+  if (method === "GET" && p === "/api/health/heap") {
+    if (fromAnotherDevice(request)) {
+      respondJson(response, 403, { error: "the heap is read on this Mac only" });
+      return true;
+    }
+    try {
+      const sites = url.searchParams.get("stop") === "1" ? await stopHeapSites() : await heapSites();
+      respondJson(response, 200, sites ?? { error: "no sampling was running" });
+    } catch (error) {
+      console.error("Heap sites failed:", error);
+      respondJson(response, 503, { error: "this process cannot sample its own heap" });
     }
     return true;
   }
