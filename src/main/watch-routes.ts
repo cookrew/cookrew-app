@@ -89,6 +89,8 @@ export interface WatchHost {
   note(noteId: string): { name: string; content: string } | null
   /** Make a new agent from the words, as the prompt box does; its id. */
   makeAgent(words: string): Promise<string>
+  /** Its last turn was stopped by its person. */
+  readonly stopped?: (terminalId: string) => boolean
   /** Stop a running turn, and what became of it (stop-turn.ts). */
   stop(terminalId: string): Promise<StopAnswer>
   /** An agent, not a bare shell: words typed into a shell are commands. */
@@ -490,6 +492,7 @@ async function cards(
       activities,
       checkpoints,
       active: ctx.active,
+      ...(current.stopped ? { stopped: current.stopped } : {}),
       itemsOf: (agentId, workspaceId) => itemsOfAgent(agentId, canvasOf(workspaceId)),
       ...(workspaceId === null ? {} : { limit: MAX_CREW })
     }),

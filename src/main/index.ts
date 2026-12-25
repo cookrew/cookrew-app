@@ -12620,6 +12620,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       screen: (id) => ptys.get(id)?.viewportText() ?? null,
       createTerminal,
       stop: stopTurn,
+      stopped: (id) => turns.history(id).at(-1)?.outcome === 'interrupted',
       workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
       accountKind: () => (accounts.account() === null ? 'none' : accounts.isPasswordless() ? 'passwordless' : 'password'),
       invite: (current, here) => mintWatchInvite({ accounts, lock: ownerLock }, current, here)

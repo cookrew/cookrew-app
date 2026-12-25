@@ -93,6 +93,8 @@ export interface WatchCardsInput {
   /** Still a member of the crew: false once it was closed. */
   readonly active: (agentId: string) => boolean
   readonly itemsOf: (agentId: string, workspaceId: string) => { items: readonly WatchItem[]; browsers: number; notes: number }
+  /** Did its person stop its last turn? Asked only of a card that would say "done". */
+  readonly stopped?: (agentId: string) => boolean
   /** How many cards at most: the day's MAX_CARDS, or a whole crew. */
   readonly limit?: number
 }
@@ -166,7 +168,7 @@ export function watchCards(input: WatchCardsInput): WatchCard[] {
       orch: row.agent.orch,
       workspace: row.workspace,
       status,
-      word: WORD_OF[status],
+      word: status === 'done' && input.stopped?.(row.terminalId) === true ? 'stopped' : WORD_OF[status],
       words: wordsOf(view, status),
       about: aboutOf(view, row),
       choice: choice ? { ...choice, id: choiceId(choice) } : null,

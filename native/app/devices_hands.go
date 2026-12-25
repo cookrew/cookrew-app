@@ -293,9 +293,9 @@ func (s *Store) dvFace(c *ui.Context, m *Machine, ws *FleetWorkspace, a FleetAge
 		s.dv.ring = append(s.dv.ring, p)
 	}
 	el := ui.Box(c).Size(size, size).Radius(size / 2).Key("dv-face-" + a.ID). // round: avatar artwork (logo), kept round in every theme
-											Label(a.Name + ", " + StatusWord(status) + ", on " + m.nameOf())
+											Label(a.Name + ", " + agentWord(a, status) + ", on " + m.nameOf())
 	if m.Local {
-		el.Label(a.Name + ", " + StatusWord(status) + ", in " + ws.Name)
+		el.Label(a.Name + ", " + agentWord(a, status) + ", in " + ws.Name)
 	}
 	el.OnClick(func() { s.dvPress(p) })
 	// Where the last frame laid it out, in sight or scrolled away (a face out of

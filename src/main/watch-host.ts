@@ -31,6 +31,7 @@ export interface WatchHostDeps {
   readonly lastPreset: () => string
   readonly createTerminal: (opts: { name: string; preset: string; position: { x: number; y: number }; prompt: string; autoName: boolean }) => { id: string }
   readonly stop: (terminalId: string) => Promise<StopAnswer>
+  readonly stopped: (terminalId: string) => boolean
   /** What the terminal shows now; null when nothing is attached. */
   readonly screen: (terminalId: string) => string | null
   readonly workspaces: () => readonly { readonly id: string; readonly name: string }[]
@@ -80,6 +81,7 @@ export function createWatchHost(deps: WatchHostDeps): WatchHost {
       return made.id
     },
     stop: deps.stop,
+    stopped: deps.stopped,
     speaksTo(terminalId) {
       const node = deps.node(terminalId)
       return node?.kind === 'terminal' && node.command.trim().length > 0
