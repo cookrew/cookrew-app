@@ -1,5 +1,6 @@
 import type { CloseOutcome } from './terminal-close'
 import net from 'node:net'
+import { StringDecoder } from 'node:string_decoder'
 import { signPrompt } from '../shared/ask-sender'
 import { removeLines, type WorkspaceCheck, type WorkspaceRemovePlan } from '../shared/workspace-door'
 import { randomUUID } from 'node:crypto'
@@ -25,6 +26,7 @@ import type { RoleSaveResult } from './roles'
 import { resolveCallerTerminalId } from '../shared/caller-identity'
 import { WorkspaceStore, WorkspaceNodeHit } from './store'
 import { claimSocket, type SocketClaim } from './socket-claim'
+import { textLines } from './text-lines'
 import { cliTransport } from './cli-transport'
 import { noteWriteReply, parseNoteWrite } from './note-write-guard'
 import { bareBrowserHint, bareNoteArgs } from './bare-card'
@@ -317,17 +319,10 @@ export function startSocketServer(deps: SocketServerDeps): SocketServerHandle {
   const login = loginDoorFor(deps)
 
   const server = net.createServer((socket) => {
-    let buffer = ''
-    socket.on('data', (chunk) => {
-      buffer += chunk.toString('utf8')
-      let newline = buffer.indexOf('\n')
-      while (newline !== -1) {
-        const line = buffer.slice(0, newline)
-        buffer = buffer.slice(newline + 1)
-        void handleLine(line, socket, deps, login)
-        newline = buffer.indexOf('\n')
-      }
-    })
+    // Decoded across chunks: a character cut by a chunk's end is whole in the next.
+    const decoder = new StringDecoder('utf8')
+    const take = textLines((line) => void handleLine(line, socket, deps, login))
+    socket.on('data', (chunk) => take(decoder.write(chunk)))
     socket.on('error', () => socket.destroy())
   })
 

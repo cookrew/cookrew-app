@@ -1,6 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame } from '../shared/relay-frame'
+import { textLines } from './text-lines'
 
 /**
  * THE DESKTOP'S OWN LINE AT cookrew.dev — the third path, and the only one
@@ -209,19 +210,14 @@ export const httpTransport = (): LinkTransport => ({
           finish(`the registry refused the line (${response.statusCode ?? 0})`)
           return
         }
-        let buffer = ''
         response.setEncoding('utf8')
-        response.on('data', (text: string) => {
-          buffer += text
-          let at = buffer.indexOf('\n')
-          while (at >= 0) {
-            const line = buffer.slice(0, at)
-            buffer = buffer.slice(at + 1)
-            at = buffer.indexOf('\n')
+        response.on(
+          'data',
+          textLines((line) => {
             // The heartbeat is an empty line and needs no place in the protocol.
             if (line.length > 0) lines.forEach((listener) => listener(line))
-          }
-        })
+          })
+        )
         response.on('end', () => finish('the registry closed the line'))
         response.on('error', (error) => finish(String(error)))
       }
