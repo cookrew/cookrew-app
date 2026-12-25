@@ -405,7 +405,11 @@ export function createRegistry(deps: RegistryDeps): Server {
         apiOrigin: v2For.apiOrigin,
         file: deps.mcpClientsFile,
         sign: (claims) => identityFor.signMcpAccess(claims),
-        signedIn: (request) => signedIn(request, v2For)?.account.username ?? null,
+        // A sandbox's own session allows nothing as its owner: a token made here reaches the owner's computers, which a sandbox never does.
+        signedIn: (request) => {
+          const signed = signedIn(request, v2For)
+          return signed === null || isSandbox(signed.device) ? null : signed.account.username
+        },
         trustedProxies: v2For.trustedProxies
       })
     : null
@@ -432,7 +436,8 @@ export function createRegistry(deps: RegistryDeps): Server {
         sign: (claims) => identityFor.signAppAccess(claims),
         signedIn: (request) => {
           const signed = signedIn(request, v2For)
-          return signed === null ? null : { username: signed.account.username, session: signed.claims.jti }
+          // Never a sandbox's own session: an app's token reaches the person's computers, and a sandbox reaches only itself.
+          return signed === null || isSandbox(signed.device) ? null : { username: signed.account.username, session: signed.claims.jti }
         }
       })
     : null
@@ -441,7 +446,13 @@ export function createRegistry(deps: RegistryDeps): Server {
         apiOrigin: v2For.apiOrigin,
         site: v2For.origin.replace(/\/+$/, ''),
         signedHere: (token) => identityFor.signedHere(token),
-        sessionLive: (handle, session) => v2For.accounts.isLiveSession(handle, session),
+        // The sign-in still stands, was not a sandbox's (a token allowed under one opens nothing), and the account is not standing down ("Not me").
+        sessionLive: (handle, session) => {
+          const account = v2For.accounts.get(handle)
+          const sitting = account?.sessions.find((s) => s.jti === session)
+          if (!account || sitting === undefined || v2For.factors.store.mustChangePassword(handle)) return false
+          return !isSandbox(account.devices.find((d) => d.id === sitting.dev))
+        },
         machinesOf: (handle) => {
           const seen = canvas.presence(handle)
           return (v2For.accounts.get(handle)?.devices ?? [])

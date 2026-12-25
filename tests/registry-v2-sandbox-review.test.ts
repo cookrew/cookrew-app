@@ -18,7 +18,7 @@ import { writeHeldPasskey } from '../registry/src/auth-passkey'
 import type { Signed } from '../registry/src/v2-http'
 import type { AuthRequest } from '../registry/src/auth-requests'
 import { dialRelay } from '../src/main/relay-dial'
-import { bootAuthSite, Client, desktopDevice, pkce, bearer as authBearer, passwordAccount, type AuthSite } from './support/auth-site-harness'
+import { bootAuthSite, Client, desktopDevice, pkce, bearer as authBearer, passwordAccount, type Answer, type AuthSite } from './support/auth-site-harness'
 
 /**
  * THE SECURITY REVIEW OF THE SANDBOX LANE, one finding per block. Each test
@@ -129,6 +129,50 @@ describe('H1 · the relay ticket takes its machine from the session', () => {
     directory.clear()
     await hold(relay.origin, 'vm', 'cccc-3', 'Sandbox')
     expect(relay.hub.holderOf(NAME)).toBe('cccc-3')
+  })
+})
+
+/* ── a sandbox's session allows no app as its owner ──────────────────────────── */
+
+describe('a sandbox’s own session signs in to no app of the site', () => {
+  let site: AuthSite
+  beforeAll(async () => {
+    site = await bootAuthSite({ split: true })
+  })
+  afterAll(async () => {
+    await site.close()
+  })
+  const challenge = 'c'.repeat(43)
+  const state = 's'.repeat(24)
+  /** The app's consent page for whoever holds this session's cookie on the auth host, and the answer to allowing it. */
+  async function consentAs(token: string, app: string): Promise<{ page: string; allowed: Answer }> {
+    const client = new Client(site, 'browser')
+    const cookie = { cookie: `__Host-cr_session=${token}` }
+    const opened = await client.call(site.A, 'GET', `/apps/authorize?app=${app}&code_challenge=${challenge}&state=${state}`, undefined, cookie)
+    expect(opened.status, opened.text).toBe(303)
+    const ticket = String(opened.headers.location)
+    const page = (await client.call(site.A, 'GET', ticket, undefined, cookie)).text
+    const allowed = await client.call(site.A, 'POST', ticket, undefined, { ...cookie, origin: site.A, 'content-type': 'application/x-www-form-urlencoded' })
+    return { page, allowed }
+  }
+
+  it('shows it the way in, as to somebody signed out, and gives it no code for coboard or the game table', async () => {
+    const app = new Client(site, 'app')
+    // On a split registry the account is made on the API host.
+    const made = await app.call(site.API, 'POST', '/v2/accounts', { username: `appown${randomBytes(3).toString('hex')}`, password: PASSWORD, device: desktopDevice('First Mac').payload })
+    expect(made.status, made.text).toBe(201)
+    const owner = { token: String((made.body.session as { token: string }).token) }
+    const minted = await app.call(site.API, 'POST', '/v2/me/join-codes', { purpose: 'sandbox' }, authBearer(owner.token))
+    expect(minted.status, minted.text).toBe(201)
+    const joined = await app.call(site.API, 'POST', '/v2/join', { code: minted.body.code, device: desktopDevice('Sandbox').payload })
+    expect(joined.status, joined.text).toBe(201)
+    // The owner's own session is asked what the app may do.
+    expect((await consentAs(owner.token, 'note')).page).toContain('wants to work with your computers')
+    for (const one of ['note', 'table']) {
+      const asSandbox = await consentAs(String(joined.body.token), one)
+      expect(asSandbox.page, one).not.toContain('wants to work with your computers')
+      expect(asSandbox.allowed.text, one).not.toContain('code=')
+    }
   })
 })
 
