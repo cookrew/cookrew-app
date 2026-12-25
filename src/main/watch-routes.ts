@@ -308,22 +308,26 @@ export function handleWatchRekey(response: http.ServerResponse, method: string, 
   return true
 }
 
-/** May a watch's SEALED session reach this route (canvas-seal-terminus.ts · deviceHttp)? Its own routes, and the rekey. */
+/** May a watch's SEALED session reach this route (canvas-seal-terminus.ts · deviceHttp)? Its own routes, the rekey, and the hello, which is open. */
 export const watchSealedRouteAllowed = (method: string, path: string): boolean => {
   const pathname = path.split('?')[0]
-  return (method === 'POST' && pathname === WATCH_REKEY_PATH) || watchRouteAllowed(method, pathname)
+  return (method === 'POST' && pathname === WATCH_REKEY_PATH) || (method === 'GET' && pathname === WATCH_HELLO_PATH) || watchRouteAllowed(method, pathname)
 }
+
+const WATCH_HELLO_PATH = '/api/watch/hello'
 
 /** Long enough to be unguessable, short enough to sign without thinking. */
 const HELLO_NONCE = /^[A-Za-z0-9_-]{16,64}$/
 
 /**
- * Open, like the claim: a watch asks this before its token goes anywhere near a
- * plain-HTTP address. It answers only with a signature, so it gives away nothing
- * but that a watch is paired here.
+ * Open, like the claim: a watch asks this before its token goes anywhere near an
+ * address it keeps. It answers only with a signature, so it gives away nothing
+ * but that a watch is paired here. Asked for the addresses too, it adds them in a
+ * form only that watch can read (watch-pairing.ts · sealAddresses); a watch from
+ * before them reads no more than the signature's few bytes, so they are not sent unasked.
  */
 export function handleWatchHello(response: http.ServerResponse, url: URL, method: string, path: string): boolean {
-  if (method !== 'GET' || path !== '/api/watch/hello' || !host) return false
+  if (method !== 'GET' || path !== WATCH_HELLO_PATH || !host) return false
   const nonce = url.searchParams.get('n') ?? ''
   if (!HELLO_NONCE.test(nonce)) {
     respondJson(response, 400, { error: 'A hello needs a nonce.' })
@@ -331,7 +335,7 @@ export function handleWatchHello(response: http.ServerResponse, url: URL, method
   }
   const proof = host.pairing.proof(nonce)
   if (proof === null) respondJson(response, 404, { error: 'No watch is paired here.' })
-  else respondJson(response, 200, { proof })
+  else respondJson(response, 200, { proof, ...(url.searchParams.get('addresses') === '1' ? { addresses: host.pairing.addresses(nonce, host.bases()) } : {}) })
   return true
 }
 

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { expectMode } from './support/file-mode'
-import { createHmac } from 'node:crypto'
+import { createDecipheriv, createHmac } from 'node:crypto'
 import {
   WATCH_PREVIOUS_GRACE_MS,
   WATCH_CODE_GUESSES,
@@ -11,8 +11,10 @@ import {
   WATCH_FAILS_BEFORE_PAUSE,
   WATCH_PAUSE_MS,
   WatchPairing,
+  sealAddresses,
   watchProof
 } from '../src/main/watch-pairing'
+import { handleWatchHello, setWatchHost, watchSealedRouteAllowed } from '../src/main/watch-routes'
 
 const fresh = (start = 1000): { pairing: WatchPairing; file: string; clock: { now: number } } => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'watch-pair-')), 'watch-token')
@@ -144,6 +146,52 @@ describe('a Mac proves it holds the token without sending it', () => {
 
   it('has nothing to prove with no watch paired', () => {
     expect(fresh().pairing.proof('nonce-0123456789abcdef')).toBeNull()
+  })
+})
+
+describe('a Mac says where it is, for its watch alone', () => {
+  const NONCE = 'nonce-0123456789abcdef'
+  const BASES = [{ kind: 'lan' as const, url: 'http://192.168.2.40:8639' }]
+  const hello = async (path: string): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const said = { status: 0, body: {} as Record<string, unknown> }
+    const response = { writeHead: (status: number) => ((said.status = status), response), end: (text: string) => void (said.body = JSON.parse(text)), setHeader: () => undefined } as never
+    expect(handleWatchHello(response, new URL(path, 'http://mac'), 'GET', '/api/watch/hello')).toBe(true)
+    return said
+  }
+  const open = (sealed: string, token: string, nonce: string): unknown => {
+    const all = Buffer.from(sealed, 'base64url')
+    const cipher = createDecipheriv('aes-256-gcm', createHmac('sha256', token).update(`cookrew-watch-addresses/1 ${nonce}`).digest(), all.subarray(0, 12))
+    cipher.setAuthTag(all.subarray(-16))
+    return JSON.parse(Buffer.concat([cipher.update(all.subarray(12, -16)), cipher.final()]).toString('utf8'))
+  }
+
+  it('matches the vector the Swift side opens', () => {
+    expect(sealAddresses('mac-token', NONCE, BASES, Buffer.from('000102030405060708090a0b', 'hex'))).toBe('AAECAwQFBgcICQoLupxReAgA4QEdcGOvUTVwNKE8rB3Nov6UbZyUQ5gYl-FjXGpRhO8G19AqRhvRRsfZZnCMW3ZRi45TKWbWtDxgDl0')
+  })
+
+  it('adds the list to a hello that asks for it, under its token and that nonce, and in no words anybody else reads', async () => {
+    const { pairing } = fresh()
+    const claim = pairing.claim(pairing.mintCode().code)
+    if (!claim.ok) throw new Error('claim failed')
+    setWatchHost({ pairing, bases: () => BASES } as never)
+    try {
+      const { status, body } = await hello(`/api/watch/hello?n=${NONCE}&addresses=1`)
+      expect(status).toBe(200)
+      expect(body.proof).toBe(pairing.proof(NONCE))
+      expect(JSON.stringify(body)).not.toContain('192.168')
+      expect(open(String(body.addresses), claim.token, NONCE)).toEqual(BASES)
+      expect(() => open(String(body.addresses), claim.token, 'another-nonce-012345')).toThrow()
+      expect(() => open(String(body.addresses), 'another token', NONCE)).toThrow()
+      // A watch from before reads 512 bytes at most: it is sent what it was always sent.
+      expect((await hello(`/api/watch/hello?n=${NONCE}`)).body).toEqual({ proof: pairing.proof(NONCE) })
+    } finally {
+      setWatchHost(null)
+    }
+  })
+
+  it('may be asked inside the watch\'s sealed session', () => {
+    expect(watchSealedRouteAllowed('GET', `/api/watch/hello?n=${NONCE}&addresses=1`)).toBe(true)
+    expect(watchSealedRouteAllowed('POST', '/api/watch/hello')).toBe(false)
   })
 })
 

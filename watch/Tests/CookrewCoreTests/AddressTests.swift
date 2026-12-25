@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 
@@ -7,12 +8,20 @@ private let relay = Base(kind: "relay", url: "https://cookrew.dev/api/m/135928F2
 private let old = Base(kind: "lan", url: "http://192.168.2.40:8639")
 private let new = Base(kind: "lan", url: "http://192.168.2.77:8639")
 
+/** The Mac's list as it answers it (src/main/watch-pairing.ts · sealAddresses). */
+private func sealed(_ bases: [Base], token: String, nonce: String) -> String {
+  let key = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-addresses/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
+  return base64urlEncoded(try! AES.GCM.seal(try! JSONEncoder().encode(bases), using: SymmetricKey(data: Data(key))).combined!)
+}
+
 /** One Mac, at some of the addresses asked, that says where it is; the rest time out. */
 private final class Moved: URLProtocol, @unchecked Sendable {
   nonisolated(unsafe) static var here: Set<String> = []
   nonisolated(unsafe) static var says: [Base] = []
-  /** Addresses where another machine answers everything, with no proof. */
-  nonisolated(unsafe) static var strangers: Set<String> = []
+  /** Another machine at one address: what it answers to a hello (its nonce) and to `me`, and no proof of its own. */
+  nonisolated(unsafe) static var strangers: [String: @Sendable (_ nonce: String) -> String] = [:]
+  /** Every request that carried the token, by address. */
+  nonisolated(unsafe) static var trusted: [String] = []
   nonisolated(unsafe) static var seen: [String] = []
 
   override class func canInit(with request: URLRequest) -> Bool { true }
@@ -22,24 +31,30 @@ private final class Moved: URLProtocol, @unchecked Sendable {
     let url = request.url!
     let host = url.host() ?? ""
     Self.seen.append("\(host)\(url.path())")
-    let stranger = Self.strangers.contains(host)
-    guard stranger || Self.here.contains(host) else {
+    if request.value(forHTTPHeaderField: "authorization") != nil { Self.trusted.append("\(url.scheme!)://\(host)") }
+    let stranger = Self.strangers[host]
+    guard stranger != nil || Self.here.contains(host) else {
       client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
       return
     }
+    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+    let nonce = query.first { $0.name == "n" }?.value ?? ""
     var body = Data(#"{"cards":[],"activeWorkspaceId":"w"}"#.utf8)
-    if url.path().hasSuffix("watch/hello") {
-      let nonce = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "n" }?.value ?? ""
-      body = Data(#"{"proof":"\#(stranger ? "no" : helloProof(token: "t", nonce: nonce))"}"#.utf8)
+    if let stranger, url.path().hasSuffix("watch/hello") || url.path().hasSuffix("watch/me") {
+      body = Data(stranger(nonce).utf8)
+    } else if url.path().hasSuffix("watch/hello") {
+      let list = query.contains { $0.name == "addresses" } ? #","addresses":"\#(sealed(Self.says, token: "t", nonce: nonce))""# : ""
+      body = Data(#"{"proof":"\#(helloProof(token: "t", nonce: nonce))"\#(list)}"#.utf8)
     } else if url.path().hasSuffix("watch/me") {
-      let bases = try! JSONEncoder().encode(Self.says)
-      body = Data(#"{"desktop":"Mac","bases":\#(String(decoding: bases, as: UTF8.self))}"#.utf8)
+      body = Data(#"{"desktop":"Mac","bases":\#(json(Self.says))}"#.utf8)
     }
     client?.urlProtocol(self, didReceive: HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: body)
     client?.urlProtocolDidFinishLoading(self)
   }
 }
+
+private func json(_ bases: [Base]) -> String { String(decoding: try! JSONEncoder().encode(bases), as: UTF8.self) }
 
 @Suite("a Mac whose address changed", .serialized)
 struct AddressTests {
@@ -53,17 +68,18 @@ struct AddressTests {
   init() {
     Moved.here = []
     Moved.says = []
-    Moved.strangers = []
+    Moved.strangers = [:]
+    Moved.trusted = []
     Moved.seen = []
   }
 
-  private func api(_ kept: Kept) -> HTTPWatchAPI {
+  private func api(_ kept: Kept, guarded: Bool = false) -> HTTPWatchAPI {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [Moved.self]
     return HTTPWatchAPI(
-      bases: kept.bases.compactMap { URL(string: $0.url) }, token: "t", session: URLSession(configuration: config),
-      onAddresses: { named, answering in
-        kept.bases = basesAfterRefresh(held: kept.bases, answering: answering, named: named)
+      bases: kept.bases.compactMap { URL(string: $0.url) }, token: "t", session: URLSession(configuration: config), guarded: guarded,
+      onAddresses: { named in
+        kept.bases = basesAfterRefresh(held: kept.bases, named: named)
         kept.told += 1
         return kept.bases.compactMap { URL(string: $0.url) }
       }
@@ -92,16 +108,52 @@ struct AddressTests {
     #expect(!Moved.seen.contains { $0.hasPrefix("192.168.2.40") })
   }
 
-  @Test("another machine at the old address is not believed")
-  func stranger() async throws {
+  /** Whatever another machine answers at the Mac's old address, with the true proof got from the Mac: nothing kept changes. */
+  @Test("an answer the Mac did not make names no address", arguments: ["plain", "under a wrong key", "for another nonce", "none"])
+  func forged(_ kind: String) async throws {
+    let elsewhere = [Base(kind: "name", url: "https://elsewhere.example"), Base(kind: "lan", url: "http://192.168.2.66:8639")]
     let kept = Kept([old])
-    Moved.strangers = ["192.168.2.40"]
-    Moved.says = [Base(kind: "name", url: "https://elsewhere.example")]
-    _ = try await api(kept).cards(tag: nil)
+    Moved.strangers["192.168.2.40"] = { nonce in
+      let list =
+        switch kind {
+        case "plain": #","addresses":\#(json(elsewhere))"#
+        case "under a wrong key": #","addresses":"\#(sealed(elsewhere, token: "not it", nonce: nonce))""#
+        case "for another nonce": #","addresses":"\#(sealed(elsewhere, token: "t", nonce: "an-older-nonce-0123"))""#
+        default: ""
+        }
+      return #"{"proof":"\#(helloProof(token: "t", nonce: nonce))","desktop":"Mac","bases":\#(json(elsewhere))\#(list)}"#
+    }
+    let api = api(kept)
+    _ = try await api.cards(tag: nil)
     try await wait { Moved.seen.contains { $0.hasSuffix("hello") } }
-    try await Task.sleep(nanoseconds: 50_000_000)
+    try await Task.sleep(nanoseconds: 80_000_000)
+    #expect(kept.bases == [old])
     #expect(kept.told == 0)
-    #expect(!Moved.seen.contains { $0.hasSuffix("watch/me") })
+    _ = try? await api.cards(tag: nil)
+    #expect(!Moved.seen.contains { $0.hasPrefix("elsewhere.example") || $0.hasPrefix("192.168.2.66") })
+  }
+
+  @Test("the Mac's list is asked for without the token")
+  func noToken() async throws {
+    let kept = Kept([old])
+    Moved.here = ["192.168.2.40"]
+    Moved.says = [new]
+    _ = try await api(kept).cards(tag: nil)
+    try await wait { kept.told > 0 }
+    #expect(kept.bases == [new])
+    #expect(Moved.trusted.count == 1) // the cards alone
+  }
+
+  @Test("a kept address proves itself before the token goes there, https too")
+  func httpsProves() async throws {
+    let name = Base(kind: "name", url: "https://mac.example:8643")
+    Moved.strangers["mac.example"] = { _ in #"{"proof":"no"}"# }
+    Moved.here = ["192.168.2.77"]
+    let kept = Kept([name, new])
+    Moved.says = [new]
+    _ = try await api(kept, guarded: true).cards(tag: nil)
+    try await wait { kept.told > 0 }
+    #expect(Moved.trusted == ["http://192.168.2.77"])
   }
 
   @Test("it is asked once for a road that goes on answering")
@@ -113,21 +165,68 @@ struct AddressTests {
     for _ in 0..<4 { _ = try await api.cards(tag: nil) }
     try await wait { kept.told > 0 }
     _ = try await api.cards(tag: nil)
-    #expect(Moved.seen.filter { $0.hasSuffix("watch/me") }.count == 1)
+    #expect(Moved.seen.filter { $0.hasSuffix("watch/hello") }.count == 1)
   }
 
   @Test("the list held after a refresh")
   func merged() {
-    let on = URL(string: relay.url)!
-    #expect(basesAfterRefresh(held: [old, relay], answering: on, named: [new]) == [new, relay])
-    // The road it answered on works, whatever the Mac calls it; a name typed by hand stays too.
+    #expect(basesAfterRefresh(held: [old, relay], named: [new]) == [new, relay])
+    // A name typed by hand stays; an address typed by hand that the Mac no longer has does not.
     let forwarded = Base(kind: "typed", url: "http://10.9.0.1:9000")
     let typed = Base(kind: "typed", url: "http://studio.local:8639")
-    #expect(basesAfterRefresh(held: [forwarded, typed, old], answering: URL(string: forwarded.url)!, named: [new]) == [new, forwarded, typed])
+    #expect(basesAfterRefresh(held: [forwarded, typed, old], named: [new]) == [new, typed])
     // Nothing said, nothing usable said, or a machine with only the relay: as it was.
-    #expect(basesAfterRefresh(held: [old, relay], answering: on, named: []) == [old, relay])
-    #expect(basesAfterRefresh(held: [old, relay], answering: on, named: [Base(kind: "lan", url: "http://8.8.8.8:8639")]) == [old, relay])
-    #expect(basesAfterRefresh(held: [relay], answering: on, named: [new]) == [relay])
+    #expect(basesAfterRefresh(held: [old, relay], named: []) == [old, relay])
+    #expect(basesAfterRefresh(held: [old, relay], named: [Base(kind: "lan", url: "http://8.8.8.8:8639")]) == [old, relay])
+    #expect(basesAfterRefresh(held: [relay], named: [new]) == [relay])
+    #expect(basesAfterRefresh(held: [relay], named: [new], regains: true) == [new, relay])
+  }
+
+  @Test("opens what the Mac's side writes, byte for byte, and nothing else")
+  func vector() {
+    // tests/watch-pairing.test.ts holds the same one.
+    let made = "AAECAwQFBgcICQoLupxReAgA4QEdcGOvUTVwNKE8rB3Nov6UbZyUQ5gYl-FjXGpRhO8G19AqRhvRRsfZZnCMW3ZRi45TKWbWtDxgDl0"
+    let nonce = "nonce-0123456789abcdef"
+    #expect(openAddresses(made, token: "mac-token", nonce: nonce) == [Base(kind: "lan", url: "http://192.168.2.40:8639")])
+    #expect(openAddresses(made, token: "mac-token", nonce: "nonce-0123456789abcdee") == nil)
+    #expect(openAddresses(made, token: "mac-tokem", nonce: nonce) == nil)
+    #expect(openAddresses(String(made.dropLast(2)) + "AA", token: "mac-token", nonce: nonce) == nil)
+    #expect(openAddresses("", token: "mac-token", nonce: nonce) == nil)
+    #expect(openAddresses(nil, token: "mac-token", nonce: nonce) == nil)
+  }
+
+  /** As the build of 2026-12-25 kept it: no word on where its addresses came from. */
+  private func older(_ bases: [Base]) throws -> SessionShelf {
+    try JSONDecoder().decode(SessionShelf.self, from: Data(#"{"entries":[{"key":"k","desktop":"Mac","bases":\#(json(bases)),"sealRekeyed":true}],"active":"k"}"#.utf8))
+  }
+
+  @Test("addresses kept before they were the Mac's word are let go of, once")
+  func older() throws {
+    let planted = Base(kind: "name", url: "https://elsewhere.example")
+    var joined = try older([planted, old, relay])
+    joined.dropUnproven(relayWorks: true)
+    #expect(joined.entry("k")?.bases == [relay])
+    #expect(joined.entry("k")?.regains == true)
+    #expect(joined.entry("k")?.sealRekeyed == true)
+    // With no way but its own network it keeps that, and asks each address for its proof.
+    for relayWorks in [true, false] {
+      var digits = try older([planted, old])
+      digits.dropUnproven(relayWorks: relayWorks)
+      #expect(digits.entry("k")?.bases == [old])
+      #expect(digits.entry("k")?.proves == true)
+    }
+    var signedOut = try older([planted, old, relay])
+    signedOut.dropUnproven(relayWorks: false)
+    #expect(signedOut.entry("k")?.bases == [old, relay])
+    // Once: what was the Mac's word since, or a pairing of this build, is left alone.
+    joined.readdress("k", bases: [Base(kind: "name", url: "https://mac.example:8643"), relay])
+    joined.dropUnproven(relayWorks: true)
+    #expect(joined.entry("k")?.bases.count == 2)
+    var fresh = SessionShelf()
+    fresh.put(WatchSession(desktop: "Mac", bases: [old, relay], token: "t"))
+    fresh.dropUnproven(relayWorks: true)
+    #expect(fresh.entries.first?.bases == [old, relay])
+    #expect(fresh.entries.first?.proves == false)
   }
 
   @Test("the shelf keeps the machine's key, seal and token mark when its addresses change")
@@ -138,6 +237,7 @@ struct AddressTests {
     shelf.readdress(key, bases: [new])
     #expect(shelf.entry(key)?.bases == [new])
     #expect(shelf.entry(key)?.sealRekeyed == true)
+    #expect(shelf.entry(key)?.proves == true)
     #expect(shelf.active == key)
   }
 }
