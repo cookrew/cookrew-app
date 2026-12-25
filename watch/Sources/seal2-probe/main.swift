@@ -42,14 +42,14 @@ if args[1] == "app" {
   }
   let claimToken = args.count > 9 ? args[9] : "watch-token"
   let vault = Vault(claimToken)
-  let api = HTTPWatchAPI(bases: [base], token: claimToken, relay: pass, sealer: sealer, onToken: { vault.traded($0) }, latest: { vault.read() })
+  let api = HTTPWatchAPI(bases: [base], token: claimToken, relay: pass, sealer: sealer, onToken: { token, _ in vault.traded(token) }, latest: { vault.read() })
   var out: [String: Any] = [:]
   do {
     try await api.send("hello from the wrist", to: "t1")
     if await sealer.isPinned {
       // The app's own instance, made before the trade and still holding the claim's token.
       let foregroundSealer = WatchSealer(peer: peer, device: WatchDevice(id: args[7], seed: seed), relay: pass, pinned: true)
-      let foreground = HTTPWatchAPI(bases: [base], token: claimToken, relay: pass, sealer: foregroundSealer, onToken: { vault.traded($0) }, latest: { vault.read() })
+      let foreground = HTTPWatchAPI(bases: [base], token: claimToken, relay: pass, sealer: foregroundSealer, onToken: { token, _ in vault.traded(token) }, latest: { vault.read() })
       // The background refresh trades the claim's token, then goes on the new one.
       try await api.send("again, on the traded token", to: "t1")
       // The foreground instance takes up the traded token from the vault and is not lost.

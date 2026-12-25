@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,9 +12,18 @@ import {
   WATCH_PAUSE_MS,
   WatchPairing,
   sealAddresses,
+  watchProofAt,
   watchProof
 } from '../src/main/watch-pairing'
 import { handleWatchHello, setWatchHost, watchSealedRouteAllowed } from '../src/main/watch-routes'
+
+/** The open hello, asked as a watch asks it. */
+const helloOf = (path: string): { status: number; body: Record<string, unknown> } => {
+  const said = { status: 0, body: {} as Record<string, unknown> }
+  const response = { writeHead: (status: number) => ((said.status = status), response), end: (text: string) => void (said.body = JSON.parse(text)), setHeader: () => undefined } as never
+  expect(handleWatchHello(response, new URL(path, 'http://mac'), 'GET', '/api/watch/hello')).toBe(true)
+  return said
+}
 
 const fresh = (start = 1000): { pairing: WatchPairing; file: string; clock: { now: number } } => {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'watch-pair-')), 'watch-token')
@@ -35,7 +44,7 @@ describe('a watch pairs with six digits', () => {
     expect(pairing.accepts(`${claim.token}x`)).toBe(false)
     expect(pairing.accepts(null)).toBe(false)
     expectMode(file, 0o600)
-    expect(readFileSync(file, 'utf8').trim()).toBe(claim.token)
+    expect(readFileSync(file, 'utf8').split('\n')).toEqual([claim.token, '', pairing.addressKey, ''])
     expect(pairing.claim(code)).toEqual({ ok: false, reason: 'no-code' })
     pairing.unpair()
     expect(pairing.accepts(claim.token)).toBe(false)
@@ -144,6 +153,31 @@ describe('a Mac proves it holds the token without sending it', () => {
     expect(watchProof('mac-token', 'nonce-0123456789abcdef')).toBe('cBtQe4csbmPvxeVVg4OJ0NkU0FBGhTBQIZcCGH5GFX8')
   })
 
+  it('names the address it was asked at, by the vector the Swift side is tested against', () => {
+    expect(watchProofAt('mac-token', 'nonce-0123456789abcdef', '192.168.2.40')).toBe('S176X51LiXBJxKnJJgUtLMD78QSKViIQqLS2UtzADKE')
+  })
+
+  it('is given only at an address this Mac has now, whatever Host the question came with', async () => {
+    const { pairing } = fresh()
+    if (!pairing.claim(pairing.mintCode().code).ok) throw new Error('claim failed')
+    let own = ['127.0.0.1', '192.168.2.40', '192-168-2-40.x.d.cookrew.dev']
+    setWatchHost({ pairing, bases: () => [], hosts: () => own } as never)
+    try {
+      const at = (host: string) => helloOf(`/api/watch/hello?n=nonce-0123456789abcdef&at=${encodeURIComponent(host)}`)
+      expect(at('192.168.2.40')).toEqual({ status: 200, body: { proofAt: pairing.proofAt('nonce-0123456789abcdef', '192.168.2.40') } })
+      expect(at('192-168-2-40.x.d.cookrew.dev').status).toBe(200)
+      expect(at('elsewhere.example').status).toBe(404)
+      expect(at('').status).toBe(404)
+      // The router gave the Mac another address: whoever has the old one gets no proof for it.
+      own = ['127.0.0.1', '192.168.2.77']
+      const gone = at('192.168.2.40')
+      expect(gone.status).toBe(404)
+      expect(JSON.stringify(gone.body)).not.toContain('proof')
+    } finally {
+      setWatchHost(null)
+    }
+  })
+
   it('has nothing to prove with no watch paired', () => {
     expect(fresh().pairing.proof('nonce-0123456789abcdef')).toBeNull()
   })
@@ -152,12 +186,6 @@ describe('a Mac proves it holds the token without sending it', () => {
 describe('a Mac says where it is, for its watch alone', () => {
   const NONCE = 'nonce-0123456789abcdef'
   const BASES = [{ kind: 'lan' as const, url: 'http://192.168.2.40:8639' }]
-  const hello = async (path: string): Promise<{ status: number; body: Record<string, unknown> }> => {
-    const said = { status: 0, body: {} as Record<string, unknown> }
-    const response = { writeHead: (status: number) => ((said.status = status), response), end: (text: string) => void (said.body = JSON.parse(text)), setHeader: () => undefined } as never
-    expect(handleWatchHello(response, new URL(path, 'http://mac'), 'GET', '/api/watch/hello')).toBe(true)
-    return said
-  }
   const open = (sealed: string, token: string, nonce: string): unknown => {
     const all = Buffer.from(sealed, 'base64url')
     const cipher = createDecipheriv('aes-256-gcm', createHmac('sha256', token).update(`cookrew-watch-addresses/1 ${nonce}`).digest(), all.subarray(0, 12))
@@ -166,27 +194,59 @@ describe('a Mac says where it is, for its watch alone', () => {
   }
 
   it('matches the vector the Swift side opens', () => {
-    expect(sealAddresses('mac-token', NONCE, BASES, Buffer.from('000102030405060708090a0b', 'hex'))).toBe('AAECAwQFBgcICQoLupxReAgA4QEdcGOvUTVwNKE8rB3Nov6UbZyUQ5gYl-FjXGpRhO8G19AqRhvRRsfZZnCMW3ZRi45TKWbWtDxgDl0')
+    expect(sealAddresses('mac-address-key-01', NONCE, BASES, Buffer.from('000102030405060708090a0b', 'hex'))).toBe('AAECAwQFBgcICQoLzembqZCNke-Img1IAi4ByWpAeIZm6UZzb3-MfRKU78ugQOH46oUdqEU5OI4hrnlk7-aI1Q6IVCORgKPq_C8yd2U')
   })
 
-  it('adds the list to a hello that asks for it, under its token and that nonce, and in no words anybody else reads', async () => {
+  it('adds the list to a hello that asks for it, under the address key and that nonce, and in no words anybody else reads', async () => {
     const { pairing } = fresh()
     const claim = pairing.claim(pairing.mintCode().code)
     if (!claim.ok) throw new Error('claim failed')
     setWatchHost({ pairing, bases: () => BASES } as never)
     try {
-      const { status, body } = await hello(`/api/watch/hello?n=${NONCE}&addresses=1`)
+      const { status, body } = helloOf(`/api/watch/hello?n=${NONCE}&addresses=1`)
       expect(status).toBe(200)
       expect(body.proof).toBe(pairing.proof(NONCE))
       expect(JSON.stringify(body)).not.toContain('192.168')
-      expect(open(String(body.addresses), claim.token, NONCE)).toEqual(BASES)
-      expect(() => open(String(body.addresses), claim.token, 'another-nonce-012345')).toThrow()
-      expect(() => open(String(body.addresses), 'another token', NONCE)).toThrow()
+      expect(open(String(body.addresses), String(pairing.addressKey), NONCE)).toEqual(BASES)
+      expect(() => open(String(body.addresses), String(pairing.addressKey), 'another-nonce-012345')).toThrow()
+      // Every request hands the token to the machine it goes to: it neither reads a list nor makes one.
+      expect(() => open(String(body.addresses), claim.token, NONCE)).toThrow()
       // A watch from before reads 512 bytes at most: it is sent what it was always sent.
-      expect((await hello(`/api/watch/hello?n=${NONCE}`)).body).toEqual({ proof: pairing.proof(NONCE) })
+      expect((helloOf(`/api/watch/hello?n=${NONCE}`)).body).toEqual({ proof: pairing.proof(NONCE) })
     } finally {
       setWatchHost(null)
     }
+  })
+
+  it('has an address key of its own: brought by the claim, kept over a restart, new with a new token, gone with the watch', () => {
+    const { pairing, file } = fresh()
+    expect(pairing.addressKey).toBeNull()
+    const claim = pairing.claim(pairing.mintCode().code)
+    if (!claim.ok) throw new Error('claim failed')
+    const first = pairing.addressKey
+    expect(first).toMatch(/^[A-Za-z0-9_-]{32}$/)
+    expect(first).not.toBe(claim.token)
+    expect(new WatchPairing({ file }).addressKey).toBe(first)
+    const next = pairing.rekey(claim.token)
+    const second = pairing.addressKey
+    expect(second).not.toBe(first)
+    // Asked again with the old token (the answer was lost): the same pair.
+    expect(pairing.rekey(claim.token)).toBe(next)
+    expect(pairing.addressKey).toBe(second)
+    const again = new WatchPairing({ file })
+    expect([again.accepts(next), again.addressKey, again.accountDeviceId]).toEqual([true, second, null])
+    pairing.unpair()
+    expect(pairing.addressKey).toBeNull()
+  })
+
+  it('says no list to a watch paired before there was a key', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'watch-old-')), 'watch-token')
+    writeFileSync(file, 'a-token-of-the-day-before\naaaa-watch\n')
+    const pairing = new WatchPairing({ file })
+    expect(pairing.accepts('a-token-of-the-day-before')).toBe(true)
+    expect(pairing.accountDeviceId).toBe('aaaa-watch')
+    expect(pairing.addressKey).toBeNull()
+    expect(pairing.addresses(NONCE, BASES)).toBeNull()
   })
 
   it('may be asked inside the watch\'s sealed session', () => {

@@ -68,14 +68,23 @@ export const watchProof = (token: string, nonce: string): string =>
   createHmac('sha256', token).update(`cookrew-watch-hello/1 ${nonce}`).digest('base64url')
 
 /**
- * THE MAC'S ADDRESSES, FOR THE WATCH ALONE. A watch keeps an address it is told, over restarts and networks, so
- * it takes one from nobody but the Mac that holds its token: the list is encrypted and authenticated (AES-256-GCM)
- * under a key made of that token and the watch's own nonce. Nobody else can write one, change one or play an old
- * one back, and whoever asks without the token learns nothing. iv, text and tag in one, as CryptoKit reads them;
- * byte for byte with the watch (Session.swift · openAddresses).
+ * The same, for the address the watch asked at: a proof given for one address is none for another, and the Mac
+ * gives it only for an address that is its own now (watch-routes.ts · handleWatchHello). So a machine that has the
+ * Mac's old address cannot answer with a proof it got from the Mac. The first form stays for a watch from before.
  */
-export function sealAddresses(token: string, nonce: string, bases: readonly unknown[], iv: Buffer = randomBytes(12)): string {
-  const key = createHmac('sha256', token).update(`cookrew-watch-addresses/1 ${nonce}`).digest()
+export const watchProofAt = (token: string, nonce: string, host: string): string =>
+  createHmac('sha256', token).update(`cookrew-watch-hello/2 ${nonce} ${host}`).digest('base64url')
+
+/**
+ * THE MAC'S ADDRESSES, FOR THE WATCH ALONE. A watch keeps an address it is told, over restarts and networks, so
+ * it takes one from nobody but the Mac it was paired with: the list is encrypted and authenticated (AES-256-GCM)
+ * under a key made of the pairing's address key and the watch's own nonce. The address key is a secret of its own:
+ * it comes with the token, and no request ever carries it, as every one carries the token. So nobody who saw a
+ * request can write a list, change one or play an old one back, and whoever asks learns nothing. iv, text and tag
+ * in one, as CryptoKit reads them; byte for byte with the watch (Session.swift · openAddresses).
+ */
+export function sealAddresses(addressKey: string, nonce: string, bases: readonly unknown[], iv: Buffer = randomBytes(12)): string {
+  const key = createHmac('sha256', addressKey).update(`cookrew-watch-addresses/1 ${nonce}`).digest()
   const cipher = createCipheriv('aes-256-gcm', key, iv)
   const text = Buffer.concat([cipher.update(JSON.stringify(bases), 'utf8'), cipher.final()])
   return Buffer.concat([iv, text, cipher.getAuthTag()]).toString('base64url')
@@ -98,6 +107,7 @@ export class WatchPairing {
   private previous: string | null = null
   /** Set when the new token is first presented: the replaced one is taken for a minute more, for calls already on their way. */
   private previousUntil: number | null = null
+  private keyForAddresses: string | null = null
   private live: LiveCode | null = null
   private fails: readonly number[] = []
   private pausedUntil = 0
@@ -112,9 +122,10 @@ export class WatchPairing {
   private read(): string | null {
     try {
       if (!existsSync(this.file)) return null
-      // The token, and on a second line the watch's account device id when its pass let it in.
-      const [token = '', device = ''] = readFileSync(this.file, 'utf8').split('\n').map((line) => line.trim())
+      // The token, on a second line the watch's account device id when its pass let it in, on a third the address key.
+      const [token = '', device = '', key = ''] = readFileSync(this.file, 'utf8').split('\n').map((line) => line.trim())
       this.deviceId = device.length > 0 ? device : null
+      this.keyForAddresses = key.length >= 16 ? key : null
       return token.length >= 16 ? token : null
     } catch (error) {
       console.error('Reading the watch token failed; the watch must pair again:', error)
@@ -125,11 +136,16 @@ export class WatchPairing {
   private write(token: string): void {
     try {
       mkdirSync(path.dirname(this.file), { recursive: true })
-      writeFileSync(this.file, this.deviceId ? `${token}\n${this.deviceId}\n` : `${token}\n`, { encoding: 'utf8', mode: 0o600 })
+      writeFileSync(this.file, `${[token, this.deviceId ?? '', this.keyForAddresses ?? ''].join('\n').trimEnd()}\n`, { encoding: 'utf8', mode: 0o600 })
       chmodSync(this.file, 0o600)
     } catch (error) {
       console.error('Writing the watch token failed (it lasts until this app quits):', error)
     }
+  }
+
+  /** What this Mac's lists of addresses are made with (sealAddresses); null for a watch paired before there was one. */
+  get addressKey(): string | null {
+    return this.token === null ? null : this.keyForAddresses
   }
 
   get paired(): boolean {
@@ -151,9 +167,14 @@ export class WatchPairing {
     return this.token === null ? null : watchProof(this.token, nonce)
   }
 
-  /** Where this Mac is now, for the paired watch's eyes and this nonce; null with no watch paired. */
+  /** The proof for this nonce at this address, which the caller found to be this Mac's; null with no watch paired. */
+  proofAt(nonce: string, host: string): string | null {
+    return this.token === null ? null : watchProofAt(this.token, nonce, host)
+  }
+
+  /** Where this Mac is now, for the paired watch's eyes and this nonce; null with no address key to say it under. */
   addresses(nonce: string, bases: readonly unknown[]): string | null {
-    return this.token === null ? null : sealAddresses(this.token, nonce, bases)
+    return this.addressKey === null ? null : sealAddresses(this.addressKey, nonce, bases)
   }
 
   accepts(candidate: string | null | undefined): boolean {
@@ -233,6 +254,7 @@ export class WatchPairing {
     this.previousUntil = null
     this.token = token
     this.deviceId = deviceId
+    this.keyForAddresses = randomBytes(24).toString('base64url')
     this.claimed += 1
     this.write(token)
     return token
@@ -241,7 +263,7 @@ export class WatchPairing {
   /**
    * A new token for the watch holding the current one, asked only inside a sealed session
    * (watch-routes.ts · handleWatchRekey): the token its claim was given crossed the network in
-   * the clear, and stops working now. Null with no watch paired.
+   * the clear, and stops working now. The address key that came with it is replaced too. Null with no watch paired.
    */
   rekey(presented: string | null): string | null {
     if (this.token === null || !presented) return null
@@ -252,6 +274,7 @@ export class WatchPairing {
     this.previous = this.token
     this.previousUntil = null
     this.token = token
+    this.keyForAddresses = randomBytes(24).toString('base64url')
     this.write(token)
     return token
   }

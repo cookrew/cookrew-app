@@ -17,8 +17,11 @@ public struct WatchSession: Equatable, Sendable {
   public let sealRekeyed: Bool
   /** Its addresses are more than the pairing's own: every road but the relay proves itself before the token goes there. */
   public let proves: Bool
+  /** What the Mac's lists of its addresses are made with (openAddresses). Never sent; nil when the pairing brought none. */
+  public let addressKey: String?
 
-  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false, proves: Bool = false) {
+  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false, proves: Bool = false, addressKey: String? = nil) {
+    self.addressKey = addressKey
     self.proves = proves
     self.sealRekeyed = sealRekeyed
     self.desktop = desktop
@@ -35,7 +38,7 @@ public struct WatchSession: Equatable, Sendable {
    * relay can say as well as the Mac) is a failure from now on, never a reason to go plain.
    */
   public func matched(_ peer: SealPeer?) -> WatchSession {
-    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil, proves: proves)
+    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil, proves: proves, addressKey: addressKey)
   }
 
   public var urls: [URL] { bases.compactMap { URL(string: $0.url) } }
@@ -113,14 +116,17 @@ public struct SessionShelf: Codable, Equatable, Sendable {
    * WHAT AN OLDER BUILD KEPT is let go of, once. For a day a watch kept whatever addresses an answer named, so an
    * address of its cannot be told from one the Mac never had. A machine the relay reaches keeps the relay alone and
    * hears its addresses again at the first contact (regains). One paired by six digits has no other way, so it keeps its
-   * addresses on the owner's own network, and each has to prove itself from now on; a public one goes.
+   * addresses on the owner's own network; a public one goes. What was typed by hand stays, and so does everything
+   * where nothing usable would be left: whatever stays has to prove itself from now on.
    */
   public mutating func dropUnproven(relayWorks: Bool) {
     entries = entries.map { was in
       guard was.proves == nil else { return was }
       let relay = was.bases.filter { $0.kind == "relay" }
-      let near = was.bases.filter { $0.kind != "relay" && $0.url.hasPrefix("http://") }
-      let bases = relay.isEmpty || !relayWorks ? near + relay : relay
+      let typed = was.bases.filter { $0.kind == "typed" }
+      let near = was.bases.filter { $0.kind != "relay" && $0.kind != "typed" && $0.url.hasPrefix("http://") }
+      let direct = relay.isEmpty || !relayWorks ? typed + near : typed
+      let bases = direct.isEmpty && (relay.isEmpty || !relayWorks) ? was.bases : direct + relay
       return Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed, proves: true, regains: bases.count < was.bases.count)
     }
   }
@@ -154,19 +160,24 @@ func isPrivateHost(_ host: String) -> Bool {
   }
 }
 
-/** What a Mac signs to prove it holds this token (src/main/watch-pairing.ts · watchProof). */
-public func helloProof(token: String, nonce: String) -> String {
-  let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
+/**
+ * What a Mac signs to prove it holds this token AND is the machine at `host`, the address it was asked at
+ * (src/main/watch-pairing.ts · watchProofAt). It signs for no address that is not its own now, so a machine that
+ * has the Mac's old address and passes the question on gets nothing it can answer with.
+ */
+public func helloProof(token: String, nonce: String, host: String) -> String {
+  let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/2 \(nonce) \(host)".utf8), using: SymmetricKey(data: Data(token.utf8)))
   return base64urlEncoded(Data(code))
 }
 
 /**
- * The Mac's own list of its addresses, or nil: only the machine that holds this watch's token can have made it, for
- * this nonce (src/main/watch-pairing.ts · sealAddresses). An answer without one, or with one that does not open,
- * names nothing.
+ * The Mac's own list of its addresses, or nil: only the Mac this watch was paired with can have made it, for this
+ * nonce (src/main/watch-pairing.ts · sealAddresses). The token would not do as its key: every request hands that to
+ * the machine it goes to. An answer without a list, one that does not open, or a watch with no address key: nothing.
  */
-func openAddresses(_ sealed: String?, token: String, nonce: String) -> [Base]? {
-  let key = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-addresses/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
+func openAddresses(_ sealed: String?, addressKey: String?, nonce: String) -> [Base]? {
+  guard let addressKey, addressKey.count >= 16 else { return nil }
+  let key = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-addresses/1 \(nonce)".utf8), using: SymmetricKey(data: Data(addressKey.utf8)))
   guard let sealed, let box = try? AES.GCM.SealedBox(combined: base64urlDecoded(sealed)),
     let text = try? AES.GCM.open(box, using: SymmetricKey(data: Data(key)))
   else { return nil }
@@ -298,6 +309,15 @@ public struct SessionVault: Sendable {
     read("token:\(key)").flatMap { String(data: $0, encoding: .utf8) }
   }
 
+  /** The address key held beside the token now, whoever kept it last. */
+  public func addressKey(_ key: String) -> String? {
+    read("addresses:\(key)").flatMap { String(data: $0, encoding: .utf8) }
+  }
+
+  private func keep(addressKey: String?, for key: String) {
+    if let addressKey { write(Data(addressKey.utf8), to: "addresses:\(key)") } else { SecItemDelete(query("addresses:\(key)") as CFDictionary) }
+  }
+
   private func store(_ shelf: SessionShelf) {
     UserDefaults.standard.set(try? JSONEncoder().encode(shelf), forKey: shelfKey)
   }
@@ -326,11 +346,12 @@ public struct SessionVault: Sendable {
 
   public func session(_ key: String?) -> WatchSession? {
     guard let entry = shelf().entry(key), let token = token(entry.key) else { return nil }
-    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false, proves: entry.proves ?? true)
+    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false, proves: entry.proves ?? true, addressKey: addressKey(entry.key))
   }
 
-  /** The sealed session gave this machine's watch a new token: kept, and the claim's is gone. */
-  public func traded(_ key: String, token: String) {
+  /** The sealed session gave this machine's watch a new token and address key: kept, and the claim's are gone. */
+  public func traded(_ key: String, token: String, addressKey: String?) {
+    keep(addressKey: addressKey, for: key)
     var shelf = shelf()
     shelf.markRekeyed(key)
     write(Data(token.utf8), to: "token:\(key)")
@@ -366,6 +387,7 @@ public struct SessionVault: Sendable {
     var shelf = shelf()
     let key = shelf.put(session, goIn: goIn)
     write(Data(session.token.utf8), to: "token:\(key)")
+    keep(addressKey: session.addressKey, for: key)
     store(shelf)
   }
 
@@ -382,12 +404,16 @@ public struct SessionVault: Sendable {
     var shelf = shelf()
     shelf.remove(key)
     SecItemDelete(query("token:\(key)") as CFDictionary)
+    keep(addressKey: nil, for: key)
     store(shelf)
   }
 
   /** Every machine let go of. */
   public func clear() {
-    for key in shelf().keys { SecItemDelete(query("token:\(key)") as CFDictionary) }
+    for key in shelf().keys {
+      SecItemDelete(query("token:\(key)") as CFDictionary)
+      keep(addressKey: nil, for: key)
+    }
     UserDefaults.standard.removeObject(forKey: shelfKey)
     SecItemDelete(query("token") as CFDictionary)
     UserDefaults.standard.removeObject(forKey: meta)

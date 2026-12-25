@@ -162,7 +162,8 @@ export const signReach = (account: AccountFile, reach: ReachCard): SignedReach =
 export const sameReach = (a: ReachCard | null, b: ReachCard): boolean =>
   a !== null && canonicalJson({ ...a, at: '' }) === canonicalJson({ ...b, at: '' })
 
-export type PublishOutcome = 'published' | 'unchanged' | 'refused' | 'skipped'
+/** `listed`: this computer is filed for the account's others, with no card, having none to give. */
+export type PublishOutcome = 'published' | 'listed' | 'unchanged' | 'refused' | 'skipped'
 
 /**
  * HOW LONG THE ZONE REMEMBERS A CARD. The registry's dns-zone.ts answers a
@@ -282,7 +283,7 @@ export type ReachPublisherDeps = {
   readonly nodes?: () => readonly ReachNode[]
   readonly register: (
     workspaces: readonly { id: string; name: string }[],
-    reach: PublishedReach,
+    reach: PublishedReach | undefined,
     trusted: readonly string[]
   ) => Promise<{ ok: boolean; reason?: string; message?: string } | unknown>
   readonly now?: () => number
@@ -367,6 +368,43 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
     return { account, card, nodes }
   }
 
+  /**
+   * NO CARD IS NO REASON TO STAY UNLISTED (12-25). A computer with no certificate
+   * has no card: `openssl` makes the certificate, and an ordinary Windows PC has
+   * none. It was then never filed at all, so no other computer of the account
+   * listed it, read it or let it in, while its own line stood. Over the relay it
+   * needs no card: it files its name and its workspaces.
+   */
+  let listedAs = ''
+  let listedAt = 0
+  const list = async (reason: string, again: boolean): Promise<PublishOutcome> => {
+    const account = deps.account()
+    if (!account || !account.workspacesReachable) return 'skipped'
+    const workspaces = deps.workspaces()
+    const key = canonicalJson({ id: account.deviceId, name: account.name, workspaces })
+    if (!again && key === listedAs && now() - listedAt <= REFRESH_EVERY_MS) return 'unchanged'
+    if (!again && retryHandle !== null) return 'refused'
+    let refusal: string | null
+    try {
+      refusal = refusalOf(await deps.register(workspaces, undefined, []))
+    } catch (error) {
+      refusal = (error as Error).message || 'network'
+    }
+    if (refusal !== null) {
+      if (announced !== refusal) log(`listing this computer refused (${reason}): ${refusal} — retrying`)
+      announced = refusal
+      scheduleRetry(reason)
+      return 'refused'
+    }
+    if (listedAs === '') log(`listed for the account's other computers (${reason}), with no direct address: no certificate here`)
+    listedAs = key
+    listedAt = now()
+    attempt = 0
+    announced = null
+    clearRetry()
+    return 'listed'
+  }
+
   const nodesKey = (nodes: readonly ReachNode[]): string => canonicalJson(nodes)
 
   const clearRetry = (): void => {
@@ -397,7 +435,7 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
    */
   const send = async (reason: string): Promise<PublishOutcome> => {
     const built = build()
-    if (!built) return 'skipped'
+    if (!built) return list(reason, true)
     let refusal: string | null = null
     const trusted = deps.trusted?.() ?? []
     try {
@@ -434,7 +472,7 @@ export const createReachPublisher = (deps: ReachPublisherDeps): ReachPublisher =
 
   const publish = async (reason: string): Promise<PublishOutcome> => {
     const built = build()
-    if (!built) return 'skipped'
+    if (!built) return list(reason, false)
     if (
       sameReach(last, built.card) &&
       (deps.trusted?.() ?? []).join(' ') === lastTrusted &&

@@ -352,6 +352,8 @@ public struct Base: Codable, Equatable, Sendable {
 
 public struct ClaimReply: Decodable, Sendable {
   public let token: String
+  /** What this Mac's lists of its addresses are made with (Session.swift · openAddresses); nil from an older Mac. */
+  public let addressKey: String?
   public let desktop: String
   public let bases: [Base]
   /**
@@ -370,10 +372,11 @@ public struct ClaimReply: Decodable, Sendable {
     let nonce: String
   }
 
-  private enum Keys: String, CodingKey { case token, desktop, bases, seal }
+  private enum Keys: String, CodingKey { case token, addressKey, desktop, bases, seal }
 
-  public init(token: String, desktop: String, bases: [Base], sealOffer: SealOffer? = nil) {
+  public init(token: String, desktop: String, bases: [Base], sealOffer: SealOffer? = nil, addressKey: String? = nil) {
     self.token = token
+    self.addressKey = addressKey
     self.desktop = desktop
     self.bases = bases
     self.sealOffer = sealOffer
@@ -382,6 +385,7 @@ public struct ClaimReply: Decodable, Sendable {
   public init(from decoder: Decoder) throws {
     let held = try decoder.container(keyedBy: Keys.self)
     token = try held.decode(String.self, forKey: .token)
+    addressKey = try? held.decodeIfPresent(String.self, forKey: .addressKey)
     desktop = try held.decode(String.self, forKey: .desktop)
     bases = try held.decode([Base].self, forKey: .bases)
     // A seal this watch cannot read is no seal: the claim still stands, the old way. A Mac's id is made from

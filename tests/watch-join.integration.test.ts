@@ -103,6 +103,7 @@ run('a watch away from home, on one code', () => {
         { kind: 'lan', url: trickler.origin },
         { kind: 'lan', url: mac.origin }
       ],
+      hosts: () => ['127.0.0.1'],
       canvas: () => ({ nodes: [], connections: [] }),
       accountKind: () => 'password',
       invite: async (current: string) => {

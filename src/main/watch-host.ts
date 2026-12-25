@@ -7,6 +7,7 @@ import type { CanvasNode, Connection } from '../shared/model'
 import type { BrowserInstance } from './browser-instance'
 import type { MobileEndpoint } from './mobile-endpoints'
 import type { StopAnswer } from './stop-turn'
+import { companionHostsOf } from './companion-hosts'
 import { watchBases } from './watch-bases'
 import { pageSettler, type WatchAccountKind, type WatchHost, type WatchInvite } from './watch-routes'
 import type { WatchPairing } from './watch-pairing'
@@ -47,6 +48,7 @@ export function createWatchHost(deps: WatchHostDeps): WatchHost {
     pairing: deps.pairing,
     desktopName: deps.deviceName,
     bases: () => watchBases(deps.endpoints(), deps.httpPort),
+    hosts: () => companionHostsOf(deps.endpoints()),
     canvas: deps.canvas,
     async frame(browserId, width, peek) {
       // A card nobody has opened has no Chrome yet: looking at it starts one,

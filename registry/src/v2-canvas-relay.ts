@@ -161,9 +161,30 @@ export function sessionGate(v2: V2Identity): CanvasGate {
   }
 }
 
+/**
+ * A COMPUTER THAT HOLDS ITS LINE IS LISTED, whether or not it has filed itself.
+ * Builds up to 0.8.318 filed nothing without a certificate to name, which an
+ * ordinary Windows PC cannot make: it was online here and in nobody's list. A
+ * computer whose owner turned reachability off holds no line. Name only; what it
+ * files itself later replaces this. A sandbox is its room's to file.
+ */
+function listHeldLine(v2: V2Identity, caller: RelayCaller): boolean {
+  const account = v2.accounts.get(caller.account)
+  const device = account?.devices.find((d) => d.id === caller.tokenDevice)
+  if (account == null || device === undefined || device.kind !== 'desktop' || isSandbox(device)) return false
+  if (account.desktops.some((d) => d.deviceId === device.id)) return false
+  return v2.accounts.putDesktop(caller.account, device.id, { name: device.name, workspaces: [] }).ok
+}
+
 export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const { v2, ...bounds } = deps
-  const relay = createRelay({ ...bounds, gate: sessionGate(v2) })
+  const relay = createRelay({
+    ...bounds,
+    gate: sessionGate(v2),
+    lineOpened: (caller) => {
+      if (listHeldLine(v2, caller)) deps.log?.(`desktop ${caller.tokenDevice.slice(0, 8)}: listed by its line, having filed nothing`)
+    }
+  })
   const routes = createCanvasRoutes({ v2, lines: relay, now: deps.now ?? ((): number => Date.now()) })
   // A guest's long stream ends with the guest's standing, not after it (review M2): asked whenever an account changes.
   const unwatch = v2.accounts.watchStanding((username) => relay.recheckGuests(username))

@@ -123,8 +123,9 @@ final class WatchApp {
     liveNodes = nodes
     let api = HTTPWatchAPI(
       bases: urls, token: session.token, relay: pass, guarded: roams || session.proves, sealer: sealer,
-      rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0) },
+      rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0, addressKey: $1) },
       latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } },
+      addressKey: { vault.addressKey(key) },
       onAddresses: { named in
         vault.readdressed(key, named: named).filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
       }
@@ -357,7 +358,7 @@ final class WatchApp {
     do {
       let reply = try await claimWatch(base: base, code: digits, device: vault.device())
       let bases = basesAfterClaim(typed: Base(kind: "typed", url: base.absoluteString), named: reply.bases)
-      let session = WatchSession(desktop: reply.desktop, bases: bases, token: reply.token, offer: reply.sealOffer)
+      let session = WatchSession(desktop: reply.desktop, bases: bases, token: reply.token, offer: reply.sealOffer, addressKey: reply.addressKey)
       digits = ""
       await finish(session)
     } catch WatchError.refused(let reason) {

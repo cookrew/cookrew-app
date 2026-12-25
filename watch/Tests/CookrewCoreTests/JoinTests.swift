@@ -375,7 +375,7 @@ private final class Ticks: @unchecked Sendable {
   }
 
   @Test func testTheProofIsTheMacsByteForByte() {
-    #expect(helloProof(token: "mac-token", nonce: "nonce-0123456789abcdef") == "cBtQe4csbmPvxeVVg4OJ0NkU0FBGhTBQIZcCGH5GFX8")
+    #expect(helloProof(token: "mac-token", nonce: "nonce-0123456789abcdef", host: "192.168.2.40") == "S176X51LiXBJxKnJJgUtLMD78QSKViIQqLS2UtzADKE")
   }
 }
 
@@ -405,11 +405,11 @@ private final class Scripted: URLProtocol, @unchecked Sendable {
     Self.seen.append(request)
     let host = request.url?.host() ?? ""
     if request.url?.path().hasSuffix("api/watch/hello") == true {
-      let nonce = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first?.value ?? ""
-      let proof = Self.strangers.contains(host) ? "nope" : helloProof(token: "mac-token", nonce: nonce)
+      let nonce = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "n" }?.value ?? ""
+      let proof = Self.strangers.contains(host) ? "nope" : helloProof(token: "mac-token", nonce: nonce, host: host)
       let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-      client?.urlProtocol(self, didLoad: Data(#"{"proof":"\#(proof)"}"#.utf8))
+      client?.urlProtocol(self, didLoad: Data(#"{"proofAt":"\#(proof)"}"#.utf8))
       client?.urlProtocolDidFinishLoading(self)
       return
     }

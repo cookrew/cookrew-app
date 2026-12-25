@@ -53,7 +53,8 @@ describe('the Mac with sealed only on', () => {
         accepts: () => false
       },
       desktopName: () => 'MacBook Pro',
-      bases: () => []
+      bases: () => [],
+      hosts: () => []
     } as unknown as WatchHost)
     const deps = {
       multiInstance: () => false,

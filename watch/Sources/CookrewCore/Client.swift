@@ -164,7 +164,11 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   /** Traded already, for this machine (kept in the shelf), so not again. */
   private var rekeyed: Bool
   private var rekeying: Task<Void, Never>?
-  private let onToken: (@Sendable (String) -> Void)?
+  private let onToken: (@Sendable (_ token: String, _ addressKey: String?) -> Void)?
+  /** The address key the vault holds now (Session.swift · openAddresses). */
+  private let addressKey: (@Sendable () -> String?)?
+  /** A watch that traded its token before there was an address key asks once more in a run, for one. */
+  private var askedForKey = false
   /** What the vault holds now: another instance (the background refresh) may have traded the token since. */
   private let latest: (@Sendable () -> (token: String, rekeyed: Bool)?)?
   /** The vault's token as this instance last read it: only a change since then is taken up, never a step back. */
@@ -172,7 +176,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   private let session: URLSession
   private let relay: RelayPass?
   /** A watch that roams, or keeps addresses it was told since: its roads may be anyone's, so they prove themselves first. */
-  private let guarded: Bool
+  private var heldGuarded: Bool
+  private var guarded: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return heldGuarded
+  }
   private let lock = NSLock()
   /** The road that answered last; none yet, the first. */
   private var sticky: URL?
@@ -194,10 +203,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     guarded: Bool? = nil,
     sealer: WatchSealer? = nil,
     rekeyed: Bool = false,
-    onToken: (@Sendable (String) -> Void)? = nil,
+    onToken: (@Sendable (_ token: String, _ addressKey: String?) -> Void)? = nil,
     latest: (@Sendable () -> (token: String, rekeyed: Bool)?)? = nil,
+    addressKey: (@Sendable () -> String?)? = nil,
     onAddresses: (@Sendable ([Base]) -> [URL])? = nil
   ) {
+    self.addressKey = addressKey
     self.onAddresses = onAddresses
     self.latest = latest
     // What this instance was made with is what the vault held then: a vault that moves after is taken up.
@@ -205,7 +216,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     self.sealer = sealer
     self.rekeyed = rekeyed
     self.onToken = onToken
-    self.guarded = guarded ?? (relay != nil)
+    self.heldGuarded = guarded ?? (relay != nil)
     self.heldBases = bases
     self.heldToken = token
     self.session = session
@@ -242,8 +253,8 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
    * WHERE THE MAC IS NOW, asked of the Mac itself. The pairing kept the addresses of that day: a router that
    * hands out another one left every direct road dead for good, and the watch on the relay, or on nothing.
    * Asked on the first answer, on a road's first answer after another's, and every half hour of use, without the
-   * token. The list is believed only as the Mac's own (openAddresses), whoever carried it here: any other answer
-   * changes nothing.
+   * token. The list is believed only as the Mac's own (openAddresses), whoever carried it here and whatever that
+   * machine has been sent: any other answer changes nothing.
    */
   private func refreshAddresses(on base: URL) async {
     let nonce = freshNonce()
@@ -251,10 +262,11 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
       let addresses: String?
     }
     guard let body = await addressesBody(base, "/api/watch/hello?n=\(nonce)&addresses=1"), let said = try? JSONDecoder().decode(Said.self, from: body),
-      let named = openAddresses(said.addresses, token: token, nonce: nonce), let roads = onAddresses?(named), !roads.isEmpty
+      let named = openAddresses(said.addresses, addressKey: addressKey?(), nonce: nonce), let roads = onAddresses?(named), !roads.isEmpty
     else { return }
     lock.lock()
     heldBases = roads
+    heldGuarded = true // more than the pairing's own from here on, in this run too
     lock.unlock()
   }
 
@@ -358,19 +370,23 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
 
   private func freshNonce() -> String { base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) })) }
 
-  /** The machine at this address holds this watch's token, and showed it without being sent it. */
+  /**
+   * The machine at this address is the Mac, and showed it without being sent the token. An older Mac's proof names
+   * no address and is not taken: anybody could have passed it on. Such a Mac is reached by the relay until it updates.
+   */
   private func proves(_ base: URL) async -> Bool {
     if let at = provenAt(base), Date().timeIntervalSince(at) < helloSeconds { return true }
     let nonce = freshNonce()
+    let host = (base.host() ?? "").lowercased()
     var url = base.appending(path: "api/watch/hello")
-    url.append(queryItems: [URLQueryItem(name: "n", value: nonce)])
+    url.append(queryItems: [URLQueryItem(name: "n", value: nonce), URLQueryItem(name: "at", value: host)])
     let ask = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: helloPatience)
     struct Hello: Decodable {
-      let proof: String
+      let proofAt: String
     }
     guard let body = await hello(ask),
       let answer = try? JSONDecoder().decode(Hello.self, from: body),
-      answer.proof == helloProof(token: token, nonce: nonce)
+      answer.proofAt == helloProof(token: token, nonce: nonce, host: host)
     else {
       setProven(base, nil)
       return false
@@ -416,8 +432,11 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     let running: Task<Void, Never> = {
       lock.lock()
       defer { lock.unlock() }
-      if rekeyed { return Task {} }
       if let rekeying { return rekeying }
+      if rekeyed {
+        if onAddresses == nil || askedForKey || addressKey?() != nil { return Task {} }
+        askedForKey = true
+      }
       let task = Task { await self.rekey(sealer) }
       rekeying = task
       return task
@@ -438,7 +457,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
       let fresh = said["token"] as? String, fresh.count >= 16
     else { return }
     // Into the vault first, then held here: another instance that reads the vault never sees it behind this one.
-    onToken?(fresh)
+    onToken?(fresh, said["addressKey"] as? String)
     lock.lock()
     heldToken = fresh
     lastVaultToken = fresh
