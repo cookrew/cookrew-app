@@ -304,7 +304,7 @@ import { noteCrew } from './note-crew'
 import { carryFile } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
-import { APP_ID as APP_TABLE_ID, createAppTables, type AppTables } from './app-table-remote'
+import { APP_ID as APP_TABLE_ID, createAppTables, roomGuests, type AppTables } from './app-table-remote'
 import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
@@ -10819,6 +10819,18 @@ app.whenReady().then(async () => {
       relayed: (request) => relayedRequest(request),
       directory: path.join(cookrewHome(), 'app-tables'),
       machine: () => accounts.account()?.deviceId ?? null,
+      // A sandbox seats its room's members too, by the guest list on its own row at the registry; no other computer does.
+      ...(sandboxBootDir === null ? {} : {
+        guest: roomGuests({
+          read: async () => {
+            const deviceId = accounts.account()?.deviceId
+            const devices = deviceId === undefined ? null : await accounts.devices(AbortSignal.timeout(3_000))
+            if (devices === null || !devices.ok) return null
+            const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+            return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
+          }
+        })
+      }),
       page: `${siteOrigin()}/app/table`,
       local: () => local
     }) } catch (error) { console.error('[tables] not started:', error) }

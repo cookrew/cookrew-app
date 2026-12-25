@@ -6,10 +6,12 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { applyOp, emptyDoc } from '../note-site/board.mjs'
-import { APP_TOKEN_TTL_MS, appResourceFor, readAppClaims, type AppAccessClaims } from '../src/shared/app-access'
+import { APP_ROOM_PASS_MS, APP_TOKEN_TTL_MS, appResourceFor, appRoomResourceFor, readAppClaims, type AppAccessClaims } from '../src/shared/app-access'
 import { readMcpClaims } from '../src/shared/mcp-access'
 import { registryClaimsFor } from '../src/main/registry-token'
 import { dispatchWords } from '../src/main/app-board-remote'
+import { RELAY_MARKER } from '../src/main/relay-base'
+import { ROOM_EXCHANGES_MAX } from '../registry/src/apps-edge'
 import { startCoboardStage, type Stage, type StageComputer } from './support/coboard-stage'
 
 const VERIFIER = 'v'.repeat(50)
@@ -191,6 +193,118 @@ describe('the app’s resource on the API host', () => {
     expect(board.status).toBe(200)
     expect(board.headers.get('access-control-allow-origin')).toBe(stage.site)
     expect(await json(board)).toMatchObject({ name: 'MacBook', workspaces: [{ doc: 'cookrew', name: 'Cookrew' }] })
+  })
+})
+
+describe('an app that reaches shared sandboxes (the game table)', () => {
+  const ROOM = '44444444-4444-4444-8444-444444444444'
+  let room: StageComputer
+  /** A person's own token for an app, as the auth host signs one. */
+  const tokenOf = async (who: string, app: 'table' | 'note'): Promise<string> => {
+    await authGet(`/stage/sign-in?as=${who}`)
+    const session = [...(stage.sessions.get(who) ?? [])].at(-1) ?? ''
+    return stage.signClaims({ typ: 'app-access', scope: 'app', sub: who, aud: appResourceFor(stage.api, app), app, scopes: [], cid: 'connection-1', sid: session, iat: Date.now() - 1000, exp: Date.now() + APP_TOKEN_TTL_MS })
+  }
+  const at = (token: string, app: string, path: string, method = 'GET') =>
+    fetch(`${stage.api}/v2/apps/${app}${path}`, { method, headers: { origin: stage.site, authorization: `Bearer ${token}` } })
+  beforeEach(async () => {
+    // Anna's sandbox, shared with Ben.
+    room = await stage.addComputer({ id: ROOM, name: 'Game night', person: 'anna', sandbox: { guests: ['ben'] }, workspaces: [] })
+    await room.hostTables()
+    await mac.hostTables()
+  })
+
+  it('lets a member of the room in to its sandbox, and nobody else, asking the list at each request', async () => {
+    const ben = await tokenOf('ben', 'table')
+    expect(await json(await at(ben, 'table', ''))).toMatchObject({ username: 'ben', rooms: [{ id: ROOM, name: 'Game night', online: true }] })
+    expect((await at(ben, 'table', `/m/${ROOM}/api/tables`)).status).toBe(200)
+    // Anna's own computer is still hers alone, and Carl is no member.
+    expect((await at(ben, 'table', `/m/${MAC}/api/tables`)).status).toBe(404)
+    const carl = await tokenOf('carl', 'table')
+    expect((await at(carl, 'table', `/m/${ROOM}/api/tables`)).status).toBe(404)
+    expect((await json(await at(carl, 'table', ''))).rooms).toEqual([])
+    // The owner reaches their own sandbox the same way.
+    expect((await at(await tokenOf('anna', 'table'), 'table', `/m/${ROOM}/api/tables`)).status).toBe(200)
+    // Taken off the list: refused at the edge from the next request.
+    room.guests = []
+    expect((await at(ben, 'table', `/m/${ROOM}/api/tables`)).status).toBe(404)
+    // A sandbox that is offline says so to a member, as a computer does to its person.
+    room.guests = ['ben']
+    room.online = false
+    expect((await at(ben, 'table', `/m/${ROOM}/api/tables`)).status).toBe(503)
+  })
+
+  it('never hands a sandbox the person’s token: a pass for that one sandbox, a minute long, which opens nothing at the edge', async () => {
+    const ben = await tokenOf('ben', 'table')
+    expect((await at(ben, 'table', `/m/${ROOM}/api/tables`)).status).toBe(200)
+    const pass = room.lastBearer ?? ''
+    expect(pass).not.toBe(ben)
+    const claims = readAppClaims(pass, { aud: appRoomResourceFor(stage.api, 'table', ROOM), now: Date.now() }) as AppAccessClaims
+    expect(claims).toMatchObject({ sub: 'ben', app: 'table' })
+    expect(claims.exp - claims.iat).toBeLessThanOrEqual(APP_ROOM_PASS_MS + 30_000)
+    // Neither Ben's sign-in nor his connection is named to somebody else's sandbox as his own computers know them.
+    const own = readAppClaims(ben, { aud: appResourceFor(stage.api, 'table'), now: Date.now() }) as AppAccessClaims
+    expect([claims.sid, claims.cid]).not.toContain(own.sid)
+    expect(claims.cid).not.toBe(own.cid)
+    // What the sandbox was sent is no token to the edge: not for Ben's listing, not for the sandbox again.
+    expect((await at(pass, 'table', '')).status).toBe(401)
+    expect((await at(pass, 'table', `/m/${ROOM}/api/tables`)).status).toBe(401)
+    // The person's own computer is still sent the person's own token, unchanged.
+    const anna = await tokenOf('anna', 'table')
+    expect((await at(anna, 'table', `/m/${MAC}/api/tables`)).status).toBe(200)
+    expect(mac.lastBearer).toBe(anna)
+  })
+
+  it('lets one person hold only so many exchanges into one sandbox at once, so a member cannot fill its owner’s line', async () => {
+    const ben = await tokenOf('ben', 'table')
+    const anna = await tokenOf('anna', 'table')
+    room.slowMs = 200
+    const [burst, owners] = await Promise.all([
+      Promise.all(Array.from({ length: 30 }, () => at(ben, 'table', `/m/${ROOM}/api/tables`).then((r) => r.status))),
+      Promise.all(Array.from({ length: 4 }, () => at(anna, 'table', `/m/${ROOM}/api/tables`).then((r) => r.status)))
+    ])
+    expect(new Set(burst)).toEqual(new Set([200, 429]))
+    expect(burst.filter((status) => status === 200).length).toBeGreaterThanOrEqual(ROOM_EXCHANGES_MAX)
+    // The owner's own few are counted apart from the member's.
+    expect(owners).toEqual([200, 200, 200, 200])
+    room.slowMs = 0
+    // Nothing stays counted once they ended.
+    expect((await at(ben, 'table', `/m/${ROOM}/api/tables`)).status).toBe(200)
+  })
+
+  it('opens no sandbox to an app that does not say it reaches rooms', async () => {
+    const ben = await tokenOf('ben', 'note')
+    expect((await at(ben, 'note', `/m/${ROOM}/board`)).status).toBe(404)
+    expect((await at(await tokenOf('anna', 'note'), 'note', `/m/${ROOM}/board`)).status).toBe(404)
+    expect((await json(await at(ben, 'note', ''))).rooms).toBeUndefined()
+  })
+
+  it('is checked again by the sandbox itself: its own look at the guest list, its own id, and a pass seats nobody on a person’s computer', async () => {
+    const pass = (sub: string, machine: string, over: Partial<AppAccessClaims> = {}) =>
+      stage.signClaims({ typ: 'app-access', scope: 'app', sub, aud: appRoomResourceFor(stage.api, 'table', machine), app: 'table', scopes: [], cid: 'connection-1', sid: 'x', iat: Date.now(), exp: Date.now() + 30_000, ...over })
+    // Down the line, as the relay's bridge delivers it (the edge is not in the way here).
+    const direct = async (computer: StageComputer, bearer: string) =>
+      (await fetch(`http://127.0.0.1:${computer.port}/api/apps/table/api/tables`, { headers: { [RELAY_MARKER]: '1', authorization: `Bearer ${bearer}` } })).status
+    expect(await direct(room, pass('ben', ROOM))).toBe(200)
+    expect(await direct(room, pass('anna', ROOM))).toBe(200)
+    // Signed by the registry, for this sandbox, naming somebody its list does not hold.
+    expect(await direct(room, pass('carl', ROOM))).toBe(401)
+    // A pass for another computer, one that claims an hour, and a member's own token are nothing here.
+    expect(await direct(room, pass('ben', MAC))).toBe(401)
+    expect(await direct(room, pass('ben', ROOM, { exp: Date.now() + 3_600_000 }))).toBe(401)
+    expect(await direct(room, await tokenOf('ben', 'table'))).toBe(401)
+    // A person's computer has no room: a pass for it seats its person and nobody else.
+    expect(await direct(mac, pass('ben', MAC))).toBe(401)
+    expect(await direct(mac, pass('anna', MAC))).toBe(200)
+    // Off the sandbox's list once its copy is 30 s old; a list that cannot be read seats no guest, and still its owner.
+    room.guests = []
+    stage.now = Date.now() + 31_000
+    const later = { iat: stage.now, exp: stage.now + 30_000 }
+    expect(await direct(room, pass('ben', ROOM, later))).toBe(401)
+    room.guests = null
+    stage.now += 31_000
+    expect(await direct(room, pass('ben', ROOM, { iat: stage.now, exp: stage.now + 30_000 }))).toBe(401)
+    expect(await direct(room, pass('anna', ROOM, { iat: stage.now, exp: stage.now + 30_000 }))).toBe(200)
   })
 })
 

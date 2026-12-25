@@ -41,6 +41,12 @@ export interface WebApp {
   readonly asks?: readonly string[]
   /** Where what it touches is kept, as the person is told; without it, the words for a sheet's tasks. */
   readonly kept?: string
+  /**
+   * Also reaches the SANDBOXES the person may enter: their own, and a shared one they are a member of
+   * (the room's guest list at the registry). Off for every app that does not say so. Such a computer is
+   * never handed the person's own token: the edge gives it a pass for that one computer (appRoomResourceFor).
+   */
+  readonly rooms?: true
 }
 
 /** THE APPS THAT SIGN IN. One more is one more line here, and nothing else on the registry. */
@@ -50,7 +56,8 @@ export const WEB_APPS: readonly WebApp[] = [
   // scope: it reaches no sheet and no agent, only the tables' own door.
   {
     id: 'table', name: 'Game table', path: '/app/table', scopes: [],
-    asks: ['Open and play at the game tables an agent hosts on your computers, as you'],
+    asks: ['Open and play at the game tables an agent hosts on your computers, and in a shared sandbox you are a member of, as you'],
+    rooms: true,
     kept: 'A table lives on the computer its host agent runs on, and is reached through Cookrew\'s relay; none of it is kept on Cookrew\'s servers. Signing out here ends it at once.'
   }
 ]
@@ -81,6 +88,18 @@ const APP_ID = /^[a-z][a-z0-9-]{0,31}$/
 export function appResourceFor(apiOrigin: string, app: string): string {
   return `${apiOrigin.replace(/\/+$/, '')}/v2/apps/${app}`
 }
+
+/**
+ * The audience of a PASS FOR ONE SANDBOX (registry/src/apps-edge.ts): the app's resource, narrowed to
+ * that computer. The edge reads no such audience, so a pass handed to a sandbox opens nothing when it
+ * is sent back to the edge: not the person's computers, and not another sandbox.
+ */
+export function appRoomResourceFor(apiOrigin: string, app: string, machine: string): string {
+  return `${appResourceFor(apiOrigin, app)}/m/${machine}`
+}
+
+/** How long a pass for one sandbox lives: one exchange's worth. A page asks again each time, with its own token. */
+export const APP_ROOM_PASS_MS = 60_000
 
 export const isAppScope = (value: unknown): value is AppScope => typeof value === 'string' && (APP_SCOPES as readonly string[]).includes(value)
 

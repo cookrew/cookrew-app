@@ -459,6 +459,12 @@ export function createRegistry(deps: RegistryDeps): Server {
             .filter((d) => d.kind === 'desktop' && d.machine === true && !isSandbox(d))
             .map((d) => ({ id: d.id, name: d.name, online: canvas.live(handle, d.id), lastSeenAt: seen.get(d.id)?.lastSeenAt ?? null }))
         },
+        // The sandboxes a person may enter: their own, and each shared one whose guest list names them now.
+        roomsOf: (handle) => [
+          ...(v2For.accounts.get(handle)?.devices ?? []).filter((d) => isSandbox(d)).map((d) => ({ owner: handle, deviceId: d.id, name: d.name })),
+          ...v2For.accounts.guestRoomsOf(handle)
+        ].map((room) => ({ id: room.deviceId, name: room.name, owner: room.owner, online: canvas.live(room.owner, room.deviceId) })),
+        sign: (claims) => identityFor.signAppAccess(claims),
         relay: (request, response, parts, url) => canvas.handle(request, response, parts, url)
       }
     : null
