@@ -17,6 +17,7 @@ import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { turnParsersDigest } from './turn-parsers-digest.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shim = path.join(root, 'src/main/daemon/electron-shim.ts')
@@ -60,6 +61,8 @@ try {
     minifySyntax: true,
     lineLimit: 160,
     plugins: [electronShim],
+    // What a kept turn record was made by (src/main/kept-turns.ts): another digest, and it is read again.
+    define: { __COOKREW_TURN_PARSERS__: JSON.stringify(await turnParsersDigest(root)) },
     sourcemap: 'linked',
     logLevel: 'warning',
     banner: {

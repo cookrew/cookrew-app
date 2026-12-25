@@ -49,15 +49,17 @@ import type { HarnessId } from '../shared/harness-catalog'
 import type http from 'node:http'
 import { respondJson } from './mobile-http'
 import {
+  bareTurnRecordsOfStream,
   markFieldsOf,
   traceBlockOf,
   traceIndexEntryOfBlock,
   turnRecordsOfStream,
+  withTurnMarks,
   type StreamMarkFields
 } from '../shared/stream-turns'
 import type { TurnRecord } from '../shared/turn'
 import { pageTraceBlocks, type TraceBoundaryMarker } from '../shared/trace-blocks'
-import type { StreamService, StreamTailState } from './stream-service'
+import type { StreamService } from './stream-service'
 import type { StreamBlock } from './stream'
 
 /** The only four words that turn the stream off. Everything else — including
@@ -123,8 +125,8 @@ interface StreamView {
  * chain. The adapters are a one-release compatibility layer over a paging
  * API; the paging API is what T3's renderer moves to.
  */
-async function viewOf(service: StreamService, terminalId: string, knownTail?: StreamTailState): Promise<StreamView> {
-  const tail = knownTail ?? await service.tailState(terminalId)
+async function viewOf(service: StreamService, terminalId: string): Promise<StreamView> {
+  const tail = await service.tailState(terminalId)
   const page = await service.blocks(terminalId, { limit: Math.max(1, tail.total) })
   const marks = service.marks(terminalId)
   return {
@@ -164,6 +166,21 @@ export async function streamTurnHistory(
     const source = await fileSource(deps, terminalId)
     if (!source) return null
     const { service } = source
+    /** Bare records with the marks of this moment: a title and a read change without a transcript. */
+    const answer = (bare: readonly TurnRecord[]): TurnRecord[] => {
+      const marks = service.marks(terminalId)
+      const records = bare.map((record) =>
+        withTurnMarks(record, record.uuid === undefined ? undefined : markFieldsOf(marks.get(record.uuid)))
+      )
+      return named ? records.filter(named) : records
+    }
+    // The turns as they were kept, while every transcript they were read from
+    // stands as it was (kept-turns.ts): an agent at rest costs no read at all.
+    const keeper = service.keptTurns
+    const chain = keeper ? await service.chain(terminalId) : null
+    const kept = keeper && chain ? await keeper.standing(terminalId, chain) : null
+    if (kept !== null) return answer(kept)
+    const sight = keeper && chain ? await keeper.sight(terminalId, chain) : null
     const tail = await service.tailState(terminalId)
     // Most taps acknowledge the tail: don't read older files in that case.
     // Only use the tail when it has the index's ordinal, as GET /turns does.
@@ -175,9 +192,30 @@ export async function streamTurnHistory(
       })
       if (named(record)) return [record]
     }
-    const view = await viewOf(service, terminalId, tail)
-    const records = turnRecordsOfStream(view.blocks, view.marks, { total: view.total, tailFinal: view.tailFinal })
-    return named ? records.filter(named) : records
+    // The whole stream's blocks, as viewOf reads them; the marks are attached
+    // by `answer`, once.
+    const page = await service.blocks(terminalId, { limit: Math.max(1, tail.total) })
+    const bare = bareTurnRecordsOfStream(page.blocks, { total: page.total, tailFinal: tail.final })
+    if (keeper && sight) {
+      // Not waited for: the answer goes out, and is kept if no transcript
+      // moved while it was read.
+      void keeper.keep(terminalId, sight, () => service.chain(terminalId), {
+        total: page.total,
+        tail:
+          tail.block === null || tail.kind === null
+            ? null
+            : {
+                id: tail.block.id,
+                file: tail.block.file,
+                kind: tail.kind,
+                final: tail.block.final === true,
+                span: tail.tailBytes ?? null
+              },
+        tailFinal: tail.final,
+        records: bare
+      })
+    }
+    return answer(bare)
   } catch (error) {
     console.error('stream turn history failed, falling back to the old store:', error)
     return null

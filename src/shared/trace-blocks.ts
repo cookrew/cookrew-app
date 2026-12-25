@@ -531,6 +531,37 @@ export function parseClaudeTrace(lines: string[]): TraceBlock[] {
   return parseClaudeTraceDocument(lines).blocks
 }
 
+/**
+ * Whether a line of a Claude transcript, written after the turns were read,
+ * leaves every turn record as it stood: no turn opens, none takes a word, a
+ * time, an outcome or its end from it, and no compaction is declared.
+ *
+ * Claude Code keeps writing to a session long after its last message: the
+ * stop hooks' summary, the turn's duration, the last prompt, the cost, the
+ * mode. Measured 2026-12-25 over 360 transcripts at rest: 358 end on such
+ * records, a median 4 KB of them. A reader that kept what it derived
+ * (main/kept-turns.ts) asks this of each line written since, instead of
+ * reading the whole transcript again to learn that nothing was said.
+ *
+ * It is a statement about the fold above and about parseSessionTurns, which
+ * settles a turn's end, and tests/claude-line-keeps-turns.test.ts holds it to
+ * both at every line of its fixtures. What it speaks for is the TURN RECORD:
+ * a block's `added` and `queued`, which a delivery and a queue move change,
+ * are not in one. A line it cannot read keeps nothing: it could be anything.
+ */
+export function claudeLineKeepsTurnRecords(line: string): boolean {
+  // Blank lines never reach a parser (main/trace.ts · readLines).
+  if (line.trim().length === 0) return true
+  const entry = parseLine(line) as ClaudeEntry | null
+  if (entry === null) return false
+  if (typeof entry.type !== 'string') return true
+  // A prompt, a tool's result, a stop, the agent's words: all of them are these two.
+  if (entry.type === 'user' || entry.type === 'assistant') return false
+  if (entry.type === 'system' && entry.subtype === 'compact_boundary') return false
+  // A local command's record can set a goal, and the record after it open a turn.
+  return commandRecordText(entry) === null
+}
+
 // ---- Codex rollout trace ----
 
 interface CodexRecord {
