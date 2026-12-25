@@ -1822,6 +1822,8 @@ export class DispatchService {
       // disk and the wake resumes it. Only an agent that will not start is
       // unreachable.
       const woke = (await this.deps.wake?.(agentId)) === true
+      // The app began to quit during the wake: what waits in line stays there for the next run.
+      if (this.closing) return { status: 409, body: { error: 'busy' } }
       if (!woke) return { status: 503, body: { error: 'unreachable' } }
     }
     if (!this.deps.promptAgent && !this.deps.submitAgent) {
