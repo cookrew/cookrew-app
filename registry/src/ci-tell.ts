@@ -9,7 +9,8 @@ import { emptyBook, fetchRun, finishedRuns, foldRun, type RedBook, type Standing
  *
  *   - whose: the commits between the last run that had the test green and this one;
  *     of those, the ones that touch the failing test or a file it imports, else, for
- *     a native test, native/. When that leaves one agent on this Mac, it is told.
+ *     a native test, native/; of several, the ones that add a name the type error
+ *     quotes. When that leaves one agent on this Mac, it is told.
  *     When it does not, nobody is guessed: the person gets one desktop note;
  *   - again: only when that agent has pushed since and it is still red, three times
  *     in all. An agent that answers "not mine" and pushes nothing is left alone;
@@ -144,10 +145,14 @@ async function tellBranch(repo: string, branch: string, standing: readonly Stand
     if (!owners.has(commit.sha)) owners.set(commit.sha, deps.who(commit.subject, commit.at))
     return owners.get(commit.sha) ?? null
   }
-  const files = new Map<string, string[]>()
-  const filesOf = (sha: string): string[] => {
-    if (!files.has(sha)) files.set(sha, (JSON.parse(deps.api(`repos/${repo}/commits/${sha}`)) as { files?: { filename: string }[] }).files?.map((f) => f.filename) ?? [])
+  const files = new Map<string, { filename: string; patch?: string }[]>()
+  const filesOf = (sha: string): { filename: string; patch?: string }[] => {
+    if (!files.has(sha)) files.set(sha, (JSON.parse(deps.api(`repos/${repo}/commits/${sha}`)) as { files?: { filename: string; patch?: string }[] }).files ?? [])
     return files.get(sha) ?? []
+  }
+  const adds = (sha: string, names: readonly string[]): boolean => {
+    const added = filesOf(sha).flatMap((f) => (f.patch ?? '').split('\n').filter((line) => line.startsWith('+')))
+    return names.some((name) => added.some((line) => new RegExp(`(?<![\\w$])${name.replaceAll('$', '\\$')}(?![\\w$])`).test(line)))
   }
   const post = new Map<string, { reds: StandingRed[]; commits: Commit[]; times: number }>()
   const nobody: StandingRed[] = []
@@ -166,11 +171,15 @@ async function tellBranch(repo: string, branch: string, standing: readonly Stand
     }
     const commits = red.after === null ? null : commitsBetween(repo, red.after.sha, red.sha, deps.api)
     const imports = commits !== null && commits.length > 1 && red.file !== null && /\.[cm]?tsx?$/.test(red.file) ? importsOf(red.file, textOf(red.file, red.sha)) : []
-    const near = commits === null || commits.length <= 1 ? (commits ?? []) : commits.filter((c) => bears(red, imports, filesOf(c.sha)))
+    const near = commits === null || commits.length <= 1 ? (commits ?? []) : commits.filter((c) => bears(red, imports, filesOf(c.sha).map((f) => f.filename)))
     // The failing test's own file first; when no commit touches it, every commit between is as likely.
-    const cards = new Set((near.length > 0 ? near : (commits ?? [])).map(who))
+    let likely = near.length > 0 ? near : (commits ?? [])
+    // A type error quotes what it is about: of several, the commit that brought that name.
+    const quoting = likely.length > 1 && red.names ? likely.filter((c) => adds(c.sha, red.names ?? [])) : []
+    if (quoting.length > 0) likely = quoting
+    const cards = new Set(likely.map(who))
     const [card] = cards
-    if (cards.size === 1 && card) add(card, red, (near.length > 0 ? near : (commits ?? [])), 1)
+    if (cards.size === 1 && card) add(card, red, likely, 1)
     else nobody.push(red)
   }
   for (const [card, { reds, commits, times }] of post) {

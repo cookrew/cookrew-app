@@ -29,7 +29,7 @@ describe('readLog', () => {
   })
 
   it('reads a type error without its line, which moves', () => {
-    expect(readLog(log("##[error]tests/host.test.ts(151,25): error TS2488: Type 'unknown'")).failed).toEqual([{ key: 'typecheck: tests/host.test.ts TS2488', unit: 'typecheck', file: 'tests/host.test.ts' }])
+    expect(readLog(log("##[error]tests/host.test.ts(151,25): error TS2488: Type 'unknown'")).failed).toEqual([{ key: 'typecheck: tests/host.test.ts TS2488', unit: 'typecheck', file: 'tests/host.test.ts', names: ['unknown'] }])
   })
 
   it('reads Go packages, and native/app from the shard script’s last line, not from its excerpts', () => {
