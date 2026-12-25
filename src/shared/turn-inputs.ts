@@ -89,6 +89,12 @@ const hasText = (content: unknown): boolean =>
 const toolResultsOnly = (content: unknown): boolean =>
   Array.isArray(content) && content.length > 0 && content.every((block) => typeof block === 'object' && block !== null && (block as { type?: unknown }).type === 'tool_result')
 
+/** A proof as plain values, its chain as a list: what a later proof goes on from (createTurnInputsProof). */
+export interface TurnInputsProofState {
+  current: (Omit<TurnProof, 'chain'> & { chain: string[] }) | null
+  preambleForeign: boolean
+}
+
 export interface TurnInputsProof {
   /** A new turn's prompt line. A `sibling` (a resend merged into the open turn) makes the open turn foreign instead. */
   prompt(entry: ProofEntry, sibling: boolean): void
@@ -98,12 +104,15 @@ export interface TurnInputsProof {
   broken(): void
   /** The open turn's verdict, after the lines so far. */
   verdict(): TurnInputs
+  /** Everything the next line is judged by. */
+  state(): TurnInputsProofState
 }
 
-export function createTurnInputsProof(): TurnInputsProof {
-  let current: TurnProof | null = null
+/** With `from`, it goes on where the proof that gave that state stopped. */
+export function createTurnInputsProof(from?: TurnInputsProofState): TurnInputsProof {
+  let current: TurnProof | null = from?.current ? { ...from.current, chain: new Set(from.current.chain) } : null
   /** Something foreign before the first prompt: the first turn cannot be anchored. */
-  let preambleForeign = false
+  let preambleForeign = from?.preambleForeign ?? false
 
   const foreign = (): void => {
     if (current === null) preambleForeign = true
@@ -180,6 +189,7 @@ export function createTurnInputsProof(): TurnInputsProof {
       if (current === null) return undefined
       if (current.foreign) return 'mixed'
       return current.anchored && !current.unproven && current.closed && current.finished ? 'single' : undefined
-    }
+    },
+    state: () => ({ current: current === null ? null : { ...current, chain: [...current.chain] }, preambleForeign })
   }
 }
