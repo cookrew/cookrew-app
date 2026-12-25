@@ -24,7 +24,7 @@ import { handleRoomRoute } from './v2-rooms-routes'
 import { handleRoomInviteRoute } from './v2-room-invites-routes'
 import { hostedView, isHosted } from './hosted-scope'
 import type { HostedMark } from '../../src/shared/cloud'
-import { readReach } from './v2-reach'
+import { reachRefusal, readReach } from './v2-reach'
 import { fleetRow } from './v2-fleet'
 import { verifyHelloClaim } from './hello-verify'
 import { callerAddress } from './v2-limiter'
@@ -890,10 +890,21 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
     if (takesHeldDoor(account, deviceId, body.value.doors) && refusedAsSandbox(response, signed.device)) return
     // A card is REFUSED, not ignored: a desktop that signed the wrong bytes
     // would otherwise keep publishing workspaces and quietly stay unreachable.
+    // THE COMPUTER IS STILL FILED, without the card (12-25): refused whole, a new
+    // computer was on the account and in nobody's list, so no other computer of it
+    // was ever read or let in. Over the relay it needs no card. A card it filed
+    // before stays, as with any PUT that brings none.
     let reach: ReturnType<typeof readReach> | undefined
     if (body.value.reach !== undefined) {
       reach = readReach(deviceId, signed.device.jwk, { reach: body.value.reach, sig: body.value.sig })
       if (reach === null) {
+        const filed = v2.accounts.putDesktop(account.username, deviceId, {
+          name: body.value.name,
+          workspaces: body.value.workspaces,
+          profile: body.value.profile,
+          appVersion: body.value.appVersion
+        })
+        v2.oauth.log(`desktop ${deviceId.slice(0, 8)}: reach card refused, ${reachRefusal({ reach: body.value.reach, sig: body.value.sig })}; ${filed.ok ? 'filed without it' : filed.reason}`)
         refuse(response, 400, 'bad_reach')
         return
       }
@@ -914,6 +925,7 @@ async function mine(ctx: V2Context, rest: string[]): Promise<void> {
       ...(nodes === undefined ? {} : { nodes })
     })
     if (!out.ok) {
+      v2.oauth.log(`desktop ${deviceId.slice(0, 8)}: record refused, ${out.reason}`)
       refuse(response, out.reason === 'not_found' ? 404 : 400, out.reason)
       return
     }

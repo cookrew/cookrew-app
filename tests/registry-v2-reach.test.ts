@@ -12,7 +12,7 @@ import { IdentityService } from '../registry/src/identity'
 import { DoorStore } from '../registry/src/doors'
 import { StarStore } from '../registry/src/stars'
 import { createV2, type V2Identity } from '../registry/src/v2-routes'
-import { canonicalJson, helloMessage, reachHostKind } from '../registry/src/v2-reach'
+import { canonicalJson, helloMessage, reachHostKind, reachRefusal } from '../registry/src/v2-reach'
 
 /**
  * PHASE 2 — THE REACH CARD, THE OPEN TOKEN, AND HELLO.
@@ -229,6 +229,21 @@ describe('publishing a reach card', () => {
       lan: Array.from({ length: 9 }, (_, i) => ({ url: `https://192.168.1.${i}:8643`, certFp: CERT }))
     })
     expect((await publish(who, many)).status).toBe(400)
+  })
+
+  it('a new computer whose card is refused is still listed for the others, without the card', async () => {
+    const who = await claim('reachvpn')
+    const vpn = card({ lan: [{ url: 'https://192.168.1.24:8643', certFp: CERT }, { url: 'https://26.1.2.3:8643', certFp: CERT }] })
+    expect((await publish(who, vpn)).status).toBe(400)
+    const listed = (await (await api('/v2/me/desktops', { headers: bearer(who.token) })).json()) as { deviceId: string; reach: unknown }[]
+    expect(listed.map((d) => d.deviceId)).toEqual([who.deviceId])
+    expect(listed[0].reach ?? null).toBeNull()
+    expect(reachRefusal({ reach: vpn, sig: 'x' })).toBe('address 2 of 2 is in no private network (26.x)')
+    // A good card later is filed, and a bad one after it does not take it away.
+    expect((await publish(who)).status).toBe(204)
+    expect((await publish(who, vpn)).status).toBe(400)
+    const [kept] = (await (await api('/v2/me/desktops', { headers: bearer(who.token) })).json()) as { reach: { lan: unknown[] } }[]
+    expect(kept.reach.lan).toHaveLength(1)
   })
 
   it('takes a card with no tailnet and no relay', async () => {
