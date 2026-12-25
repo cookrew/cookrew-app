@@ -366,7 +366,8 @@ describe('when the file is written', () => {
     const first = keptScansOf(readFileSync(store, 'utf8'))
     expect([...first.continued.keys()].sort()).toEqual([file(A), file(B)].sort())
     expect([...first.prompts.keys()]).toEqual([file(A)])
-    expect(statSync(store).mode & 0o777).toBe(0o600)
+    // Windows keeps no such mode; its files answer to the account's own access list.
+    if (process.platform !== 'win32') expect(statSync(store).mode & 0o777).toBe(0o600)
 
     // The same asks of unchanged files: what is kept already says it.
     const later: Array<() => void> = []
