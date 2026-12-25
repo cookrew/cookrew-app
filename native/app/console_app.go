@@ -377,7 +377,14 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := a.machineStore(id)
+	door := a.machineDoor(id)
+	// Entered at an agent or an artifact (a notification pressed, a face pressed twice): the
+	// list's read can be older than what the address names, and a crew that lacks it closes its
+	// full view before the machine's own feed lands. Only a plain entry stands on the list's read.
+	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && (route.Agent != "" || route.Item != "") {
+		door.FirstFleet = nil
+	}
+	st := a.standMachine(door)
 	_ = a.C.Kept.Set(phoneLastMachineKey, id)
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
