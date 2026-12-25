@@ -17,17 +17,19 @@ let added: readonly string[] = []
 
 /** A dir lands inside a single-quoted `export PATH='...'`, so only a plain absolute one is taken. */
 const usable = (dir: string): boolean => dir.startsWith('/') && !/[':\r\n\0]/.test(dir)
+/** Windows' panes take PATH from their environment, never from a typed line: only what PATH itself could not hold is refused. */
+const usableOnWindows = (dir: string): boolean => /^[A-Za-z]:[\\/]/.test(dir) && !/[;"%\r\n\0]/.test(dir)
 
-export function addPaneDirs(dirs: readonly string[]): void {
-  added = [...new Set([...added, ...dirs.filter(usable)])]
+export function addPaneDirs(dirs: readonly string[], platform: string = process.platform): void {
+  added = [...new Set([...added, ...dirs.filter(platform === 'win32' ? usableOnWindows : usable)])]
 }
 
 export function paneDirs(): readonly string[] {
   return added
 }
 
-export function panePath(base: string | undefined = process.env.PATH): string {
-  return appendedPath(base, added)
+export function panePath(base: string | undefined = process.env.PATH, platform: string = process.platform): string {
+  return appendedPath(base, added, platform)
 }
 
 /** Tests only: this is module state, as the PATH it stands beside is. */

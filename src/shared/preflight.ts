@@ -3,6 +3,7 @@ import { XDOTOOL_INSTALL } from './remote-access'
 import { codexInstallLine, piInstallLine } from './route-lines'
 import type { HarnessId } from './harness-catalog'
 import { supportFor, unsupported, type PerHarness } from './harness-support'
+import { WINDOWS_INSTALL, windowsArch, windowsMagpieLine, windowsOpencodeLine } from './windows-lines'
 
 /**
  * WHAT THIS MACHINE HAS, AS ROWS. Main answers the facts (main/preflight.ts);
@@ -149,9 +150,39 @@ export const HARNESS_INSTALL_FIX: Readonly<Record<HarnessId, (facts: ToolFacts) 
   alma: () => null
 }
 
+const install = (line: string): ToolFix => ({ label: FIX_LABELS.INSTALL, line })
+
+/** The same on Windows, whose panes run PowerShell (windows-lines.ts). */
+const WINDOWS_FIX: Readonly<Record<HarnessId, (facts: ToolFacts) => ToolFix | null>> = {
+  claude: () => install(WINDOWS_INSTALL.claude),
+  codex: () => install(WINDOWS_INSTALL.codex),
+  pi: () => install(WINDOWS_INSTALL.pi),
+  opencode: (facts) => install(facts.npm === 'found' ? WINDOWS_INSTALL.opencodeNpm : windowsOpencodeLine(windowsArch(facts.arch))),
+  agy: () => install(WINDOWS_INSTALL.agy),
+  devin: () => install(WINDOWS_INSTALL.devin),
+  dsh: HARNESS_INSTALL_FIX.dsh,
+  alma: () => null
+}
+
+function windowsFix(id: ToolId, facts: ToolFacts): ToolFix | null {
+  if (isHarnessTool(id)) return WINDOWS_FIX[id](facts)
+  switch (id) {
+    case 'chrome':
+      return { label: FIX_LABELS.GET, line: WINDOWS_INSTALL.chromePage }
+    case 'magpie':
+      return install(windowsMagpieLine(windowsArch(facts.arch)))
+    case 'ollama':
+      return install(WINDOWS_INSTALL.ollama)
+    default:
+      // Nothing keeps agents across restarts there yet, and xdotool is Linux's.
+      return null
+  }
+}
+
 const isHarnessTool = (id: ToolId): id is ToolId & HarnessId => (FIRST_RUN_AGENTS as readonly string[]).includes(id)
 
 function installFix(id: ToolId, facts: ToolFacts): ToolFix | null {
+  if (facts.platform === 'win32') return windowsFix(id, facts)
   if (isHarnessTool(id)) return HARNESS_INSTALL_FIX[id](facts)
   switch (id) {
     case 'multiplexer':

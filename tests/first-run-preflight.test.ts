@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HARNESS_FACTS, INSTALL_LINE } from '../src/main/route/setup'
+import { harnessFacts, INSTALL_LINE } from '../src/main/route/setup'
 import { setupLineAllowed } from '../src/shared/route-lines'
 import { TOOL_NOTES } from '../src/shared/first-run-copy'
 import { UNKNOWN_FACTS, mayContinue, preflightRows, type PreflightRow, type ToolFacts, type ToolState } from '../src/shared/preflight'
@@ -174,7 +174,7 @@ describe('the fix each row offers', () => {
   })
 
   it('names the same lines main already types: one install line per tool', () => {
-    const facts = (id: string) => HARNESS_FACTS.find((h) => h.id === id)
+    const facts = (id: string) => harnessFacts('darwin').find((h) => h.id === id)
     expect(row(preflightRows({ ...bareMac, npm: 'found' }), 'codex').fix?.line).toBe(facts('codex')?.installLine)
     expect(row(preflightRows({ ...allFound, codexSignedIn: false }), 'codex').fix?.line).toBe(facts('codex')?.loginLine)
     expect(row(preflightRows({ ...allFound, claudeSignedIn: false }), 'claude').fix?.line).toBe(facts('claude')?.loginLine)

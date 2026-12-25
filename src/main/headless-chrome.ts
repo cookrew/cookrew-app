@@ -108,6 +108,12 @@ export function internalPageKind(url: string): 'site' | 'page' | 'browser-ui' {
   return parsed.hostname.endsWith('.top-chrome') ? 'browser-ui' : 'page'
 }
 
+/** Chrome for everybody, or for this person alone; then Edge, which Windows comes with. */
+export function windowsBrowsers(env: NodeJS.ProcessEnv): string[] {
+  const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter((dir): dir is string => dir !== undefined && dir !== '')
+  return ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe'].flatMap((file) => roots.map((root) => path.win32.join(root, file)))
+}
+
 export function findChrome(): string | null {
   const override = process.env.COOKREW_CHROME_PATH
   if (override && existsSync(override)) return override
@@ -118,7 +124,8 @@ export function findChrome(): string | null {
     '/usr/bin/google-chrome',
     '/usr/bin/google-chrome-stable',
     '/usr/bin/chromium',
-    '/usr/bin/chromium-browser'
+    '/usr/bin/chromium-browser',
+    ...(process.platform === 'win32' ? windowsBrowsers(process.env) : [])
   ]
   return candidates.find((candidate) => existsSync(candidate)) ?? null
 }

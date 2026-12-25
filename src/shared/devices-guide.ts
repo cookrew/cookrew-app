@@ -1,4 +1,5 @@
 import { codexInstallLine } from './route-lines'
+import { WINDOWS_INSTALL } from './windows-lines'
 
 /**
  * YOUR COMPUTERS, ONE MODEL LOGIN (lane Magpie, new-user guide). Four steps, the
@@ -43,8 +44,8 @@ export function harnessLines(os: GuideOs | null, arch: string | null): HarnessLi
   if (os === null || os === 'other') return []
   if (os === 'win32') {
     return [
-      { harness: 'claude', name: 'Claude Code', line: null },
-      { harness: 'codex', name: 'Codex', line: null }
+      { harness: 'claude', name: 'Claude Code', line: WINDOWS_INSTALL.claude },
+      { harness: 'codex', name: 'Codex', line: WINDOWS_INSTALL.codex }
     ]
   }
   return [

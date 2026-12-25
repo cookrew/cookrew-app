@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { homedir } from 'node:os'
 import type { RouteGateway } from '../../shared/route'
+import { programFiles } from '../program-files'
 
 /**
  * WHERE THE GATEWAY IS, AND WHO SAID SO (route program, core lane).
@@ -19,6 +21,8 @@ import type { RouteGateway } from '../../shared/route'
  */
 
 export const DEFAULT_PORT = 3425
+/** `magpie`, or magpie.exe on Windows. */
+export const MAGPIE_FILES = programFiles('magpie')
 
 /**
  * Is magpie on this machine? The installer puts a symlink at
@@ -28,9 +32,9 @@ export const DEFAULT_PORT = 3425
  */
 export function magpieInstalled(d: DiscoveryEnv, exists: (p: string) => boolean): boolean {
   for (const dir of (d.env.PATH ?? '').split(path.delimiter)) {
-    if (dir !== '' && exists(path.join(dir, 'magpie'))) return true
+    if (dir !== '' && MAGPIE_FILES.some((file) => exists(path.join(dir, file)))) return true
   }
-  return exists(path.join(d.home, '.local', 'bin', 'magpie')) || exists('/Applications/magpie.app')
+  return MAGPIE_FILES.some((file) => exists(path.join(d.home, '.local', 'bin', file))) || exists('/Applications/magpie.app')
 }
 export const DEFAULT_KEY = 'magpie-cookrew'
 export const PLUGIN_FILE = 'magpie.json'
@@ -48,7 +52,8 @@ export interface PluginRoute {
 }
 
 export function defaultDiscoveryEnv(): DiscoveryEnv {
-  return { home: process.env.HOME ?? '', env: process.env }
+  // HOME is not set on Windows.
+  return { home: process.env.HOME || homedir(), env: process.env }
 }
 
 export function pluginFilePath(d: DiscoveryEnv): string {

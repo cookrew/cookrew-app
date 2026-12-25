@@ -1,4 +1,5 @@
 import { XDOTOOL_INSTALL } from './remote-access'
+import { WINDOWS_LINES } from './windows-lines'
 /**
  * THE LINES THE SETUP CARD MAY BE ASKED TO TYPE.
  *
@@ -31,11 +32,18 @@ const PATH_CHARS = '[A-Za-z0-9._/@~ -]'
 // Regex source `'\\''` — the four characters ' \ ' ' of the shell escape, the backslash escaped for the regex.
 const PLUGIN_PATH_QUOTED = `'[/~]${PATH_CHARS}*(?:'\\\\''${PATH_CHARS}*)*'`
 const PLUGIN_PATH_BARE = '[/~][A-Za-z0-9._/@~-]*'
+/**
+ * The same on Windows: a drive, then letters of any alphabet (the path holds the
+ * person's user name), in PowerShell's single quotes, where only a quote is
+ * special and is doubled.
+ */
+const PLUGIN_PATH_WINDOWS = "'[A-Za-z]:[\\\\/](?:[\\p{L}\\p{N}._/@~ ()\\\\-]|'')*'"
 
 export const ROUTE_LINE_PATTERNS: readonly RegExp[] = [
   /^curl -fsSL https:\/\/usemagpie\.ai\/install\.sh \| sh$/,
   /^magpie (serve|autostart on)$/,
   new RegExp(`^magpie plugin add (${PLUGIN_PATH_QUOTED}|${PLUGIN_PATH_BARE})$`),
+  new RegExp(`^magpie plugin add ${PLUGIN_PATH_WINDOWS}$`, 'u'),
   // The local provider only, which takes no key. A key line (`magpie provider add <preset> ` waiting for a
   // paste) is never typed: magpie takes a key only as an argument, where every same-user process can read
   // it and the shell keeps it. Keys go into Magpie's own page (routing/magpie-card.ts · openMagpieSettings).
@@ -88,7 +96,8 @@ export const FIRST_RUN_LINES: ReadonlySet<string> = new Set([
   // The Linux hand for remote control (main/linux-input.ts).
   XDOTOOL_INSTALL,
   'open https://www.google.com/chrome/',
-  'open https://ollama.com/download'
+  'open https://ollama.com/download',
+  ...WINDOWS_LINES
 ])
 
 export function setupLineAllowed(line: string): boolean {
