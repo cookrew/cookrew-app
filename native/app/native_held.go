@@ -25,7 +25,7 @@ func (s *Store) sheetOverStage() bool {
 		s.modelGuide.sheetOpen ||
 		a.sheet != nil || a.status.Locked ||
 		s.moreOpen || s.cards.menu != nil ||
-		s.wall != nil || s.creating != nil || s.directories != nil ||
+		s.wall != nil || s.renaming != nil || s.creating != nil || s.directories != nil ||
 		s.board != nil || s.inspector != nil || s.skinSheet ||
 		s.teams.open() || s.m13.open() || s.closing != "" ||
 		s.p7CompanionOpen || s.p7PathOpen || s.p7RoomUI.Open ||

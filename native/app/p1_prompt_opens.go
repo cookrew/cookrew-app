@@ -53,7 +53,7 @@ func (s *Store) p1Clear() bool { return !s.itemAlone() && s.p1ClearUnder() }
 
 // p1ClearUnder is p1Clear but for an artifact in full: nothing stands over the view.
 func (s *Store) p1ClearUnder() bool {
-	return s.board == nil && s.inspector == nil && s.wall == nil &&
+	return s.board == nil && s.inspector == nil && s.wall == nil && s.renaming == nil &&
 		s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() &&
 		(s.routing == nil || !s.routing.open) && !s.moreOpen && s.account.sheet == nil && !s.p7RoomUI.Open &&
 		s.closing == "" && s.metrics == nil && (s.hints == nil || s.hints.shown == "")

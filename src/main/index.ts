@@ -4466,11 +4466,7 @@ function startSandboxBoot(): void {
     // No Conductor beside the boot's agent: the boot makes the workspace's one agent (agentStep).
     createWorkspace: (name, folder) => createWorkspace(name, folder, { seed: false }),
     focus: (workspaceId) => void switchWorkspace(workspaceId),
-    // The workspace menu's rename (ipc workspace:rename).
-    renameWorkspace: (workspaceId, name) => {
-      store.renameWorkspace(workspaceId, name)
-      if (workspaceId === store.focusedId) reportWorkspaceBinding()
-    },
+    renameWorkspace: (workspaceId, name) => void renameWorkspace(workspaceId, name),
     cards: (workspaceId) => store.workspaceState(workspaceId).nodes.flatMap((node) => (node.kind === 'terminal' ? [{ id: node.id, name: node.name }] : [])),
     createCard: (card) => createTerminal({ preset: card.preset, name: card.name, cwd: card.cwd, ...(card.orch ? { orch: true } : {}), ...(card.prompt ? { prompt: card.prompt } : {}) }),
     defaultAgent: () => ({ preset: CONDUCTOR.preset, name: CONDUCTOR.name }),
@@ -6798,6 +6794,17 @@ function switchWorkspace(nameOrId: string): WorkspaceMeta {
     store.list().workspaces.find((w) => w.id === nameOrId) ?? store.metaByName(nameOrId)
   if (!meta) throw new Error(`Workspace '${nameOrId}' not found`)
   return store.switchWorkspace(meta.id)
+}
+
+/** Every door's rename (the app, a phone, the CLI, a sandbox's boot): its slug, folder and id stay. */
+function renameWorkspace(nameOrId: string, name: string): WorkspaceMeta {
+  const meta =
+    store.list().workspaces.find((w) => w.id === nameOrId) ?? store.metaByName(nameOrId)
+  if (!meta) throw new Error(`Workspace '${nameOrId}' not found`)
+  store.renameWorkspace(meta.id, name)
+  // The active workspace's new name is what the herdr workspace wears.
+  if (meta.id === store.focusedId) reportWorkspaceBinding()
+  return { ...meta, name: name.trim() }
 }
 
 /**
@@ -10498,6 +10505,7 @@ app.whenReady().then(async () => {
     workspaceRemovePlan,
     createWorkspaceFromTeam,
     switchWorkspace,
+    renameWorkspace,
     removeWorkspace: removeWorkspaceWith,
     addWorkspaceDir,
     removeWorkspaceDir,
@@ -10814,7 +10822,7 @@ app.whenReady().then(async () => {
       checkWorkspace: (name, dir) => workspaceCheck(store, name, dir),
       switchWorkspace,
       renameWorkspace: (id, name) => {
-        store.renameWorkspace(id, name)
+        renameWorkspace(id, name)
         return store.list()
       },
       setWorkspaceIcon: (id, icon) => {
@@ -11613,9 +11621,7 @@ function registerIpc(handlers: RestoreHandlers): void {
     return store.list()
   })
   ipcMain.handle('workspace:rename', (_e, id: string, name: string) => {
-    store.renameWorkspace(id, name)
-    // The active workspace's new name is what the herdr workspace wears.
-    if (id === store.focusedId) reportWorkspaceBinding()
+    renameWorkspace(id, name)
     return store.list()
   })
   ipcMain.handle('workspace:brief', (_e, id: string, brief: unknown) => {

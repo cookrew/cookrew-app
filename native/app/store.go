@@ -267,6 +267,7 @@ type Store struct {
 	pr        promptBox
 	creating  *workspaceCreate
 	wall      *workspaceWall
+	renaming  *workspaceEdit // the rename sheet (workspace_wall.go), over the wall or by itself
 	moreOpen  bool
 	skinSheet bool // the skin picker (skin_sheet.go)
 	// remoteTold is what the other machines' capsule entries told this desktop (remote_notices.go).
@@ -726,7 +727,20 @@ func (s *Store) applyList(raw json.RawMessage) {
 
 // Workspace names and icons can change without a new fleet snapshot.
 func (s *Store) applyWorkspaceNames() {
-	workspaces := s.localWorkspaces()
+	s.nameWorkspaces(s.localWorkspaces())
+	// Entered in a window, this machine's rows in the window's dock are the window's own copy,
+	// read again only every remoteEvery: they take the names now.
+	if h := s.dockHost; h != nil && h.p6.guest != nil && h.p6.guest.st == s {
+		for i := range h.Machines {
+			if m := &h.Machines[i]; m.ID == h.p6.guest.id && m.Snapshot != nil {
+				s.nameWorkspaces(m.Snapshot.Workspaces)
+			}
+		}
+	}
+}
+
+// nameWorkspaces gives rows the names and icons this store's list has for them.
+func (s *Store) nameWorkspaces(workspaces []FleetWorkspace) {
 	for i := range workspaces {
 		workspace := &workspaces[i]
 		meta := s.wallWorkspace(workspace.ID)

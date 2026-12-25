@@ -30,7 +30,6 @@ type workspaceWall struct {
 	// · .cr-wsw-screen, 300 ms on the bezier).
 	from   map[string][4]float64
 	easeAt time.Time
-	edit   *workspaceEdit
 	remove *workspaceRemove
 	cancel context.CancelFunc
 }
@@ -40,6 +39,21 @@ type workspaceEdit struct {
 	name, icon string
 	busy       bool
 	problem    string
+}
+
+// canRenameWorkspace is whether this store can rename id: one it lists, on a source that saves names.
+func (s *Store) canRenameWorkspace(id string) bool {
+	_, ok := s.src.(source.WorkspaceWall)
+	return ok && s.wallWorkspace(id).ID != ""
+}
+
+// openWorkspaceRename opens the rename sheet for id: from the dock's row, the board or the wall.
+func (s *Store) openWorkspaceRename(id string) {
+	if s.renaming != nil || !s.canRenameWorkspace(id) {
+		return
+	}
+	ws := s.wallWorkspace(id)
+	s.renaming = &workspaceEdit{original: ws, name: ws.Name, icon: ws.Icon}
 }
 
 // OpenWorkspaceWall is the wall for a driver (the e2e run): the ⋯ menu no longer offers it.
@@ -92,7 +106,7 @@ func (s *Store) openWorkspaceWall() {
 func (s *Store) closeWorkspaceWall() {
 	if s.wall != nil {
 		s.wall.cancel()
-		s.wall = nil
+		s.wall, s.renaming = nil, nil
 	}
 }
 
@@ -206,15 +220,15 @@ func workspaceMapOf(nodes []Card) workspaceMap {
 var workspaceIcons = []string{"🗂", "🚀", "🧪", "🛠", "📚", "🎨", "🌱", "🔒", "⭐", "🐛", "🎮", "🏠"}
 
 func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
-	wall, edit := s.wall, s.wall.edit
+	edit := s.renaming
 	cancel := func() {
 		if !edit.busy {
-			wall.edit = nil
+			s.renaming = nil
 		}
 	}
-	if c.Shortcut(0, ui.KeyEscape) {
+	if c.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyBack) {
 		cancel()
-		if wall.edit == nil {
+		if s.renaming == nil {
 			return
 		}
 	}
@@ -248,7 +262,7 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 			if edit.problem != "" {
 				ui.Text(c, edit.problem).Font(Sans).FontSize(12).TextColor(k.Wait).Wrap().Width(width - 28)
 			}
-			save := func() { s.saveWorkspaceEdit(wall, edit) }
+			save := func() { s.saveWorkspaceEdit(edit) }
 			ui.Row(c).FillWidth().Gap(6).Children(func() {
 				workspaceSheetButton(c, k, "Cancel", false, edit.busy, cancel)
 				workspaceSheetButton(c, k, "Save", true, edit.busy || strings.TrimSpace(edit.name) == "", save).Grow(1)
@@ -260,7 +274,7 @@ func (s *Store) workspaceEditSheet(c *ui.Context, k Ink, w, h float32) {
 	})
 }
 
-func (s *Store) saveWorkspaceEdit(wall *workspaceWall, edit *workspaceEdit) {
+func (s *Store) saveWorkspaceEdit(edit *workspaceEdit) {
 	backend, ok := s.src.(source.WorkspaceWall)
 	name, icon, original := strings.TrimSpace(edit.name), edit.icon, edit.original
 	if !ok || edit.busy || name == "" {
@@ -282,15 +296,16 @@ func (s *Store) saveWorkspaceEdit(wall *workspaceWall, edit *workspaceEdit) {
 		}
 		list, listErr := s.src.Workspaces(ctx)
 		s.update(func() {
-			if s.wall != wall || wall.edit != edit {
-				return
-			}
+			// The list first: the name is saved even when its sheet is gone.
 			s.listRev++
 			if listErr == nil {
 				s.applyList(list)
 			}
+			if s.renaming != edit {
+				return
+			}
 			if err == nil {
-				wall.edit = nil
+				s.renaming = nil
 				return
 			}
 			edit.original, edit.busy, edit.problem = original, false, workspaceError(err)

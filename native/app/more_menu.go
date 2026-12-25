@@ -14,7 +14,7 @@ import (
 // Activity…, Sounds, Notifications, Skin, the Apple Watch, the remote switch, the update rows, usage data, Launch settings,
 // Refresh. A row the source cannot back is not drawn, as in the renderer.
 // No Workspaces… and no Agent light (owner 12-18: 「去掉菜单栏里的workspaces和agent light」):
-// the wall opens from the board's Rename, the light keeps the look last picked.
+// a workspace is renamed from its row in the dock or the board's Rename, the light keeps the look last picked.
 // header.css · .cr-more-menu: 250 wide at least, 6 under the button, its
 // right edge on the button's.
 

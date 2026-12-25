@@ -36,7 +36,7 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	wearInk(c, k) // what names no color wears the skin's ink, not the system's (skin_theme.go)
 	s.keepPageSkin()
 	s.p7ChromeFrame(c, k) // the window's border and system menus dark or light (Windows: p7_win_caption.go)
-	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
+	if s.board == nil && s.inspector == nil && s.full == "" && s.item == "" && s.card == "" && s.wall == nil && s.renaming == nil && s.creating == nil && s.directories == nil && !s.teams.open() && !s.skinSheet && !s.m13.open() && !s.firstShowing() && (s.routing == nil || !s.routing.open) && s.crashAsk == nil {
 		c.OnShortcut(0, ui.KeySlash, s.openBoard)
 	}
 	s.noteRecent()
@@ -100,12 +100,12 @@ func (s *Store) window(c *ui.Context, k Ink, ww, wh float32) {
 			}
 			if s.wall != nil {
 				s.workspaceWallView(c, k, ww, wh)
-				if s.wall != nil && s.wall.edit != nil {
-					s.workspaceEditSheet(c, k, ww, wh)
-				}
 				if s.wall != nil && s.wall.remove != nil {
 					s.workspaceRemoveSheet(c, k, ww, wh)
 				}
+			}
+			if s.renaming != nil {
+				s.workspaceEditSheet(c, k, ww, wh)
 			}
 			if s.hints != nil && s.hints.shown != "" {
 				s.hintCard(c, k, ww, wh)

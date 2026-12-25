@@ -294,7 +294,7 @@ func (s *Store) m17ArtifactInbox() []m17Artifact {
 // m17BarVisible is whether the bar's groups are on show at all (BarGroups.tsx is
 // mounted with the bar): not under a sheet, the lock screen or the first run.
 func (s *Store) m17BarVisible() bool {
-	if s.full != "" || s.item != "" || s.board != nil || s.inspector != nil || s.wall != nil || s.creating != nil ||
+	if s.full != "" || s.item != "" || s.board != nil || s.inspector != nil || s.wall != nil || s.renaming != nil || s.creating != nil ||
 		s.directories != nil || s.skinSheet || s.teams.open() || s.firstShowing() || s.account.sheet != nil {
 		return false
 	}
