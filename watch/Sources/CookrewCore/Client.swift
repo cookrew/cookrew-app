@@ -107,6 +107,8 @@ public func claimWatch(base: URL, code: String, device: WatchDevice? = nil, sess
 
 /** How long a road that proved itself is believed: a watch changes networks without a word. */
 private let helloSeconds: TimeInterval = 15
+/** How often a watch in use asks its Mac where it is now. */
+private let addressesSeconds: TimeInterval = 30 * 60
 /** A home network answers at once; away from home this is what the first read waits. */
 private let helloPatience: TimeInterval = 3
 /** A proof is a few dozen bytes. */
@@ -143,7 +145,13 @@ func within<Value: Sendable>(_ seconds: TimeInterval, _ work: @escaping @Sendabl
 
 /** The Mac over HTTP: the base that last answered, then the others in order. */
 public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
-  private let bases: [URL]
+  private var heldBases: [URL]
+  /** The roads to the Mac now: the pairing's, until the Mac named others (refreshAddresses). */
+  private var bases: [URL] {
+    lock.lock()
+    defer { lock.unlock() }
+    return heldBases
+  }
   private var heldToken: String
   /** The token now held: the claim's, until the sealed session traded it for one nobody saw. */
   private var token: String {
@@ -164,7 +172,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   /** A watch that roams: its plain roads may be anyone's, so they prove themselves first. */
   private let guarded: Bool
   private let lock = NSLock()
-  private var sticky = 0
+  /** The road that answered last; none yet, the first. */
+  private var sticky: URL?
+  /** Told where the Mac says it is now and the road it said so on; answers the roads to use from then on. */
+  private let onAddresses: (@Sendable ([Base], URL) -> [URL])?
+  /** When the Mac was last asked where it is, and on which road. */
+  private var addressesAsked: (at: Date, on: URL)?
   private var proven: [URL: Date] = [:]
 
   private let sealer: WatchSealer?
@@ -180,8 +193,10 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     sealer: WatchSealer? = nil,
     rekeyed: Bool = false,
     onToken: (@Sendable (String) -> Void)? = nil,
-    latest: (@Sendable () -> (token: String, rekeyed: Bool)?)? = nil
+    latest: (@Sendable () -> (token: String, rekeyed: Bool)?)? = nil,
+    onAddresses: (@Sendable ([Base], URL) -> [URL])? = nil
   ) {
+    self.onAddresses = onAddresses
     self.latest = latest
     // What this instance was made with is what the vault held then: a vault that moves after is taken up.
     self.lastVaultToken = token
@@ -189,7 +204,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     self.rekeyed = rekeyed
     self.onToken = onToken
     self.guarded = guarded ?? (relay != nil)
-    self.bases = bases
+    self.heldBases = bases
     self.heldToken = token
     self.session = session
     self.relay = relay
@@ -202,18 +217,43 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   public var line: WatchLine {
     lock.lock()
     defer { lock.unlock() }
-    return bases.indices.contains(sticky) && onRelay(bases[sticky]) ? .relay : .direct
+    return (sticky ?? heldBases.first).map(onRelay) == true ? .relay : .direct
   }
 
-  private func order() -> [Int] {
+  private func order() -> [URL] {
     lock.lock()
     defer { lock.unlock() }
-    return [sticky] + bases.indices.filter { $0 != sticky }
+    guard let sticky, heldBases.contains(sticky) else { return heldBases }
+    return [sticky] + heldBases.filter { $0 != sticky }
   }
 
-  private func stick(_ index: Int) {
+  private func stick(_ base: URL) {
     lock.lock()
-    sticky = index
+    sticky = base
+    let due = onAddresses != nil && (addressesAsked.map { $0.on != base || Date().timeIntervalSince($0.at) > addressesSeconds } ?? true)
+    if due { addressesAsked = (Date(), base) }
+    lock.unlock()
+    if due { Task { await self.refreshAddresses(on: base) } }
+  }
+
+  /**
+   * WHERE THE MAC IS NOW, asked of the Mac itself. The pairing kept the addresses of that day: a router that
+   * hands out another one left every direct road dead for good, and the watch on the relay, or on nothing.
+   * Asked on the first answer, on a road's first answer after another's, and every half hour of use. A plain
+   * road proves it is the Mac first, whatever the pairing: these are the roads the token will go down.
+   */
+  private func refreshAddresses(on base: URL) async {
+    if base.scheme == "http", !onRelay(base) {
+      guard await proves(base) else { return }
+    }
+    struct Me: Decodable {
+      let bases: [Base]
+    }
+    guard let (data, http) = try? await call("GET", "api/watch/me"), http.statusCode == 200, order().first == base,
+      let me = try? JSONDecoder().decode(Me.self, from: data), let roads = onAddresses?(me.bases, base), !roads.isEmpty
+    else { return }
+    lock.lock()
+    heldBases = roads
     lock.unlock()
   }
 
@@ -291,6 +331,11 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
    */
   private func mayUse(_ base: URL) async -> Bool {
     guard guarded, base.scheme == "http", !onRelay(base) else { return true }
+    return await proves(base)
+  }
+
+  /** The machine at this address holds this watch's token, and showed it without being sent it. */
+  private func proves(_ base: URL) async -> Bool {
     if let at = provenAt(base), Date().timeIntervalSince(at) < helloSeconds { return true }
     let nonce = base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) }))
     var url = base.appending(path: "api/watch/hello")
@@ -385,9 +430,9 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     var signedOut = false
     // Whichever road this takes: a watch that stays home must not outlive its session.
     if let relay { Task { _ = await relay.token() } }
-    for index in order() {
-      guard await mayUse(bases[index]) else { continue }
-      var url = bases[index].appending(path: path)
+    for base in order() {
+      guard await mayUse(base) else { continue }
+      var url = base.appending(path: path)
       if !query.isEmpty { url.append(queryItems: query) }
       let relayed = onRelay(url)
       do {
@@ -399,7 +444,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
           let inner = "/\(path)" + (query.isEmpty ? "" : "?" + (url.query(percentEncoded: true) ?? ""))
           let answer: (Data, HTTPURLResponse)?
           do {
-            answer = try await sealer.exchange(base: bases[index], method: method, path: inner, headers: headers, body: payload, timeout: read ? 10 : 30)
+            answer = try await sealer.exchange(base: base, method: method, path: inner, headers: headers, body: payload, timeout: read ? 10 : 30)
           } catch is SealRoadClosed {
             // The session never opened, so nothing reached the Mac: the next road (home), a write's too.
             continue
@@ -410,7 +455,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
             throw WatchError.unreachable
           }
           if let answer {
-            stick(index)
+            stick(base)
             return answer
           }
         }
@@ -432,7 +477,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
         // not say so here. So a 401 is the road gone, whoever is on it now; if the
         // watch really was forgotten the relay says that in the Mac's own words.
         if guarded, !relayed, url.scheme == "http", answer.1.statusCode == 401 {
-          setProven(bases[index], nil)
+          setProven(base, nil)
           continue
         }
         if relayed {
@@ -445,12 +490,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
             throw WatchError.unreachable
           }
         }
-        stick(index)
+        stick(base)
         return answer
       } catch let error as WatchError {
         throw error
       } catch {
-        setProven(bases[index], nil)
+        setProven(base, nil)
         if read || neverLeft(error) { continue }
         throw WatchError.unreachable
       }

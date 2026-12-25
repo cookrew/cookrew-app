@@ -106,7 +106,8 @@ final class WatchApp {
     heldMachines = Set(vault.shelf().keys)
     machines = []
     // With no account the relay would only refuse, and read as the Mac forgetting this watch.
-    let urls = session.bases.filter { held != nil || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
+    let relays = held != nil
+    let urls = session.bases.filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
     let roams = session.bases.contains { $0.kind == "relay" }
     // The relay road, sealed once the owner confirmed this watch's words on the Mac (WatchSeal.swift).
     let key = sessionKey(session)
@@ -123,7 +124,10 @@ final class WatchApp {
     let api = HTTPWatchAPI(
       bases: urls, token: session.token, relay: pass, guarded: roams, sealer: sealer,
       rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0) },
-      latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } }
+      latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } },
+      onAddresses: { named, answering in
+        vault.readdressed(key, named: named, answering: answering).filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
+      }
     )
     store = WatchStore(api: api, feel: feel)
   }
