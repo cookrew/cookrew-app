@@ -135,7 +135,7 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   } catch (error) {
     fail('cookrewd loads the bundle\'s node-pty', error)
   }
-  // npm ships node-pty's prebuilt spawn-helper without its execute bit; the Intel
+  // npm ships node-pty's prebuilt spawn-helper without its execute bit; a Mac
   // bundle runs the prebuild, and every pty would fail (mygo-graft.cjs · pruneApp).
   const pty = path.join(root, 'node_modules', 'node-pty')
   const helpers = ['build/Release', ...(existsSync(path.join(pty, 'prebuilds')) ? readdirSync(path.join(pty, 'prebuilds')).map((d) => `prebuilds/${d}`) : [])]

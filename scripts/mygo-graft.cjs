@@ -159,26 +159,20 @@ function graft(app, mygoApp, version, identifier, node, arch) {
   if (shown !== version || built !== version) throw new Error(`versions disagree: bundle ${shown}, MyGo ${built}, package ${version}`)
 }
 
-/** electron-builder's arch to lipo's. */
-const MACH_ARCH = { arm64: 'arm64', x64: 'x86_64' }
-
-/** The archs of a Mach-O file, as lipo names them. */
-const machArchs = (file) => execFileSync('/usr/bin/lipo', ['-archs', file], { encoding: 'utf8' }).trim().split(/\s+/)
-
 /** Resources/app down to what this bundle's daemon loads (prune-node-pty.cjs). */
 function pruneApp(to, arch) {
   const pty = path.join(to, 'node_modules', 'node-pty')
-  // The release builds node-pty once, for the runner's arch, and packs the Intel
-  // bundle on an arm64 runner: a build/Release of the other arch goes, so node-pty's
-  // loader (build/Release, then prebuilds/darwin-<arch>) takes its own prebuild.
-  const built = path.join(pty, 'build', 'Release', 'pty.node')
-  if (arch && fs.existsSync(built) && !machArchs(built).includes(MACH_ARCH[arch])) fs.rmSync(path.join(pty, 'build'), { recursive: true, force: true })
+  // npm's prebuild, never the runner's own build: that one exists for the runner's arch
+  // alone, so an arm64 and an Intel runner shipped different files, and the arm64 app
+  // made on Intel held one no arm64 runner had ever loaded (check-mygo-bundle.mjs).
+  // node-pty's loader takes build/Release first, then prebuilds/darwin-<arch>.
+  if (fs.existsSync(path.join(pty, 'prebuilds', `darwin-${arch}`, 'pty.node'))) fs.rmSync(path.join(pty, 'build'), { recursive: true, force: true })
   // Only this bundle's own arch: macOS 27 tells people an app holding an Intel-only
   // executable "will not work with a future release of macOS" (Rosetta's end), and
   // from 0.8.27 the Apple silicon bundle carried node-pty's darwin-x64 spawn-helper.
   pruneNodePty(to, `darwin-${arch}`)
   // node-pty's npm package ships spawn-helper without its execute bit: every pty
-  // would fail with "posix_spawnp failed" on the Intel bundle, which runs the prebuild.
+  // would fail with "posix_spawnp failed".
   const helper = path.join(pty, 'prebuilds', `darwin-${arch}`, 'spawn-helper')
   if (fs.existsSync(helper)) fs.chmodSync(helper, 0o755)
 }
@@ -199,6 +193,7 @@ function chooseInheritFor(packager, arch) {
 }
 
 exports.graft = graft
+exports.pruneApp = pruneApp
 exports.chooseInheritFor = chooseInheritFor
 exports.X64_INHERIT = X64_INHERIT
 
