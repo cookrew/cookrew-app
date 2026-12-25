@@ -3170,6 +3170,12 @@ export class TurnTracker extends EventEmitter {
     return this.lease.holderOf(terminalId)?.kind === 'owner'
   }
 
+  /** Are keys typed here, and not sent, counted as still in the box? An untracked pane has no count. */
+  hasDraft(terminalId: string): boolean {
+    const t = this.tracked.get(terminalId)
+    return t !== undefined && (t.promptBuffer.length > 0 || t.inPaste)
+  }
+
   /**
    * Do the owner's last sent words still stand in the box on this screen? ownerComposing
    * takes the Enter it saw written as the box emptied; this asks the screen whether it was.

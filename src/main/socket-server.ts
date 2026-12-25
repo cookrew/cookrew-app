@@ -43,6 +43,7 @@ import type { RenameOutcome } from './agent-rename'
 import { deliverToRecruit, type RecruitDeliveryOptions, type RecruitEvidence, type RecruitWitness } from './recruit-delivery'
 import { PtyManager, multiplexer, sessionNameFor, type PtySession } from './pty'
 import { askRaw, askTerminal, decodeRawEscapes, waitForReady } from './ask'
+import { waitForBox, type BoxWait } from './box-free'
 import { adoptRequestPictures } from './picture-adopt'
 import { browserVerbKind, browserVerbUsesCard, noteVerbKind } from '../shared/cable-signal'
 import { servedUseRefusal } from './use-commands'
@@ -50,6 +51,7 @@ import { cmdBrowserScoped } from './cli-browser'
 import { browserForCaller } from './browser-reach'
 import type { EventActor } from './event-log'
 import {
+  DeliveryError,
   dispatchEndError,
   deliverAndConfirm,
   replyText,
@@ -120,8 +122,12 @@ export interface SocketServerDeps {
   ptys: PtyManager
   /** Spawn a terminal's PTY with turn tracking (same path as IPC creation). */
   spawnTerminal: (t: { id: string; command: string; cwd: string }) => unknown
+  /** Test seam: how long an ask waits for the box; production uses the defaults. */
+  boxWait?: BoxWait
   /** Join the shared wake, including an in-flight resume, before sending input. */
   wakeAgent?: (id: string) => Promise<PtySession | undefined>
+  /** Does a person's unsent text stand in this agent's box (box-free.ts)? Absent: never. */
+  boxTaken?: (id: string) => Promise<boolean>
   /** End a teammate and take its card, once the process is proved gone (index.ts · removeNode). */
   dismissTerminal: (id: string, by?: 'orch' | 'agent') => Promise<CloseOutcome>
   /**
@@ -1648,13 +1654,20 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
     return `${body.dispatchId}\n(started — ${report ? REPORT_TOLD : `await it with: cookrew dispatch ${body.dispatchId}`})`
   }
 
+  // Never behind the person's own words: --no-wait has its queue, this waits here (box-free.ts).
+  // Nothing is awaited between its answer and askTerminal's lease, so no key slips in between.
+  const taken = deps.boxTaken
+  if (taken && !(await waitForBox(() => taken(target.id), deps.boxWait))) {
+    throw new DeliveryError('busy', target.name, `${target.name}: busy — the person has unsent words in its input box; nothing was typed. Ask again later, or send it with --no-wait and it goes in when the box is free.`)
+  }
   // Same verified path the phone uses — the order lives in deliverAndConfirm.
   deps.signal?.({ from: me.id, to: target.id, kind: 'ask' })
   const { reply, submitRetries } = await deliverAndConfirm({
     terminalId: target.id,
     agentName: target.name,
     prompt: signPrompt(me.name, prompt),
-    deliver: () => askTerminal(session, signPrompt(me.name, prompt)),
+    // A wait can outlast the mirror it started with.
+    deliver: () => askTerminal(deps.ptys.get(target.id) ?? session, signPrompt(me.name, prompt)),
     observe: terminalDeliveryDeps(deps.turns, (data) => session.write(data)),
     history: () => deps.turns.history(target.id)
   })

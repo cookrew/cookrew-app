@@ -345,6 +345,7 @@ import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry,
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
 import { StuckSends } from './stuck-send'
+import { boxTaken } from './box-free'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -5928,6 +5929,15 @@ async function boxReadsEmpty(id: string): Promise<boolean> {
   return screen !== null && claudeBoxEmpty(screen)
 }
 
+/** A person's unsent text in this agent's box (box-free.ts). */
+const personsTextIn = (id: string): Promise<boolean> =>
+  boxTaken(id, {
+    composing: (at) => turns.ownerComposing(at),
+    draft: (at) => turns.hasDraft(at),
+    screen: paneScreen,
+    wordsLeft: (at, screen) => turns.ownerWordsLeft(at, screen)
+  })
+
 /** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
 const stuckSends = new StuckSends({
   screen: paneScreen,
@@ -10609,6 +10619,7 @@ app.whenReady().then(async () => {
       Promise.reject(new Error('this app cannot narrow a pipe')),
     spawnTerminal: spawnTracked,
     wakeAgent,
+    boxTaken: personsTextIn,
     dismissTerminal: (id, by = 'orch') => removeNode(id, { actor: by, via: 'dismiss' }),
     closeCard: (id, actor) => removeNode(id, { actor: actor ?? undefined, via: 'close' }),
     trustCardFolder,
