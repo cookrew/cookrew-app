@@ -3,6 +3,7 @@ import type { CardControl, RemoteAnswer, RemotePlatform, ViewerWho } from '../sh
 import type { UseTarget } from '../shared/use-url'
 import { openCastLine, type CastFrame, type CastLine, type MachineCall } from './machine-cast-line'
 import { STREAM_PACE, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { SESSION_FRESH_MS } from './remote-probe'
 import type { Gesture, PointerCall, ScreenPoints } from './vphone-input'
 
 /**
@@ -36,8 +37,8 @@ export interface MachineScreenDeps {
 const ANSWER_MS = 13_000
 /** Offline as a view opens is that card's last word from before; it looks again for a new viewer, and this long is a real no. */
 const OFFLINE_SETTLES_MS = 3_000
-/** A display takes a moment to light, and that machine keeps its list of screens for two seconds. */
-const WAKE_MS = 2_200
+/** Past what that machine remembers of its display (remote-probe.ts · SESSION_FRESH_MS) and of its screens: before that it still says asleep. */
+const WAKE_MS = SESSION_FRESH_MS + 500
 const PASTE_MAX = 4096
 const KEYS: Readonly<Record<string, string>> = {
   return: 'Enter', delete: 'Backspace', tab: 'Tab', escape: 'Escape', space: 'Space',
