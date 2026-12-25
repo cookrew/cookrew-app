@@ -21,6 +21,13 @@ func (s *Store) DaemonGone(reason string) {
 	s.daemonRefused, s.daemonWords = false, ""
 }
 
+// DaemonLog adds what a stopped daemon said last (the end of its stderr) and the
+// version that stopped. Before it, a Windows person whose app never opened read
+// "exit status 1" and one button, Quit: not which version, not why, not what to do.
+func (s *Store) DaemonLog(version, words string) {
+	s.daemonVersion, s.daemonWords = version, strings.TrimSpace(words)
+}
+
 // DaemonRefused puts the sheet up for a start cookrewd declined: exit 78
 // (core/daemon · ExitRefused, src/main/daemon/exit-refused.ts). Not a crash,
 // so no report is asked for (crash_desktop.go · refusalOf). words are its own,
@@ -58,6 +65,18 @@ func (s *Store) daemonSheet(c *ui.Context, k Ink, w, h float32) {
 			ui.Text(c, title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink)
 			ui.Text(c, say).
 				Font(Sans).FontSize(12.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)
+			if !s.daemonRefused {
+				small := func(text string) {
+					ui.Text(c, text).Font(Sans).FontSize(11.5).LineHeight(1.45).TextColor(k.InkSoft).Wrap().Width(sw - 44)
+				}
+				small("If it stops again, install the latest version from cookrew.dev/download.")
+				if s.daemonVersion != "" {
+					small("This is Cookrew " + s.daemonVersion + ".")
+				}
+				if s.daemonWords != "" {
+					small("It said last: " + s.daemonWords)
+				}
+			}
 			ui.Row(c).Gap(8).Justify(ui.End).Width(sw - 44).Children(func() {
 				frButton(c, k, "Quit Cookrew", true, false, quit)
 			})

@@ -165,6 +165,7 @@ func daemonGone() bool {
 // daemonView is what watchDaemon tells of the daemon's end: app.Store's sheet.
 type daemonView interface {
 	DaemonGone(reason string)
+	DaemonLog(version, words string)
 	DaemonRefused(words string)
 }
 
@@ -178,7 +179,14 @@ func watchDaemon(d *daemon.Daemon, update func(func()), view daemonView) {
 		if quitting.Load() {
 			return
 		}
-		update(func() { view.DaemonGone(reason) })
+		said := ""
+		if c != nil && c.errTail != nil {
+			said = lastWords(c.errTail.String())
+		}
+		update(func() {
+			view.DaemonGone(reason)
+			view.DaemonLog(appVersion(), said)
+		})
 	}
 	ended := func() {
 		words, refused := refusalOf(c, d)

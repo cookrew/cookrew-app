@@ -198,6 +198,9 @@ type Store struct {
 	// its own words (DaemonRefused); the sheet says those instead of "stopped".
 	daemonRefused bool
 	daemonWords   string
+	// daemonVersion is the version that stopped (DaemonLog): "Start Cookrew again" is no help
+	// when an old one stops at every start.
+	daemonVersion string
 	// OpenMachine goes into another machine of the account (the console's router; machine-opener.ts).
 	OpenMachine func(id string)
 	// OpenRoom opens a room shared with this account as its member (the console's own member
