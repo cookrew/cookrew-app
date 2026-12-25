@@ -18,7 +18,7 @@ import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { WorkspaceStore } from "./store";
 import type { PtyManager } from "./pty";
 import type { CloseOutcome } from "./terminal-close";
@@ -2092,10 +2092,12 @@ export async function handleMobileApi(
       ? /^[A-Za-z0-9-]{1,64}$/.test(q.get("uuid") ?? "") && /^\d{1,4}$/.test(q.get("i") ?? "") && q.get("file")
         ? { terminalId: decodeURIComponent(imageMatch[1]), file: q.get("file") as string, uuid: q.get("uuid") as string, i: Number(q.get("i")) }
         : null
-      : q.get("path")?.startsWith("/")
+      : isAbsolute(q.get("path") ?? "")
         ? { path: q.get("path") as string }
         : null;
-    const image = ref && deps.promptImage ? await deps.promptImage.read(ref, { trusted: false }) : null;
+    // The owner's own window is the owner at the owner's machine: any image file a prompt
+    // names, as its channel read (prompt-image.ts). Every other device stays inside the attach store.
+    const image = ref && deps.promptImage ? await deps.promptImage.read(ref, { trusted: ownerWindow }) : null;
     if (!image) {
       respondJson(response, 404, { error: "No such picture" });
       return true;

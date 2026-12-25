@@ -2,10 +2,13 @@
 // machine is the same from every device). Each of these was answered one way on the window's
 // channel and another, or not at all, on the route a phone, the console and another machine
 // ask. Driven through the real `handle`, as the listeners run it.
+import { mkdirSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'
 import { createOwnerDoor, OWNER_DOOR_SCHEME } from '../src/main/owner-door'
+import { createPromptImageReader } from '../src/main/prompt-image'
 import { createAdmittedDeviceStore } from '../src/main/admitted-devices'
 import { withSecretActivity, type SecretChange } from '../src/main/secret-activity'
 import { createSecretsStore, SECRET_NAME_RULE, SECRET_NEEDS_VALUE } from '../src/main/secrets-store'
@@ -235,5 +238,58 @@ describe('the sealed slots', () => {
     expect((await fetch(`${at}/api/secrets/a-key`, seal('v'))).status).toBe(401)
     expect((await fetch(`${at}/api/secrets`)).status).toBe(401)
     expect(told).toEqual([])
+  })
+})
+
+describe('a prompt’s picture', () => {
+  // The smallest PNG there is: one transparent pixel.
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+  const world = () => {
+    const attachments = path.join(temp.base, 'attachments')
+    mkdirSync(attachments, { recursive: true })
+    const attached = path.join(attachments, 'shot.png')
+    const elsewhere = path.join(temp.base, 'on-the-desk.png')
+    writeFileSync(attached, PNG)
+    writeFileSync(elsewhere, PNG)
+    const server = machine({
+      promptImage: createPromptImageReader({ chainFiles: async () => [], attachmentsDir: attachments, thumbnail: async () => null })
+    } as Partial<MobileServerDeps>)
+    return { server, attached, elsewhere }
+  }
+  const at = (file: string) => `/api/image?path=${encodeURIComponent(file)}`
+
+  it('in the attach store is read by every door, the same bytes', async () => {
+    const { server, attached } = world()
+    const origin = await listening(server)
+    const byPhone = await fetch(`${origin}${at(attached)}`, paired)
+    expect(byPhone.status).toBe(200)
+    expect(byPhone.headers.get('content-type')).toBe('image/png')
+    const byWindow = await createOwnerDoor(server).handle(new Request(`${AT}${at(attached)}`))
+    expect(byWindow.status).toBe(200)
+    expect(Buffer.from(await byWindow.arrayBuffer())).toEqual(Buffer.from(await byPhone.arrayBuffer()))
+  })
+
+  it('anywhere else on the machine is the owner’s own window’s alone, as its channel read it', async () => {
+    const { server, elsewhere } = world()
+    const origin = await listening(server)
+    const byWindow = await createOwnerDoor(server).handle(new Request(`${AT}${at(elsewhere)}`))
+    expect(byWindow.status).toBe(200)
+    expect(Buffer.from(await byWindow.arrayBuffer())).toEqual(PNG)
+    // A paired phone, and this machine's own page off the listener: neither reads outside the attach store.
+    const byPhone = await fetch(`${origin}${at(elsewhere)}`, paired)
+    expect(byPhone.status).toBe(404)
+    expect(await byPhone.json()).toEqual({ error: 'No such picture' })
+    const claimed = await fetch(`${origin}${at(elsewhere)}`, { headers: { ...paired.headers, 'x-cookrew-owner-door': '1' } })
+    expect(claimed.status).toBe(404)
+  })
+
+  it('is none for a path that is no picture, or is not absolute, by either door', async () => {
+    const { server, attached } = world()
+    const origin = await listening(server)
+    const door = createOwnerDoor(server)
+    for (const file of [`${attached}.txt`, 'shot.png', path.join(temp.base, 'nothing-here.png')]) {
+      expect((await fetch(`${origin}${at(file)}`, paired)).status).toBe(404)
+      expect((await door.handle(new Request(`${AT}${at(file)}`))).status).toBe(404)
+    }
   })
 })

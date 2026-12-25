@@ -5,6 +5,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -818,6 +819,33 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			if state := still(got); state["sharedMcp"] != on {
 				t.Errorf("the shared MCP through the door reads %v after %v", state["sharedMcp"], on)
 			}
+		}
+	}
+	// A prompt's picture: any image file on this machine, as the window's channel read it, and
+	// nothing for a file that is not there.
+	{
+		png, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+		shot := filepath.Join(base, "on-the-desk.png")
+		if err := os.WriteFile(shot, png, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range []string{shot, filepath.Join(base, "nothing-here.png")} {
+			want, errA := viaChannel[*struct {
+				Mime  string
+				Bytes []byte
+			}](t, ctx, owner, "image:read", map[string]any{"path": file})
+			_, got, errB := owner.ReadImage(ctx, source.ImageRef{Path: file})
+			var wantBytes []byte
+			if want != nil {
+				wantBytes = want.Bytes
+			}
+			if errA != nil || errB != nil || !bytes.Equal(wantBytes, got) {
+				t.Errorf("the picture at %s: the channel read %d bytes (%v), the door %d (%v)", file, len(wantBytes), errA, len(got), errB)
+			}
+			if file == shot && !bytes.Equal(got, png) {
+				t.Errorf("the door read %d bytes of the picture's %d", len(got), len(png))
+			}
+			t.Logf("the picture at %s: %d bytes by either road", filepath.Base(file), len(got))
 		}
 	}
 	// The event log, asked as the bar and the Activity panel ask it.

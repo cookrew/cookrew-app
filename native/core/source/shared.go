@@ -33,6 +33,7 @@ type Shared interface {
 	Makers
 	Metrics
 	Nodes
+	Pictures
 	Prompting
 	Renamer
 	RoleBook

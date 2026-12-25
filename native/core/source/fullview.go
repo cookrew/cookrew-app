@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // The deep end of an agent's full view (TerminalOverlay.tsx, stage/): the
@@ -74,26 +76,6 @@ func (o *Owner) StreamIndex(ctx context.Context, id string, c Cursor) (json.RawM
 	return o.invoke(ctx, "stream:index", id, c)
 }
 
-func (o *Owner) ReadImage(ctx context.Context, ref ImageRef) (string, []byte, error) {
-	var arg map[string]any
-	if ref.Path != "" {
-		arg = map[string]any{"path": ref.Path}
-	} else {
-		arg = map[string]any{"terminalId": ref.TerminalID, "file": ref.File, "uuid": ref.UUID, "i": ref.I}
-	}
-	v, err := o.Link.Invoke(ctx, "image:read", arg)
-	if err != nil || v == nil {
-		return "", nil, err
-	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return "", nil, errors.New("image:read: not an image")
-	}
-	mime, _ := m["mime"].(string)
-	data, _ := m["bytes"].([]byte)
-	return mime, data, nil
-}
-
 func (o *Owner) Subagents(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "subagents:list")
 }
@@ -138,6 +120,11 @@ func (r *Remote) ReadImage(ctx context.Context, ref ImageRef) (string, []byte, e
 			"&uuid=" + url.QueryEscape(ref.UUID) + "&i=" + strconv.Itoa(ref.I)
 	}
 	data, err := r.API.Bytes(ctx, path)
+	// No such picture is none to draw, not a failure.
+	var gone *api.HTTPError
+	if errors.As(err, &gone) && gone.Status == http.StatusNotFound {
+		return "", nil, nil
+	}
 	if err != nil || len(data) == 0 {
 		return "", nil, err
 	}
