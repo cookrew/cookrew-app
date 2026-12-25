@@ -250,6 +250,8 @@ export interface SocketServerDeps {
   ftp?: FtpCliDeps
   /** `cookrew fleet`, and recruit and ask across the account's machines (fleet-schedule/schedule.ts); absent: this machine alone. */
   fleet?: FleetSchedule
+  /** `cookrew room`: an agent starts a shared sandbox room for its person (room-order.ts); absent: no cloud here. */
+  rooms?: { cmd(request: CliRequest, caller: { cardId: string | null }): Promise<string> }
   voice: VoiceEngine
   /** Sous driving the canvas from a sentence — `cookrew sous "…"` is its CLI door. */
   sous: SousDoor
@@ -594,6 +596,13 @@ async function dispatch(sent: CliRequest, deps: SocketServerDeps): Promise<strin
     case 'fleet':
       if (!deps.fleet) throw new Error('The fleet is not available in this build.')
       return deps.fleet.cmd(request, fleetCaller(request, deps))
+    case 'room': {
+      if (!deps.rooms) throw new Error('Shared rooms are not available in this build.')
+      // The owner at a terminal, or an agent of this machine's own workspaces: never one a served workspace runs.
+      const mine = !request.terminalId && typeof request.flags.as !== 'string' ? null : self(request, deps)
+      if (mine !== null && deps.isServed(mine.id)) throw new Error('A room is started from the owner’s own workspace, not from a served one.')
+      return deps.rooms.cmd(request, { cardId: mine?.id ?? null })
+    }
     case 'help':
       return HELP_TEXT
     default:
@@ -2989,6 +2998,10 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
   cookrew ftp connect <machine>                 A loopback FTP address for another machine of the account, sealed
   cookrew ftp send <file> <machine> [<folder>]  Send a file (a path, or a file artifact's name) there: it is a file artifact there
   cookrew ftp get <machine> <path>              Fetch a file from there into this workspace's artifacts
+  cookrew room                                  The shared room of your person's account that is up, if any
+  cookrew room new ["Name"] [--prompt "task"]   Start one: a free cloud sandbox, removed after a day; its agent starts on the
+                                                task. For what friends must be able to join (a game table seats only the
+                                                person on their own computer). The person adds the friends, in Share
   cookrew fleet                                 The machines of your account as one pool: each one's load, and where a new
                                                 agent would go now (this machine while it is idle, else another idle one)
   cookrew fleet agents                          Every agent on every machine of your account

@@ -1,3 +1,4 @@
+import { createRoomOrders } from './room-order'
 import { launchBoot } from './launch-settings-boot'
 import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
@@ -10724,6 +10725,8 @@ app.whenReady().then(async () => {
     ftp: { door: ftpDoor, workspaceOf: (terminalId) => (terminalId ? (store.ownerOf(terminalId) ?? null) : null) },
     // `cookrew fleet`, and recruit and ask across the account's machines (fleet-schedule/schedule.ts).
     fleet: fleetSchedule,
+    // `cookrew room`: an agent starts the shared room its person's friends can join (room-order.ts).
+    rooms: createRoomOrders({ sandboxes: cookrewCloud.sandboxes, inSandbox: () => sandboxBootDir !== null }),
     voice,
     mobileUrls,
     mobileEndpoints: mobileEndpointList,
