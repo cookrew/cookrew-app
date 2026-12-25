@@ -834,9 +834,12 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
  * claudeComposerDrawn), and keys typed then are lost with the mode switch.
  */
 export async function waitForReady(
-  session: Pick<PtySession, 'fullText'>,
+  session: Pick<PtySession, 'fullText'> & Partial<Pick<PtySession, 'attaching' | 'whenAttached'>>,
   options: { minMs?: number; quietMs?: number; pollMs?: number; timeoutMs?: number; drawn?: () => boolean; gone?: () => boolean } = {}
 ): Promise<boolean> {
+  // A mirror whose pane is still being brought up shows an empty screen, which
+  // is not a quiet one: the clocks below start when the attach is up.
+  if (session.attaching === true && session.whenAttached && !(await session.whenAttached())) return false
   const minMs = options.minMs ?? 800
   const quietMs = options.quietMs ?? 1200
   const pollMs = options.pollMs ?? 200

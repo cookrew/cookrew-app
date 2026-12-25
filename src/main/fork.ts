@@ -246,6 +246,8 @@ function onEnterPage(session: PtySession): boolean {
 
 export async function injectWhenReady(session: PtySession, preamble: string, options: InjectOptions = {}): Promise<void> {
   const { timeoutMs = BOOT_TIMEOUT_MS, onlyWhenReady = false, gone, onWait } = options
+  // The wait below is for the agent's own start: it begins once its pane is up (PtySession.whenAttached).
+  if (session.attaching === true && !(await session.whenAttached())) throw new Error('the agent went and never took input; the prompt was not typed')
   const startedAt = Date.now()
   let went = false
   const ready = await new Promise<boolean>((resolve) => {
