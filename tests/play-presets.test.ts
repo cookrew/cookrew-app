@@ -92,7 +92,7 @@ describe('the preset games of cookrew.dev/play', () => {
 
   it('lets a malformed action go in every game: nothing a player sends throws', () => {
     const odd: unknown[] = [null, 7, 'nope', [], { t: { toString: 1, valueOf: 1 } }, { t: '__proto__' }, { t: 'constructor' }]
-    const fields = [undefined, null, NaN, 1.5, -1, 1e9, '3', {}, { valueOf: 1, toString: 1 }, [], '__proto__']
+    const fields: unknown[] = [undefined, null, NaN, 1.5, -1, 1e9, '3', {}, { valueOf: 1, toString: 1 }, [], '__proto__']
     for (const t of ['join', 'start', 'bid', 'call', 'auto', 'buy', 'sell', 'move', 'roll', 'ready', 'clue', 'vote', 'again', 'leave', 'end']) {
       for (const v of fields) odd.push({ t, count: v, face: v, i: v, slot: v, from: v, to: v, text: v, for: v })
     }
