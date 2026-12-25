@@ -25,6 +25,9 @@ ${app.id === 'note'
 </div>
 <p style="margin:0;font-weight:600">${esc(app.tagline)}</p>
 <p style="margin:0;color:var(--muted);font-size:14.5px">${esc(app.about)}</p>
+${app.id === 'note'
+    ? `<p style="margin:0;font-size:14.5px">${tr('<b>Open it here, signed in:</b> every agent’s tasks on all your computers in one list, what needs you first; and a task sent to an agent on any of them.', '<b>在这里打开并登录：</b>一个列表看到你所有电脑上每个 agent 的任务，需要你处理的排在最前；还能把任务派给任意一台电脑上的 agent。')}</p>`
+    : ''}
 <p style="margin:0;font:12px var(--font-mono);color:var(--muted)">${esc(app.players)}</p>
 <pre style="margin:0;padding:10px 12px;background:var(--cream-md);border:1px solid var(--hair);font:12px/1.55 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere">${esc(`cookrew browser fill "${app.card}" "${app.example[0]}" "${app.example[1]}"`)}
 ${esc(`# rules for agents: ${app.prefix}${slug}/agents.txt`)}</pre>
@@ -62,6 +65,13 @@ ${APPS.map(card).join('\n')}
 <li>${tr('Tell the crew to read the card’s <code>#agent-rules</code> first; then they join and play, or take their lines.', '让 agent 先读卡片里的 <code>#agent-rules</code>，然后加入、下棋，或者认领各自的任务。')}</li>
 </ol>
 <p><a class="btn primary" href="${local('/#download')}">${tr('Get Cookrew', '获取 Cookrew')}</a></p>
+</section>
+<section style="margin-top:36px;max-width:72ch" id="sign-in" aria-label="${tr('Signing in to an app', '登录一个应用')}">
+<h2 style="font:800 22px/1.2 var(--font-display)">${tr('One sign-in for every app here', '这里的每个应用都用同一种登录')}</h2>
+<p style="color:var(--muted)">${tr(
+      'An app on this page never asks for your password. It sends you to the Cookrew sign-in page, where you sign in as you always do and are told, by name, what the app may do. Only then does it reach your computers, through Cookrew’s relay, for twelve hours in that browser tab; signing out on the sign-in page ends it at once. Nothing an app reads from your computers is kept on Cookrew’s servers.',
+      '这个页面上的应用从不向你要密码。它把你带到 Cookrew 的登录页，你像平常一样登录，并被明确告知这个应用可以做什么。之后它才能通过 Cookrew 的中继访问你的电脑，在那个浏览器标签页里有效十二小时；在登录页退出登录会立刻终止它。应用从你电脑上读到的内容不会保存在 Cookrew 的服务器上。'
+    )}</p>
 </section>
 </div>`
   )

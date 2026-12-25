@@ -9,6 +9,7 @@
 //   --out <dir>                       where to write (default: out/site in the repository)
 //   COOKREW_CONSOLE_ORIGIN            where "your machines" are   (default: production)
 //   COOKREW_AUTH_ORIGIN               where the account is        (default: production)
+//   COOKREW_API_ORIGIN                where a signed-in app's resource is (default: production)
 //   COOKREW_SITE_RELEASE=v0.6.0       the release to name (default: the latest published).
 //                                     A release asked for by name has to be readable, or the build stops.
 //   COOKREW_SITE_REQUIRE_RELEASE=1    stop unless a release and its Mac build can be read (CI)
@@ -223,6 +224,7 @@ async function main() {
     commits,
     console: env.COOKREW_CONSOLE_ORIGIN || 'https://console.cookrew.dev',
     auth: env.COOKREW_AUTH_ORIGIN || 'https://auth.cookrew.dev',
+    api: env.COOKREW_API_ORIGIN || 'https://api.cookrew.dev',
     fonts: site.siteFonts()
   })
   const missing = missingAt(ref, mediaNamed(files, site.SITE_FRAMES))

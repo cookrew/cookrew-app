@@ -110,7 +110,9 @@ describe('the files', () => {
     for (const [path, html] of pages(files)) {
       expect(html, path).not.toMatch(/href="(?:https:\/\/cookrew\.dev)?\/market[^"]*"/)
       expect(html, path).not.toMatch(/href="(?:https:\/\/cookrew\.dev)?\/me(?:[\/#?][^"]*)?"/)
-      expect(html, path).not.toMatch(/>\s*(Sign in|Create account)\s*</)
+      // No page of the site signs anybody in. An app under /app may ask to (shared/app-access.ts), and what its
+      // button does is send the browser to the auth host: checked with the app, below.
+      if (!path.startsWith('app/')) expect(html, path).not.toMatch(/>\s*(Sign in|Create account)\s*</)
     }
   })
 
@@ -227,16 +229,24 @@ describe('what moved, and where an old link goes', () => {
 describe('Note at /app/note', () => {
   const files = buildStaticSite(input())
 
-  it('is the sheet in its browser-only mode, its rules for agents and its three modules', () => {
+  it('is the sheet, told where a person signs in for it, with its rules for agents and its three modules', () => {
     const html = text(files, 'app/note.html')
-    expect(html).toContain('<body data-doc="note" data-rules="/app/note/agents.txt">')
+    expect(html).toContain('<body data-doc="note" data-rules="/app/note/agents.txt" data-auth="https://auth.cookrew.dev" data-api="https://api.cookrew.dev">')
     expect(html).toContain("import { applyOp, emptyDoc } from '/note-assets/board.mjs'")
     for (const name of ['board', 'rules', 'local']) expect(text(files, `note-assets/${name}.mjs`).length, name).toBeGreaterThan(100)
     expect(text(files, 'app/note/agents.txt')).toContain('TODO SHEET · note')
     expect(text(files, 'apps.html')).toContain('href="/app/note"')
   })
 
-  it('runs under its own policy: this site’s scripts and its one inline module by hash, no connection anywhere', async () => {
+  it('signs in on the auth host and nowhere else: the page holds no password field and posts no form', () => {
+    const html = text(files, 'app/note.html')
+    expect(html).toContain('location.assign(`${AUTH}/apps/authorize?app=${APP}&code_challenge=${challenge}&state=${state}`)')
+    expect(html).not.toMatch(/type="password"|<form\b/i)
+    // The token is this tab's alone: never local storage, which outlives the tab and is shared with every other.
+    expect(html).not.toMatch(/localStorage\.setItem\([^)]*(session|token)/i)
+  })
+
+  it('runs under its own policy: this site’s scripts and its one inline module by hash, and connections to the sign-in and API hosts alone', async () => {
     const { createHash } = await import('node:crypto')
     const headers = text(files, '_headers')
     const block = headers.slice(headers.indexOf('/app/*'))
@@ -244,7 +254,9 @@ describe('Note at /app/note', () => {
     expect(block).toMatch(/^\/app\/\*\n\s+! Content-Security-Policy\n\s+Content-Security-Policy: /)
     const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(text(files, 'app/note.html'))![1]
     expect(block).toContain(`script-src 'self' 'sha256-${createHash('sha256').update(inline).digest('base64')}'`)
-    expect(block).toContain("connect-src 'none'")
+    // Signed in, it calls its own resource (apps-edge.ts) and spends its code (apps-auth.ts): those two hosts, and no other.
+    expect(block).toContain('connect-src https://api.cookrew.dev https://auth.cookrew.dev;')
+    expect(block).not.toMatch(/connect-src[^;]*\*/)
     expect(block).toContain("frame-ancestors 'none'")
     // The block for everything else still runs nothing.
     expect(headers.slice(0, headers.indexOf('/app/*'))).toContain("script-src 'none'")

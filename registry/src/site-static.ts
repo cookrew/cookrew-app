@@ -57,6 +57,8 @@ export interface StaticSiteInput {
   readonly console: string
   /** The auth host's origin, e.g. https://auth.cookrew.dev. */
   readonly auth: string
+  /** The API host's origin, where a signed-in app's resource is (apps-edge.ts). Default: https://api.cookrew.dev. */
+  readonly api?: string
   /** The font files the pages name, by file name (registry/assets/fonts). */
   readonly fonts: Readonly<Record<string, Uint8Array>>
 }
@@ -185,20 +187,25 @@ ${getTheApp()}</div>`
 
 /**
  * NOTE ON THE SITE (owner 2026-12-07 「直接在cookrew.dev/app/note发布」). The one
- * place on cookrew.dev where a script runs: the TODO sheet in its browser-only
- * mode, kept in the reader's own browser (local storage), never sent anywhere.
+ * place on cookrew.dev where a script runs: the TODO sheet (coboard). Signed out
+ * it is the sheet in its browser-only mode, kept in the reader's own browser
+ * (local storage), never sent anywhere. SIGNED IN (owner 2026-12-25, the rule of
+ * every app here: shared/app-access.ts) it shows every agent's tasks on all the
+ * person's computers and hands tasks to them: the person signs in on the auth
+ * host, and the page then calls its own resource on the API host.
  * Its policy is its own, under /app/*: scripts from this site plus the page's
- * one inline module, pinned by its hash; no connection to any address at all.
+ * one inline module, pinned by its hash; connections to those two hosts of ours
+ * and to no other address at all.
  */
 export const NOTE_APP_PATH = '/app/note'
-export function noteApp(): { page: string; policy: string; rules: string; modules: Record<string, string> } {
-  const page = ASSETS['note-page.html'].body.replace('<body>', `<body data-doc="note" data-rules="${NOTE_APP_PATH}/agents.txt">`)
+export function noteApp(hosts: { auth: string; api: string }): { page: string; policy: string; rules: string; modules: Record<string, string> } {
+  const page = ASSETS['note-page.html'].body.replace('<body>', `<body data-doc="note" data-rules="${NOTE_APP_PATH}/agents.txt" data-auth="${hosts.auth}" data-api="${hosts.api}">`)
   const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(page)?.[1]
   if (inline === undefined) throw new Error('the Note page has no inline module to pin')
   const hash = createHash('sha256').update(inline, 'utf8').digest('base64')
   return {
     page,
-    policy: `default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+    policy: `default-src 'none'; script-src 'self' 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:; connect-src ${hosts.api} ${hosts.auth}; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
     rules: agentRules({ doc: 'note', url: `https://cookrew.dev${NOTE_APP_PATH}`, api: null, card: 'TODO', state: emptyDoc() as unknown as Record<string, unknown> }),
     modules: { board: ASSETS['note-board.mjs'].body, rules: ASSETS['note-rules.mjs'].body, local: ASSETS['note-local.mjs'].body }
   }
@@ -213,6 +220,7 @@ const ASSET_NAMED = /["'(]\/assets\/([A-Za-z0-9._-]+)/g
 export function buildStaticSite(input: StaticSiteInput): Map<string, string | Uint8Array> {
   const console = origin('the console', input.console)
   const auth = origin('the auth host', input.auth)
+  const api = origin('the API host', input.api ?? 'https://api.cookrew.dev')
   const release = believedRelease(input.release)
   const files = new Map<string, string | Uint8Array>()
   const policies = new Set<string>()
@@ -264,7 +272,7 @@ export function buildStaticSite(input: StaticSiteInput): Map<string, string | Ui
   }
 
   // Note at /app/note: its page, its rules for agents, and the three modules it imports from /note-assets/.
-  const note = noteApp()
+  const note = noteApp({ auth, api })
   files.set('app/note.html', note.page)
   files.set('app/note/agents.txt', note.rules)
   for (const [name, body] of Object.entries(note.modules)) files.set(`note-assets/${name}.mjs`, body)
