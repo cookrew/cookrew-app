@@ -1650,7 +1650,10 @@ export class DispatchService {
             continue
           }
           const response = await this.admit(agentId, plainInput(head.input), head.id)
-          if (await this.oldMarkDropped(agentId, response)) continue
+          // Read beside this run, and it goes again on the answer: the other agents' lines do not wait for that pane.
+          void this.oldMarkDropped(agentId, response).then((dropped) => {
+            if (dropped) setImmediate(() => void this.drainQueued())
+          })
           if (response.status === 409 && WAITABLE.has(String(response.body.error))) break
           this.leaveLine(line)
           if (response.status !== 202) {
