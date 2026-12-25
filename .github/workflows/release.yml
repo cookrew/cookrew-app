@@ -293,10 +293,25 @@ jobs:
       # cookrewd, as signed, and loads the bundle's node-pty with it
       # (scripts/check-mygo-bundle.mjs).
       - name: Require the MyGo app in the bundle
+        id: bundle
         if: runner.os == 'macOS'
         # Each bundle (Apple silicon and Intel): the script reads one path, and given
         # the glob it checked only the first, release/mac-arm64.
         run: for app in release/mac*/Cookrew.app; do echo "$app"; node scripts/check-mygo-bundle.mjs "$app"; done
+
+      # A person who reads the release sees it too. A later try that did start the app takes
+      # the line out again; other words in the notes stay. It holds nothing up.
+      - name: Say in the release's notes when nothing started the arm64 app
+        if: runner.os == 'macOS' && startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UNSTARTED: ${{ steps.bundle.outputs.unstarted }}
+        run: |
+          said() { echo "::warning::the release's notes could not be written"; exit 0; }
+          old=$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json body -q .body) || said
+          kept=$(printf '%s\n' "$old" | grep -v '^Nothing has started the ' || true)
+          new=$(printf '%s\n%s' "$kept" "$UNSTARTED")
+          if [ "$new" != "$old" ]; then gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes "$new" || said; fi
 
       # And the Windows download: Cookrew.exe the MyGo app, cookrewd.exe the pinned node.exe
       # that runs here and loads the folder's node-pty, no Electron, this build's version

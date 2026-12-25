@@ -18,11 +18,12 @@
  * COOKREW_DAEMON_RUNTIME=electron checks the fallback instead (cookrewd the Electron
  * binary, the app in Resources/app or, as 0.7.x shipped, app.asar).
  *
- * Exit 0 when it is, 1 when not, 2 on a bad argument. Launches nothing but cookrewd
+ * Exit 0 when it is, 1 when not, 2 on a bad argument. What this Mac could not start is said
+ * in the job's summary and handed on as the step's output `unstarted`. Launches nothing but cookrewd
  * itself, to ask what it is and to load node-pty (no pty is opened).
  */
 import { execFileSync } from 'node:child_process'
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -36,6 +37,7 @@ if (!app) {
 }
 const contents = path.join(app, 'Contents')
 let failed = 0
+const notRun = []
 const pass = (what) => console.log(`  PASS  ${what}`)
 const fail = (what, why) => {
   console.log(`  FAIL  ${what}`)
@@ -93,7 +95,10 @@ if (process.env.COOKREW_DAEMON_RUNTIME === 'electron') {
   else pass('no Electron Framework in the bundle')
   // An Intel Mac (the release's second try) cannot start an arm64 program; the other way round Rosetta does.
   const foreign = bundleArchs(runtime).every((arch) => arch === 'arm64') && !appleSilicon()
-  const unrun = (what) => console.log(`  ----  ${what}: NOT RUN, an Intel Mac cannot start it${process.env.GITHUB_ACTIONS ? `\n::warning::${what}: not run on this Intel runner` : ''}`)
+  const unrun = (what) => {
+    notRun.push(what)
+    console.log(`  ----  ${what}: NOT RUN, an Intel Mac cannot start it`)
+  }
   // The runtime, asked: a plain node says no Electron version. Its environment is
   // emptied of what would make it something else.
   // Three minutes: the Intel bundle's node runs under Rosetta on an arm64 runner, and its
@@ -205,6 +210,14 @@ try {
   else pass('NSPrincipalClass is NSApplication')
 } catch (error) {
   fail('NSPrincipalClass is NSApplication', error)
+}
+
+// Loud, where a release is read: a green job that skipped a check looks like one that ran it.
+if (notRun.length > 0) {
+  const line = `Nothing has started the ${appArchs.join(' and ')} Mac app of this build: it was made on an Intel Mac, which cannot. Not run: ${notRun.join('; ')}.`
+  console.log(process.env.GITHUB_ACTIONS ? `::warning::${line}` : `  ----  ${line}`)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**NOT RUN.** ${line}\n`)
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `unstarted=${line}\n`)
 }
 
 process.exit(failed)
