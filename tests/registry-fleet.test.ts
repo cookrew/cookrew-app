@@ -321,6 +321,19 @@ describe('the desktop record carries profile and appVersion', () => {
     line.close()
   })
 
+  it('a computer that filed nothing is listed once it holds its line, and what it files later replaces that', async () => {
+    const mac = await claim(site.origin, 'nora')
+    expect(await desktops(site.origin, mac.token)).toEqual([])
+    const line = holdLine(site.origin, mac)
+    await line.ready
+    let [row] = await desktops(site.origin, mac.token)
+    expect(row).toMatchObject({ id: mac.id, online: true })
+    expect((await put(site.origin, mac, { profile: PROFILE, appVersion: '0.8.320' })).status).toBe(204)
+    ;[row] = await desktops(site.origin, mac.token)
+    expect(row).toMatchObject({ id: mac.id, appVersion: '0.8.320', profile: PROFILE })
+    line.close()
+  })
+
   it('refuses a bad profile and keeps the one filed', async () => {
     const mac = await claim(site.origin, 'nell')
     await put(site.origin, mac, { profile: PROFILE, appVersion: '0.3.0' })

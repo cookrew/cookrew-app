@@ -322,10 +322,10 @@ describe('when reach is published', () => {
     expect(sent).toEqual([])
   })
 
-  it('publishes nothing when there is no address and no relay', async () => {
+  it('publishes no card when there is no address and no relay, and is listed all the same', async () => {
     const { sent, publisher: p } = publisher({ endpoints: () => [], relay: () => false })
-    expect(await p.publish('boot')).toBe('skipped')
-    expect(sent).toEqual([])
+    expect(await p.publish('boot')).toBe('listed')
+    expect(sent.map((one) => one.reach)).toEqual([undefined])
   })
 
   it('publishes a relay-only card when the relay is up with no addresses', async () => {
@@ -579,6 +579,24 @@ describe('a refused publish is not a published one', () => {
     refuse = false
     expect(await p.publish('poll')).toBe('published')
     expect(p.last()).not.toBeNull()
+  })
+
+  // See postmortem/2026-12-25-new-computer-signed-in-sees-no-other-computer.md
+  it('a computer with no certificate is listed all the same, with no card, once and not at every poll', async () => {
+    const sent: unknown[] = []
+    let answer: { ok: boolean; reason?: string } = { ok: false, reason: 'offline' }
+    let cert: string | null = null
+    const { p, waits } = publisher(async (workspaces, reach) => (sent.push([workspaces, reach]), answer), { certFp: () => cert, workspaces: () => [{ id: 'w', name: 'Work' }] })
+    expect(await p.republish('boot')).toBe('refused')
+    expect(waits).toEqual([30_000])
+    answer = { ok: true }
+    expect(await p.republish('relay link')).toBe('listed')
+    expect(await p.publish('network change')).toBe('unchanged')
+    expect(sent).toEqual([[[{ id: 'w', name: 'Work' }], undefined], [[{ id: 'w', name: 'Work' }], undefined]])
+    expect(p.last()).toBeNull()
+    // A certificate later: the card goes as it always did.
+    cert = FP
+    expect(await p.publish('network change')).toBe('published')
   })
 
   it('says the registry\'s own sentence, once', async () => {

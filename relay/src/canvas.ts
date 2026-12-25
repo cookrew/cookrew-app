@@ -154,6 +154,8 @@ export interface CanvasRelayDeps {
   /** Who is asking: every identity question the relay has goes here (gate.ts). */
   gate: CanvasGate
   log?: (message: string) => void
+  /** A machine of this caller opened its line and holds it. */
+  lineOpened?: (caller: RelayCaller) => void
   now?: () => number
   pulseMs?: number
   pulseDeadlineMs?: number
@@ -392,6 +394,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     holdsLine(name)
     holders.set(name, line.signed)
     log(`canvas relay: ${name} opened a line`)
+    deps.lineOpened?.(line.signed)
     // THE RESPONSE, not the request: a GET's request stream completes as soon
     // as its empty body has arrived, so listening there drops the line at once.
     response.on('close', () => {

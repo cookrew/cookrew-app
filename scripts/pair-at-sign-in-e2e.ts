@@ -11,7 +11,8 @@
  *
  * See postmortem/2026-12-25-new-computer-signed-in-sees-no-other-computer.md.
  * Exit 0: both are in. The daemons are isolated: a home, a userData and ports of
- * their own, and no herdr on their PATH.
+ * their own, no herdr on their PATH, and no `openssl` on it either on Windows, as
+ * on a person's PC: they have no certificate, and so no address card to file.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -134,7 +135,7 @@ async function main(): Promise<number> {
       const met = pins?.seen?.[machines[1 - i].id] !== undefined
       const good = at[i] > 0 && met
       failed ||= !good
-      console.log(`${good ? 'PASS' : 'FAIL'}  ${m.name} (${process.platform}): ${at[i] > 0 ? `holds the other's key after ${(at[i] / 1000).toFixed(1)} s` : 'no key for the other'}; ${met ? 'met it over the sealed relay' : 'never met it'}`)
+      console.log(`${good ? 'PASS' : 'FAIL'}  ${m.name} (${process.platform}): ${at[i] > 0 ? `holds the other's key after ${(at[i] / 1000).toFixed(1)} s` : 'no key for the other'}; ${met ? 'met it over the sealed relay' : 'never met it'}; ${existsSync(path.join(m.slot, 'cookrew', 'certs', 'cert.pem')) ? 'with' : 'without'} a certificate`)
     }
     if (failed) for (const [name, log] of logs) console.log(`--- ${name}\n${redact(log).split('\n').slice(-40).join('\n')}`)
     return failed ? 1 : 0
