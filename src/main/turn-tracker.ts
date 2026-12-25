@@ -1683,11 +1683,13 @@ export class TurnTracker extends EventEmitter {
    * most one pending dispatch because it produces one turn at a time; taking
    * the second would close the newcomer with the incumbent's turn and leave
    * the incumbent open forever — two dispatches, one answer.
+   *
+   * `armedAt` is given for a stamp put back after a restart: its own, not now.
    */
-  noteDispatch(terminalId: string, dispatchId: string, prompt: string): boolean {
+  noteDispatch(terminalId: string, dispatchId: string, prompt: string, armedAt: number = Date.now()): boolean {
     const held = this.pendingDispatch.get(terminalId)
     if (held !== undefined) return held.id === dispatchId
-    this.pendingDispatch.set(terminalId, { id: dispatchId, prompt, armedAt: Date.now() })
+    this.pendingDispatch.set(terminalId, { id: dispatchId, prompt, armedAt })
     return true
   }
 
