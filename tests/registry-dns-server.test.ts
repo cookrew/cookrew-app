@@ -505,6 +505,26 @@ describe('the listener’s own errors', () => {
     }
   })
 
+  // Windows deals UDP ports in order and reserves TCP ports in blocks: eight neighbours were eight refusals.
+  it('leaves a block of ports that TCP refuses', async () => {
+    const real = Server.prototype.listen
+    let block: number | null = null
+    const listen = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server, ...args: unknown[]) {
+      const port = Number(args[0])
+      block ??= port
+      if (Math.abs(port - block) > 100) return Reflect.apply(real, this, args) as Server
+      process.nextTick(() => this.emit('error', Object.assign(new Error('listen EACCES'), { code: 'EACCES' })))
+      return this
+    })
+    const leaving = createDnsServer({ port: 0, address: '127.0.0.1', respond: responder })
+    try {
+      expect(Math.abs((await leaving.start()) - block!)).toBeGreaterThan(100)
+    } finally {
+      listen.mockRestore()
+      await leaving.stop()
+    }
+  })
+
   it('refuses to start on a port it cannot have, and says so', async () => {
     const taken = createDnsServer({ port: 0, address: '127.0.0.1', respond: responder })
     const on = await taken.start()
