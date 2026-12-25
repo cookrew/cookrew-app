@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundledResources, isolationProblems, liveUserDataOf } from '../src/main/daemon/isolation'
 import { windowsHandFor } from '../src/main/windows-input'
+import { turnParsersDigest } from '../scripts/turn-parsers-digest.mjs'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -813,7 +814,7 @@ describe('cookrewd single-instance lock', () => {
 })
 
 describe('cookrewd build', () => {
-  it('bundles main behind the guard with no electron import left', () => {
+  it('bundles main behind the guard with no electron import left', async () => {
     const root = path.join(__dirname, '..')
     // Inside the repo: the bundle's external packages resolve from node_modules beside it.
     mkdirSync(path.join(root, 'out'), { recursive: true })
@@ -828,6 +829,9 @@ describe('cookrewd build', () => {
       expect(bundle).not.toMatch(/from\s*["']electron["']/)
       expect(bundle).not.toMatch(/require\(["']electron["']\)/)
       expect(bundle).toContain('refusing to boot')
+      // What a kept turn record was made by is built in, not left for the daemon to look for (src/main/kept-turns.ts).
+      expect(bundle).toContain(JSON.stringify(await turnParsersDigest(root)))
+      expect(bundle).not.toContain('__COOKREW_TURN_PARSERS__')
       // Behaviour, not text order: started without isolation, the bundle
       // refuses before the main process does anything, and leaves no trace.
       const home = mkdtempSync(path.join(tmpdir(), 'cookrewd-refuse-home-'))

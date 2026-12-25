@@ -47,11 +47,14 @@ import {
 import { createStreamIndexStore, type MaterialisedIndex } from './stream-materialise'
 import type { ProjectedCheckpoint } from '../shared/stream-projection'
 import {
+  defaultStreamStateDir,
   readStreamState,
+  streamStateFileFor,
   writeStreamState,
   type RollbackMark,
   type StreamStateOptions
 } from './stream-state'
+import { createKeptTurns, keptTurnsEnabled, type KeptTurnsStore } from './kept-turns'
 import { tailIsFinal, type FinalityDeps } from './stream-finality'
 import { transcriptSourceFor, type TranscriptSource } from './transcript-source'
 import { parseSubagentStreamId } from '../shared/subagents'
@@ -104,6 +107,12 @@ export interface StreamService {
   /** Every /rewind this card has taken, appended, oldest first. The live
    *  route diffs this to emit its `rollback` event. */
   rollbacks?(terminalId: string): Promise<RollbackMark[]>
+  /**
+   * A card's turn records, kept while its transcripts stand as they were
+   * (kept-turns.ts). OPTIONAL like `materialised`: without it every ask of
+   * /turns reads the transcripts, which is the same answer.
+   */
+  keptTurns?: KeptTurnsStore
 }
 
 export interface StreamServiceDeps {
@@ -129,6 +138,8 @@ export interface StreamServiceDeps {
   stateOptions?: StreamStateOptions
   finality?: FinalityDeps
   exists?: (file: string) => boolean
+  /** False answers every /turns from the transcripts. Default: COOKREW_KEPT_TURNS (kept-turns.ts). */
+  keepTurns?: boolean
   /** Test seams. */
   now?: () => number
   chainCoalesceMs?: number
@@ -322,6 +333,22 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
     marksOf: (terminalId) => readMarks(terminalId, deps.markOptions ?? {}),
     ...(deps.markOptions ? { markOptions: deps.markOptions } : {})
   })
+  // Beside the state directory, so a service given a directory of its own
+  // keeps its answers there too: ~/.cookrew/stream-turns for the real one.
+  const keptTurns = (deps.keepTurns ?? keptTurnsEnabled())
+    ? createKeptTurns({
+        dir: `${stateOptions.dir ?? defaultStreamStateDir()}-turns`,
+        stateFileOf: (terminalId) => streamStateFileFor(terminalId, stateOptions),
+        indexOf: async (terminalId) => {
+          const index = await materialiseOf(terminalId)
+          return { files: filesOfRows(index.entries), cursor: index.cursor, total: index.entries.length }
+        },
+        // tailState's own question below, for a block and a span that were kept.
+        finalOf: (tail, span) =>
+          tailIsFinal({ id: tail.id, ...(tail.final ? { final: true } : {}) }, tail.file, tail.kind, deps.finality ?? {}, span),
+        ...(deps.now ? { now: deps.now } : {})
+      })
+    : null
 
   return {
     sourceOf(terminalId) {
@@ -333,6 +360,7 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
     chain: chainOf,
     checkpoints: (terminalId) => checkpointReader.checkpoints(terminalId),
     materialised: materialiseOf,
+    ...(keptTurns ? { keptTurns } : {}),
     async rollbacks(terminalId) {
       return (await materialiseOf(terminalId)).rolledBack
     },
