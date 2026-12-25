@@ -2,7 +2,7 @@ import { windowAppName, type UseTarget } from '../shared/use-url'
 import { LINUX_WINDOWS_NEED_XDOTOOL } from '../shared/remote-access'
 import { NO_WHEEL, xdotoolCalls, type DisplayArea, type LinuxHand, type WheelCarry } from './linux-input'
 import { activeWindow, findX11Window, listX11Windows, lookupX11Window, windowFocusCalls, type X11Deps, type X11Window } from './linux-windows'
-import { DeviceBlockedError, DeviceGoneError, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import type { Gesture, ScreenPoints } from './vphone-input'
 
 /**
@@ -107,6 +107,8 @@ const inside = (inner: DisplayArea, outer: DisplayArea): boolean =>
 const POINTER_METHODS = new Set(['input.tap', 'input.swipe', 'input.scroll'])
 
 export class LinuxWindowDevice implements PixelDevice {
+  /** Watched as often as a Mac's screen is by screencapture; with no pace it was one picture every 800 ms (a phone's poll). */
+  readonly pace = COMPUTER_PACE
   readonly remote: RemoteGate
   readonly readClipboard?: () => string | Promise<string>
   private window: X11Window | null = null

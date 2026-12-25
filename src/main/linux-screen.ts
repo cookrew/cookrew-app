@@ -4,7 +4,7 @@ import { LINUX_WINDOWS_NEED_XDOTOOL, type RemoteState } from '../shared/remote-a
 import { blockedSourceList, emptySourceList, readySourceList, type UseSource, type UseSourceList } from '../shared/use-sources'
 import { NO_WHEEL, xdotoolCalls, type DisplayArea, type LinuxHand, type WheelCarry } from './linux-input'
 import { listX11Windows, type X11Deps, type X11Window } from './linux-windows'
-import { DeviceBlockedError, withDeadline, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, withDeadline, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import { GRAB_DEADLINE_MS, MAX_WINDOWS, THUMB_SIZE, type GrabbedSource, type SourceGrab } from './use-source-mac'
 import { windowAppName } from '../shared/use-url'
 import type { UseSourceProvider } from './use-source-service'
@@ -84,6 +84,8 @@ interface Shown extends ShownDisplay {
 }
 
 export class LinuxScreenDevice implements PixelDevice {
+  /** Watched as often as a Mac's screen is by screencapture; with no pace it was one picture every 800 ms (a phone's poll). */
+  readonly pace = COMPUTER_PACE
   readonly remote: RemoteGate
   readonly readClipboard?: () => string | Promise<string>
   /** The display the last frame was of, at that frame's size: what a point is a ratio of. */
