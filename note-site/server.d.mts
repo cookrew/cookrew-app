@@ -1,5 +1,6 @@
 import type { Server } from 'node:http'
 import type { Snapshot } from './local.mjs'
+import type { Doc, Result } from './board.mjs'
 
 /** One agent of the workspace as the sheet shows it (page.html · Agents). */
 export interface NoteAgent {
@@ -31,4 +32,8 @@ export function createLocalNoteServer(options: {
 }): Server & {
   /** An agent's new name on a workspace's sheet: the lines kept under its card id, and its kind, follow. */
   renameAgent(doc: string, id: string, was: string, name: string): void
+  /** A workspace's sheet as its page shows it (the document, and the machine's crew beside it); null for a bad name. */
+  sheet(doc: string): (Doc & { agentIds?: Record<string, string>; agents?: NoteAgent[] }) | null
+  /** One command applied to a workspace's sheet, from the daemon itself: it may carry the person's mark. */
+  apply(doc: string, op: { input: string; value: string; owner?: boolean }): Result
 }

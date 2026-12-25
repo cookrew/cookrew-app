@@ -40,4 +40,4 @@ export function artifactsOf(value: unknown): Artifact[]
 export function emptyDoc(): Doc
 export function splitCommand(value: string): { name: string; rest: string } | null
 export function renameAgent(doc: Doc, id: string, was: string, name: string): Doc
-export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown }, now: number, crew?: Readonly<Record<string, string>> | null): { doc: Doc; result: Result }
+export function applyOp(doc: Doc, op: { input: string; value: string; via?: 'cookrew'; artifacts?: unknown; owner?: boolean }, now: number, crew?: Readonly<Record<string, string>> | null): { doc: Doc; result: Result }
