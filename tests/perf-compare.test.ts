@@ -1,6 +1,6 @@
 // A NUMBER THAT MOVED AGAINST THE NIGHTS BEFORE, AFTER THE RUNNER'S OWN SPEED IS OUT.
 import { describe, expect, it } from 'vitest'
-import { compare, median, readReport } from '../scripts/perf-compare.mjs'
+import { compare, FLOOR_MS, median, readReport } from '../scripts/perf-compare.mjs'
 
 const night = (p: Record<string, number>) => readReport(Object.entries(p).map(([name, p50]) => JSON.stringify({ name, p50 })).join('\n'))
 const nights = (o: Record<string, number>) => [night(o), night(o), night(o)]
@@ -23,6 +23,14 @@ describe('perf-compare', () => {
     // Runner 2x -> a 320 is even; b 800 is 2.4x its 400 after the divider.
     expect(moved.map((m) => m.name)).toEqual(['b'])
     expect(moved[0].ratio).toBeCloseTo(2, 1)
+  })
+
+  // 2026-12-16: a fast runner, a number that stood still, "1.59x".
+  it('is silent about a difference under half a millisecond, whatever multiple it makes', () => {
+    const before = nights({ small: 0.417, a: 10, b: 20, c: 30 })
+    expect(compare(night({ small: 0.436, a: 6.6, b: 13.2, c: 19.8 }), before)).toEqual([])
+    expect(compare(night({ small: 0.9, a: 10, b: 20, c: 30 }), before)).toEqual([])
+    expect(compare(night({ small: 0.417 + FLOOR_MS + 0.01, a: 10, b: 20, c: 30 }), before).map((m) => m.name)).toEqual(['small'])
   })
 
   it('only compares what every night measured, and takes the median', () => {
