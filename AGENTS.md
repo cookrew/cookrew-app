@@ -48,11 +48,11 @@ paths are known and which test holds each one.
   ```
 
 - A bug fix comes with a test that would have caught it.
-- A test of what a person sees in the native app covers the three kinds of machine a window
-  shows: this machine's own agents, another machine of the account, and a sandbox.
-  `onEverySource` (`native/app/artifact_sources_test.go`) runs one check on each. One view
-  code draws all three, each through a differently wired store, and they drift apart when
-  only the first is checked.
+- A test of what a person sees in the native app covers the five ways in: this machine's own
+  agents, another machine of the account, a sandbox, the console in a browser, and the phone
+  app. `onEverySource` (`native/app/artifact_sources_test.go`) runs one check on each. One
+  view code draws all five, each through a differently wired store, and they drift apart
+  when only the first is checked.
 - A passing test is not proof. Use the change the way a person would (the app, the command,
   the page) and keep what you saw.
 - A report says what you changed, what you ran and what it showed, and what you did not
