@@ -7,10 +7,9 @@
 // one that is waited for), and the daemon asks several times a second. Asked
 // straight over the socket the same question costs a write and a read.
 //
-// One request per connection: herdr closes after its answer (only a
-// subscription stays open, herdr-agent-status.ts). The answer is the CLI's
-// envelope with the result's own `type` beside its fields; `pane read` alone
-// prints the text and not the envelope.
+// One request per connection: herdr closes after its answer. The answer is
+// the CLI's envelope with the result's own `type` beside its fields; `pane
+// read` alone prints the text and not the envelope.
 //
 // ONLY QUESTIONS GO THIS WAY. A question can be asked twice, so anything the
 // socket leaves unanswered (no server, a dropped connection, an answer that

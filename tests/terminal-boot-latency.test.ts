@@ -3,14 +3,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BootLatency, type BootSample } from '../src/main/boot-latency'
-import {
-  HerdrStatusFeed,
-  type FeedPane,
-  type StatusObservation,
-  type StatusSocket
-} from '../src/main/herdr-agent-status'
+import type { StatusObservation } from '../src/main/herdr-agent-status'
 import { EventLog, type CookrewEvent } from '../src/main/event-log'
 import { WorkspaceStore } from '../src/main/store'
+import { FakeHerdr, feedOn } from './support/fake-herdr'
 
 // terminal.booted — the metric wave 1 consciously SKIPPED (p95-p98 spec).
 //
@@ -356,105 +352,80 @@ describe('cancellation', () => {
 })
 
 // ---------------------------------------------------------------------------
-// The ready signal itself: herdr's pushed agent state.
+// The ready signal itself: herdr's own agent state, as the feed says it.
 // ---------------------------------------------------------------------------
 
-const EVENT = (paneId: string, status: string): string =>
-  JSON.stringify({
-    event: 'pane.agent_status_changed',
-    data: { pane_id: paneId, agent_status: status }
-  })
-
-function fakeSocket(): StatusSocket & { emit: (chunk: string) => void } {
-  const handlers: Record<string, ((chunk: string) => void)[]> = {}
-  return {
-    on(event: string, cb: (chunk: string) => void) {
-      ;(handlers[event] ??= []).push(cb)
-    },
-    write() {},
-    end() {},
-    emit(chunk: string) {
-      for (const cb of handlers.data ?? []) cb(chunk)
-    }
-  } as never
-}
-
-function feedWith(panes: FeedPane[]): {
-  feed: HerdrStatusFeed
-  socket: ReturnType<typeof fakeSocket>
-  seen: StatusObservation[]
-} {
-  const socket = fakeSocket()
-  const feed = new HerdrStatusFeed({
-    session: 'cookrew',
-    configPath: '/c',
-    listPanes: () => panes,
-    resolveSocketPath: () => '/tmp/h.sock',
-    connect: () => socket
-  })
+/** A feed that has looked at a herdr with these panes; a pane with a status has an agent in that state. */
+async function feedWith(panes: { paneId: string; label: string; status?: 'idle' | 'working' | 'blocked' | 'done' }[]) {
+  const herdr = new FakeHerdr()
+  for (const pane of panes) {
+    herdr.pane(pane.paneId, pane.label)
+    if (pane.status) herdr.say(pane.paneId, pane.status)
+  }
+  const rig = await feedOn(herdr)
   const seen: StatusObservation[] = []
-  feed.on('status', (o: StatusObservation) => seen.push(o))
-  feed.start()
-  return { feed, socket, seen }
+  rig.feed.on('status', (o: StatusObservation) => seen.push(o))
+  return { ...rig, seen }
 }
 
 describe('the feed ANNOUNCES a known state, keyed by session name', () => {
-  it('announces a pushed transition', () => {
-    const { socket, seen, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    socket.emit(EVENT('w1:p1', 'idle') + '\n')
+  it('announces a change', async () => {
+    const { herdr, beat, seen, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    herdr.say('w1:p1', 'idle')
+    await beat()
     expect(seen).toEqual([{ sessionName: 'cookrew_abc', status: 'idle' }])
     feed.stop()
   })
 
-  it('announces the SEED too — the common path for a brand-new pane', () => {
-    // Subscriptions are per-pane and made at connect time, so a pane created
-    // after the last subscription is covered by the refresh that follows the
-    // spawn — which learns its state from `pane list`, not from an event.
-    // Announcing only socket traffic would lose most cold-boot samples.
-    const { seen, feed } = feedWith([
-      { paneId: 'w1:p1', label: 'cookrew_abc', status: 'working' }
-    ])
+  it('announces what it finds at a refresh too — the look a spawn asks for', async () => {
+    // A spawn asks the feed to look, and that look says every state it finds,
+    // changed or not: a state said of a pane that was there before the spawn
+    // is how the boot timer learns of a reattach.
+    const { seen, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc', status: 'working' }])
+    feed.refresh()
+    await feed.whenLooked()
     expect(seen).toEqual([{ sessionName: 'cookrew_abc', status: 'working' }])
     feed.stop()
   })
 
-  it('says nothing for `unknown` — a retraction is not a state', () => {
+  it('says nothing for `unknown` — a retraction is not a state', async () => {
     // herdr reports `unknown` for a pane it cannot read: a shell, or an agent
     // that has not painted yet. Treating it as ready would time the pane's
     // creation rather than the agent's arrival.
-    const { socket, seen, feed } = feedWith([
-      { paneId: 'w1:p1', label: 'cookrew_abc', status: 'idle' }
-    ])
-    seen.length = 0
-    socket.emit(EVENT('w1:p1', 'unknown') + '\n')
+    const { herdr, beat, seen, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc', status: 'idle' }])
+    herdr.say('w1:p1', 'unknown')
+    await beat()
     expect(seen).toEqual([])
     feed.stop()
   })
 
-  it('says nothing about panes Cookrew does not own', () => {
-    const { socket, seen, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    socket.emit(EVENT('w1:p99', 'idle') + '\n')
+  it('says nothing about panes Cookrew does not own', async () => {
+    const { herdr, beat, seen, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    herdr.say('w1:p99', 'idle')
+    await beat()
     expect(seen).toEqual([])
     feed.stop()
   })
 
-  it('still serves the synchronous read turn-tracker depends on', () => {
+  it('still serves the synchronous read turn-tracker depends on', async () => {
     // The announcement is additive; the cache this class exists for must not
     // have moved.
-    const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    socket.emit(EVENT('w1:p1', 'blocked') + '\n')
+    const { herdr, beat, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    herdr.say('w1:p1', 'blocked')
+    await beat()
     expect(feed.statusFor('cookrew_abc')).toBe('blocked')
     feed.stop()
   })
 
-  it('any of herdr\'s four known states counts as "the agent is there"', () => {
+  it('any of herdr\'s four known states counts as "the agent is there"', async () => {
     // idle, working, blocked and done all mean the same thing to a boot timer:
     // herdr's detector found an agent, which it cannot do before one is
     // running. Narrowing to `idle` would miss every agent that boots straight
     // into work (a --resume that replays a turn).
-    for (const status of ['idle', 'working', 'blocked', 'done']) {
-      const { socket, seen, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-      socket.emit(EVENT('w1:p1', status) + '\n')
+    for (const status of ['idle', 'working', 'blocked', 'done'] as const) {
+      const { herdr, beat, seen, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+      herdr.say('w1:p1', status)
+      await beat()
       expect(seen).toEqual([{ sessionName: 'cookrew_abc', status }])
       feed.stop()
     }
@@ -464,16 +435,17 @@ describe('the feed ANNOUNCES a known state, keyed by session name', () => {
 describe('feed → boot timer, wired as index.ts wires them', () => {
   afterEach(() => vi.useRealTimers())
 
-  it('a cold pane\'s first known state closes its sample', () => {
+  it('a cold pane\'s first known state closes its sample', async () => {
     vi.useFakeTimers()
     const latency = new BootLatency()
     const samples = SAMPLES(latency)
-    const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    const { herdr, beat, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
     feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
 
     latency.begin('cookrew_abc', 'term-1')
     vi.advanceTimersByTime(1_200)
-    socket.emit(EVENT('w1:p1', 'idle') + '\n')
+    herdr.say('w1:p1', 'idle')
+    await beat()
 
     expect(samples).toHaveLength(1)
     expect(samples[0]).toMatchObject({ terminalId: 'term-1' })
@@ -481,30 +453,38 @@ describe('feed → boot timer, wired as index.ts wires them', () => {
     feed.stop()
   })
 
-  it('a reattached pane\'s state churn produces no samples at all', () => {
+  it('a reattached pane\'s state churn produces no samples at all', async () => {
     const latency = new BootLatency()
     const samples = SAMPLES(latency)
-    const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_live' }])
+    const { herdr, beat, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_live' }])
     feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
 
-    for (const s of ['working', 'idle', 'working', 'idle']) socket.emit(EVENT('w1:p1', s) + '\n')
+    for (const s of ['working', 'idle', 'working', 'idle'] as const) {
+      herdr.say('w1:p1', s)
+      await beat()
+    }
 
     expect(samples).toEqual([])
     feed.stop()
   })
 
-  it('a spawn onto a pane that was there produces none either, state first or word first', () => {
+  it('a spawn onto a pane that was there produces none either, state first or word first', async () => {
     for (const order of ['state first', 'word first'] as const) {
       const latency = new BootLatency()
       const samples = SAMPLES(latency)
-      const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_live' }])
+      const { herdr, beat, feed } = await feedWith([{ paneId: 'w1:p1', label: 'cookrew_live', status: 'idle' }])
       feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
 
       latency.spawned('cookrew_live', 'term-1')
       if (order === 'word first') latency.paneFound('cookrew_live', true)
-      socket.emit(EVENT('w1:p1', 'idle') + '\n')
+      // The spawn's own look: the pane was there, and so was its state.
+      feed.refresh()
+      await feed.whenLooked()
       if (order === 'state first') latency.paneFound('cookrew_live', true)
-      for (const s of ['working', 'idle']) socket.emit(EVENT('w1:p1', s) + '\n')
+      for (const s of ['working', 'idle'] as const) {
+        herdr.say('w1:p1', s)
+        await beat()
+      }
 
       expect(samples, order).toEqual([])
       expect(latency.pendingCount, order).toBe(0)
@@ -512,18 +492,25 @@ describe('feed → boot timer, wired as index.ts wires them', () => {
     }
   })
 
-  it('a spawn that made its pane is closed by that pane\'s first known state', () => {
+  it('a spawn that made its pane is closed by that pane\'s first known state', async () => {
     vi.useFakeTimers()
     const latency = new BootLatency()
     const samples = SAMPLES(latency)
-    const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    const { herdr, beat, feed } = await feedWith([{ paneId: 'w1:p0', label: 'cookrew_other', status: 'idle' }])
     feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
 
     latency.spawned('cookrew_abc', 'term-1')
+    // The spawn's own look finds no state for a pane that is not made yet.
+    feed.refresh()
+    await feed.whenLooked()
     vi.advanceTimersByTime(300)
+    herdr.pane('w1:p1', 'cookrew_abc')
     latency.paneFound('cookrew_abc', false)
     vi.advanceTimersByTime(900)
-    socket.emit(EVENT('w1:p1', 'idle') + '\n')
+    await beat()
+    expect(samples).toEqual([])
+    herdr.say('w1:p1', 'idle')
+    await beat()
 
     expect(samples).toHaveLength(1)
     expect(samples[0]).toMatchObject({ terminalId: 'term-1' })

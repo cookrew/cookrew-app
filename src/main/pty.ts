@@ -17,6 +17,7 @@ import { TmuxMultiplexer, sessionNameFor as tmuxSessionNameFor } from './tmux-mu
 import { HerdrHostMultiplexer, HERDR_SESSION } from './herdr-host-multiplexer'
 import { HERDR_CONF } from './herdr-conf'
 import { HerdrStatusFeed, setStatusFeed, statusFeed } from './herdr-agent-status'
+import { createStatusAsk } from './herdr-status-ask'
 import { DirectMultiplexer } from './direct-multiplexer'
 import { panePath } from './pane-path'
 import { loginShell } from './login-shell'
@@ -1646,12 +1647,11 @@ export class PtyManager {
       roles.host.primeAdmissionCache()
     }
 
-    // Push-fed agent state, when the backend has it. Subscriptions are
-    // per-pane, so the feed is refreshed whenever the terminal set changes —
-    // see spawn()/kill(); a pane created after the subscription would
-    // otherwise never be reported on.
+    // Agent state as the backend itself has it, when it has one. The feed is
+    // told whenever a terminal is made — see spawn(): it looks at once, and
+    // keeps its short beat for the agent that starts there.
     if (roles.host.capabilities.agentLifecycle) {
-      const feed = new HerdrStatusFeed({ session: HERDR_SESSION, configPath: this.herdrConf })
+      const feed = new HerdrStatusFeed({ ask: createStatusAsk(HERDR_SESSION, this.herdrConf) })
       setStatusFeed(feed)
       feed.start()
     }
@@ -1754,16 +1754,16 @@ export class PtyManager {
     this.sessions.set(options.terminalId, session)
     this.spawned.emit(options.terminalId, session)
     session.on('resized', (size: { cols: number; rows: number }) => paneSizes().remember(options.terminalId, size))
-    // A pane created after the subscription was made is not covered by it.
-    // A workspace switch spawns every terminal synchronously, so collapse that
-    // burst to one subscription rebuild after the last pane exists.
+    // Every state is said once more as of this spawn: the boot timer takes a
+    // state said now as that of a pane that was there before it. A workspace
+    // switch spawns every terminal synchronously, so that burst is one look.
     statusFeed()?.refreshSoon()
-    // A pane made beside the main thread is not there yet, and the burst above
-    // subscribed to the panes that are: once more when it is.
+    // A pane made beside the main thread gets its agent once it is there: the
+    // feed keeps its short beat from then.
     session.whenPaneKnown((reattached) => {
       if (reattached) return
       void session.whenAttached().then((up) => {
-        if (up) statusFeed()?.refreshSoon()
+        if (up) statusFeed()?.watch()
       })
     })
     return session
@@ -2059,9 +2059,9 @@ export class PtyManager {
 
   /** App quit: detach everything so sessions survive for the next launch. */
   disposeAll(): void {
-    // Close the singleton status subscription immediately. Shutdown can spend
-    // several seconds draining asks/folds after this method returns; relying on
-    // process exit would keep a herdr socket alive throughout that whole tail.
+    // Stop the singleton status feed immediately. Shutdown can spend several
+    // seconds draining asks/folds after this method returns; relying on
+    // process exit would keep it asking herdr throughout that whole tail.
     setStatusFeed(null)
     for (const session of this.sessions.values()) session.dispose()
     this.sessions.clear()
