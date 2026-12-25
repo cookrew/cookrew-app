@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -752,5 +753,160 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		if errA != nil || errB != nil || len(wantAll) != len(gotRows) || len(gotRows) == 0 {
 			t.Errorf("the log's last rows: the channel has %d (%v), the door %d (%v)", len(wantAll), errA, len(gotRows), errB)
 		}
+	}
+	// The desk: its skin, its load, each terminal's turn, a card closed.
+	{
+		wantSkin, errA := viaChannel[string](t, ctx, owner, "skin:get")
+		gotSkin, errB := owner.Skin(ctx)
+		same("the skin", wantSkin, gotSkin, errA, errB)
+		// Each terminal's turn moves between two reads (a shell's lines): the terminals are the same.
+		turnsOf := func(raw json.RawMessage) []string {
+			var rows []struct {
+				TerminalID string `json:"terminalId"`
+			}
+			_ = json.Unmarshal(raw, &rows)
+			out := make([]string, 0, len(rows))
+			for _, r := range rows {
+				out = append(out, r.TerminalID)
+			}
+			sort.Strings(out)
+			return out
+		}
+		wantTurns, errA := raw("activity:list")
+		gotTurns, errB := owner.Activities(ctx)
+		if errA != nil || errB != nil || len(turnsOf(gotTurns)) == 0 || strings.Join(turnsOf(wantTurns), ",") != strings.Join(turnsOf(gotTurns), ",") {
+			t.Errorf("every terminal's turn: the channel has %v (%v), the door %v (%v)", turnsOf(wantTurns), errA, turnsOf(gotTurns), errB)
+		}
+		// The load moves between two reads: what it is made of is the same.
+		keys := func(raw json.RawMessage) []string {
+			var m map[string]json.RawMessage
+			_ = json.Unmarshal(raw, &m)
+			out := make([]string, 0, len(m))
+			for k := range m {
+				out = append(out, k)
+			}
+			sort.Strings(out)
+			return out
+		}
+		wantLoad, errA := raw("zoom-fleet:gauges")
+		gotLoad, errB := owner.Gauges(ctx)
+		if errA != nil || errB != nil || len(keys(gotLoad)) == 0 || strings.Join(keys(wantLoad), ",") != strings.Join(keys(gotLoad), ",") {
+			t.Errorf("the machine's load: the channel has %v (%v), the door %v (%v)", keys(wantLoad), errA, keys(gotLoad), errB)
+		}
+		if err := owner.RemoveNode(ctx, b); err != nil {
+			t.Errorf("a card closed through the door: %v", err)
+		}
+		roster, _ := viaChannel[[]source.RosterAgent](t, ctx, owner, "agents:list")
+		for _, agent := range roster {
+			if agent.ID == b && agent.Active {
+				t.Error("the channel's roster still has the card the door closed")
+			}
+		}
+	}
+	// THE WINDOW IS THE MACHINE'S FOCUS. A workspace made, chosen or forked through the window's
+	// own door moves the machine, as its channels did: no seat is handed to it, where every
+	// other device is given one and moves nothing.
+	{
+		type listed struct {
+			Workspaces []struct{ ID, Name string } `json:"workspaces"`
+			ActiveID   string                      `json:"activeId"`
+		}
+		list := func() listed {
+			t.Helper()
+			out, err := viaChannel[listed](t, ctx, owner, "workspace:list")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		wantList, errA := raw("workspace:list")
+		gotList, errB := owner.Workspaces(ctx)
+		same("the workspaces", wantList, gotList, errA, errB)
+		home := list().ActiveID
+
+		fourth := filepath.Join(base, "fourth")
+		if err := os.Mkdir(fourth, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		wantCheck, errA := viaChannel[source.WorkspaceCheck](t, ctx, owner, "workspace:check", "Door annex", fourth)
+		gotCheck, errB := owner.CheckWorkspace(ctx, "Door annex", fourth)
+		same("what a new workspace would be told", wantCheck, gotCheck, errA, errB)
+		made, err := owner.CreateWorkspace(ctx, "Door annex", fourth, "")
+		var annex struct {
+			ID   string `json:"id"`
+			Seat string `json:"seat"`
+		}
+		if err != nil || json.Unmarshal(made, &annex) != nil || annex.ID == "" {
+			t.Fatalf("a workspace made through the door: %s %v", made, err)
+		}
+		if annex.Seat != "" || owner.Own().Seat() != "" {
+			t.Errorf("the window was handed a seat (%q, %q): it is the machine's focus, not a device's place", annex.Seat, owner.Own().Seat())
+		}
+		if now := list().ActiveID; now != annex.ID {
+			t.Errorf("the machine did not move to the workspace its window made: in front is %q, made %q", now, annex.ID)
+		}
+		// Chosen through the door: the machine goes back, and the answer is the list.
+		back, err := owner.SwitchWorkspace(ctx, home)
+		var after listed
+		if err != nil || json.Unmarshal(back, &after) != nil || after.ActiveID != home {
+			t.Errorf("a workspace chosen through the door: %s %v", back, err)
+		}
+		if now := list().ActiveID; now != home || owner.Own().Seat() != "" {
+			t.Errorf("the machine's focus after the window chose: %q (want %q), seat %q", now, home, owner.Own().Seat())
+		}
+		_, errA = raw("workspace:switch", "no-such-workspace")
+		_, errB = owner.SwitchWorkspace(ctx, "no-such-workspace")
+		same("a workspace that is not there, chosen", nil, nil, errA, errB)
+		_, errA = raw("workspace:create", "Door nowhere", filepath.Join(base, "no", "such", "folder", "\x00"))
+		_, errB = owner.CreateWorkspace(ctx, "Door nowhere", filepath.Join(base, "no", "such", "folder", "\x00"), "")
+		same("a workspace in a folder that cannot be", nil, nil, errA, errB)
+		if _, err := owner.SwitchWorkspace(ctx, home); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Saved teams: one saved through the door is the channel's list; imported, it is a workspace.
+	{
+		if err := owner.TeamSave(ctx, "Door crew", []string{a}); err != nil {
+			t.Fatalf("a team saved through the door: %v", err)
+		}
+		wantTeams, errA := viaChannel[[]source.TeamMeta](t, ctx, owner, "team:list")
+		gotTeams, errB := owner.TeamList(ctx)
+		same("the saved teams", wantTeams, gotTeams, errA, errB)
+		if len(gotTeams) == 0 {
+			t.Error("the team saved through the door is not listed")
+		}
+		wantTpl, errA := viaChannel[[]source.WorkspaceTemplate](t, ctx, owner, "team:list")
+		gotTpl, errB := owner.WorkspaceTemplates(ctx)
+		same("the templates a workspace can start from", wantTpl, gotTpl, errA, errB)
+		wantRoles, errA := viaChannel[[]source.AgentRole](t, ctx, owner, "role:list")
+		gotRoles, errB := owner.RoleList(ctx)
+		same("the roles a fork can give", wantRoles, gotRoles, errA, errB)
+		wantServed, errA := viaChannel[[]source.ServedTeam](t, ctx, owner, "serving:list")
+		gotServed, errB := owner.ServingList(ctx)
+		same("the teams this machine serves", wantServed, gotServed, errA, errB)
+		wantOn, errA := viaChannel[[]source.ServingSession](t, ctx, owner, "serving:sessions")
+		gotOn, errB := owner.ServingSessions(ctx)
+		same("who is on them", wantOn, gotOn, errA, errB)
+
+		// A template imported through the door: the route that never was. Refused in the
+		// channel's words for a team that is not saved; a saved one becomes a workspace.
+		_, errA = raw("template:import", "No such team")
+		errB = owner.TemplateImport(ctx, "No such team")
+		same("a template that is not saved, imported", nil, nil, errA, errB)
+		before, _ := viaChannel[struct {
+			Workspaces []struct{ ID string } `json:"workspaces"`
+		}](t, ctx, owner, "workspace:list")
+		if err := owner.TemplateImport(ctx, "Door crew"); err != nil {
+			t.Errorf("a saved template imported through the door: %v", err)
+		}
+		grown, _ := viaChannel[struct {
+			Workspaces []struct{ ID string } `json:"workspaces"`
+		}](t, ctx, owner, "workspace:list")
+		if len(grown.Workspaces) != len(before.Workspaces)+1 {
+			t.Errorf("the import made %d workspaces", len(grown.Workspaces)-len(before.Workspaces))
+		}
+		_, errA = raw("team:fork", map[string]any{"nodeIds": []string{}, "choices": []any{}, "dirs": []string{}, "worktree": false})
+		errB = owner.TeamFork(ctx, source.TeamForkSpec{NodeIDs: []string{}, Choices: []source.TeamForkChoice{}, Dirs: []string{}})
+		same("a fork of nobody", nil, nil, errA, errB)
 	}
 }

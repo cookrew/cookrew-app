@@ -22,6 +22,7 @@ type Shared interface {
 	ArtifactDesk
 	CardLaunch
 	CardRoutes
+	Desk
 	EventQuery
 	FileSending
 	GitReader
@@ -40,11 +41,13 @@ type Shared interface {
 	Serve
 	SkinPicker
 	Strays
+	Teams
 	Translator
 	Tuning
 	Watch
 	Wiring
 	Workdirs
+	WorkspaceCreate
 	WorkspaceDirectories
 	WorkspaceRemoval
 	WorkspaceWall

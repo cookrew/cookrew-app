@@ -7023,6 +7023,29 @@ function seedConductorIfEmpty(workspaceId: string = store.focusedId): void {
 // Switching changes focus. Resident mirrors survive; cold terminals stay
 // detached until a transcript viewer asks for them.
 
+/** The teams this machine serves, for the window's channel and every device's route. */
+function servingList(): unknown[] {
+  return serving.served.list().map((t) => ({
+    ...t,
+    ...servedReach(t.slug),
+    paymentRails: t.access === 'paid' ? servedPaymentRails(servedPaymentTerms(t)) : []
+  }))
+}
+
+/** The owner's Sessions table: who is on, on which version. One list for the channel and the route. */
+function servingSessions(): unknown[] {
+  return serving.instantiator.sessions().map((s) => ({
+    sessionId: s.identity.sessionId,
+    serviceId: s.serviceId,
+    caller: s.accountId,
+    workspaceName: s.identity.workspaceName,
+    version: s.version,
+    // The door's own card for this session — what a caller's imported card
+    // is a line into. Owner-only; the twin-census gate diffs the two.
+    conductorId: serving.instantiator.conductorFor(s.identity.sessionId)
+  }))
+}
+
 /**
  * Harness presets PLUS saved templates: a template is a terminal preset, so placing it imports
  * the crew as one orch terminal. Templates last, so a built-in always wins a name clash (and
@@ -11159,6 +11182,9 @@ app.whenReady().then(async () => {
       teamClipGet: teamClipStatus,
       teamPaste,
       teamList: () => teams.list(),
+      templateImport: importTemplateAsSession,
+      servingList,
+      servingSessions,
       roleSave: roleSaveTracked,
       roleList: () => roles.list(),
       roleDelete: (name: string) => roles.delete(name),
@@ -11805,26 +11831,9 @@ function registerIpc(handlers: RestoreHandlers): void {
     doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
     return { ok: true as const }
   })
-  ipcMain.handle('serving:list', () =>
-    serving.served.list().map((t) => ({
-      ...t,
-      ...servedReach(t.slug),
-      paymentRails: t.access === 'paid' ? servedPaymentRails(servedPaymentTerms(t)) : []
-    }))
-  )
+  ipcMain.handle('serving:list', () => servingList())
   /** The owner's Sessions table: who is on, on which version. */
-  ipcMain.handle('serving:sessions', () =>
-    serving.instantiator.sessions().map((s) => ({
-      sessionId: s.identity.sessionId,
-      serviceId: s.serviceId,
-      caller: s.accountId,
-      workspaceName: s.identity.workspaceName,
-      version: s.version,
-      // The door's own card for this session — what a caller's imported card
-      // is a line into. Owner-only; the twin-census gate diffs the two.
-      conductorId: serving.instantiator.conductorFor(s.identity.sessionId)
-    }))
-  )
+  ipcMain.handle('serving:sessions', () => servingSessions())
   /**
    * D7: who is at each served door, for the avatars on the door's card.
    *

@@ -55,26 +55,20 @@ const (
 
 var ledgerBoth = map[string][]string{
 	bothSame: {
-		"Activities", "CheckWorkspace",
 		"DeskAccess",
-		"DeskRestart", "DeskSettings", "ForkTerminal", "Gauges",
+		"DeskRestart", "DeskSettings", "ForkTerminal",
 		"OpenUseSource",
-		"RemoteCardControl", "RemoveNode",
-		"RoleList",
+		"RemoteCardControl",
 		"RouteSetDefault", "RouteSetSharedMcp",
-		"SetupLineNow", "SetupLineStart", "Skin",
-		"TeamList", "TeamSave", "TemplateImport",
+		"SetupLineNow", "SetupLineStart",
 		"UseSources",
-		"WorkspaceTemplates", "Workspaces",
 	},
 	bothDrift: {
 		"AccountStatus", "ListTurns", "ReadImage", "RouteState",
 		"SecretList", "SecretPut", "StreamBlocks", "StreamIndex",
 		"StreamOpen", "StreamOpenWithWindow", "TurnHistory", "Workspace",
 	},
-	bothFocus: {
-		"CreateWorkspace", "SwitchWorkspace", "TeamFork",
-	},
+	bothFocus: {},
 	bothTerminal: {
 		"Attach", "BrowserStill", "Input", "OpenCast", "Resize", "Seed",
 	},
@@ -92,7 +86,7 @@ var ledgerBoth = map[string][]string{
 	},
 	bothNoRoute: {
 		"FirstRunAdvance", "FirstRunCanStart", "FirstRunDiscard", "FirstRunPreflight", "FirstRunRead", "FirstRunTask",
-		"Monitors", "OpenScreenSettings", "PairingURL", "RemoteAccess", "RemoteRestart", "ServingList", "ServingSessions",
+		"Monitors", "OpenScreenSettings", "PairingURL", "RemoteAccess", "RemoteRestart",
 		"SetRemoteSwitch", "Subagents",
 	},
 	bothRoad: {"AttachLimit"},
@@ -162,7 +156,7 @@ const (
 var ledgerRemoteOnly = map[string][]string{
 	remoteAway: {
 		"Beacon", "CardStorage", "FetchFile", "ForwardClaim", "GrantAsk", "GrantReveal", "GrantStatus", "Loopback",
-		"LoopbackLive", "OpenReplica", "PullFile", "Revive", "TakeSeat", "Unlock", "UnlockBegin", "UnlockForget",
+		"LoopbackLive", "OpenReplica", "PullFile", "Revive", "Seat", "TakeSeat", "Unlock", "UnlockBegin", "UnlockForget",
 	},
 	remoteRoom: {
 		"RoomCall", "RoomStop",

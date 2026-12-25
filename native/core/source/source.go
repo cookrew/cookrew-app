@@ -67,11 +67,7 @@ type Change struct {
 type Source interface {
 	// Workspace is the focused workspace's state.
 	Workspace(ctx context.Context) (json.RawMessage, error)
-	// Workspaces is the list of workspaces.
-	Workspaces(ctx context.Context) (json.RawMessage, error)
-	Skin(ctx context.Context) (string, error)
-	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
-	Gauges(ctx context.Context) (json.RawMessage, error)
+	Desk
 	// AccountMachines is the account's desktops (shared/zoom-fleet.ts · AccountMachines).
 	AccountMachines(ctx context.Context) (json.RawMessage, error)
 	// FleetOf and GaugesOf read another machine of the account: its FleetSnapshot and its load, or null.
@@ -79,16 +75,28 @@ type Source interface {
 	GaugesOf(ctx context.Context, machineID string) (json.RawMessage, error)
 	// Input types data into an agent's terminal, as keys (pty:input; /api/terminal/:id/raw).
 	Input(ctx context.Context, terminalID, data string) error
-	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
-	RemoveNode(ctx context.Context, id string) error
-	// Activities is every terminal's turn (an array of TerminalActivity).
-	Activities(ctx context.Context) (json.RawMessage, error)
-	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
 	Terminals
 	Transcripts
 	Casts
+}
+
+// Desk is the machine's desk as every door reads and moves it the same way (Shared): its
+// workspaces and the one in front, its skin, its load, each terminal's turn, a card closed.
+type Desk interface {
+	// Workspaces is the list of workspaces.
+	Workspaces(ctx context.Context) (json.RawMessage, error)
+	// SwitchWorkspace brings a workspace in front: the machine's own focus from its own
+	// window, this device's seat from any other (mobile-api.ts · ownerWindow).
+	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
+	Skin(ctx context.Context) (string, error)
+	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
+	Gauges(ctx context.Context) (json.RawMessage, error)
+	// Activities is every terminal's turn (an array of TerminalActivity).
+	Activities(ctx context.Context) (json.RawMessage, error)
+	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
+	RemoveNode(ctx context.Context, id string) error
 }
 
 func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
@@ -210,20 +218,6 @@ func (o *Owner) Workspace(ctx context.Context) (json.RawMessage, error) {
 	}
 }
 
-func (o *Owner) Workspaces(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:list")
-}
-
-func (o *Owner) Skin(ctx context.Context) (string, error) {
-	v, err := o.Link.Invoke(ctx, "skin:get")
-	skin, _ := v.(string)
-	return skin, err
-}
-
-func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "zoom-fleet:gauges")
-}
-
 func (o *Owner) AccountMachines(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "zoom-fleet:machines")
 }
@@ -238,19 +232,6 @@ func (o *Owner) GaugesOf(ctx context.Context, id string) (json.RawMessage, error
 
 func (o *Owner) Input(_ context.Context, id, data string) error {
 	return o.Link.Send("pty:input", id, data)
-}
-
-func (o *Owner) RemoveNode(ctx context.Context, id string) error {
-	_, err := o.Link.Invoke(ctx, "node:remove", id)
-	return err
-}
-
-func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "activity:list")
-}
-
-func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:switch", id)
 }
 
 func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
@@ -549,6 +530,14 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 			return
 		}
 	}
+}
+
+// Seat is the workspace this client sits at, "" while it follows the machine's own focus (the
+// machine's own window always does).
+func (r *Remote) Seat() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.seat
 }
 
 // TakeSeat sits this page at a workspace of the machine before anything is read

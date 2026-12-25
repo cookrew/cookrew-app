@@ -297,6 +297,15 @@ export interface MobileOps {
   teamClipGet: () => TeamClipStatus | null;
   teamPaste: () => Promise<TeamCopyResult>;
   teamList: () => TeamMeta[];
+  /**
+   * A saved template imported as a session: one workspace, one orch terminal (the window's
+   * template:import). Remote asked POST /api/templates/import for it and no route ever
+   * answered: an import worked from the machine's own window and nowhere else. Absent answers 501.
+   */
+  templateImport?: (team: string, position?: { x: number; y: number }) => Promise<WorkspaceMeta>;
+  /** The teams this machine serves, and who is on them (the owner's Serving list and Sessions table). Absent, none. */
+  servingList?: () => unknown[];
+  servingSessions?: () => unknown[];
   roleSave: (input: { nodeId: string; name: string; rolePrompt: string }) => AgentRole;
   roleList: () => AgentRole[];
   roleDelete: (name: string) => boolean;
@@ -857,6 +866,16 @@ export async function handleMobileApi(
   /** The canvas this request answers for. */
   const scopedState = (): WorkspaceState =>
     scope === null ? store.focusedState : store.workspaceState(scope);
+  /**
+   * THE OWNER'S WINDOW IS THE MACHINE'S FOCUS (ruling 11-04: switching is focus only). Another
+   * device takes a seat and moves nothing here: a workspace it makes, forks or chooses is its
+   * own place, and the desktop never hears. The window at this machine (owner-door.ts) asks the
+   * same routes and moves the machine, as its channels did: no seat is handed to it.
+   */
+  const ownerWindow = fromOwnerDoor(request);
+  /** Made without moving the desktop: every device's, never the window's own. Asked at the route, not before the gate. */
+  const stays = (): boolean => store.isMultiInstance && !ownerWindow;
+  const placed = (meta: WorkspaceMeta): WorkspaceMeta & { seat?: string } => (ownerWindow ? meta : seatOn(store, meta));
 
   // C1 gate: every state-changing route requires the pairing token. This
   // choke point runs BEFORE any route match (and before the mobile server's
@@ -1518,10 +1537,9 @@ export async function handleMobileApi(
     );
     // Refused in the check's own sentence (workspace-door.ts); the phone shows it.
     await respondRefusable(response, async () =>
-      seatOn(
-        store,
+      placed(
         await ops.createWorkspace(body.name ?? "workspace", body.dir ?? "", body.team, {
-          stay: store.isMultiInstance,
+          stay: stays(),
         }),
       ),
     );
@@ -1539,10 +1557,13 @@ export async function handleMobileApi(
   if (method === "POST" && p === "/api/workspaces/switch") {
     const body = await readJson<{ id?: string }>(request);
     const id = body.id ?? "";
-    // One workspace held at a time (the flag off): focus is all there is.
-    if (!store.isMultiInstance) {
-      ops.switchWorkspace(id);
-      respondJson(response, 200, ops.listWorkspaces());
+    // One workspace held at a time (the flag off): focus is all there is. And the window at
+    // this machine moves the machine's focus whatever the flag: it is the screen the others follow.
+    if (!store.isMultiInstance || ownerWindow) {
+      await respondRefusable(response, () => {
+        ops.switchWorkspace(id);
+        return ops.listWorkspaces();
+      });
       return true;
     }
     const list = ops.listWorkspaces();
@@ -1779,7 +1800,7 @@ export async function handleMobileApi(
     const body = await readJson<{ spec?: TeamForkSpec }>(request);
     try {
       if (!body.spec) throw new Error("Missing spec");
-      respondJson(response, 200, seatOn(store, await ops.teamFork(body.spec, { stay: store.isMultiInstance })));
+      respondJson(response, 200, placed(await ops.teamFork(body.spec, { stay: stays() })));
     } catch (error) {
       respondJson(response, 400, {
         error: error instanceof Error ? error.message : String(error),
@@ -1799,6 +1820,24 @@ export async function handleMobileApi(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    return true;
+  }
+  // A saved template imported as a session (the window's template:import): one workspace, one
+  // orch terminal. The same act for every door.
+  if (method === "POST" && p === "/api/templates/import") {
+    if (!ops.templateImport) {
+      respondJson(response, 501, { error: "This machine imports no template here" });
+      return true;
+    }
+    const body = await readJson<{ team?: unknown; position?: unknown }>(request);
+    const importing = ops.templateImport;
+    await respondRefusable(response, () => importing(typeof body.team === "string" ? body.team : "", servePosition(body.position)));
+    return true;
+  }
+  // The teams this machine serves and who is on them: the owner's, on every door of the owner's.
+  if (method === "GET" && (p === "/api/serving" || p === "/api/serving/sessions")) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    respondJson(response, 200, (p === "/api/serving" ? ops.servingList?.() : ops.servingSessions?.()) ?? []);
     return true;
   }
   // SELECT-mode clipboard (copy/cut → paste), phone parity with the bar.

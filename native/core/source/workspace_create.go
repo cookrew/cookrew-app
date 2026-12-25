@@ -29,28 +29,6 @@ type WorkspaceTemplate struct {
 	Preview       *TeamGraph `json:"preview,omitempty"`
 }
 
-func (o *Owner) CheckWorkspace(ctx context.Context, name, dir string) (WorkspaceCheck, error) {
-	var result WorkspaceCheck
-	data, err := o.invoke(ctx, "workspace:check", name, dir)
-	if err == nil {
-		err = json.Unmarshal(data, &result)
-	}
-	return result, err
-}
-
-func (o *Owner) CreateWorkspace(ctx context.Context, name, dir, team string) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:create", name, dir, team)
-}
-
-func (o *Owner) WorkspaceTemplates(ctx context.Context) ([]WorkspaceTemplate, error) {
-	var templates []WorkspaceTemplate
-	data, err := o.invoke(ctx, "team:list")
-	if err == nil {
-		err = json.Unmarshal(data, &templates)
-	}
-	return templates, err
-}
-
 func (r *Remote) CheckWorkspace(ctx context.Context, name, dir string) (WorkspaceCheck, error) {
 	var result WorkspaceCheck
 	err := r.API.Do(ctx, http.MethodPost, "/api/workspaces/check", map[string]string{"name": name, "dir": dir}, &result)

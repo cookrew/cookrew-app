@@ -3,7 +3,10 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // Teams: saved team templates, roles, forking and saving a team, the doors
@@ -87,31 +90,6 @@ type ServingSession struct {
 	ServiceID string `json:"serviceId"`
 }
 
-func (o *Owner) TeamList(ctx context.Context) ([]TeamMeta, error) {
-	return ownerResult[[]TeamMeta](ctx, o, "team:list")
-}
-func (o *Owner) RoleList(ctx context.Context) ([]AgentRole, error) {
-	return ownerResult[[]AgentRole](ctx, o, "role:list")
-}
-func (o *Owner) TeamFork(ctx context.Context, spec TeamForkSpec) error {
-	_, err := o.invoke(ctx, "team:fork", spec)
-	return err
-}
-func (o *Owner) TeamSave(ctx context.Context, name string, nodeIDs []string) error {
-	_, err := o.invoke(ctx, "team:save", name, nodeIDs)
-	return err
-}
-func (o *Owner) TemplateImport(ctx context.Context, team string) error {
-	_, err := o.invoke(ctx, "template:import", team)
-	return err
-}
-func (o *Owner) ServingList(ctx context.Context) ([]ServedTeam, error) {
-	return ownerResult[[]ServedTeam](ctx, o, "serving:list")
-}
-func (o *Owner) ServingSessions(ctx context.Context) ([]ServingSession, error) {
-	return ownerResult[[]ServingSession](ctx, o, "serving:sessions")
-}
-
 func (r *Remote) TeamList(ctx context.Context) ([]TeamMeta, error) {
 	var out []TeamMeta
 	err := r.API.Get(ctx, "/api/teams", &out)
@@ -143,9 +121,26 @@ func (r *Remote) TemplateImport(ctx context.Context, team string) error {
 	return r.API.Do(ctx, http.MethodPost, "/api/templates/import", map[string]any{"team": team}, nil)
 }
 
-// The serving side is the desktop's: the console answers empty (remote-api.ts).
-func (r *Remote) ServingList(context.Context) ([]ServedTeam, error)         { return nil, nil }
-func (r *Remote) ServingSessions(context.Context) ([]ServingSession, error) { return nil, nil }
+// The teams the machine serves and who is on them (GET /api/serving, /api/serving/sessions):
+// the owner's, on every door of the owner's. A machine that predates the routes (404) serves
+// none as far as this door can tell, as every door but its own window was told before.
+func (r *Remote) ServingList(ctx context.Context) ([]ServedTeam, error) {
+	var out []ServedTeam
+	return out, missingIsNone(r.API.Get(ctx, "/api/serving", &out))
+}
+func (r *Remote) ServingSessions(ctx context.Context) ([]ServingSession, error) {
+	var out []ServingSession
+	return out, missingIsNone(r.API.Get(ctx, "/api/serving/sessions", &out))
+}
+
+// missingIsNone reads a route the machine does not have (404) as nothing to list.
+func missingIsNone(err error) error {
+	var refused *api.HTTPError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return nil
+	}
+	return err
+}
 
 // ── importing a served team (the caller side; api.ts · serve*) ──
 
