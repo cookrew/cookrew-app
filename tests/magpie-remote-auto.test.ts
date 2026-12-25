@@ -2,9 +2,11 @@
 // not stopped by hand → the same connect as "Use its Magpie"; offline is left alone until it is back; a
 // computer whose six words wait is not dialled; a manual stop is remembered.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AUTO_RETRY_MS,
   createAutoConnect,
@@ -194,7 +196,7 @@ describe('the six words compared', () => {
 })
 
 describe('the Your computers list through createMagpieRemote', () => {
-  const make = async (desktops: () => Promise<AutoDesktop[] | null>) => {
+  const make = async (desktops: () => Promise<AutoDesktop[] | null>, forwardPort = 0) => {
     const { createMagpieRemote } = await import('../src/main/magpie-remote/setup')
     return createMagpieRemote({
       base: dir,
@@ -213,9 +215,24 @@ describe('the Your computers list through createMagpieRemote', () => {
       log: () => undefined,
       seatGate: async () => true,
       callerIsMagpie: async () => true,
-      forwardPort: 0
+      forwardPort,
+      portRetryMs: 20
     })
   }
+
+  // 2026-12-26: the Cookrew being replaced still held the port when the new one started. Tried once,
+  // it stayed shut, and no other computer's Magpie could be reached until the next launch.
+  it('takes the forwarder’s port once the program holding it lets go', async () => {
+    const holder = http.createServer()
+    await new Promise<void>((r) => holder.listen(0, '127.0.0.1', r))
+    const { port } = holder.address() as AddressInfo
+    const remote = await make(async () => [], port)
+    await remote.start()
+    expect(remote.port()).toBeNull()
+    await new Promise((r) => holder.close(r))
+    await vi.waitFor(() => expect(remote.port()).toBe(port), { timeout: 3000 })
+    await remote.stop()
+  })
 
   it('says why the account’s computers could not be read, never that there are none', async () => {
     const remote = await make(async () => {
