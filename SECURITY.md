@@ -12,5 +12,5 @@ the report.
 We will confirm we received it and tell you what we found and when a fix ships. We fix the
 latest release; older versions are not patched separately.
 
-Open an issue for anything else, including a crash: the crash bridge turns those into work the
-same way (see `native/CRASH-ISSUES.md`).
+Open an issue for anything else. A crash is best sent from the app, which asks after one
+(**Send report**): those reports become issues by themselves (see `native/CRASH-ISSUES.md`).
