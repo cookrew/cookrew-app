@@ -49,6 +49,18 @@ describe('buildSeededFrame', () => {
     expect(viewer.buffer.active.type).toBe('normal')
   })
 
+  it('a pane made narrower shows each of its rows once under the history', async () => {
+    const mirror = new Terminal({ cols: 40, rows: 4, allowProposedApi: true })
+    const serializer = new SerializeAddon()
+    mirror.loadAddon(serializer)
+    await write(mirror, '\x1b[?1049h\x1b[?7l\x1b[H' + ['s1', 's2', 's3', 's4'].map((row) => row.padEnd(40)).join('\r\n'))
+    mirror.resize(20, 4)
+    const viewer = new Terminal({ cols: 20, rows: 4, scrollback: 100, allowProposedApi: true })
+    await write(viewer, buildSeededFrame(mirror, serializer, ['h1', 'h2', 's1', 's2', 's3', 's4'].join('\r\n'), 'n', ['s1', 's2', 's3', 's4']))
+    expect(visible(viewer).map((row) => row.trimEnd())).toEqual(['s1', 's2', 's3', 's4'])
+    expect(all(viewer).slice(0, 2)).toEqual(['h1', 'h2'])
+  })
+
   it('with no history above the screen it is a plain replay, still marked', async () => {
     const mirror = new Terminal({ cols: 20, rows: 3, scrollback: 100, allowProposedApi: true })
     const serializer = new SerializeAddon()

@@ -80,11 +80,31 @@ export const CLEAR_SCREEN = '\x1b[2J\x1b[3J\x1b[H'
  * wheel/touch handling stays local against a one-screen buffer, and the LIVE
  * pane simply cannot be scrolled — the exact herdr-mode symptom reported.
  */
-export function buildReplayFrame(
-  screen: Pick<HeadlessTerminalType, 'rows' | 'modes'>,
-  serializer: Pick<SerializeAddon, 'serialize'>
-): string {
-  return CLEAR_SCREEN + serializer.serialize({ scrollback: screen.rows }) + modeReplay(screen.modes)
+export function buildReplayFrame(screen: FramedScreen, serializer: Pick<SerializeAddon, 'serialize'>): string {
+  return replayBody(screen, serializer) + modeReplay(screen.modes)
+}
+
+function replayBody(screen: FramedScreen, serializer: Pick<SerializeAddon, 'serialize'>): string {
+  const frame = serializer.serialize({ scrollback: screen.rows })
+  const at = frame.indexOf(TO_ALTERNATE)
+  const body = at < 0 ? frame : frame.slice(0, at + TO_ALTERNATE.length) + alternateRows(frame.slice(at + TO_ALTERNATE.length), screen)
+  return CLEAR_SCREEN + body
+}
+
+type FramedScreen = Pick<HeadlessTerminalType, 'rows' | 'cols' | 'modes' | 'buffer'>
+
+/**
+ * The alternate screen's rows as serialized, each kept to its own line. A pane
+ * made narrower leaves its rows there as long as they were (xterm reflows only
+ * the normal screen), and serialize() writes them whole: on a viewer that wraps,
+ * every row ran over onto the next, so a shell opened on a phone after a desk
+ * read double-spaced, and the deltas after it landed among the pieces. Wrapping
+ * is off while they are painted, then as the pane has it; and the cursor goes
+ * where it is by name, since serialize() counts it from the end of a row.
+ */
+function alternateRows(rows: string, screen: FramedScreen): string {
+  const { cursorX, cursorY } = screen.buffer.active
+  return `${NO_WRAP}${rows}${screen.modes.wraparoundMode ? WRAP : ''}\x1b[${cursorY + 1};${Math.min(cursorX, screen.cols - 1) + 1}H`
 }
 
 /** DECSET replay for the modes a mid-session viewer must adopt. */
@@ -138,7 +158,7 @@ export const SEED_MAX_LINES = 2000
  * deltas are absolute addresses and draw the same cells on either screen.
  */
 export function buildSeededFrame(
-  screen: Pick<HeadlessTerminalType, 'rows' | 'cols' | 'modes'>,
+  screen: FramedScreen,
   serializer: Pick<SerializeAddon, 'serialize'>,
   history: string,
   nonce: string,
@@ -156,8 +176,8 @@ export function buildSeededFrame(
   // padding past the edge is cut (clipToCells); real text wraps, whole.
   const body =
     above.length === 0
-      ? CLEAR_SCREEN + serializer.serialize({ scrollback: screen.rows })
-      : LEAVE_ALTERNATE + CLEAR_SCREEN + WRAP + above.join('\x1b[0m\r\n') + '\x1b[0m' + '\r\n'.repeat(screen.rows) + '\x1b[H\x1b[2J' + screenOnNormal(serializer)
+      ? replayBody(screen, serializer)
+      : LEAVE_ALTERNATE + CLEAR_SCREEN + WRAP + above.join('\x1b[0m\r\n') + '\x1b[0m' + '\r\n'.repeat(screen.rows) + '\x1b[H\x1b[2J' + screenOnNormal(screen, serializer)
   return body + modeReplay(screen.modes) + seedMarker(nonce, screen.cols)
 }
 
@@ -173,15 +193,16 @@ export const DIP_MS = 400
 
 const LEAVE_ALTERNATE = '\x1b[?1049l'
 const WRAP = '\x1b[?7h'
+const NO_WRAP = '\x1b[?7l'
 
 /** What serialize() puts after the switch when the alternate screen is active. */
 const TO_ALTERNATE = '\x1b[?1049h\x1b[H'
 
 /** The screen as the viewer should see it, drawn on the normal screen: the alternate screen's content when that is the one showing. */
-function screenOnNormal(serializer: Pick<SerializeAddon, 'serialize'>): string {
+function screenOnNormal(screen: FramedScreen, serializer: Pick<SerializeAddon, 'serialize'>): string {
   const frame = serializer.serialize({ scrollback: 0 })
   const at = frame.indexOf(TO_ALTERNATE)
-  return at < 0 ? frame : frame.slice(at + TO_ALTERNATE.length)
+  return at < 0 ? frame : alternateRows(frame.slice(at + TO_ALTERNATE.length), screen)
 }
 
 /**

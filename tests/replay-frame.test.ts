@@ -45,6 +45,25 @@ function visible(screen: HeadlessTerminalType): string[] {
   return lines
 }
 
+describe('replay frame — a pane made narrower', () => {
+  // herdr draws on the alternate screen, whose rows keep the width they had: a shell opened on a phone
+  // after a desk read double-spaced, and what was typed next landed among the pieces.
+  for (const wraps of [true, false]) {
+    it(`keeps each row to its line, the cursor where it was, wrapping ${wraps ? 'on' : 'off'} after`, async () => {
+      const { screen, frame } = mirror(40, 6)
+      await write(screen, `\x1b[?1049h\x1b[?7${wraps ? 'h' : 'l'}\x1b[H`)
+      for (let i = 1; i <= 6; i++) await write(screen, `\x1b[${i};1Hrow ${i}`.padEnd(46, ' ') + '\x1b[0m')
+      await write(screen, '\x1b[6;4H')
+      screen.resize(20, 6)
+      const viewer = mirror(20, 6).screen
+      await write(viewer, frame())
+      expect(visible(viewer).map((row) => row.trimEnd())).toEqual(['row 1', 'row 2', 'row 3', 'row 4', 'row 5', 'row 6'])
+      expect([viewer.buffer.active.cursorX, viewer.buffer.active.cursorY]).toEqual([3, 5])
+      expect(viewer.modes.wraparoundMode).toBe(wraps)
+    })
+  }
+})
+
 describe('replay frame — fidelity', () => {
   it('carries colour and attributes that plain text threw away', async () => {
     const { screen, frame } = mirror()
