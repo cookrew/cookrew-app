@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'
 import { createOwnerDoor, OWNER_DOOR_SCHEME } from '../src/main/owner-door'
 import { createAdmittedDeviceStore } from '../src/main/admitted-devices'
+import { withSecretActivity, type SecretChange } from '../src/main/secret-activity'
+import { createSecretsStore, SECRET_NAME_RULE, SECRET_NEEDS_VALUE } from '../src/main/secrets-store'
 import { tempBase } from './support/idv2'
 
 const ROOT = 'the-root-pairing-token-abcdefgh'
@@ -173,5 +175,65 @@ describe('the terminals’ login', () => {
     const at = await listening(machine({ terminalRestart: async () => { restarts += 1; return session } } as Partial<MobileServerDeps>))
     expect((await fetch(`${at}/api/terminal-session/restart`, { method: 'POST' })).status).toBe(401)
     expect(restarts).toBe(0)
+  })
+})
+
+describe('the sealed slots', () => {
+  const world = () => {
+    const store = createSecretsStore({ baseDir: temp.base })
+    const told: SecretChange[] = []
+    const record = (change: SecretChange): void => void told.push(change)
+    const server = machine({
+      secrets: withSecretActivity(store, 'Phone', record),
+      secretsHere: withSecretActivity(store, 'This Mac', record)
+    } as Partial<MobileServerDeps>)
+    return { store, told, server }
+  }
+  const seal = (value: unknown): RequestInit => ({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value, served: true }) })
+
+  it('are one store behind every door, and a seal is told as made where it was made', async () => {
+    const { store, told, server } = world()
+    const at = await listening(server)
+    const byPhone = await fetch(`${at}/api/secrets/phone-key`, { ...seal('v1'), headers: { ...paired.headers, 'content-type': 'application/json' } })
+    expect(await byPhone.json()).toMatchObject({ name: 'phone-key', served: true })
+    const door = createOwnerDoor(server)
+    const byWindow = await door.handle(new Request(`${AT}/api/secrets/window-key`, seal('v2')))
+    expect(await byWindow.json()).toMatchObject({ name: 'window-key', served: true })
+    expect(told).toEqual([
+      { type: 'secret.sealed', name: 'phone-key', source: 'Phone' },
+      { type: 'secret.sealed', name: 'window-key', source: 'This Mac' }
+    ])
+    // The same list by either door, and never a value.
+    const listed = await (await fetch(`${at}/api/secrets`, paired)).json()
+    expect(await (await door.handle(new Request(`${AT}/api/secrets`))).json()).toEqual(listed)
+    expect(listed.map((row: { name: string }) => row.name).sort()).toEqual(['phone-key', 'window-key'])
+    expect(JSON.stringify(listed)).not.toContain('v1')
+    expect(store.read('window-key')?.value).toBe('v2')
+  })
+
+  it('refuse in the store’s own words, whichever door asked', async () => {
+    const { server, told } = world()
+    const at = await listening(server)
+    const door = createOwnerDoor(server)
+    for (const ask of [
+      (path: string, init: RequestInit) => fetch(`${at}${path}`, { ...init, headers: { ...paired.headers, 'content-type': 'application/json' } }),
+      (path: string, init: RequestInit) => door.handle(new Request(`${AT}${path}`, init))
+    ]) {
+      const badName = await ask('/api/secrets/Not%20A%20Name', seal('v'))
+      expect(badName.status).toBe(400)
+      expect(await badName.json()).toEqual({ error: SECRET_NAME_RULE })
+      const noValue = await ask('/api/secrets/a-key', seal(''))
+      expect(noValue.status).toBe(400)
+      expect(await noValue.json()).toEqual({ error: SECRET_NEEDS_VALUE })
+    }
+    expect(told).toEqual([])
+  })
+
+  it('are the owner’s: no token seals nothing and lists nothing', async () => {
+    const { server, told } = world()
+    const at = await listening(server)
+    expect((await fetch(`${at}/api/secrets/a-key`, seal('v'))).status).toBe(401)
+    expect((await fetch(`${at}/api/secrets`)).status).toBe(401)
+    expect(told).toEqual([])
   })
 })

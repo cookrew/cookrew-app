@@ -122,13 +122,6 @@ func (o *Owner) ForkTerminal(ctx context.Context, id string, index *int) error {
 	_, err := o.invoke(ctx, "terminal:fork", id, index)
 	return err
 }
-func (o *Owner) SecretList(ctx context.Context) ([]SecretListing, error) {
-	return ownerResult[[]SecretListing](ctx, o, "secret:list")
-}
-func (o *Owner) SecretPut(ctx context.Context, name, value string, served bool) (SecretListing, error) {
-	return ownerResult[SecretListing](ctx, o, "secret:put", name, value, served)
-}
-
 func terminalPath(id, rest string) string { return "/api/terminal/" + url.PathEscape(id) + rest }
 
 func (r *Remote) TerminalTuning(ctx context.Context, id string) (json.RawMessage, error) {

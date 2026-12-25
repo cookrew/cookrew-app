@@ -310,6 +310,7 @@ export interface MobileServerDeps {
   listPins?: (terminalId: string) => readonly VersionPinRecord[]
   /** The sealed slots — passed straight through; names only ever leave. */
   secrets?: MobileApiDeps['secrets']
+  secretsHere?: MobileApiDeps['secretsHere']
   /** The Mac's WebRTC end (rtc-peer.ts) — passed straight through. */
   rtc?: MobileApiDeps['rtc']
   /** The browser card's socket over plain HTTP (socket-bridge.ts) — passed straight through. */

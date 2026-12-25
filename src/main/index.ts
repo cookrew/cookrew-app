@@ -1042,6 +1042,9 @@ const recordSecretChange = (change: SecretChange): void => {
   noticeSecret(change.type, change.source, change.name)
 }
 
+/** The sealed slots as the owner's own window writes them: a change there is told as made at this Mac. */
+const desktopSecrets = withSecretActivity(secrets, 'This Mac', recordSecretChange)
+
 const auditSecret = (event: SecretAudit): void => {
   const hit = store.nodeAcrossWorkspaces(event.terminalId)
   const home = store.workspaceOfNode(event.terminalId)
@@ -10963,6 +10966,7 @@ app.whenReady().then(async () => {
     listPins: (terminalId) => pinsFor(terminalId),
     // The sealed slots, for the phone's note editor: names out, values in.
     secrets: withSecretActivity(secrets, 'Phone', recordSecretChange),
+    secretsHere: desktopSecrets,
     // The direct link over WebRTC (rtc-peer.ts), answered on the published addresses.
     rtc: rtcHost,
     // The browser card's socket over plain HTTP, for a phone on the relay.
@@ -12030,7 +12034,6 @@ function registerIpc(handlers: RestoreHandlers): void {
   // Lanes: worktree per agent, landing as a product action (lanes.ts).
   // The sealed slots (R4): the zoom editor's SEAL button and its listing.
   // The value crosses IPC once, into the store, and is never sent back.
-  const desktopSecrets = withSecretActivity(secrets, 'This Mac', recordSecretChange)
   ipcMain.handle('secret:put', (_e, name: string, value: string, served?: boolean) =>
     desktopSecrets.put(name, value, { served: served === true })
   )

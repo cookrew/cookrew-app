@@ -114,7 +114,7 @@ import { HEAR_MAX_BYTES, type Heard } from "./hear-file";
 import type { RtcBind } from "../shared/rtc-bind";
 import { SpeakError, type LocalVoice } from "./local-voice";
 import type { EventEmitter } from "node:events";
-import type { SecretsStore } from "./secrets-store";
+import { SECRET_NAME_RULE, SECRET_NEEDS_VALUE, type SecretsStore } from "./secrets-store";
 import { isSecretName } from "../shared/secret-slot";
 import { RELAY_MARKER, isLoopbackPeer } from "./relay-base";
 import { fromOwnerDoor } from "./owner-door";
@@ -376,6 +376,11 @@ export interface MobileApiDeps {
    * from the note slot. Nothing on this API ever answers a value.
    */
   secrets?: SecretsStore;
+  /**
+   * The same store as the owner's own window writes it (owner-door.ts): a seal or a delete
+   * made there is told as made at this Mac, as its channel told it.
+   */
+  secretsHere?: SecretsStore;
   /**
    * The Mac's WebRTC end (rtc-peer.ts): answers a phone's offer with
    * candidates on this Mac's published addresses. Owner token only — the
@@ -1409,7 +1414,9 @@ export async function handleMobileApi(
     return true;
   }
   const secretMatch = p.match(/^\/api\/secrets(?:\/([^/]+))?$/);
-  if (secretMatch && deps.secrets) {
+  // One store behind every door; what differs is who a seal or a delete is told as made by.
+  const secrets = ownerWindow && deps.secretsHere ? deps.secretsHere : deps.secrets;
+  if (secretMatch && secrets) {
     // No pairing token configured means no owner to answer to: refused, not open.
     if (!deps.pairingToken) {
       respondJson(response, 403, { error: "secrets need a paired companion" });
@@ -1427,11 +1434,11 @@ export async function handleMobileApi(
       return true;
     }
     if (method === "GET" && name === null) {
-      respondJson(response, 200, deps.secrets.list());
+      respondJson(response, 200, secrets.list());
       return true;
     }
     if (name !== null && !isSecretName(name)) {
-      respondJson(response, 400, { error: "not a secret name" });
+      respondJson(response, 400, { error: SECRET_NAME_RULE });
       return true;
     }
     if (method === "PUT" && name !== null) {
@@ -1444,14 +1451,14 @@ export async function handleMobileApi(
       }
       const body = await readJson<{ value?: unknown; served?: unknown }>(request);
       if (typeof body.value !== "string" || body.value.length === 0) {
-        respondJson(response, 400, { error: "value is required" });
+        respondJson(response, 400, { error: SECRET_NEEDS_VALUE });
         return true;
       }
-      respondJson(response, 200, deps.secrets.put(name, body.value, { served: body.served === true }));
+      respondJson(response, 200, secrets.put(name, body.value, { served: body.served === true }));
       return true;
     }
     if (method === "DELETE" && name !== null) {
-      respondJson(response, 200, { removed: deps.secrets.remove(name) });
+      respondJson(response, 200, { removed: secrets.remove(name) });
       return true;
     }
   }

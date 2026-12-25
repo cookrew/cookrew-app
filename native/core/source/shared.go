@@ -38,6 +38,7 @@ type Shared interface {
 	RoleBook
 	Roles
 	Roster
+	Secrets
 	Serve
 	SkinPicker
 	Stopping

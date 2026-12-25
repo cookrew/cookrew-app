@@ -65,7 +65,7 @@ var ledgerBoth = map[string][]string{
 	},
 	bothDrift: {
 		"AccountStatus", "ListTurns", "ReadImage", "RouteState",
-		"SecretList", "SecretPut", "StreamBlocks", "StreamIndex",
+		"StreamBlocks", "StreamIndex",
 		"StreamOpen", "StreamOpenWithWindow", "TurnHistory", "Workspace",
 	},
 	bothFocus: {},

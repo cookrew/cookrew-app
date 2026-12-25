@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -750,6 +751,45 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		wantVoice, errA := viaChannel[bool](t, ctx, owner, "speak:available")
 		gotVoice, errB := owner.SpeakAvailable(ctx)
 		same("whether the machine has a voice", wantVoice, gotVoice, errA, errB)
+	}
+	// The sealed slots: their list, the store's own refusals, and a seal told as made at this
+	// machine by either road (where this machine has no keychain, both are refused in one sentence).
+	{
+		want, errA := viaChannel[[]source.SecretListing](t, ctx, owner, "secret:list")
+		got, errB := owner.SecretList(ctx)
+		same("the sealed slots", want, got, errA, errB)
+		_, errA = viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "Not A Name", "v", false)
+		_, errB = owner.SecretPut(ctx, "Not A Name", "v", false)
+		same("a seal under a name that is none", nil, nil, errA, errB)
+		_, errA = viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "door-key", "", false)
+		_, errB = owner.SecretPut(ctx, "door-key", "", false)
+		same("a seal with no value", nil, nil, errA, errB)
+		byChannel, errA := viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "door-key-channel", "value", true)
+		byDoor, errB := owner.SecretPut(ctx, "door-key-door", "value", true)
+		if (errA == nil) != (errB == nil) {
+			t.Errorf("a seal: the channel said %v, the door %v", errA, errB)
+		}
+		if errA == nil && errB == nil {
+			if byChannel.Name != "door-key-channel" || byDoor.Name != "door-key-door" || byChannel.Served != byDoor.Served {
+				t.Errorf("a seal: the channel answered %+v, the door %+v", byChannel, byDoor)
+			}
+			rows, err := owner.QueryEvents(ctx, map[string]any{"type": "secret.sealed", "limit": 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			by := map[string]string{}
+			for _, row := range rows {
+				var e struct{ EntityName, Details string }
+				_ = json.Unmarshal(row, &e)
+				by[e.Details] = e.EntityName
+			}
+			if by["door-key-channel"] == "" || by["door-key-channel"] != by["door-key-door"] {
+				t.Errorf("a seal is told as made by %q through the channel and by %q through the door", by["door-key-channel"], by["door-key-door"])
+			}
+			t.Logf("a seal by either road is told as made by %q", by["door-key-door"])
+		} else {
+			same("a seal where there is no keychain", nil, nil, errA, errors.New(strings.Replace(errWords(errB), "door-key-door", "door-key-channel", 1)))
+		}
 	}
 	// The event log, asked as the bar and the Activity panel ask it.
 	{
