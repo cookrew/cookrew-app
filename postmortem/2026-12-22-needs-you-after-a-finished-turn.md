@@ -43,7 +43,7 @@ card was right again at once, the notification had gone out.
 | --- | --- | --- |
 | `9f98d0f2d` | `blocked` is ignored when the session file has closed the turn and the screen shows no work, menu or question (`blockedIsStale`, `src/main/turn-tracker.ts`) | 0.8.255 |
 | `26f6e73f7` | a line of the closing reply on file is no question; "No" ends at the word; a wait ends when the file closes the turn and nothing else asks | after 0.8.296 |
-| (this commit) | a turn the screen shows as finished waits up to 8 s for the file to close it before its last lines, or `blocked`, count as a question (`closingOnFile`) | after 0.8.313 |
+| `6cde9dfad` | a turn the screen shows as finished waits up to 8 s for the file to close it before its last lines, or `blocked`, count as a question (`closingOnFile`) | after 0.8.313 |
 
 ## What holds it now
 
