@@ -284,7 +284,7 @@ import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from '
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { AgentNotices, noticeSent } from './agent-notice'
-import { reportText } from './ask-report'
+import { reportMissed, reportText } from './ask-report'
 import { takeUpAsks } from './ask-takeup'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
@@ -5775,17 +5775,20 @@ function reportSleepSweep(
 }
 
 /** One multiplexer listing per sweep — the same price as the liveness sweep. */
-function sleepSweep(): void {
+async function sleepSweep(): Promise<void> {
   if (IDLE_SLEEP_MS <= 0) return
   void readMachinePressure()
   try {
     const windowMs = sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
     const mux = multiplexer()
     if (!mux?.available()) return
-    const sessions = new Set(mux.listSessions())
+    const inView = mux.sessionsInViewAsync
+      ? await mux.sessionsInViewAsync()
+      : { sessions: mux.listSessions(), focused: mux.focusedSessions?.() ?? [] }
+    const sessions = new Set(inView.sessions)
     // A pane focused in herdr itself (the owner's own client, Alma on the
     // phone) has a person at it that Cookrew's viewer count cannot see.
-    const focused = new Set(mux.focusedSessions?.() ?? [])
+    const focused = new Set(inView.focused)
     const running = store.terminalsAcross().filter((n) => sessions.has(sessionNameFor(n.id)))
     const facts = running.map((n) => ({
       id: n.id,
@@ -5855,7 +5858,7 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
     confirmingSleep = false
   }
 }
-const sleepSweepTimer = setInterval(sleepSweep, 60_000)
+const sleepSweepTimer = setInterval(() => void sleepSweep(), 60_000)
 sleepSweepTimer.unref()
 
 /**
@@ -5911,7 +5914,7 @@ function putAgentToSleep(id: string, quietMs: number): void {
   sessionSync.unwatch(id)
   herdrPhases.forget(id, true)
   turns.untrack(id)
-  ptys.kill(id)
+  ptys.killSoon(id)
   agents.deactivate(id)
   idleSleep.markAsleep(id)
   const minutes = Math.round(quietMs / 60_000)
@@ -6296,9 +6299,10 @@ const DISPATCH_CAPTURE_LINES = 2000
  */
 const agentNotices = new AgentNotices({
   exists: (id) => store.nodeAcrossWorkspaces(id)?.node.kind === 'terminal',
-  atRest: (id) => {
+  restOf: (id) => {
     const phase = turns.phaseOf(id) ?? noteActivity.get(id)?.phase
-    return phase !== 'thinking' && phase !== 'waiting' && !dispatchService.hasOpenDispatch(id)
+    if (phase === 'waiting') return 'asking'
+    return phase === 'thinking' || dispatchService.hasOpenDispatch(id) ? 'working' : 'rest'
   },
   send: async (id, text) => {
     const { status, body } = await dispatchService.dispatch(id, { text: signPrompt('Cookrew', text) })
@@ -6324,13 +6328,20 @@ const reportKey = (dispatchId: string): string => `ask:${dispatchId}`
 /** `ask --report`: its asker is told how it ended, once. The row keeps the debt until it was. */
 function askEnded(record: DispatchRecord): void {
   if (record.origin === undefined) return
+  const origin = record.origin
   const told = (): void => dispatchService.reportTold(record.id)
+  const name = store.nodeAcrossWorkspaces(record.agentId)?.node.name ?? record.agentName
   agentNotices.post({
-    to: record.origin,
+    to: origin,
     key: reportKey(record.id),
-    text: reportText(record, store.nodeAcrossWorkspaces(record.agentId)?.node.name ?? record.agentName),
+    text: reportText(record, name),
     delivered: told,
-    undelivered: told
+    undelivered: (why) => {
+      told()
+      // An asker that was removed wants nothing more; any other's report is the person's now.
+      const asker = store.nodeAcrossWorkspaces(origin)?.node.name
+      if (why !== 'gone' && asker !== undefined) showNotification(reportMissed(record, name, asker))
+    }
   })
 }
 

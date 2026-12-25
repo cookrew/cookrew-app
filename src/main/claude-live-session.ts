@@ -88,10 +88,24 @@ function defaultFs(): LiveSessionFs {
  * one means "cannot tell", and the caller must then behave exactly as it did
  * before this check existed rather than fail a recovery over a bad read.
  */
-export function liveSessionHolders(
-  sessionsDir: string = defaultSessionsDir(),
-  fs: LiveSessionFs = defaultFs()
-): SessionHolder[] {
+export function liveSessionHolders(sessionsDir?: string, fs?: LiveSessionFs): SessionHolder[] {
+  if (sessionsDir !== undefined || fs !== undefined) return readHolders(sessionsDir ?? defaultSessionsDir(), fs ?? defaultFs())
+  // One read for one stretch of code: the idle sweep asks this once per running
+  // card, the same few dozen files sixty times over. Nothing can have changed
+  // for a caller that has not let go of the thread since; the next turn of the
+  // loop reads again.
+  if (burst === null) {
+    burst = readHolders(defaultSessionsDir(), defaultFs())
+    setImmediate(() => {
+      burst = null
+    })
+  }
+  return [...burst]
+}
+
+let burst: readonly SessionHolder[] | null = null
+
+function readHolders(sessionsDir: string, fs: LiveSessionFs): SessionHolder[] {
   let names: string[]
   try {
     names = fs.list(sessionsDir)

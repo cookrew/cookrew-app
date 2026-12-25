@@ -558,6 +558,10 @@ export function sleepSync(ms: number): void {
 const POLL_MIN_MS = 10
 const POLL_MAX_MS = 100
 
+/** The session names among these panes: an unlabelled pane is not Cookrew's. */
+const labelsOf = (panes: readonly HerdrPane[]): string[] =>
+  panes.map((pane) => pane.label).filter((label): label is string => typeof label === 'string' && label.length > 0)
+
 export interface HerdrHostOptions {
   /**
    * Cookrew's herdr SESSION name — the isolation boundary, and tmux's
@@ -793,8 +797,11 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * dispatch service uses this to interrupt (never fail) its open records.
    */
   startSupervisor(intervalMs = 15_000, onDeath?: (why: string) => void): NodeJS.Timeout {
-    const timer = setInterval(() => {
-      if (this.serverRunning()) return
+    let checking = false
+    const check = async (): Promise<void> => {
+      if (await this.answersAsync()) return
+      // One failed read is not a death (a loaded Mac cuts a child at 3 s): asked again, waiting for it.
+      if (this.opsClosed || this.serverRunning()) return
       this.serverUp = false
       try {
         onDeath?.('herdr server died')
@@ -807,6 +814,13 @@ export class HerdrHostMultiplexer implements Multiplexer {
       } catch (error) {
         console.error('herdr server died and could not be restarted:', error)
       }
+    }
+    const timer = setInterval(() => {
+      if (checking) return
+      checking = true
+      void check().finally(() => {
+        checking = false
+      })
     }, intervalMs)
     timer.unref?.()
     return timer
@@ -869,6 +883,16 @@ export class HerdrHostMultiplexer implements Multiplexer {
    */
   private serverRunning(): boolean {
     return this.runner.probe('herdr', ['pane', 'list'])
+  }
+
+  /** serverRunning off the main thread: what a timer asks of a server that is nearly always up. */
+  private async answersAsync(): Promise<boolean> {
+    try {
+      await this.runAsync(['pane', 'list'], 3000)
+      return true
+    } catch {
+      return false
+    }
   }
 
   available(): boolean {
@@ -966,7 +990,20 @@ export class HerdrHostMultiplexer implements Multiplexer {
 
   /** Every Cookrew pane, stable across a synchronous workspace attach burst. */
   private panes(): HerdrPane[] {
-    return this.attachSnapshot ?? this.readPanes()
+    return this.open(this.attachSnapshot ?? this.readPanes())
+  }
+
+  /**
+   * Panes closeSessionSoon has told herdr to close and herdr has not finished
+   * with. To every question about what may be attached to, they are gone: an
+   * agent woken in that moment gets a pane of its own instead of the one that
+   * is about to end under it. Whoever must know a pane is DEAD asks the server
+   * (sessionPresence, liveSessions), which does not look here.
+   */
+  private readonly closingPanes = new Set<string>()
+
+  private open(panes: HerdrPane[]): HerdrPane[] {
+    return this.closingPanes.size === 0 ? panes : panes.filter((pane) => !this.closingPanes.has(pane.pane_id))
   }
 
   /**
@@ -1074,7 +1111,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     if (!this.admissionCache || Date.now() - this.admissionCache.at > ADMISSION_FRESH_MS) {
       this.refreshAdmissionCacheSoon()
     }
-    return this.admissionCache?.panes.some((pane) => pane.label === name) ?? false
+    return this.open(this.admissionCache?.panes ?? []).some((pane) => pane.label === name)
   }
 
   /**
@@ -1099,12 +1136,12 @@ export class HerdrHostMultiplexer implements Multiplexer {
    */
   private paneFromInventory(name: string): HerdrPane | null {
     if (this.attachSnapshot) {
-      return this.attachSnapshot.find((pane) => pane.label === name) ?? null
+      return this.open(this.attachSnapshot).find((pane) => pane.label === name) ?? null
     }
     if (!this.admissionCache || Date.now() - this.admissionCache.at > ADMISSION_FRESH_MS) {
       this.refreshAdmissionCacheSoon()
     }
-    return this.admissionCache?.panes.find((pane) => pane.label === name) ?? null
+    return this.open(this.admissionCache?.panes ?? []).find((pane) => pane.label === name) ?? null
   }
 
   /**
@@ -1193,6 +1230,31 @@ export class HerdrHostMultiplexer implements Multiplexer {
   }
 
   /**
+   * killSession for a caller that does not wait for the end: herdr answers a
+   * close only once the pane's processes have gone, 235-410 ms for a Claude,
+   * and killSession holds the main thread for all of it. The pane is found
+   * first, from a fresh listing, and is out of every listing here from this
+   * call on (closingPanes).
+   */
+  closeSessionSoon(name: string): void {
+    const pane = this.paneFor(name)
+    if (!pane) return
+    const id = pane.pane_id
+    this.closingPanes.add(id)
+    const close = (): Promise<string> => this.runAsync(['pane', 'close', id], 5000)
+    void close()
+      .catch(close)
+      .catch((error) => console.error(`herdr could not close the pane of '${name}':`, error))
+      .finally(() => {
+        // A listing read before the end still holds it.
+        if (this.admissionCache) {
+          this.admissionCache = { ...this.admissionCache, panes: this.open(this.admissionCache.panes) }
+        }
+        this.closingPanes.delete(id)
+      })
+  }
+
+  /**
    * The same listing on the async runner — the board probe's tick read
    * (perf/tempo, 2026-09-06). listSessions() above forks `pane list` inline,
    * which on a 3 s timer was the one periodic synchronous child left on
@@ -1207,9 +1269,17 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * are its own.
    */
   async listSessionsAsync(): Promise<string[]> {
-    const labels = (panes: readonly HerdrPane[]): string[] =>
-      panes.map((pane) => pane.label).filter((label): label is string => typeof label === 'string' && label.length > 0)
-    if (this.attachSnapshot) return labels(this.attachSnapshot)
+    return labelsOf(await this.panesAsync())
+  }
+
+  /** listSessions and focusedSessions from ONE listing, off the main thread: the idle sweep's question. */
+  async sessionsInViewAsync(): Promise<{ sessions: string[]; focused: string[] }> {
+    const panes = await this.panesAsync()
+    return { sessions: labelsOf(panes), focused: labelsOf(panes.filter((pane) => pane.focused === true)) }
+  }
+
+  private async panesAsync(): Promise<HerdrPane[]> {
+    if (this.attachSnapshot) return this.open(this.attachSnapshot)
     const startedAt = Date.now()
     let panes: HerdrPane[] | null
     try {
@@ -1226,7 +1296,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
     // second one.
     if (panes === null) throw new Error('herdr pane list failed or malformed')
     this.publishInventory(startedAt, panes)
-    return labels(panes)
+    return this.open(panes)
   }
 
   /**

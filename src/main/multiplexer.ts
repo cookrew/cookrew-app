@@ -240,7 +240,14 @@ export interface Multiplexer {
    * focused pane). Optional: absent = the backend cannot say.
    */
   focusedSessions?(): string[]
+  /** listSessions and focusedSessions together, off the main thread. Rejects when the backend could not be read. */
+  sessionsInViewAsync?(): Promise<{ sessions: string[]; focused: string[] }>
   killSession(name: string): void
+  /**
+   * End a session without waiting for its process to go. From the call on, no
+   * listing here offers it for attaching. Optional: absent = killSession.
+   */
+  closeSessionSoon?(name: string): void
 
   /**
    * Make sure the session exists and is running the agent, BEFORE attaching.

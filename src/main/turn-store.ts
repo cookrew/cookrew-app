@@ -37,7 +37,7 @@
 // file's size/mtime/inode has moved. A stat is microseconds; a wrong answer
 // about an agent's history is the thing this whole phase exists to remove.
 
-import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, promises as fsp, readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
@@ -100,6 +100,19 @@ export interface TurnStoreOptions {
   recheckMs?: number
 }
 
+/** Agents whose files are looked at together by the background recheck: a few dozen stats, then the loop's turn. */
+const RECHECK_AT_ONCE = 16
+
+/** A file's stamp off the main thread, in stampOf's own words. */
+const stampAsync = async (file: string): Promise<string> => {
+  try {
+    const stat = await fsp.stat(file)
+    return `${stat.size}:${stat.mtimeMs}:${stat.ino}`
+  } catch {
+    return 'absent'
+  }
+}
+
 /** A parsed ledger plus the stat it was taken at. */
 interface CachedLedger {
   records: TurnRecord[]
@@ -125,6 +138,9 @@ export class TurnStore {
   private walked: { answer: Map<string, TurnRecord[]>; writes: number; at: number } | null = null
 
   private readonly recheckMs: number
+  private rechecking = false
+  /** The pre-JSONL files' stamps as the last recheck saw them: they have no entry in `all`. */
+  private legacyStamps = new Map<string, string>()
 
   /**
    * The ledger file as it stood when this store last read it —
@@ -386,7 +402,9 @@ export class TurnStore {
    * millisecond" was measured on an idle disk cache; on the owner's Mac the walk
    * is 4.7 ms, and the fleet feed asks for it several times a second for as long
    * as a phone or another desktop watches. A call re-reads the agents this
-   * process wrote since the last one, and every file each recheckMs.
+   * process wrote since the last one. Every recheckMs all the files are looked
+   * at, BEHIND the answer (recheck): 0.3-0.6 s of main thread when the Mac was
+   * busy and those thousand stats were cold. What it finds is in the next answer.
    *
    * READ ONLY: callers share the answer. The SAME Map comes back while nothing
    * moved, a new one when something did, so a caller may compare by identity.
@@ -394,17 +412,54 @@ export class TurnStore {
   loadAll(): Map<string, TurnRecord[]> {
     const held = this.walked
     const now = performance.now()
-    if (held !== null && this.recheckMs > 0 && now - held.at < this.recheckMs) {
+    if (held !== null && this.recheckMs > 0) {
+      const due = now - held.at >= this.recheckMs
+      if (due) void this.recheck()
+      const at = due ? now : held.at
       const seen = ledgerWrites()
-      if (seen === held.writes) return held.answer
+      if (seen === held.writes) {
+        this.walked = { ...held, at }
+        return held.answer
+      }
       const answer = this.withRewritten(held.answer, ledgersWrittenSince(held.writes))
-      this.walked = { answer, writes: seen, at: held.at }
+      this.walked = { answer, writes: seen, at }
       return answer
     }
     const seen = ledgerWrites()
     const answer = this.walkAll()
     this.walked = { answer, writes: seen, at: now }
     return answer
+  }
+
+  /** Look at every ledger off the main thread and name the agents whose files moved (ledger-writes.ts). Never throws. */
+  private async recheck(): Promise<void> {
+    if (this.rechecking) return
+    this.rechecking = true
+    try {
+      const names = await fsp.readdir(this.dir)
+      const lines = names.flatMap((name) => (name.endsWith('.jsonl') ? [name.slice(0, name.lastIndexOf('.'))] : []))
+      const present = new Set(lines)
+      for (const id of this.all.keys()) if (!present.has(id)) noteLedgerWrite(id)
+      await this.inTurns(lines, async (id) => {
+        const files = [this.fileFor(id), ...this.annotations.filesOf(this.safeId(id))]
+        const stamp = (await Promise.all(files.map(stampAsync))).join('|')
+        if (this.all.get(id)?.stamp !== stamp) noteLedgerWrite(id)
+      })
+      const legacy = names.flatMap((name) => (name.endsWith('.json') ? [name.slice(0, name.lastIndexOf('.'))] : []))
+      await this.inTurns(legacy.filter((id) => !present.has(id)), async (id) => {
+        const stamp = await stampAsync(this.legacyFileFor(id))
+        if (this.legacyStamps.get(id) !== stamp) noteLedgerWrite(id)
+        this.legacyStamps.set(id, stamp)
+      })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to recheck the turn ledger:', error)
+    } finally {
+      this.rechecking = false
+    }
+  }
+
+  private async inTurns(ids: readonly string[], look: (id: string) => Promise<void>): Promise<void> {
+    for (let i = 0; i < ids.length; i += RECHECK_AT_ONCE) await Promise.all(ids.slice(i, i + RECHECK_AT_ONCE).map(look))
   }
 
   /** The held answer with these agents read again; the same Map when none of them moved. */

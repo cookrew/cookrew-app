@@ -1362,6 +1362,8 @@ export class TurnTracker extends EventEmitter {
     if (tail?.final === true && tail.seenAt === undefined && this.owedRest.delete(terminalId)) this.settleRest(terminalId, tail)
     const t = this.tracked.get(terminalId)
     if (t && tail !== undefined) this.takeFiledWords(t, tail)
+    // A wait read off the reply before its record landed: the file ended the turn, so it goes on to its end.
+    if (t?.phase === 'waiting' && this.blockedIsStale(t)) this.leaveWait(t)
     if (t) this.push(t)
     this.ensureBackfillPump()
   }
@@ -2493,7 +2495,8 @@ export class TurnTracker extends EventEmitter {
    * back NEEDS YOU the second the turn ended, and the owner's next message was then taken as a
    * menu answer). herdr's detector stands down while the hooks hold the pane, so at the turn's
    * release it can fall back on the question it last saw. A question still open never leaves a
-   * final record: its turn has no closing reply on file.
+   * final record: its turn has no closing reply on file. The closing reply's own lines are no
+   * question either.
    */
   private blockedIsStale(t: TrackedTerminal): boolean {
     const id = t.session.terminalId
@@ -2501,7 +2504,7 @@ export class TurnTracker extends EventEmitter {
     const tail = this.histories.get(id)?.at(-1)
     if (tail === undefined || tail.final !== true || tail.endedAt < t.turnStartedAt) return false
     const screen = t.session.viewportText()
-    return !detectLiveWork(screen) && !menuHeldOnScreen(screen) && !detectAttention(cleanTurnLines(screen))
+    return !detectLiveWork(screen) && !menuHeldOnScreen(screen) && !detectAttention(cleanTurnLines(screen), tail.reply)
   }
 
   /**
@@ -3816,7 +3819,7 @@ export class TurnTracker extends EventEmitter {
     const lines = cleanTurnLines(delta).filter((l) => !this.isPromptEcho(l, t.prompt))
     // The host took the words and has not begun them: quiet is the queue, not the reply.
     if (this.hostQueuedPrompt(t)) return
-    if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines) || menuHeldOnScreen(t.session.viewportText())) {
+    if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines, closed?.reply) || menuHeldOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.
       this.raiseWait(t)

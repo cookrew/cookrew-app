@@ -1720,6 +1720,20 @@ export class PtyManager {
     this.ownership.release(terminalId)
   }
 
+  /**
+   * kill() for an agent put to sleep (index.ts · putAgentToSleep): the pane
+   * ends beside the main thread where the backend can do that. Only for a
+   * session the backend holds; anything else is closed as kill() closes it.
+   */
+  killSoon(terminalId: string): void {
+    const session = this.sessions.get(terminalId)
+    if (!activeMux?.closeSessionSoon || (session && !session.usesTmux)) return this.kill(terminalId)
+    activeMux.closeSessionSoon(sessionNameFor(terminalId))
+    session?.dispose()
+    this.sessions.delete(terminalId)
+    this.ownership.release(terminalId)
+  }
+
   private closeNow(terminalId: string): void {
     const session = this.sessions.get(terminalId)
     if (session) {

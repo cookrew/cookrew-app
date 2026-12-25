@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentNotices, NOTICES_PER_HOUR, NOTICE_GATHER_MS, NOTICE_RETRY_MS, NOTICE_TRIES, noticeSent, type NoticeSent } from '../src/main/agent-notice'
-import { REPORT_REPLY_MAX, lineOf, reportText } from '../src/main/ask-report'
+import { AgentNotices, NOTICES_PER_HOUR, NOTICE_ASKING_MS, NOTICE_GATHER_MS, NOTICE_HOLD_MS, NOTICE_RETRY_MS, NOTICE_TRIES, noticeSent, type NoticeRest, type NoticeSent } from '../src/main/agent-notice'
+import { REPORT_REPLY_MAX, lineOf, reportMissed, reportText } from '../src/main/ask-report'
 import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
 import { cmdTell } from '../src/main/socket-server'
 
@@ -37,19 +37,19 @@ describe('what an asker is told', () => {
 
 describe('a message from Cookrew to an agent', () => {
   let sent: string[]
-  let rest: boolean
+  let rest: NoticeRest
   let there: boolean
   let answer: NoticeSent
   let notices: AgentNotices
   beforeEach(() => {
     vi.useFakeTimers()
     sent = []
-    rest = true
+    rest = 'rest'
     there = true
     answer = 'sent'
     notices = new AgentNotices({
       exists: () => there,
-      atRest: () => rest,
+      restOf: () => rest,
       send: async (_id, text) => {
         if (answer === 'sent') sent.push(text)
         return answer
@@ -73,13 +73,13 @@ describe('a message from Cookrew to an agent', () => {
   })
 
   it('waits for the end of a turn, and forgets what the agent found out meanwhile', async () => {
-    rest = false
+    rest = 'working'
     notices.post({ to: 'a', key: '1', text: 'one' })
     notices.post({ to: 'a', key: '2', text: 'two' })
     await pass(10 * 60_000)
     expect(sent).toEqual([])
     notices.withdraw('a', '1')
-    rest = true
+    rest = 'rest'
     await pass(NOTICE_RETRY_MS)
     expect(sent).toEqual(['two'])
   })
@@ -108,8 +108,56 @@ describe('a message from Cookrew to an agent', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  // 2026-12-25: a reply read as a menu held a message for ever, and nobody was told.
+  it('gives up behind a question after half an hour, and tells the sender', async () => {
+    const undelivered = vi.fn()
+    rest = 'asking'
+    notices.post({ to: 'a', key: '1', text: 'one', undelivered })
+    await pass(NOTICE_ASKING_MS)
+    expect(undelivered).not.toHaveBeenCalled()
+    await pass(NOTICE_GATHER_MS + NOTICE_RETRY_MS)
+    expect(undelivered.mock.calls).toEqual([['held']])
+    expect(vi.getTimerCount()).toBe(0)
+    rest = 'rest'
+    await pass(NOTICE_HOLD_MS)
+    expect(sent).toEqual([])
+  })
+
+  it('waits through a turn of hours with questions in it, and has an end there too', async () => {
+    const undelivered = vi.fn()
+    rest = 'working'
+    notices.post({ to: 'a', key: '1', text: 'one', undelivered })
+    for (let hour = 0; hour < 5; hour++) {
+      rest = 'asking'
+      await pass(NOTICE_ASKING_MS / 2)
+      rest = 'working'
+      await pass(60 * 60_000 - NOTICE_ASKING_MS / 2)
+    }
+    expect(undelivered).not.toHaveBeenCalled()
+    notices.post({ to: 'a', key: '2', text: 'two', undelivered })
+    await pass(60 * 60_000 + NOTICE_RETRY_MS)
+    expect(undelivered.mock.calls).toEqual([['held']])
+    // What came later has its own clock, and goes when the turn ends.
+    rest = 'rest'
+    await pass(NOTICE_RETRY_MS)
+    expect(sent).toEqual(['two'])
+  })
+
+  it('does not wait for ever on words the person left in the box', async () => {
+    const undelivered = vi.fn()
+    answer = 'later'
+    notices.post({ to: 'a', key: '1', text: 'one', undelivered })
+    await pass(NOTICE_HOLD_MS + NOTICE_RETRY_MS)
+    expect(undelivered.mock.calls).toEqual([['held']])
+  })
+
+  it('says to the person what its asker was not told', () => {
+    expect(reportMissed(record({ line: 'L7' }), 'Remy', 'Atlas')).toBe('Atlas could not be told that Remy (L7) has answered')
+    expect(reportMissed(record({ state: 'interrupted' }), 'Remy', 'Atlas')).toContain('how is unknown')
+  })
+
   it('holds everything until the panes are back after a start, then sends it', async () => {
-    const early = new AgentNotices({ exists: () => true, atRest: () => true, send: async (_id, text) => (sent.push(text), 'sent'), setTimer: (fn, ms) => setTimeout(fn, ms), now: () => Date.now() })
+    const early = new AgentNotices({ exists: () => true, restOf: () => 'rest', send: async (_id, text) => (sent.push(text), 'sent'), setTimer: (fn, ms) => setTimeout(fn, ms), now: () => Date.now() })
     early.post({ to: 'a', key: '1', text: 'one' })
     await pass(5 * 60_000)
     expect(sent).toEqual([])
