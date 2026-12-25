@@ -97,9 +97,11 @@ export interface LoopHealthDeps {
  * verbatim as a key in an HTTP body, so it must never be a workspace or
  * terminal id. `shell:` names are the synchronous child processes the
  * multiplexers fork (multiplexer.ts shellLabel) — the binary and two command
- * words, never an id or a path.
+ * words, never an id or a path. `socket:` and `child:` names are what was
+ * asked beside the main thread (multiplexer.ts answeredBy), in the same
+ * words: their time is how long the answer took, not a thread held.
  */
-export type LoopName = 'boardProbe' | 'sessionDrain' | `shell:${string}`
+export type LoopName = 'boardProbe' | 'sessionDrain' | `shell:${string}` | `socket:${string}` | `child:${string}`
 
 /** A read is memoised this long: the route must not perturb what it measures. */
 export const SNAPSHOT_MEMO_MS = 1000

@@ -76,6 +76,24 @@ describe('the checkpoint anchor keeps the exact reading', () => {
     expect(cached).not.toMatch(/this\.paneStateCache = this\.paneScrollState\(\)/)
   })
 
+  it('the anchor asked beside the main thread is a fresh listing too, never the stale inventory', () => {
+    // A turn's start line is asked without a wait (turn-tracker.ts anchorTurn):
+    // the same safety argument holds only while that road reads a fresh listing.
+    const mux = readFileSync(join(__dirname, '../src/main/herdr-host-multiplexer.ts'), 'utf8')
+    const fn = mux.slice(mux.indexOf('async scrollStateAsync(name: string)'))
+    const body = fn.slice(0, fn.indexOf('\n  }'))
+    expect(body).toMatch(/await this\.panesAsync\(\)/)
+    expect(body).not.toMatch(/paneFromInventory|admissionCache|Stale|Cached/)
+    const fresh = mux.slice(mux.indexOf('private async panesAsync()'))
+    expect(fresh.slice(0, fresh.indexOf('\n  }'))).toMatch(/await this\.runAsync\(\['pane', 'list'\]/)
+
+    const pty = readFileSync(join(__dirname, '../src/main/pty.ts'), 'utf8')
+    const soon = pty.slice(pty.indexOf('scrollAnchorSoon(): Promise<number | null> | null'))
+    const soonBody = soon.slice(0, soon.indexOf('\n  }'))
+    expect(soonBody).toMatch(/scrollStateAsync/)
+    expect(soonBody).not.toMatch(/Stale|Cached/)
+  })
+
   it('anchors still take the EXACT read (scrollAnchor → paneScrollState, no stale)', () => {
     const pty = readFileSync(join(__dirname, '../src/main/pty.ts'), 'utf8')
     const fn = pty.slice(pty.indexOf('scrollAnchor(): number | null'))

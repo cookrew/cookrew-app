@@ -81,7 +81,7 @@ import { answerGuestFetch, parseGuestFetchAsk } from './machine-guest'
 import { machineGuestUrl } from '../shared/machine-guest'
 import { createRemoteRevalidation } from './remote-revalidate'
 import type { RemoteMachineCall } from '../shared/remote-machine-calls'
-import { setShellObserver } from './multiplexer'
+import { setAnswerObserver, setShellObserver } from './multiplexer'
 import { createLoopHealth } from './loop-health'
 import { loadOrCreateReadOnlyToken } from './readonly-token'
 import { loadOrCreatePairingToken } from './pairing-token'
@@ -352,7 +352,9 @@ import {
   oracleVerdict,
   ORACLE_BOOT_DELAYS_MS,
   ORACLE_SWEEP_MS,
-  PanePidCache
+  PANE_PID_MISS_TTL_MS,
+  PanePidCache,
+  processAlive
 } from './claude-session-oracle'
 import { RebindDamper } from './rebind-damper'
 import { createRestoreHandlers, registerRestoreIpc, RestoreHandlers } from './restore'
@@ -3223,6 +3225,7 @@ const loopHealth = createLoopHealth({
 // under its command's name, so a multi-second stall on /api/health says
 // which `herdr` or `tmux` call held the thread (multiplexer.ts).
 setShellObserver((label, ms) => loopHealth.observe(label, ms))
+setAnswerObserver((label, ms) => loopHealth.observe(label, ms))
 
 const boardProbe = createProbeSampler(
   tmuxProbeDeps({
@@ -5406,7 +5409,7 @@ function pollPidHeldBind(harness: HarnessEntry, resolveByPid: PidHeldBind['resol
     setTimeout(async () => {
       try {
         if (!unbound()) return
-        const pid = ptys.agentPid(t.id)
+        const pid = await ptys.agentPidSoon(t.id)
         const probe = await probeHeld(pid)
         // The card may have closed, or been bound, while the processes were read.
         if (!unbound()) return
@@ -5598,6 +5601,7 @@ async function followHeldSession(terminalId: string, hinted = false): Promise<vo
     if (typeof bound !== 'string' || harness.resumeKey(bound) === null) return
     const hint = supportFor(MOVED_HINT, harness.id)
     if (hinted && (!hint || !hint(node, bound))) return
+    await panePids.warm(terminalId)
     const pid = panePids.pidOf(terminalId)
     const probe = await probeHeld(pid)
     // Closed, relaunched or bound anew while the processes were read: the next sweep asks again.
@@ -5646,7 +5650,15 @@ const claimedReported = new Map<string, string>()
 // shellPid, not panePid: the direct backend has no multiplexer to ask, and its
 // pane's process IS the pty child. panePid answered null there, so no
 // pid-held card (codex, opencode, agy) ever bound on the direct backend.
-const panePids = new PanePidCache((terminalId) => ptys.agentPid(terminalId))
+// A caller that can await asks beside the main thread first (warm): under herdr
+// the waited-for lookup is two child processes.
+const panePids = new PanePidCache(
+  (terminalId) => ptys.agentPid(terminalId),
+  processAlive,
+  Date.now,
+  PANE_PID_MISS_TTL_MS,
+  (terminalId) => ptys.agentPidSoon(terminalId)
+)
 
 /**
  * Bindings a card has recently walked away from (rebind-damper.ts). A move
@@ -5887,7 +5899,13 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
       const node = store.nodeAcrossWorkspaces(id)?.node
       if (!node || node.kind !== 'terminal' || !node.claudeSessionId) continue
       // Left nominated: the next sweep warms it, a minute later.
-      if (!panePids.isWarm(id) && coldLookups++ >= sleepColdLookups(machinePressure)) continue
+      if (!panePids.isWarm(id)) {
+        if (coldLookups++ >= sleepColdLookups(machinePressure)) continue
+        await panePids.warm(id)
+        // The card may have gone, or moved to another session, while its pane was asked.
+        const still = store.nodeAcrossWorkspaces(id)?.node
+        if (still?.kind !== 'terminal' || still.claudeSessionId !== node.claudeSessionId) continue
+      }
       const holders = liveSessionHolders()
       const now = Date.now()
       const holder = paneHolder(panePids.pidOf(id), holders, node.cwd, realCwd, node.claudeSessionId)
@@ -6130,6 +6148,10 @@ async function rebindRotatedClaudeSession(
   mode: 'scan' | 'oracle' = 'scan'
 ): Promise<void> {
   try {
+    // The pane's pid is asked beside the main thread when it is not in memory
+    // yet (once per pane's life), BEFORE the card is read: everything below
+    // still runs in one JS turn, on what is true after the answer.
+    if (!panePids.isWarm(terminalId)) await panePids.warm(terminalId)
     const hit = store.nodeAcrossWorkspaces(terminalId)
     if (!hit || hit.node.kind !== 'terminal') return
     const node = hit.node as TerminalNodeData

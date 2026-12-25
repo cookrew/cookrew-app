@@ -1475,6 +1475,19 @@ export class PtySession extends EventEmitter {
     return this.paneScrollState().historySize
   }
 
+  /**
+   * scrollAnchor() without the wait, where the backend can be asked beside the
+   * main thread (herdr: the exact reading was a child process waited for at
+   * every turn's start). Absent on a backend that answers at once: the caller
+   * reads scrollAnchor().
+   */
+  scrollAnchorSoon(): Promise<number | null> | null {
+    if (!this.usesTmux || this.disposed) return null
+    const ask = activeMux?.scrollStateAsync
+    if (!ask) return null
+    return ask.call(activeMux, this.sessionName).then((state) => state.historySize)
+  }
+
 }
 
 // Terminals are visibly tmux: the status bar is ON so window/pane management
@@ -1807,6 +1820,15 @@ export class PtyManager {
     if (session && !session.usesTmux) return session.pid
     const name = sessionNameFor(terminalId)
     return activeMux?.paneAgentPid?.(name) ?? this.panePid(terminalId)
+  }
+
+  /** agentPid without holding the thread, where the backend can be asked beside it; else agentPid itself. */
+  async agentPidSoon(terminalId: string): Promise<number | null> {
+    const session = this.sessions.get(terminalId)
+    if (session && !session.usesTmux) return session.pid
+    const mux = activeMux
+    if (!mux?.paneAgentPidAsync) return this.agentPid(terminalId)
+    return mux.paneAgentPidAsync(sessionNameFor(terminalId))
   }
 
   /**

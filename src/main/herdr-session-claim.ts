@@ -75,6 +75,13 @@ export function herdrSessionDir(session: string, env: NodeJS.ProcessEnv): string
   return configHome ? path.join(configHome, 'herdr', 'sessions', session) : null
 }
 
+/** Where the session's server listens, by the same rule: HERDR_SOCKET_PATH when set, else `herdr.sock` in its directory. */
+export function herdrSocketPath(session: string, env: NodeJS.ProcessEnv): string | null {
+  if (env.HERDR_SOCKET_PATH) return env.HERDR_SOCKET_PATH
+  const dir = herdrSessionDir(session, env)
+  return dir === null ? null : path.join(dir, 'herdr.sock')
+}
+
 export function ownerFile(dir: string): string {
   return path.join(dir, OWNER_FILE)
 }
