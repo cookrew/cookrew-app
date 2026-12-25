@@ -158,7 +158,8 @@ func (s *Store) phonePageHandoffChoice(c *ui.Context, k Ink, card Card, w, top f
 
 // phonePageHandNoteOn says, over a handed-over card on the Mac's page, where the login goes.
 func (s *Store) phonePageHandNoteOn(c *ui.Context, k Ink, card *Card, w float32) {
-	if card == nil || !s.handedOver[card.ID] || !s.phoneChoice() || s.phonePages[card.ID] {
+	// A file's card is no page of the Mac's Chrome: a ticket's table is in this device's own view.
+	if card == nil || card.File != nil || !s.handedOver[card.ID] || !s.phoneChoice() || s.phonePages[card.ID] {
 		return
 	}
 	ui.Box(c).Absolute().Left(8).Top(8).MaxWidth(w-16).Padding(6, 9).Radius(k.R(7)).ZIndex(3).

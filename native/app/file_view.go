@@ -111,6 +111,13 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 		return
 	}
 	over := func() { s.filePill(c, k, card.ID, w) }
+	// A ticket whose table the card carries shows that table at once: nothing is fetched first.
+	if to := ticketNamed(card, kind); to != "" {
+		if !s.Native.Show(c, NativeCard{ID: card.ID, URL: to}, w, h, k.R(10), s.pagesHeld(), over) {
+			nativeLoading(c, k, w, h)
+		}
+		return
+	}
 	if s.fileHere() {
 		local := localFileOf(card)
 		if local == "" {

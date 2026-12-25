@@ -47,10 +47,23 @@ const ticketSeenMost = 64
 // ticketSeen keeps what each page named, by its bytes' hash (UI thread only): a view is built every frame.
 var ticketSeen = map[string]string{}
 
+// ticketNamed is the table the card itself carries for its page, or "": the computer that holds the
+// file read it (CardArtifact.Opens), so no bytes are fetched to learn it. A phone away from that
+// computer's network could not always fetch them, and its card stood at "opening" (owner 12-26).
+func ticketNamed(card *Card, kind string) string {
+	if card == nil || card.Artifact == nil || kind != "html" || !isTicketTable(card.Artifact.Opens) {
+		return ""
+	}
+	return card.Artifact.Opens
+}
+
 // ticketOf is the table an artifact's page names, or "": head gives the start of the page.
 func ticketOf(card *Card, kind string, head func() string) string {
 	if card.Artifact == nil || kind != "html" || card.File == nil || card.File.Hash == "" {
 		return ""
+	}
+	if to := ticketNamed(card, kind); to != "" {
+		return to
 	}
 	if to, ok := ticketSeen[card.File.Hash]; ok {
 		return to
@@ -86,8 +99,12 @@ func (s *Store) ticketFace(c *ui.Context, k Ink, card *Card, kind string, w, h f
 	if card.Artifact == nil || kind != "html" || f == nil || f.Hash == "" || f.Size > ticketFetchMost {
 		return false
 	}
-	to, known := ticketSeen[f.Hash]
-	if !known {
+	to := ticketNamed(card, kind)
+	_, known := ticketSeen[f.Hash]
+	if to == "" && known {
+		to = ticketSeen[f.Hash]
+	}
+	if to == "" && !known {
 		head := ""
 		if s.fileHere() {
 			if local := localFileOf(card); local != "" {
