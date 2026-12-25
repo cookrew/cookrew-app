@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -49,8 +50,11 @@ func (a *accountSource) StopTurn(_ context.Context, id string) (source.StopAnswe
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.stops = append(a.stops, id)
-	if a.stopSays == "" {
+	switch a.stopSays {
+	case "":
 		return source.Stopped, nil
+	case stopAnswersLate:
+		return "", fmt.Errorf("turn:stop: %w", context.DeadlineExceeded)
 	}
 	return a.stopSays, nil
 }

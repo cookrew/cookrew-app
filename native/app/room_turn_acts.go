@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -60,6 +61,9 @@ func (s *Store) stopTurn(a FleetAgent) {
 		return src.StopTurn(ctx, id)
 	}, func(answer source.StopAnswer, err error) {
 		delete(s.loose.stopping, id)
+		if errors.Is(err, context.DeadlineExceeded) {
+			answer, err = source.StopUnknown, nil // the key went out; only its answer is late
+		}
 		if err != nil {
 			s.promptError(s.looseRefusal("Not stopped: ", err))
 			return
