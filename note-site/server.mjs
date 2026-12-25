@@ -14,7 +14,7 @@
 // The standalone board needs no sign-in. Only the desktop daemon can offer Cloud Save.
 import { createServer } from 'node:http'
 import { homedir } from 'node:os'
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, watchFile } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyOp, emptyDoc, renameAgent } from './board.mjs'
@@ -92,19 +92,21 @@ const pageFor = (skin) =>
 /**
  * A SKIN CHANGE SHOWS AT ONCE (owner 12-09: 「没有跟随宿主皮肤切换变化」). The app writes
  * ~/.cookrew/skin.json when the skin is picked; watching it repaints every open sheet
- * with no reload (the sheet's stream says `event: skin`).
+ * with no reload (the sheet's stream says `event: skin`). Read while a sheet is open, not
+ * fs.watchFile: that takes its first look in the background, and a change made before it
+ * was never seen.
  */
 let skinNow = null
 function watchSkin() {
-  const root = process.env.COOKREW_HOME || path.join(homedir(), '.cookrew')
   skinNow = currentSkin()
   const tick = () => {
+    if (streams.size === 0) return
     const next = currentSkin()
     if (next === skinNow) return
     skinNow = next
     for (const set of streams.values()) for (const out of set) out.write(`event: skin\ndata: ${JSON.stringify(next)}\n\n`)
   }
-  watchFile(path.join(root, 'skin.json'), { interval: 700 }, tick).unref?.()
+  setInterval(tick, 700).unref()
 }
 
 /** slug -> document; slug -> open event streams. */
