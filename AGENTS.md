@@ -75,6 +75,10 @@ paths are known and which test holds each one.
   too. Tests pass without it, and the typecheck in CI does not.
 - **A rule that lives in both TypeScript and Go has to change in both.** Search for the
   name on the other side before you push.
+- **A Go comment that names a `.tsx`, `.css` or `.ts` file you cannot find means the old
+  React UI**, deleted in 44fdfaf8f. It says where a rule came from; the Go is now the only
+  copy. To read the original: `git show 44fdfaf8f^:<path>` (`git show --stat=200 44fdfaf8f`
+  lists the paths).
 - **CI's machines are not a person's machine.** Windows runners are elevated, no runner has
   anybody signed in, and their clock is UTC.
 
