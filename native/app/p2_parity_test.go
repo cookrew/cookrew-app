@@ -27,6 +27,10 @@ type p2DeskSource struct {
 	source.LaunchSettings
 }
 
+// OpenAgentMagpie: the reference is the machine's own window, where Magpie's own page for an
+// agent opens (source.AgentMagpie): the Agents page of Routing wears its Magpie keys there.
+func (p2DeskSource) OpenAgentMagpie(context.Context, string) error { return nil }
+
 // Attach is the demo bridge's pty (demo-api.ts · ptyAttach): no size of its own, its banner in grey
 // and the prompt, a moment after the attach.
 func (p2DeskSource) Attach(ctx context.Context, id string, s source.PtyStream) {
