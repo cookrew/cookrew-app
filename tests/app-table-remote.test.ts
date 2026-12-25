@@ -122,6 +122,16 @@ describe('the game tables an agent hosts on this computer', () => {
     expect(opened.at(-1)).toBe(409)
   })
 
+  it('hands out no ticket where nobody could open it: a Cookrew too old for tables, or one with no account, says so to the host', async () => {
+    // A Note server as an older Cookrew runs it: no tables behind `/t`.
+    const old = createLocalNoteServer({ data: mkdtempSync(path.join(os.tmpdir(), 'tables-old-')) })
+    await new Promise<void>((resolve) => old.listen(0, '127.0.0.1', resolve))
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'tables-host-')), 'table.json')
+    try {
+      await expect(openHost({ origin: `http://127.0.0.1:${(old.address() as AddressInfo).port}/t`, file, title: 'Dice' })).rejects.toThrow(/too old to host a table/)
+    } finally { old.closeAllConnections(); await new Promise<void>((resolve) => old.close(() => resolve())) }
+  })
+
   it('reads no person through the local door: an account’s own token there is nobody', async () => {
     expect((await ask(`${local}/t`, 'GET', '/api/tables', token('ann'))).status).toBe(404)
     expect((await ask(`${local}/t`, 'POST', '/api/g/aaaaaaaaaaaa/sit', token('ann'))).status).toBe(404)
