@@ -71,6 +71,12 @@ export function starved(run, jobs) {
   return bad.length > 0 && bad.every((job) => job.name.startsWith('build (macos') && job.conclusion === 'cancelled' && (job.steps ?? []).length === 0)
 }
 
+/**
+ * Did every try of it end so? Ship's rerun builds on Intel, where the arm64 checks cannot run
+ * (release.yml · build), so a try that reached them and went red is never followed by one.
+ */
+export const starvedEachTry = (run, tries) => tries.length > 0 && tries.every((jobs) => starved(run, jobs))
+
 /** A bump on dev younger than this with no tag yet is a lane cutting by hand: its tag is on its way. */
 export const HAND_CUT_GRACE_MS = 3 * 60 * 1000
 
@@ -117,7 +123,8 @@ function facts() {
   const newest = newestTag(tags)
   const runs = releaseRuns()
   const last = runs.find((run) => run.headBranch === newest) ?? null
-  const jobs = last === null || last.status !== 'completed' || last.conclusion !== 'failure' ? [] : JSON.parse(gh('run', 'view', String(last.databaseId), '--json', 'jobs')).jobs
+  const tries = last === null || last.status !== 'completed' || last.conclusion !== 'failure' ? 0 : (last.attempt ?? 1)
+  const jobs = Array.from({ length: tries }, (_, i) => JSON.parse(gh('run', 'view', String(last.databaseId), '--attempt', String(i + 1), '--json', 'jobs')).jobs)
   // The tag is a merge of dev into main: its second parent is the dev commit it shipped.
   let shipped = newest
   try {
@@ -127,7 +134,7 @@ function facts() {
   }
   return {
     building: buildingRelease(runs),
-    lastStarved: last !== null && starved(last, jobs),
+    lastStarved: last !== null && starvedEachTry(last, jobs),
     last,
     tags,
     unreleased: Number(git('rev-list', '--count', `${shipped}..origin/dev`, '--', ...SHIPS)),

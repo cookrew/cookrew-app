@@ -114,12 +114,14 @@ jobs:
           - os: windows-2022
             script: dist:win
             artifact: cookrew-windows
-    # A SECOND TRY FOR THE MAC BUILD TAKES AN INTEL MAC. GitHub deals its arm64 Macs at 0, 5
-    # and 10 minutes and gives the job up at 15; on 2026-12-25 a third of the tries ended so,
-    # and a release waited 51 minutes for its fourth. The Intel ones came within 9 s, each time.
-    # The first try stays on arm64: only there can the arm64 bundle's daemon be started
+    # A MAC BUILD THAT GOT NO RUNNER IS TRIED AGAIN ON AN INTEL MAC. GitHub deals its arm64 Macs
+    # at 0, 5 and 10 minutes and gives the job up at 15; on 2026-12-25 a third of the tries ended
+    # so, and a release waited 51 minutes for its fourth. The Intel ones came within 9 s, each time.
+    # Every other try stays on arm64: only there can the arm64 bundle's daemon be started
     # (check-mygo-bundle.mjs says what it could not run). Both bundles come from either.
-    runs-on: ${{ github.run_attempt > 1 && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
+    # Ship reruns a release only when no try of it got a Mac (ship-cut.mjs · starved), and its
+    # rerun is the bot's. One by hand may follow a red arm64 check, which Intel would not run.
+    runs-on: ${{ github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]' && matrix.os == 'macos-latest' && 'macos-15-intel' || matrix.os }}
     # TAGS QUEUE FOR THE MAC RUNNER. GitHub's macOS runners are scarce: 2026-12-20 four tags
     # in half an hour each waited for one, the older three building what the newest already
     # held. In one group without cancel-in-progress, one tag's Mac build runs, the newest
