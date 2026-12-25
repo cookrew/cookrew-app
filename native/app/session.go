@@ -226,9 +226,15 @@ func (h *Host) wireInside(st *Store, d Door) {
 	st.dockHost = d.Inside
 	st.p6.guestIn = true
 	scope := d.scope()
-	st.pane.scope = scope                  // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
-	st.Native = d.Inside.awayNative(scope) // its file artifacts show their page in the window's web views (native_away.go)
-	st.PhoneEar = lentEar{d.Inside}        // its box hears with the window's ear: the microphone of this desk (prompt_voice.go)
+	st.pane.scope = scope // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
+	// Its file artifacts show their page in the window's web views; a machine of the person's own
+	// account shows its coboard there too, a room's sandbox keeps to its files (native_away.go).
+	if d.Kind == DoorMachine {
+		st.Native = d.Inside.awayNativeOwn(scope)
+	} else {
+		st.Native = d.Inside.awayNative(scope)
+	}
+	st.PhoneEar = lentEar{d.Inside} // its box hears with the window's ear: the microphone of this desk (prompt_voice.go)
 }
 
 // keptOfMachines is where what this device holds of another machine is kept.

@@ -251,6 +251,14 @@ func TestSessionDoorFacts(t *testing.T) {
 	if st.pane.kept == nil || st.pane.keptKey != paneKeptKey("m1") || st.WinFull == nil {
 		t.Fatalf("a machine away: panes kept %v under %q, the page's full screen %v", st.pane.kept != nil, st.pane.keptKey, st.WinFull != nil)
 	}
+	// Its pages show in the window's web views: a machine of the person's own account with its
+	// coboard, a room's sandbox with its files alone.
+	if own, ok := in.Native.(awayPages); !ok || !own.own || own.scope != "m1" {
+		t.Fatalf("a machine inside the window: its web views are %#v", in.Native)
+	}
+	if room := fullHost().Stand(Door{Kind: DoorRoom, Scope: "sbx-1", Member: &roomMember{owner: "ada"}, Inside: window}); room.Native == nil || room.Native.(awayPages).own {
+		t.Fatalf("a room inside the window: its web views are %#v", room.Native)
+	}
 	if in.pane.kept != nil || in.WinFull != nil || in.pane.scope != "m1" {
 		t.Fatalf("a machine inside the window: panes kept apart %v, a full screen of its own %v, scope %q", in.pane.kept != nil, in.WinFull != nil, in.pane.scope)
 	}
