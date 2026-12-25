@@ -129,7 +129,6 @@ const (
 	gapOwnCode = "the machine is this device"
 
 	// NOT YET: differences with no reason but that nobody wired them. Each is a line of work.
-	todoInsideEar   = "TODO: a machine entered on the desktop has no ear"
 	todoRoomAccount = "TODO: a member's room on the console drops the account's avatar and its rows"
 	todoRoomKept    = "TODO: a member's room keeps its reads by its own road (newMemberReads)"
 	todoPageCode    = "TODO: a machine's own page keeps no connect code (it has no machine id to keep it under)"
@@ -166,7 +165,6 @@ var sessionGaps = map[string]map[string]string{
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
-		"Ear": todoInsideEar,
 	},
 	"room": {
 		"PickFiles": gapPaths, "PickFolder": gapPaths, "PickToSend": gapRoomWords,
@@ -180,8 +178,8 @@ var sessionGaps = map[string]map[string]string{
 		"Skin": gapSkin, "KeepSkin": gapSkin,
 		"OpenMachine": gapInside, "OpenMachineAt": gapInside, "MoreMachines": gapInside, "OpenRoom": gapInside,
 		"Account": gapInside, "Fullscreen": gapInside, "Clouds": gapInside, "Rooms": gapInside,
-		"PickToSend": gapRoomWords, "Ear": todoInsideEar,
-		"Kept": todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
+		"PickToSend": gapRoomWords,
+		"Kept":       todoRoomKept, "RunKept": todoRoomKept, "KeptOfMachines": gapRoom,
 	},
 	"devices": {
 		"SchemeAuto": gapDevices, "Skin": gapDevices, "KeepSkin": gapDevices, "Native": gapDevices,

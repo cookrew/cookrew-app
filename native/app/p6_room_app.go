@@ -146,6 +146,7 @@ func (s *Store) p6RoomAppClose() {
 	if a := s.p6.roomApp; a != nil && a.stop != nil {
 		a.stop()
 	}
+	s.earTakeBack()
 	s.p6.roomApp = nil
 }
 

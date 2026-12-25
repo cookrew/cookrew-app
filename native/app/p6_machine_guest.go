@@ -238,6 +238,7 @@ func (s *Store) leaveGuest() {
 			g.stop()
 		}
 	}
+	s.earTakeBack()
 	s.p6.guest, s.p7Inside, s.p7GuestCommand = nil, nil, nil
 	if back != "" && s.itemCard(back) != nil {
 		s.openItem(back)
