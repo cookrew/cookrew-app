@@ -3222,7 +3222,22 @@ async function attachServedLine(conductorId: string): Promise<LinePtyView | null
  * of the residency loops can be checked against what is actually held.
  */
 const loopHealth = createLoopHealth({
-  residency: () => ({ store: store.resident().length, registry: sessions.residentCount() }),
+  residency: () => {
+    // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
+    const memo = traces.memoStats()
+    return {
+      store: store.resident().length,
+      registry: sessions.residentCount(),
+      traceFiles: memo.files,
+      traceHeldBytes: memo.heldBytes,
+      traceFileBytes: memo.fileBytes,
+      traceWholeReads: memo.wholeReads,
+      traceWholeReadBytes: memo.wholeReadBytes,
+      traceRereads: memo.rereads,
+      traceRereadBytes: memo.rereadBytes,
+      traceEvictions: memo.evictions
+    }
+  },
   // The Sous breaker, so a loaded machine's silent titles are explained.
   sous: () => sousBreakerState(),
   probe: () => boardProbe.stats()
