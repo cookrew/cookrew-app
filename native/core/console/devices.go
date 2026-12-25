@@ -262,19 +262,33 @@ func (v *Devices) compose() []func() {
 }
 
 func (v *Devices) askAccount(ctx context.Context) {
+	if v.readAccount(ctx, 0) {
+		v.askSummaries(ctx)
+	}
+}
+
+// readAccount reads the account's list and says whether this read's own answer is now the list.
+// within, when set, bounds the read alone: what follows a refusal keeps ctx.
+func (v *Devices) readAccount(ctx context.Context, within time.Duration) bool {
 	v.mu.Lock()
 	if v.running == 0 {
 		v.mu.Unlock()
-		return
+		return false
 	}
 	v.listEra++
 	mine := v.listEra
 	v.mu.Unlock()
-	answer := v.d.Account(ctx)
+	readCtx := ctx
+	if within > 0 {
+		var cancel context.CancelFunc
+		readCtx, cancel = context.WithTimeout(ctx, within)
+		defer cancel()
+	}
+	answer := v.d.Account(readCtx)
 	v.mu.Lock()
 	if mine != v.listEra || v.running == 0 {
 		v.mu.Unlock()
-		return
+		return false
 	}
 	if answer.OK {
 		v.rows, v.answered, v.err = answer.Machines, true, ""
@@ -290,8 +304,7 @@ func (v *Devices) askAccount(ctx context.Context) {
 		fns := v.compose()
 		v.mu.Unlock()
 		call(fns)
-		v.askSummaries(ctx)
-		return
+		return true
 	}
 	v.err = DevicesUnreachable
 	fns := v.compose()
@@ -301,6 +314,7 @@ func (v *Devices) askAccount(ctx context.Context) {
 		v.d.OnSignedOut()
 		time.AfterFunc(ReaskAfterRefusal, func() { v.askAccount(ctx) })
 	}
+	return false
 }
 
 func (v *Devices) askOne(ctx context.Context, id string) {
@@ -478,3 +492,14 @@ func (v *Devices) GateChanged() {
 
 // Refresh asks the registry now.
 func (v *Devices) Refresh() { go v.askAccount(context.Background()) }
+
+// Reread asks the registry for the list now and says whether its own answer is the list: not
+// when the registry refused or did not answer in time, nor when a later read overtook it. What
+// each machine says of itself is read after it, and not waited for.
+func (v *Devices) Reread(ctx context.Context) bool {
+	if !v.readAccount(ctx, RegistryAnswerTimeout) {
+		return false
+	}
+	go v.askSummaries(ctx)
+	return true
+}

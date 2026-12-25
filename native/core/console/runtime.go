@@ -213,7 +213,15 @@ type Runtime struct {
 		machine string
 		at      time.Time
 	}
-	reasking  string
+	reasking string
+	// A machine the address names and the list does not hold: the list is read once more before
+	// the person is told it is not theirs. seeking is the read under way and seekSeq its number
+	// (a read that comes back under another number is nobody's), sought the machine a list came
+	// back without, unread the one whose list could not be had.
+	seeking   string
+	seekSeq   int
+	sought    string
+	unread    string
 	deciding  bool
 	again     bool
 	listeners map[int]func()
@@ -360,6 +368,7 @@ func (r *Runtime) decide() []func() {
 	for turn := 0; turn < 8; turn++ {
 		route := r.d.Router.Get()
 		status, machines := r.navMachines()
+		status = r.seek(route, status, machines)
 		view, act := DecideView(r.d.Session.Get().Status, r.d.Gate.Get().Status, route, status, machines, r.entered, r.door)
 		switch act.Kind {
 		case "none":
@@ -389,6 +398,77 @@ func (r *Runtime) decide() []func() {
 	status, machines := r.navMachines()
 	view, _ := DecideView(r.d.Session.Get().Status, r.d.Gate.Get().Status, r.d.Router.Get(), status, machines, r.entered, r.door)
 	return r.tell(view, r.notice)
+}
+
+// seek is called with mu held. A machine that joined the account after the list was read (a
+// sandbox opened the moment its order is ready) is not in it yet: the list is asked once more,
+// and the view waits as it does for a first read. Only a list that came back without the machine
+// says it is not this account's; a list that could not be had says the machines cannot be read.
+func (r *Runtime) seek(route Route, status string, machines []NavMachine) string {
+	if route.Kind != "machine" {
+		if r.seeking != "" || r.sought != "" || r.unread != "" {
+			r.seekSeq++
+			r.seeking, r.sought, r.unread = "", "", ""
+		}
+		return status
+	}
+	wanted := route.Machine
+	if status != "ready" {
+		return status
+	}
+	for _, m := range machines {
+		if m.ID == wanted {
+			return status
+		}
+	}
+	if r.sought == wanted {
+		return status
+	}
+	if r.unread == wanted {
+		return "failed"
+	}
+	if r.seeking != wanted {
+		r.seekSeq++
+		r.seeking, r.sought, r.unread = wanted, "", ""
+		go r.reread(wanted, r.seekSeq)
+	}
+	return "loading"
+}
+
+// SeekTries is how often the list is asked for a machine it does not hold, SeekPause the wait between.
+const SeekTries = 3
+
+var SeekPause = time.Second
+
+func (r *Runtime) reread(wanted string, seq int) {
+	mine := func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.seekSeq == seq
+	}
+	read := false
+	for try := 0; try < SeekTries && !read; try++ {
+		if try > 0 {
+			time.Sleep(SeekPause)
+		}
+		if !mine() {
+			return
+		}
+		read = r.d.Devices.Reread(context.Background())
+	}
+	r.mu.Lock()
+	if r.seekSeq != seq {
+		r.mu.Unlock()
+		return
+	}
+	r.seeking = ""
+	if read {
+		r.sought = wanted
+	} else {
+		r.unread = wanted
+	}
+	r.mu.Unlock()
+	r.evaluate()
 }
 
 func (r *Runtime) onSession() {

@@ -170,8 +170,10 @@ type Registry struct {
 	Sessions map[string]SessionRow
 	Nonces   map[string]bool
 	Desktops []map[string]any
-	Macs     map[string]string // machine id → fake Mac base
-	Relayed  []string
+	// DesktopsDown: the list of machines answers 503.
+	DesktopsDown bool
+	Macs         map[string]string // machine id → fake Mac base
+	Relayed      []string
 	// Push is what the registry says about notifications (console-push.ts): off
 	// at the registry (no key), the key it hands out, the browsers it tells.
 	Push struct {
@@ -405,8 +407,12 @@ func (r *Registry) serve(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		r.Mu.Lock()
-		rows := r.Desktops
+		rows, down := r.Desktops, r.DesktopsDown
 		r.Mu.Unlock()
+		if down {
+			writeJSON(w, 503, map[string]any{"error": "unavailable"})
+			return
+		}
 		writeJSON(w, 200, rows)
 	case p == "/v2/me/rooms" && req.Method == "GET":
 		if _, _, ok := r.session(req); !ok {
