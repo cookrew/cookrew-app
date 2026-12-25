@@ -19,6 +19,7 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
   writeFileSync
 } from 'node:fs'
 import { readFileLines } from './file-lines'
@@ -311,13 +312,53 @@ export class TeamStore {
     }
   }
 
-  list(): TeamMeta[] {
+  /**
+   * A snapshot's row in the listing, kept while its file is the one that was
+   * read: same size, same time of change, same file. A snapshot holds its
+   * agents' whole conversations, and every listing read and parsed all of
+   * them for a name and a thumbnail each: 39 ms for 22 teams of 16 MB
+   * (measured 2026-12-25), asked for with every list of presets.
+   */
+  private readonly rows = new Map<string, { stamp: string; meta: TeamMeta | null }>()
+
+  private snapshotFiles(): string[] {
     if (!existsSync(this.dir)) return []
     return readdirSync(this.dir)
       .filter((f) => f.endsWith('.json'))
-      .map((f) => this.read(path.join(this.dir, f)))
-      .filter((s): s is TeamSnapshot => s !== null)
-      .map(metaOf)
+      .map((f) => path.join(this.dir, f))
+  }
+
+  private rowOf(file: string): TeamMeta | null {
+    let stamp: string
+    try {
+      const stat = statSync(file)
+      stamp = `${stat.size}:${stat.mtimeMs}:${stat.ino}`
+    } catch {
+      this.rows.delete(file)
+      return null
+    }
+    const held = this.rows.get(file)
+    if (held !== undefined && held.stamp === stamp) return held.meta
+    const snapshot = this.read(file)
+    const meta = snapshot === null ? null : metaOf(snapshot)
+    this.rows.set(file, { stamp, meta })
+    return meta
+  }
+
+  /** Every snapshot file with its row; the rows of files that are gone are let go. */
+  private listed(): { file: string; meta: TeamMeta }[] {
+    const files = this.snapshotFiles()
+    const present = new Set(files)
+    for (const file of [...this.rows.keys()]) if (!present.has(file)) this.rows.delete(file)
+    return files.flatMap((file) => {
+      const meta = this.rowOf(file)
+      return meta === null ? [] : [{ file, meta }]
+    })
+  }
+
+  list(): TeamMeta[] {
+    return this.listed()
+      .map(({ meta }) => meta)
       .sort((a, b) => b.savedAt - a.savedAt)
   }
 
@@ -356,12 +397,10 @@ export class TeamStore {
   load(name: string): TeamSnapshot | undefined {
     const direct = this.read(this.fileFor(name))
     if (direct) return direct
-    if (!existsSync(this.dir)) return undefined
-    for (const f of readdirSync(this.dir).filter((f) => f.endsWith('.json'))) {
-      const snap = this.read(path.join(this.dir, f))
-      if (snap && snap.name.toLowerCase() === name.trim().toLowerCase()) return snap
-    }
-    return undefined
+    // By the name each snapshot carries: the listing knows it, and only the one that matches is read.
+    const wanted = name.trim().toLowerCase()
+    const hit = this.listed().find(({ meta }) => meta.name.toLowerCase() === wanted)
+    return hit ? (this.read(hit.file) ?? undefined) : undefined
   }
 
   private read(file: string): TeamSnapshot | null {

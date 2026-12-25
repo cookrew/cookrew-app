@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -228,6 +228,47 @@ describe('TeamStore', () => {
     expect(loaded.nodes.map((n) => (n.kind === 'terminal' ? n.orch : null))).toEqual([true, false])
     // Idempotent: a second boot migrates nothing.
     expect(store.migrateEntryAgents()).toBe(0)
+  })
+
+  // Perf 2026-12-25: a listing read and parsed every snapshot, conversations and all, for a
+  // name and a thumbnail each: 39 ms for 22 teams, with every list of presets.
+  it('lists the teams as they are now: a later save, a team saved again, one whose file is gone', () => {
+    const store = makeStore()
+    const dir = (store as unknown as { dir: string }).dir
+    store.save(state(), () => [], 'Alpha')
+    expect(store.list().map((t) => t.name)).toEqual(['Alpha'])
+    store.save({ ...state(), nodes: [terminal('a')], connections: [] }, () => [], 'Beta')
+    expect(store.list().map((t) => t.name).sort()).toEqual(['Alpha', 'Beta'])
+    store.save({ ...state(), nodes: [terminal('a')], connections: [] }, () => [], 'Alpha')
+    expect(store.list().find((t) => t.name === 'Alpha')?.nodeCount).toBe(1)
+    rmSync(path.join(dir, 'beta.json'))
+    expect(store.list().map((t) => t.name)).toEqual(['Alpha'])
+    writeFileSync(path.join(dir, 'alpha.json'), '{torn')
+    expect(store.list()).toEqual([])
+  })
+
+  it('does not read again a snapshot whose file has not moved', () => {
+    const store = makeStore()
+    const file = path.join((store as unknown as { dir: string }).dir, 'aaaa.json')
+    store.save(state(), () => [], 'aaaa')
+    const saved = new Date(1_700_000_000_000)
+    utimesSync(file, saved, saved)
+    expect(store.list().map((t) => t.name)).toEqual(['aaaa'])
+    // Another name of the same length, in place, with the file's time put back: to a stat it is
+    // the file that was read. Only a second read would show it.
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"name":"aaaa"', '"name":"bbbb"').replace('"name": "aaaa"', '"name": "bbbb"'))
+    utimesSync(file, saved, saved)
+    expect(readFileSync(file, 'utf8')).toContain('bbbb')
+    expect(store.list().map((t) => t.name)).toEqual(['aaaa'])
+  })
+
+  it('loads a team by the name it carries when its file is named otherwise', () => {
+    const store = makeStore()
+    const dir = (store as unknown as { dir: string }).dir
+    store.save(state(), () => [turn(1)], 'Gamma Crew')
+    renameSync(path.join(dir, 'gamma-crew.json'), path.join(dir, 'kept-under-another-name.json'))
+    expect(store.load('gamma crew')?.turns['a']).toHaveLength(1)
+    expect(store.load('No Such Team')).toBeUndefined()
   })
 })
 
