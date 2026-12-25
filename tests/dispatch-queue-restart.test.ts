@@ -174,6 +174,16 @@ describe('a message waiting in line when the app restarts', () => {
     expect(view(after.service, id)).toMatchObject({ state: 'failed' })
   })
 
+  it('leaves no words behind of a message whose writing was cut short', async () => {
+    const dir = freshDir()
+    const { service } = run(dir, [])
+    await ask(service, 'first')
+    await ask(service, 'second')
+    writeFileSync(path.join(dir, `${NOW}-000009.cut.agent-1..json.tmp`), '{"text":"never na')
+    expect(createQueueStore(dir).load()).toHaveLength(1)
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
   it.skipIf(process.platform === 'win32')('is private on disk', async () => {
     const dir = freshDir()
     const { service } = run(dir, [])
