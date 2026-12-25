@@ -171,7 +171,7 @@ describe('what the registry is told', () => {
       workspaces: () => [{ id: 'w1', name: 'One' }],
       trusted: () => trusted,
       register: (workspaces, reach, sent) => {
-        seen.body = { workspaces, reach: reach.reach, trusted: sent }
+        seen.body = { workspaces, reach: reach?.reach, trusted: sent }
         return Promise.resolve({ ok: true })
       }
     })
@@ -213,7 +213,7 @@ describe('what the registry is told', () => {
       workspaces: () => [{ id: 'w1', name: 'One' }],
       trusted: () => trusted,
       register: (workspaces, reach, sent) => {
-        seen.body = { workspaces, reach: reach.reach, trusted: sent }
+        seen.body = { workspaces, reach: reach?.reach, trusted: sent }
         return Promise.resolve({ ok: true })
       }
     })
