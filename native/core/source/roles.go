@@ -100,31 +100,6 @@ type RoleBook interface {
 	RoleDelete(ctx context.Context, role string) error
 }
 
-func (o *Owner) Roles(ctx context.Context) ([]SavedRole, error) {
-	return ownerResult[[]SavedRole](ctx, o, "role:list")
-}
-func (o *Owner) RoleShow(ctx context.Context, role string) (RoleDetail, error) {
-	return ownerResult[RoleDetail](ctx, o, "role:show", role)
-}
-func (o *Owner) RoleDistill(ctx context.Context, terminalID string) (RoleDistilled, error) {
-	return ownerResult[RoleDistilled](ctx, o, "role:distill", terminalID)
-}
-func (o *Owner) RoleSaveDraft(ctx context.Context, draft RoleDraft) (RoleSaved, error) {
-	return ownerResult[RoleSaved](ctx, o, "role:save-draft", draft)
-}
-func (o *Owner) RoleGive(ctx context.Context, role, terminalID string) (SessionRole, error) {
-	return ownerResult[SessionRole](ctx, o, "role:give", map[string]string{"role": role, "terminalId": terminalID})
-}
-func (o *Owner) RoleTakeBack(ctx context.Context, terminalID string) error {
-	_, err := o.invoke(ctx, "role:take-back", terminalID)
-	return err
-}
-
-func (o *Owner) RoleDelete(ctx context.Context, role string) error {
-	_, err := o.invoke(ctx, "role:delete", role)
-	return err
-}
-
 func (r *Remote) RoleDelete(ctx context.Context, role string) error {
 	var out json.RawMessage
 	return r.API.Do(ctx, http.MethodPost, "/api/role/delete", map[string]any{"name": role}, &out)

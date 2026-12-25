@@ -19,13 +19,21 @@ package source
 // exists on both and is not here, or on one side only, is there with its reason, or the
 // test fails.
 type Shared interface {
+	CardLaunch
+	CardRoutes
 	GitReader
 	Lanes
+	Renamer
+	RoleBook
+	Roles
 	Roster
 	Strays
 	Translator
 	Tuning
 	Wiring
+	Workdirs
+	WorkspaceDirectories
+	WorkspaceRemoval
 }
 
 // Own is this machine as every other device reads it (a Remote on the own door): what

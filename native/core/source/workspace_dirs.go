@@ -15,31 +15,6 @@ type WorkspaceDirectories interface {
 	SetTerminalDir(context.Context, string, string) error
 }
 
-func (o *Owner) AddWorkspaceDir(ctx context.Context, id, path string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:dir:add", id, path)
-	return err
-}
-
-func (o *Owner) RemoveWorkspaceDir(ctx context.Context, id, path string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:dir:remove", id, path)
-	return err
-}
-
-func (o *Owner) SetPrimaryDir(ctx context.Context, id, path string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:dir:setPrimary", id, path)
-	return err
-}
-
-func (o *Owner) SetWorkspaceBrief(ctx context.Context, id, brief string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:brief", id, brief)
-	return err
-}
-
-func (o *Owner) SetTerminalDir(ctx context.Context, id, path string) error {
-	_, err := o.Link.Invoke(ctx, "terminal:setCwd", id, path)
-	return err
-}
-
 func (r *Remote) AddWorkspaceDir(ctx context.Context, id, path string) error {
 	return r.changeWorkspaceDir(ctx, http.MethodPost, id, "dirs", path)
 }

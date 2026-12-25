@@ -115,28 +115,11 @@ type Secrets interface {
 func (r *Remote) ListTuning(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/tuning")
 }
-func (o *Owner) TerminalRoute(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "terminal:route", id)
-}
-func (o *Owner) TerminalRouteSet(ctx context.Context, id, route string) (json.RawMessage, error) {
-	return o.invoke(ctx, "terminal:route-set", id, route)
-}
-func (o *Owner) RenameNode(ctx context.Context, id, name string) (RenameOutcome, error) {
-	return ownerResult[RenameOutcome](ctx, o, "node:rename", id, name)
-}
 func (o *Owner) ListTurns(ctx context.Context, id string) ([]TurnRecord, error) {
 	return ownerResult[[]TurnRecord](ctx, o, "turn:history", id)
 }
 func (o *Owner) ForkTerminal(ctx context.Context, id string, index *int) error {
 	_, err := o.invoke(ctx, "terminal:fork", id, index)
-	return err
-}
-func (o *Owner) SaveRole(ctx context.Context, in RoleSave) error {
-	_, err := o.invoke(ctx, "role:save", in)
-	return err
-}
-func (o *Owner) SetTerminalCwd(ctx context.Context, id, dir string) error {
-	_, err := o.invoke(ctx, "terminal:setCwd", id, dir)
 	return err
 }
 func (o *Owner) SecretList(ctx context.Context) ([]SecretListing, error) {
@@ -157,9 +140,22 @@ func (r *Remote) TuneTerminal(ctx context.Context, id, knob, value string) (Tune
 func (r *Remote) TerminalRoute(ctx context.Context, id string) (json.RawMessage, error) {
 	return r.get(ctx, terminalPath(id, "/route"))
 }
+
+// TerminalRouteSet: a refusal is the machine's answer, {error: …}, handed back as one and not
+// thrown (app/cards.go · pickRoute reads it as a sentence). The route answers it as a 4xx with
+// that body: it is read here as the answer it is, so its words are not said with a status after them.
 func (r *Remote) TerminalRouteSet(ctx context.Context, id, route string) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := r.API.Do(ctx, http.MethodPut, terminalPath(id, "/route"), map[string]any{"route": route}, &out)
+	var refused *api.HTTPError
+	if errors.As(err, &refused) && refused.Status/100 == 4 {
+		var said struct {
+			Error *string `json:"error"`
+		}
+		if json.Unmarshal([]byte(refused.Body), &said) == nil && said.Error != nil {
+			return json.RawMessage(refused.Body), nil
+		}
+	}
 	return out, err
 }
 

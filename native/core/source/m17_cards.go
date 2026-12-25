@@ -46,14 +46,6 @@ type MachineCaller interface {
 	CallMachine(ctx context.Context, machineID, method, route string, body map[string]any) (int, json.RawMessage)
 }
 
-func (o *Owner) LaunchCheck(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "agents:launch-check", id)
-}
-
-func (o *Owner) TrustFolder(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "agents:trust-folder", id)
-}
-
 func (o *Owner) SimpleOffer(ctx context.Context, id string) (bool, error) {
 	raw, err := o.invoke(ctx, "access:simple-offer", id)
 	if err != nil {
@@ -90,7 +82,7 @@ func (r *Remote) LaunchCheck(ctx context.Context, id string) (json.RawMessage, e
 	var out struct {
 		Failure json.RawMessage `json:"failure"`
 	}
-	if err := r.API.Get(ctx, "/api/terminal/"+id+"/launch-check", &out); err != nil {
+	if err := r.API.Get(ctx, "/api/terminal/"+url.PathEscape(id)+"/launch-check", &out); err != nil {
 		return nil, err
 	}
 	if len(out.Failure) == 0 {

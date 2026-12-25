@@ -327,4 +327,186 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		errB := owner.ConnectNodes(ctx, a, "no-such-card")
 		same("a cable to a card that is not there", nil, nil, errA, errB)
 	}
+	// A card's route, its launch check and its folder's trust.
+	{
+		want, errA := raw("terminal:route", a)
+		got, errB := owner.TerminalRoute(ctx, a)
+		same("a card's route", want, got, errA, errB)
+		want, errA = raw("terminal:route-set", "no-such-card", "direct")
+		got, errB = owner.TerminalRouteSet(ctx, "no-such-card", "direct")
+		same("a route set on a card that is not there", want, got, errA, errB)
+		want, errA = raw("agents:launch-check", a)
+		got, errB = owner.LaunchCheck(ctx, a)
+		same("a card's launch check", want, got, errA, errB)
+		// The first yes trusts the folder; from then on both say it already is.
+		if _, err := raw("agents:trust-folder", a); err != nil {
+			t.Errorf("trusting a shell's folder by the channel: %v", err)
+		}
+		want, errA = raw("agents:trust-folder", a)
+		got, errB = owner.TrustFolder(ctx, a)
+		same("trusting a folder already trusted", want, got, errA, errB)
+	}
+	// A rename by hand: a clash is the same sentence, a free name is taken and the canvas wears it.
+	{
+		want, errA := viaChannel[source.RenameOutcome](t, ctx, owner, "node:rename", a, "Door two")
+		got, errB := owner.RenameNode(ctx, a, "Door two")
+		if errA != nil || errB != nil || want.OK || got.OK || want.Error == "" || want.Error != got.Error {
+			t.Errorf("a name another card has: the channel said %+v %v, the door %+v %v", want, errA, got, errB)
+		}
+		if out, err := owner.RenameNode(ctx, a, "Door first"); err != nil || !out.OK {
+			t.Errorf("a free name through the door: %+v %v", out, err)
+		}
+		roster, _ := viaChannel[[]source.RosterAgent](t, ctx, owner, "agents:list")
+		named := false
+		for _, agent := range roster {
+			named = named || (agent.ID == a && agent.Name == "Door first")
+		}
+		if !named {
+			t.Errorf("the roster does not wear the door's rename: %+v", roster)
+		}
+	}
+	// Saved roles: one saved through the door is the channel's list, shown, and deleted.
+	{
+		// A plain shell has no role to save: refused in the same words either way.
+		_, errA := raw("role:save", map[string]string{"nodeId": a, "name": "Door keeper", "rolePrompt": "Keep the door."})
+		errB := owner.SaveRole(ctx, source.RoleSave{NodeID: a, Name: "Door keeper", RolePrompt: "Keep the door."})
+		same("a role saved from a plain shell", nil, nil, errA, errB)
+		if errB == nil {
+			t.Error("a plain shell was saved as a role")
+		}
+		saved, err := owner.RoleSaveDraft(ctx, source.RoleDraft{Name: "Door keeper", Summary: "Keeps the door.", Prompt: "Keep the door.", Skills: []source.RoleSkill{}})
+		if err != nil || !saved.OK || saved.Role == nil {
+			t.Fatalf("a role's draft saved through the door: %+v %v", saved, err)
+		}
+		want, errA := viaChannel[[]source.SavedRole](t, ctx, owner, "role:list")
+		got, errB := owner.Roles(ctx)
+		same("the saved roles", want, got, errA, errB)
+		if len(got) == 0 {
+			t.Error("the role saved through the door is not in the list")
+		}
+		wantShow, errA := viaChannel[source.RoleDetail](t, ctx, owner, "role:show", "Door keeper")
+		gotShow, errB := owner.RoleShow(ctx, "Door keeper")
+		same("a saved role shown", wantShow, gotShow, errA, errB)
+		_, errA = raw("role:show", "No such role")
+		_, errB = owner.RoleShow(ctx, "No such role")
+		same("a role that is not saved", nil, nil, errA, errB)
+		_, errA = raw("role:give", map[string]string{"role": "No such role", "terminalId": a})
+		_, errB = owner.RoleGive(ctx, "No such role", a)
+		same("giving a role that is not saved", nil, nil, errA, errB)
+		_, errA = raw("role:take-back", a)
+		errB = owner.RoleTakeBack(ctx, a)
+		same("taking back a role a card was not given", nil, nil, errA, errB)
+		if err := owner.RoleDelete(ctx, "Door keeper"); err != nil {
+			t.Errorf("a role deleted through the door: %v", err)
+		}
+		if left, _ := viaChannel[[]source.SavedRole](t, ctx, owner, "role:list"); len(left) != len(got)-1 {
+			t.Errorf("the channel still lists the deleted role: %+v", left)
+		}
+	}
+	// A workspace's folders and brief, and a workspace removed.
+	{
+		list := func() (out struct {
+			Workspaces []struct {
+				ID, Name, Dir, Brief string
+				Dirs                 []string
+			} `json:"workspaces"`
+			ActiveID string `json:"activeId"`
+		}) {
+			t.Helper()
+			out, err := viaChannel[struct {
+				Workspaces []struct {
+					ID, Name, Dir, Brief string
+					Dirs                 []string
+				} `json:"workspaces"`
+				ActiveID string `json:"activeId"`
+			}](t, ctx, owner, "workspace:list")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		home := list().ActiveID
+		second := filepath.Join(base, "second")
+		if err := os.Mkdir(second, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := owner.AddWorkspaceDir(ctx, home, second); err != nil {
+			t.Errorf("a folder added through the door: %v", err)
+		}
+		if err := owner.SetWorkspaceBrief(ctx, home, "Mind the door."); err != nil {
+			t.Errorf("a brief set through the door: %v", err)
+		}
+		found := false
+		for _, ws := range list().Workspaces {
+			if ws.ID != home {
+				continue
+			}
+			for _, d := range ws.Dirs {
+				found = found || d == second
+			}
+			if ws.Brief != "Mind the door." {
+				t.Errorf("the channel reads the brief %q", ws.Brief)
+			}
+		}
+		if !found {
+			t.Errorf("the channel does not list the folder the door added: %+v", list().Workspaces)
+		}
+		if err := owner.SetPrimaryDir(ctx, home, second); err != nil {
+			t.Errorf("a first folder set through the door: %v", err)
+		}
+		for _, ws := range list().Workspaces {
+			if ws.ID == home && ws.Dir != second {
+				t.Errorf("the channel reads the first folder %q", ws.Dir)
+			}
+		}
+		_, errA := raw("workspace:dir:add", home, filepath.Join(base, "not-there"))
+		errB := owner.AddWorkspaceDir(ctx, home, filepath.Join(base, "not-there"))
+		same("a folder that is not there", nil, nil, errA, errB)
+		_, errA = raw("workspace:dir:remove", "no-such-workspace", second)
+		errB = owner.RemoveWorkspaceDir(ctx, "no-such-workspace", second)
+		same("a folder taken off a workspace that is not there", nil, nil, errA, errB)
+		_, errA = raw("terminal:setCwd", a, filepath.Join(base, "not-there"))
+		errB = owner.SetTerminalCwd(ctx, a, filepath.Join(base, "not-there"))
+		same("a card moved to a folder that is not there", nil, nil, errA, errB)
+		errB = owner.SetTerminalDir(ctx, a, filepath.Join(base, "not-there"))
+		same("a card's directory set to a folder that is not there", nil, nil, errA, errB)
+
+		// Another workspace, made by the channel and removed through the door.
+		third := filepath.Join(base, "third")
+		if err := os.Mkdir(third, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw("workspace:create", "Door spare", third); err != nil {
+			t.Fatal(err)
+		}
+		spare := ""
+		for _, ws := range list().Workspaces {
+			if ws.Name == "Door spare" {
+				spare = ws.ID
+			}
+		}
+		if spare == "" {
+			t.Fatalf("no spare workspace: %+v", list().Workspaces)
+		}
+		wantPlan, errA := raw("workspace:removePlan", spare)
+		gotPlan, errB := owner.WorkspaceRemovePlan(ctx, spare)
+		var planned source.WorkspaceRemovePlan
+		if errA == nil {
+			if err := json.Unmarshal(wantPlan, &planned); err != nil {
+				t.Fatal(err)
+			}
+		}
+		same("what removing a workspace would do", planned, gotPlan, errA, errB)
+		if _, err := owner.RemoveWorkspace(ctx, spare, false); err != nil {
+			t.Errorf("a workspace removed through the door: %v", err)
+		}
+		for _, ws := range list().Workspaces {
+			if ws.ID == spare {
+				t.Error("the channel still lists the workspace the door removed")
+			}
+		}
+		_, errA = raw("workspace:remove", "no-such-workspace", map[string]bool{"worktree": false})
+		_, errB = owner.RemoveWorkspace(ctx, "no-such-workspace", false)
+		same("removing a workspace that is not there", nil, nil, errA, errB)
+	}
 }
