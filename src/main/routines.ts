@@ -139,16 +139,23 @@ function nextFire(spec: RoutineSpec, from: number): number {
 }
 
 /** Parse `45s`, `30m`, `2h`, `1h30m`, or a bare number of minutes. */
+/**
+ * `45s`, `30m`, `2h`, `1h30m`; a bare number is minutes. Read whole or refused:
+ * picking out the parts that parse made `1.5h` five hours and `2d30m` half an hour.
+ */
 export function parseInterval(input: string): number {
-  if (/^\d+$/.test(input)) return parseInt(input, 10) * 60_000
+  const refuse = (): never => {
+    throw new Error(`Cannot parse interval '${input}' (use 45s, 30m, 2h, 1h30m; a bare number is minutes)`)
+  }
+  const text = input.trim()
+  if (/^\d+$/.test(text)) return parseInt(text, 10) * 60_000 || refuse()
+  if (!/^(\d+[smh])+$/.test(text)) return refuse()
   let total = 0
-  const matches = input.matchAll(/(\d+)([smh])/g)
-  for (const [, amount, unit] of matches) {
+  for (const [, amount, unit] of text.matchAll(/(\d+)([smh])/g)) {
     const n = parseInt(amount, 10)
     total += unit === 's' ? n * 1000 : unit === 'm' ? n * 60_000 : n * 3_600_000
   }
-  if (total === 0) throw new Error(`Cannot parse interval '${input}' (use 45s, 30m, 2h, 1h30m)`)
-  return total
+  return total || refuse()
 }
 
 function load(): RoutineSpec[] {
