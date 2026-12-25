@@ -11,7 +11,7 @@ import (
 
 // The agent's artifacts. Owner 12-15: the full view draws no column of them; they stand
 // in the Shelf, the agent's own first after the pinned (agents_chat_side.go · shelfOrdered),
-// and a press on one there opens it under the transcript (p2_attach.go). The makers live in
+// and a press on one there opens its card beside the agent (artifact_pane.go). The makers live in
 // the Shelf's button group (chat_shelf_tools.go).
 
 type artsState struct {
@@ -25,13 +25,7 @@ type artsState struct {
 	// Shelf (owner 12-15: the makers moved into the Shelf's button group).
 	secretRoom bool
 	roomErr    string
-	// open is the artifact shown under openFor's transcript (attach-view.ts · AttachPanel); cut is the
-	// transcript's height while it shows (P2).
-	open, openFor string
-	cut           float32
-	// railFront is the pinned browser tapped live in the Agents view's rail (pin.go · railSections), "" for the first.
-	railFront string
-	// pinErr is why the Mac refused pinErrFor's pin, for its own full view to say (item.go).
+	// pinErr is why the Mac refused pinErrFor's pin, for its own card to say (artifact_card.go).
 	pinErr, pinErrFor string
 	// opening is a browser card made for a file (media_open.go), opened once the workspace has it.
 	opening   string

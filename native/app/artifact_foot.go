@@ -156,7 +156,7 @@ func (s *Store) artifactFoot(c *ui.Context, k Ink, card Card, w, h float32) floa
 			return
 		}
 		footKey(c, k, p, "artifact-comment-"+id, "Comment", "Comment", "Comment on the selected text, or on the whole artifact", keyH, false, func() { s.deskComment(card) })
-		if s.Native != nil && !d.marking[id] {
+		if s.pageMarks(card) && !d.marking[id] {
 			footKey(c, k, p, "artifact-mark-"+id, "Mark", "Mark", "Drag a box over part of the page and comment on it", keyH, false, func() { s.deskMarkStart(card) })
 		}
 		label := "Feedback"

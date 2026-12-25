@@ -48,10 +48,11 @@ type nativeHeld struct {
 // view is loaded and is the card's, at the address it is on. A view no frame
 // has laid out yet (made as the card went off screen) is a 0×0 hidden page,
 // blank to an agent: its card stays with its Chrome until the view shows.
+// Another machine's file shown here (away) is no card of this machine: never held.
 func (n *nativeSet) syncHeld(p *nativePage) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
+	if !p.away && !p.dropped && p.view != nil && p.ready && p.placed && n.pages[p.card] == p {
 		h := nativeHeld{url: p.asked, page: p, view: p.view, seenAt: time.Now()}
 		if was, ok := n.held[p.card]; ok && was.view == p.view {
 			h.seenAt, h.handed = was.seenAt, was.handed

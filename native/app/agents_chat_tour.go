@@ -25,7 +25,7 @@ func chatTourSteps(phone bool) []chatTourStep {
 		bench,
 		{"feed", "The conversation", "Agents at work, and replies you have not read, newest at the bottom. A reply stays until you press Got it on it, or reply to it."},
 		{"hitl", "Needs you", "An agent waiting on you, or holding a reply you have not read, waits in the bar's box over the composer: press its face and the conversation jumps to its message, its question opening in the box."},
-		{"pinned", "Pinned artifacts", "The panel at the right holds the coboard; its head folds it away, and the « PINNED tab at the edge opens it again."},
+		{"pinned", "The artifact card", "An artifact opens as a card beside the conversation; with none opened it is the pinned one, the coboard. » hides it and the « key at the edge brings it back; ⛶ shows the page alone, full screen."},
 		{"composer", "The box", "Your words go to the agent picked here, or start a new agent when no one is picked."},
 	}
 }

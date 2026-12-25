@@ -30,20 +30,6 @@ func TestFileCardIsKnownAndItsBytesAreFoundOnThisDisk(t *testing.T) {
 	}
 }
 
-func TestRailNeverGivesItsCastToAFile(t *testing.T) {
-	file := fileCard("f1", "file:///s/a.apk")
-	page := &Card{ID: "p1", Kind: "browser", URL: "https://example.com"}
-	if got := railFrontID([]*Card{file, page}, ""); got != "p1" {
-		t.Fatalf("front = %q, want the page", got)
-	}
-	if got := railFrontID([]*Card{file, page}, "f1"); got != "p1" {
-		t.Fatalf("a tapped file took the cast: %q", got)
-	}
-	if got := railFrontID([]*Card{file}, ""); got != "" {
-		t.Fatalf("a rail of files has no front, got %q", got)
-	}
-}
-
 func TestFileSizeWords(t *testing.T) {
 	for n, want := range map[float64]string{812: "812 B", 4300: "4.2 KB", 52_428_800: "50 MB", 1.4 * 1024 * 1024 * 1024: "1.4 GB"} {
 		if got := fileSizeWords(n); got != want {

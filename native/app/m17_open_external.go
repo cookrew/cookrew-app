@@ -4,8 +4,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // M17 · nodes/OpenExternal.tsx and shared/external-url.ts: hand a page to a
@@ -81,30 +79,6 @@ func m17CanonicalExternalURL(raw string) string {
 		href += "#" + u.EscapedFragment()
 	}
 	return href
-}
-
-// m17ExternalButton is the page's hand-over to a real browser, in the frame's
-// own buttons over the page's foot right (MobileBrowserFrame.tsx · actions,
-// BrowserLayer.tsx · OpenExternal className="browser-frame-btn"): translucent
-// ink with a light edge, so it reads over a white page and a dark one; on a
-// page that cannot be handed over, dimmed and dead.
-//
-// What a press does depends on where the card is (open_external_plan.go): on
-// another machine its loopback and its files do not open here as addresses.
-func (s *Store) m17ExternalButton(c *ui.Context, k Ink, card *Card, raw string) ui.Element {
-	plan := s.externalPlanFor(card, raw)
-	label, tip := "Open in your browser", "Open in your browser"
-	if plan.why != "" {
-		tip = plan.why
-	}
-	edge, ink := ui.RGBA(255, 255, 255, 0.4), ui.RGB(255, 255, 255)
-	if plan.act == extOff {
-		edge, ink = ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.5)
-	}
-	b := ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)
-	return tapFeel(b.Key("browser-external").Label(label).Tooltip(tip).Children(func() {
-		k.CrGlyph(c, "external", ink, 14)
-	}).OnClick(func() { s.runExternal(plan, card) }), k.Ink, k.R(6))
 }
 
 // m17URLEncoded is what `new URL` does to the characters a URL may not carry

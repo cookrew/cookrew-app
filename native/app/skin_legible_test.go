@@ -103,12 +103,3 @@ func TestAnItemsInitialReadsOnItsTintInTheDark(t *testing.T) {
 		}
 	}
 }
-
-func TestAnAgentsNameReadsOnItsColorInTheDark(t *testing.T) {
-	k := defaultLook(t, true)
-	for hue := 0; hue < 360; hue++ {
-		if r := contrastOf(k.onHue(cursorInk(hue)), cursorInk(hue)); r < 4.5 {
-			t.Errorf("hue %d: %.1f:1", hue, r)
-		}
-	}
-}

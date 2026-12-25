@@ -9,8 +9,9 @@ import (
 )
 
 // The pin is the card's own `pinned` (node:update {pinned}). The card takes it
-// at once, so the Agents rail answers in the same frame. A pin the Mac refuses
-// is taken back with the reason shown.
+// at once, so the Shelf and the artifact pane answer in the same frame
+// (artifact_pinned.go, artifact_pane.go). A pin the Mac refuses is taken back
+// with the reason shown.
 
 const (
 	pinSize = 22
@@ -18,7 +19,7 @@ const (
 	pinTapMin = 44
 )
 
-// setPinned pins card id into the Agents view's rail, or takes it out.
+// setPinned pins card id (first in the Shelf, the pane's own card), or takes the pin off.
 func (s *Store) setPinned(id string, on bool) {
 	card := s.itemCard(id)
 	if card == nil || card.Pinned == on {
@@ -36,16 +37,6 @@ func (s *Store) setPinned(id string, on bool) {
 	}
 	was := card.Pinned
 	card.Pinned = on
-	if !on {
-		// The page was warm for the rail: unpinning ends its stream at once,
-		// wherever the app stands (todo_rail.go · closeCastUnlessPinned).
-		if s.railCast != nil && s.railCast.id == id {
-			closeCastAt(&s.railCast)
-		}
-		if st.railFront == id {
-			st.railFront = ""
-		}
-	}
 	ctx := s.ctx
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -63,7 +54,7 @@ func (s *Store) setPinned(id string, on bool) {
 				verb = "unpinned"
 			}
 			st.err, st.errAgent = "That card could not be "+verb+": "+err.Error(), s.full
-			// Its full view says it under its head (item.go); the Agents view has no artifacts column to say it in.
+			// Its card says it under its head (artifact_card.go · pinRefusal).
 			st.pinErr, st.pinErrFor = st.err, id
 			s.Err = st.err
 		})
@@ -74,9 +65,9 @@ func (s *Store) setPinned(id string, on bool) {
 func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Element {
 	card := s.itemCard(id)
 	pinned := card != nil && card.Pinned
-	label, tip, col := "Pin "+title, "Pin it into the Agents view", k.InkSoft
+	label, tip, col := "Pin "+title, "Pin it: first in the Shelf, and shown beside the conversation", k.InkSoft
 	if pinned {
-		label, tip, col = "Unpin "+title, "Take it out of the Agents view", k.Seal
+		label, tip, col = "Unpin "+title, "Take the pin off", k.Seal
 	}
 	// Until the canvas holds the card there is nothing to pin: the pin shows, but does not take a press.
 	button := ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).

@@ -9,8 +9,8 @@ import "github.com/egoist/mygo/ui"
 //
 //   - the home page's box only makes new agents: replying is done in the agent's full view;
 //   - Reply, a face, a bench row or a pick in the box opens that agent in full; on a desk the
-//     sheet stands in the Active column, the bench and the pinned artifacts beside it, and its
-//     ⤢ gives it the whole stage;
+//     sheet stands in the Active column, the bench at its left and an artifact's card at its
+//     right (artifact_pane.go), and its ⤢ gives it the whole stage;
 //   - the box and the full view are one choice: picking an agent in the box turns the full view
 //     to it, the box speaks to whoever is in full, and letting go of it closes the view;
 //   - the sheet's head carries back, full screen and close side by side;
@@ -28,19 +28,15 @@ func (s *Store) linkedFull() bool { return dockMergedOn && s.agentsChatEnabled()
 
 // fullInActive is whether the agent in full stands in the Agents page's Active column.
 func (s *Store) fullInActive() bool {
-	return s.linkedFull() && !s.fullMax && s.full != "" && s.item == "" && s.stop == StopAgents &&
-		s.openWorkspace() != nil && s.stageW > p6NarrowW
+	return s.deskPage() && !s.fullMax && s.full != "" && s.stop == StopAgents
 }
 
-// itemInActive is whether the artifact in full stands in the Active column, as an agent does
-// (owner 12-16: 「把cookrew artifacts做成统一的活动视图」): a press on the Shelf, a pin or a pip opens
-// it beside the bench and the Shelf, and its ⤢ gives it the whole stage.
-func (s *Store) itemInActive() bool {
-	return s.linkedFull() && !s.fullMax && s.item != "" && s.full == "" &&
-		s.openWorkspace() != nil && s.stageW > p6NarrowW
-}
+// itemInActive is whether the artifact the person opened stands on the Agents page, as an agent
+// does (owner 12-16: artifacts in the one Active view): beside the conversation where there
+// is room for both, in the conversation's column where there is not (artifact_pane.go).
+func (s *Store) itemInActive() bool { return s.deskPage() && s.item != "" }
 
-// inActive is whether whatever is in full, an agent or an artifact, stands in the Active column.
+// inActive is whether whatever is in full, an agent or an artifact, stands on the Agents page.
 func (s *Store) inActive() bool { return s.fullInActive() || s.itemInActive() }
 
 // chatPageOn is whether the Agents chat page is drawn: on its own, or round an agent or an artifact in full.
@@ -49,46 +45,38 @@ func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.inActive() }
 // oneBarOn is whether the dock is the one bar (owner 12-17: 统一一下输入框，active和fullview的表现
 // 不一致): the box always there, the capsule's icons at its head, on the chat page and in an agent's
 // full view alike (a phone's pushed page, the Active column, the whole stage). Only the chip after
-// the icons differs: the agent the words go to, if any. An artifact in full has no box (owner 12-17,
-// L267: 输入框在artifact视图下还存在，该退役): in the Active column the dock is the capsule. Nor has a
-// shell on a desk: its terminal takes the keyboard (shell_card.go).
+// the icons differs: the agent the words go to, if any. An artifact standing over the conversation
+// has no box (owner 12-17, L267: the box under an artifact's view retires): the dock is the capsule.
+// Beside the conversation the card takes nothing from it: the box stays, and speaks to the
+// conversation (owner 12-25). Nor has a shell on a desk a box: its terminal takes the keyboard
+// (shell_card.go).
 func (s *Store) oneBarOn() bool {
 	if !s.linkedFull() || s.stop != StopAgents || s.openWorkspace() == nil {
 		return false
 	}
-	return s.item == "" && !s.shellAlone()
+	return !s.itemAlone() && !s.shellAlone()
 }
 
-// chatFullColumn draws the agent or the artifact in full in the Active column, w by h.
+// chatFullColumn draws the agent in full in the conversation's column, w by h.
 func (s *Store) chatFullColumn(c *ui.Context, k Ink, w, h float32) {
 	ui.Box(c.Key("chat-full")).Width(w).Grow(1).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.fullCol = true
 		defer func() { s.fullCol = false }()
-		if s.item != "" {
-			s.stageItem(c, k, float64(w), float64(h))
-			return
-		}
 		s.stageFull(c, k, float64(w), float64(h))
 	})
 }
 
-// The Side (owner 12-24: 「聊天在左、artifact 在右」): an Active column wide enough for both keeps
-// the chat at the left and stands the artifact at its right, so one is read while the other is
-// used. A narrower column is the artifact's alone, as before.
-const (
-	sideFeedMinW = 380 // the chat's least width beside an artifact
-	sideItemMinW = 520 // the artifact's least width beside the chat
-	sideFeedPart = 0.4 // the chat's share of the column
-)
-
-// itemSideSplit is the chat's width when the artifact in full stands beside it in a column
-// activeW across; false when the column is the artifact's alone.
-func (s *Store) itemSideSplit(activeW float32) (float32, bool) {
-	if s.item == "" || s.full != "" || !s.itemInActive() || activeW < sideFeedMinW+sideItemMinW {
-		return 0, false
-	}
-	feed := max(sideFeedMinW, float32(int(activeW*sideFeedPart)))
-	return min(feed, activeW-sideItemMinW), true
+// artifactColumn draws artifact id's card in a column of the Agents page, w by h: the pane
+// beside the conversation, or the conversation's own column where there is no room for both.
+// docked: it is the pane's own pinned card. An artifact the workspace no longer has closes.
+func (s *Store) artifactColumn(c *ui.Context, k Ink, id string, w, h float32, docked bool) {
+	ui.Box(c.Key("chat-item")).Width(w).FillHeight().MinHeight(0).Clip().Children(func() {
+		s.fullCol = true
+		defer func() { s.fullCol = false }()
+		if !s.artifactCardIn(c, k, id, float64(w), float64(h), docked) && id == s.item {
+			s.openItem("") // gone: the conversation again
+		}
+	})
 }
 
 // fullColFoot is the room under the sheet in the Active column: the pager only (the box is the dock's).
@@ -96,38 +84,40 @@ const fullColFoot = 40.0
 
 // fullBoxSync opens the dock's box for each agent that comes into full in the Active column:
 // the box and the view are one choice. Esc folds it to the capsule, its face that agent's.
-// An artifact folds it (L267): the chat page's box does not follow it in; the capsule's face
-// still opens one when asked.
+// An artifact standing over the conversation folds it (L267): the box does not follow it in,
+// and comes back with the agent it covered; one beside the conversation changes nothing.
 func (s *Store) fullBoxSync() {
-	if !s.inActive() {
-		if s.full == "" && s.item == "" {
-			s.pr.fullOpened = ""
+	switch {
+	case s.itemAlone() && s.itemInActive():
+		if key := "#" + s.item; s.pr.fullOpened != key {
+			s.pr.fullOpened, s.pr.open = key, false
 		}
-		return
+	case s.fullInActive():
+		if s.pr.fullOpened != s.full {
+			s.pr.fullOpened = s.full
+			s.pr.open = !s.shellAlone()
+		}
+	case s.full == "" && s.item == "":
+		s.pr.fullOpened = ""
 	}
-	id := s.full
-	if id == "" {
-		id = s.item
-	}
-	if s.pr.fullOpened == id {
-		return
-	}
-	s.pr.fullOpened = id
-	s.pr.open = s.full != "" && !s.shellAlone()
 }
 
 // maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. It says
 // "Expand" on both cards (owner 12-20: one meaning for ⤢): the card takes the whole stage, its
 // head kept. "Full screen" is the artifact's true full screen, edge to edge (art_full.go).
 func (s *Store) maxKey() *cardKey {
-	if !s.linkedFull() || s.stageW <= p6NarrowW {
+	if !s.deskPage() {
 		return nil
 	}
 	label, glyph := "Expand", "expand"
 	if s.fullMax {
 		label, glyph = "Back into the Active column", "collapse"
 	}
-	return &cardKey{id: "full-max", label: label, glyph: keyGlyph(glyph), do: func() { s.fullMax = !s.fullMax }}
+	return &cardKey{id: "full-max", label: label, glyph: keyGlyph(glyph), do: func() {
+		if s.fullMax = !s.fullMax; s.fullMax {
+			s.closeItem() // the whole stage is the agent's: the card the person opened gives way
+		}
+	}}
 }
 
 // closeFull leaves the full view for the Agents page, whatever the trail says.

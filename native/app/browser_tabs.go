@@ -1,7 +1,6 @@
 package app
 
 import (
-	"crypto/rand"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,8 +8,8 @@ import (
 
 // A browser card's tabs and its address bar, pure (shared/model.ts ·
 // browserTabs/activeBrowserTab, shared/address-bar.ts · resolveAddress,
-// BrowserLayer.tsx · shortUrl/hostOf/pageHeading/pageSubhead and the tab
-// edits of BrowserHost). Checked against the TS (browser_tabs_oracle_test.go).
+// BrowserLayer.tsx · shortUrl and the tab edits of BrowserHost). Checked
+// against the TS (browser_tabs_oracle_test.go).
 
 // browserTabs is a card's tabs; a card saved before tabs is one tab of its url.
 func browserTabs(card Card) []CardTab {
@@ -113,32 +112,6 @@ func shortURL(raw string) string {
 	return u.host()
 }
 
-// urlHost is the address's host alone, or the address when it has none to read.
-func urlHost(raw string) string {
-	u, ok := parseWebURL(raw)
-	if !ok {
-		return raw
-	}
-	return u.host()
-}
-
-// pageHeading is the page's title, or its address while it has none.
-func pageHeading(tab CardTab) string {
-	if title := jsTrim(tab.Title); title != "" {
-		return title
-	}
-	return shortURL(tab.URL)
-}
-
-// pageSubhead is the host under the title, unless it would repeat it.
-func pageSubhead(tab CardTab) string {
-	heading, host := pageHeading(tab), urlHost(tab.URL)
-	if host != "" && host != heading {
-		return host
-	}
-	return ""
-}
-
 // tabLabel is a tab chip's words.
 func tabLabel(tab CardTab) string {
 	if tab.Title != "" {
@@ -148,14 +121,6 @@ func tabLabel(tab CardTab) string {
 }
 
 // ── the tab edits (BrowserHost): each is the node:update patch it makes ──
-
-func newTabID() string {
-	b := make([]byte, 16)
-	rand.Read(b)
-	b[6] = b[6]&0x0f | 0x40
-	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
 
 func selectTabPatch(tab CardTab) map[string]any {
 	return map[string]any{"activeTabId": tab.ID, "url": tab.URL}
@@ -186,11 +151,6 @@ func closeTabPatch(card Card, id string) map[string]any {
 		next = remaining[at]
 	}
 	return map[string]any{"tabs": remaining, "activeTabId": next.ID, "url": next.URL}
-}
-
-func addTabPatch(card Card, id string) map[string]any {
-	tab := CardTab{ID: id, URL: "about:blank", Title: ""}
-	return map[string]any{"tabs": append(append([]CardTab{}, browserTabs(card)...), tab), "activeTabId": tab.ID, "url": tab.URL}
 }
 
 // navigatePatch is the address bar committed on a tab (patchTab); nil when nothing changes.

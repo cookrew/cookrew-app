@@ -100,9 +100,16 @@ func TestConsoleLanding(t *testing.T) {
 		t.Fatalf("landed at full %q, stop %v", st.full, st.stop)
 	}
 
-	// Inside it: another workspace's artifact in full, now, and the workspace switched behind it.
+	// Inside it, an artifact of the workspace shown: its card, and the agent in full still by it.
+	p.app.land(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w1", Side: "items", Item: "n0"})
+	if st.item != "n0" || st.full != "a7" || st.stop != StopAgents {
+		t.Fatalf("landed at item %q beside full %q, stop %v", st.item, st.full, st.stop)
+	}
+
+	// Inside it: another workspace's artifact as its card, now, on that workspace's page, and the
+	// workspace switched behind it. The agent in full was the workspace left behind's: it is closed.
 	p.app.land(console.Route{Kind: "machine", Machine: d.Studio, Workspace: "w2", Side: "items", Item: "n1"})
-	if st.item != "n1" || st.stop != StopArtifacts || st.open != "w2" || st.full != "" {
+	if st.item != "n1" || st.stop != StopAgents || st.open != "w2" || st.full != "" {
 		t.Fatalf("landed at item %q, stop %v, open %q, full %q", st.item, st.stop, st.open, st.full)
 	}
 	if p.app.machine != st {

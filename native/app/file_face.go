@@ -263,7 +263,7 @@ func (s *Store) keepDropped(paths []string) {
 	if !ok || len(paths) == 0 {
 		return
 	}
-	ws := s.railWorkspace()
+	ws := s.paneWorkspace()
 	for _, p := range paths {
 		later(s, 10*time.Minute, func(ctx context.Context) (source.FileArtifact, error) { return fa.KeepFile(ctx, ws, p) },
 			func(got source.FileArtifact, err error) {

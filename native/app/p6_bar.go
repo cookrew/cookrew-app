@@ -30,9 +30,6 @@ type p6State struct {
 	// headerH is the bar's height as this frame drew it (p6_header_phone.go: 51 on a phone with something in full).
 	headerH             float32
 	agentPage, itemPage int
-	// headerPins: the phone's bar holds the Pinned button (p6_header_pins.go), so the
-	// pinned panel draws no tab of its own over the page.
-	headerPins bool
 	// narrow is the bar as a phone's (p6_bar_narrow.go), as the last frame drew it.
 	narrow bool
 	// pinDevices is the devices stop drawn as a phone's: its words held on screen (stop_devices.go).

@@ -113,6 +113,11 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 			s.moreLabel(c, k, "Connection")
 		})
 	}
+	// The computer's shared folders (files_sheet.go), where it is read from afar. They stood on a
+	// far note's card alone; an artifact's card is the same on every machine (owner 12-25).
+	if _, ok := s.src.(source.Artifacts); ok {
+		s.moreItem(c, k, "attach", "Files…", false, true, s.openFiles, nil)
+	}
 	// Routing is offered where the gateway is (routeState.available); until its first answer, where the source has it.
 	_, routes := s.src.(source.Routing)
 	if (s.routing != nil && s.routing.available) || (routes && (s.routing == nil || !s.routing.read)) {

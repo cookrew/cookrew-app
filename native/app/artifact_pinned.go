@@ -6,22 +6,31 @@ import (
 	"sync"
 )
 
-// THE RAIL AS A GRID (owner 2026-12-07): every pinned card shows at once, in
-// two columns of equal cells, each live where it can be (a Mac shows every
-// pinned browser in its own web view; elsewhere the front one streams and the
-// rest show their thumbs). The owner moves a card by dragging its grip, left
-// and right between the columns, up and down between the rows; the order is
-// kept per workspace (railPref.Order). A row at the rail's foot opens the
-// workspace's other artifacts.
-//
-// This file is the grid's arithmetic, kept pure: which column a cell is in,
-// its box, the slot a pointer drops on, and the order after a move.
+// WHAT IS PINNED (owner 2026-12-05; 12-25: one artifact card, no panel of its own). A pin is the
+// card's own `pinned` (pin.go). The pinned cards stand first in the Shelf, in the order the person
+// left them, and the first of them is the card the artifact pane shows when the person opened none
+// (artifact_pane.go). Cookrew pins the workspace's TODO board (note.cookrew.dev: a page every agent
+// writes its TODO to), so the owner watches the crew and what each one holds at once.
 
-func clampInt(v, lo, hi int) int { return max(lo, min(hi, v)) }
+// pinnedCards is the open workspace's pinned browsers and notes in the canvas's
+// order, when its cards are the ones in memory.
+func (s *Store) pinnedCards() []*Card {
+	ws, front := s.openWorkspace(), s.frontWorkspace()
+	if ws == nil || front == nil || front.ID != ws.ID || s.Workspace == nil {
+		return nil
+	}
+	var out []*Card
+	for i := range s.Workspace.Nodes {
+		if n := &s.Workspace.Nodes[i]; (n.Kind == "browser" || n.Kind == "note") && n.Pinned {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 
-// railOrdered is cards in the stored order: those order names first, as it
+// pinnedOrdered is cards in the stored order: those order names first, as it
 // names them, then the rest in the canvas's order. A new slice; cards untouched.
-func railOrdered(cards []*Card, order []string) []*Card {
+func pinnedOrdered(cards []*Card, order []string) []*Card {
 	out := make([]*Card, 0, len(cards))
 	taken := make(map[string]bool, len(cards))
 	byID := make(map[string]*Card, len(cards))
@@ -49,19 +58,6 @@ func cardIDs(cards []*Card) []string {
 		out[i] = c.ID
 	}
 	return out
-}
-
-// railCards is the open workspace's pinned cards in the rail's order.
-func (s *Store) railCards() []*Card {
-	pinned := railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order)
-	// On the new Agents page the panel holds the room's coboard by default, pinned or not (owner
-	// 12-10: 「默认pinned artifacts只保留coboard」); the head's +N shows the other pins.
-	if s.chatPageOn() && !s.rail.allPins {
-		if b := s.roomCoboard(); b != nil {
-			return []*Card{b}
-		}
-	}
-	return pinned
 }
 
 // roomCoboard is the open room's coboard, the Note host's shared sheet (/d/<room>), as a browser card.
@@ -120,36 +116,4 @@ func parsesAsCoboardURL(raw string) bool {
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	return len(parts) == 2 && parts[0] == "d" && parts[1] != ""
-}
-
-// otherPins is how many pinned cards the coboard default leaves out.
-func (s *Store) otherPins() int {
-	b := s.roomCoboard()
-	n := 0
-	for _, c := range s.pinnedCards() {
-		if b == nil || c.ID != b.ID {
-			n++
-		}
-	}
-	return n
-}
-
-// railFrontID is the browser that holds the app's one cast in the rail: the
-// one tapped live (railFront) while it is a pinned browser, else the first
-// browser in the rail's order; "" with none pinned. A file artifact is no page
-// and never holds it (file_face.go).
-func railFrontID(cards []*Card, tapped string) string {
-	first := ""
-	for _, c := range cards {
-		if c.Kind != "browser" || isFileCard(c) {
-			continue
-		}
-		if c.ID == tapped {
-			return c.ID
-		}
-		if first == "" {
-			first = c.ID
-		}
-	}
-	return first
 }

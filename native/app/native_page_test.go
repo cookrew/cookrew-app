@@ -24,6 +24,7 @@ type fakeNative struct {
 	frozen   bool
 	frozenAt []bool
 	failed   string
+	ran      []string // the cards a step or a read was run in
 }
 
 func (f *fakeNative) Failed(string) string { return f.failed }
@@ -39,8 +40,11 @@ func (f *fakeNative) Show(c *ui.Context, card NativeCard, w, h, radius float32, 
 	return true
 }
 
-func (f *fakeNative) Run(context.Context, string, NativeOp) (any, error) { return nil, nil }
-func (f *fakeNative) Held() []NativeHold                                 { return nil }
+func (f *fakeNative) Run(_ context.Context, card string, _ NativeOp) (any, error) {
+	f.ran = append(f.ran, card)
+	return nil, nil
+}
+func (f *fakeNative) Held() []NativeHold { return nil }
 
 func (f *fakeNative) Targets(card string, labels []string) (map[string]NativeRect, float64, float64) {
 	f.asked = append(f.asked, labels...)

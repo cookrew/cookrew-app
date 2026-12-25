@@ -70,7 +70,7 @@ func chatShelf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
 }
 
 // shelfOrdered is the Shelf's order (owner 12-10): the pinned artifacts on top, in the
-// pinned panel's order, then those of the agent in full (mine, owner 12-15), then the rest;
+// person's order, then those of the agent in full (mine, owner 12-15), then the rest;
 // within each, by when they were last changed or looked at (at, 0 unknown; owner 12-25), newest first. One with
 // no known time keeps its place after those that have one. A mine artifact names the agent in full (by).
 func shelfOrdered(items []chatShelfItem, pinned []string, mine map[string]bool, by string, at func(id string) float64) []chatShelfItem {
@@ -107,7 +107,7 @@ func shelfOrdered(items []chatShelfItem, pinned []string, mine map[string]bool, 
 // shelfOf is the room's Shelf as drawn: pinned first, then the agent in full's, then the
 // rest, last changed or looked at first (shelfOrdered, shelf_recent.go).
 func (s *Store) shelfOf(ws *FleetWorkspace, lanes chatStations) []chatShelfItem {
-	pinned := cardIDs(railOrdered(s.pinnedCards(), s.railPrefOf(s.railWorkspace()).Order))
+	pinned := cardIDs(pinnedOrdered(s.pinnedCards(), s.panePrefOf(s.paneWorkspace()).Order))
 	var mine map[string]bool
 	by := ""
 	if a := agentIn(ws, s.full); a != nil {
@@ -129,25 +129,13 @@ func (s *Store) shelfAgentErr(c *ui.Context, k Ink, w float32) {
 	ui.Text(c, st.err).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-agent-error").Label(st.err)
 }
 
-// shelfPress is a press on a Shelf row: the agent in full's own opens under its transcript, or
-// folds there (p2_attach.go, as its thumb once did); any other opens in full.
-func (s *Store) shelfPress(it chatShelfItem) {
-	if it.mine && s.full != "" {
-		s.itemViewed(it.t.ID)
-		s.p2ToggleAttach(s.full, it.t.ID)
-		return
-	}
-	s.openItem(it.t.ID)
-}
+// shelfPress is a press on a Shelf row: the artifact opens as its card (artifact_pane.go),
+// beside the agent in full when it is that agent's own.
+func (s *Store) shelfPress(it chatShelfItem) { s.openItem(it.t.ID) }
 
-// shelfShown is whether the row is the one open: under the transcript of the agent in full,
-// or in full itself in the Active column.
+// shelfShown is whether the row is the one whose card stands this frame.
 func (s *Store) shelfShown(it chatShelfItem) bool {
-	if s.item != "" {
-		return s.item == it.t.ID
-	}
-	st := &s.deep.arts
-	return it.mine && s.full != "" && st.open == it.t.ID && st.openFor == s.full
+	return s.pane.shown != "" && s.pane.shown == it.t.ID
 }
 
 // chatSide draws Bench & Shelf, width w and height h, with its two drag lines.
@@ -270,7 +258,7 @@ func (s *Store) chatSideArtifact(c *ui.Context, k Ink, ws *FleetWorkspace, it ch
 	row := ui.Row(c.Key("chat-shelf-" + id)).Width(w).MinHeight(40).AlignItems(ui.Center).Gap(7).Label("Open artifact: " + it.t.Title)
 	hot := row.Hovered()
 	if s.shelfShown(it) {
-		shelfRing(row, k) // open under the transcript beside it
+		shelfRing(row, k) // its card stands beside
 	}
 	tapFeel(row.OnClick(func() { s.shelfPress(it) }), k.Ink, 0).Children(func() {
 		s.shelfRowFace(c, k, ws, it, w)

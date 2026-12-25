@@ -240,11 +240,12 @@ func (s *Store) itemRefChip(c *ui.Context, k Ink, a promptArtifact, boxW float32
 
 // attachedItem is the item in view that nobody has used: it rides the words, until left out.
 func (s *Store) attachedItem(to string) *promptArtifact {
-	if s.item == "" || to != "" || s.pr.itemLeftOut == s.promptViewKey() {
+	item := s.promptItem()
+	if item == "" || to != "" || s.pr.itemLeftOut == s.promptViewKey() {
 		return nil
 	}
 	for _, a := range s.promptArtifacts() {
-		if a.ID == s.item {
+		if a.ID == item {
 			return &a
 		}
 	}

@@ -56,12 +56,6 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
 	s.shell.chatTour = "done" // the tour has its own test
-	for i := range s.Workspace.Nodes {
-		if s.Workspace.Nodes[i].Kind == "browser" || s.Workspace.Nodes[i].Kind == "note" {
-			s.Workspace.Nodes[i].Pinned = true
-			break
-		}
-	}
 	settle(tt)
 	if !tt.HasText("BENCH · 4 AGENTS") || !tt.HasText("SHELF · 4 ARTIFACTS") || !tt.HasText("3 ACTIVE") {
 		t.Fatalf("desktop stations missing: %q", tt.Texts())
@@ -98,26 +92,10 @@ func TestChatPreviewAcrossWidths(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The pinned artifacts stay on the chat page (owner 12-10: the preview had lost them), and the
-	// feed head's button folds and opens them.
-	if len(s.railCards()) == 0 {
-		t.Fatal("the fixture pins nothing")
-	}
-	if !tt.HasText("PINNED ARTIFACTS") {
-		t.Fatalf("no pinned panel on the chat page: %q", tt.Texts())
-	}
-	if tt.HasText("Pinned Artifacts »") || tt.HasText("Tour") {
-		t.Fatal("the feed head still carries the panel's and the tour's pills")
-	}
-	must(t, tt.Click("Fold the pinned rail"))
-	settle(tt)
-	if tt.HasText("PINNED ARTIFACTS") {
-		t.Fatalf("the head did not fold the panel: %q", tt.Texts())
-	}
-	must(t, tt.Click("Open the pinned artifacts"))
-	settle(tt)
-	if !tt.HasText("PINNED ARTIFACTS") {
-		t.Fatalf("the « PINNED tab did not open the panel again: %q", tt.Texts())
+	// The page carries no panel of pinned artifacts and no pills on the feed's head (owner 12-25:
+	// an artifact is a card beside the conversation: artifact_pane_test.go).
+	if tt.HasText("PINNED ARTIFACTS") || tt.HasText("Pinned Artifacts »") || tt.HasText("Tour") {
+		t.Fatal("the page still carries the pinned panel's head, or the feed head's pills")
 	}
 	save("desktop.png")
 	tt.SetSize(390, 800)
@@ -165,7 +143,7 @@ func TestChatTourRunsOnceAndIsKept(t *testing.T) {
 			f.Close()
 		}
 	}
-	for _, want := range []string{"The conversation", "Needs you", "Pinned artifacts", "The box"} {
+	for _, want := range []string{"The conversation", "Needs you", "The artifact card", "The box"} {
 		must(t, tt.Click("Next"))
 		settle(tt)
 		if !tt.HasText(want) {

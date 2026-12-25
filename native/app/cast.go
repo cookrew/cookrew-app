@@ -37,9 +37,6 @@ type castView struct {
 	ended   bool
 	screen  bool          // the card is a screen or a window, not a page: its words name no browser
 	src     source.Source // the source this cast was opened on: a new one is a new cast
-	// keep hears each new frame's picture: the keyframe the pinned rail's operating
-	// picture shows (rail_pip.go · railPipKeep). Nil for a cast of no store.
-	keep func(card string, img ui.ImageSource)
 	// The page's viewport as the cast says it: its size, and the revision input must carry.
 	w, h      int
 	revision  int
@@ -96,25 +93,16 @@ func (s *Store) castOf(id string) *castView { return s.castFor(id, "") }
 // tab): switching tabs ends one stream and starts the next, which the Mac
 // attaches to the page now in front. One stream for the card kept painting the
 // tab left behind.
+//
+// The store holds ONE stream (owner 12-25): an artifact shows its real page in its card or in
+// full screen, one at a time, so there is no second surface to keep a page warm for. Asking
+// for it is what keeps it: a page no card asked for is let go (artifact_pane.go · castSweep).
 func (s *Store) castFor(id, tab string) *castView {
-	if s.railCast != nil && s.railCast.id == id {
-		closeCastAt(&s.railCast)
-	}
+	s.castAsked = true
 	return s.castForAt(&s.cast, id, tab)
 }
 
-// railCastFor is a pinned card's stream: the stage's own when the stage shows
-// the same page, else the rail's.
-func (s *Store) railCastFor(id, tab string) *castView {
-	if s.cast != nil && s.cast.id == id && s.cast.tab == tab && s.cast.src == s.src {
-		closeCastAt(&s.railCast)
-		return s.cast
-	}
-	return s.castForAt(&s.railCast, id, tab)
-}
-
-// The stage and the pinned rail each hold one cast. They cannot take turns
-// replacing the other surface's stream on every draw.
+// castForAt is the stream a slot holds for a tab of a card, dialled when it holds another.
 func (s *Store) castForAt(slot **castView, id, tab string) *castView {
 	prev := *slot
 	if prev != nil && prev.id == id && prev.tab == tab && prev.src == s.src {
@@ -159,7 +147,6 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id))}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
-	v.keep = s.railPipKeep
 	if prev != nil {
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -290,7 +277,7 @@ func castRedial(attempt int) time.Duration {
 
 func (s *Store) closeCast() { closeCastAt(&s.cast) }
 
-// closeCastAt ends the cast a slot holds: the stage's or the pinned rail's.
+// closeCastAt ends the cast a slot holds.
 func closeCastAt(slot **castView) {
 	v := *slot
 	if v == nil {
@@ -396,10 +383,6 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		seq, _ := num(m, "seq")
 		if img != nil {
 			v.frame, v.seq = img, int(seq)
-			// A keyframe for the pinned rail's operating picture (rail_pip.go).
-			if v.keep != nil {
-				v.keep(v.id, img)
-			}
 			v.frameW, v.frameH = iw, ih
 			rev, ok := num(m, "revision")
 			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {

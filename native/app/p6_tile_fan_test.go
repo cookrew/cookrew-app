@@ -69,7 +69,7 @@ func (r *p6TileRun) still(what string) {
 	}
 }
 
-// The fan's first press opens it over the tile; its second opens the sheet in front in full.
+// The fan's first press opens it over the tile; its second opens the sheet in front as its card.
 func TestTileFanOpensThenOpensTheFrontSheet(t *testing.T) {
 	r := p6TileStart(t)
 	deck := r.s.p6TileDeck(r.ws)
@@ -84,8 +84,9 @@ func TestTileFanOpensThenOpensTheFrontSheet(t *testing.T) {
 		t.Fatalf("the open fan did not rise over the tile: %v → %v", shut, open)
 	}
 	r.clickIn(fan)
-	if r.s.stop != StopArtifacts || r.s.item != deck[0].ID || r.s.open != r.ws.ID {
-		t.Fatalf("the open fan's press: stop %v item %q open %q, want artifacts, %q, %q", r.s.stop, r.s.item, r.s.open, deck[0].ID, r.ws.ID)
+	// Its card stands on the workspace's Agents page (owner 12-25): there is no artifacts stop to land on.
+	if r.s.stop != StopAgents || r.s.item != deck[0].ID || r.s.open != r.ws.ID {
+		t.Fatalf("the open fan's press: stop %v item %q open %q, want agents, %q, %q", r.s.stop, r.s.item, r.s.open, deck[0].ID, r.ws.ID)
 	}
 }
 

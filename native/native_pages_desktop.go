@@ -172,6 +172,9 @@ type nativePage struct {
 	failed  string // why its page could not load; "" while it loads or loaded (native_always.go)
 	// sealed: its page may not navigate of itself (app.NativeCard.Sealed); read on the web view's thread.
 	sealed atomic.Bool
+	// away: a file of another machine entered in this window (app.NativeCard.Away). It is no card of
+	// this machine's: never said to its daemon as held, so no agent's step comes for it.
+	away bool
 	// A sheet over the stage (native_always.go · frozen): since when, and a picture being taken.
 	frozenSince time.Time
 	capturing   bool
@@ -235,6 +238,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 	}
 	p.setCookies(card.Cookies)
 	p.sealed.Store(card.Sealed)
+	p.away = card.Away
 	p.follow, p.shownAt = card.Navigated, time.Now()
 	if p.view == nil {
 		if !p.making {

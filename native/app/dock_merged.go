@@ -105,7 +105,7 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 	if s.p6.narrow {
 		h = dockNarrowH
 	}
-	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(float32(s.railShown)).
+	row := ui.Row(c.Key("stage-dock")).Absolute().Bottom(dockBottom).Left(float32(s.roleRailShown)).Right(0).
 		Justify(ui.Center).ZIndex(40).Transition(dockMotion(c, -6))
 	row.Children(func() {
 		bar := ui.Row(c).Height(h).Padding(0, 6).Gap(4).AlignItems(ui.Center).Background(barBG).Radius(k.R(999)).
@@ -132,8 +132,7 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 	n := len(d.asks) + len(d.items) + len(d.ritems)
 	arts := s.dockIcon(c, k, "artifacts", "notes", n, len(d.asks) > 0, dockArtifactsLabel(d))
 	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
-		// Where a finished picture flies to (rail_pip.go), and where another machine's card stands.
-		s.railPip.barX, s.railPip.barY, s.railPip.barW, s.railPip.barH, s.railPip.haveBar = float64(r.X), float64(r.Y-s.headH()), float64(r.W), float64(r.H), true
+		// Where another machine's card stands.
 		s.p6.itemsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 	})
 	// A file dropped on the artifacts is kept as one (file_face.go).
@@ -258,7 +257,7 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH float32) {
 	which := s.p6.pending
 	h := float32(dockH)
-	left, right := float32(s.roleRailShown), float32(s.railShown)
+	left, right := float32(s.roleRailShown), float32(0)
 	if s.p6.narrow {
 		h, left, right = dockNarrowH, 8, 8
 	}

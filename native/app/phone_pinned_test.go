@@ -9,9 +9,11 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// ON A PHONE THE PINNED ARTIFACTS ARE A SHEET THAT CLOSES (owner 12-10, S24: 「手机版pinned
-// artifact处理不掉」): closed until its tab is tapped; its × closes it, and so does Back.
-func TestAPhonesPinnedArtifactsAreASheetThatCloses(t *testing.T) {
+// ON A PHONE THE PINNED ARTIFACT OPENS AS ITS CARD, WHICH CLOSES (owner 12-10, S24: a phone's
+// pinned artifact could not be put away; 12-25: one card, no pinned sheet of its own): closed
+// until the bar's button is tapped; the button opens it as the sheet every artifact opens as,
+// and Back closes it.
+func TestAPhonesPinnedArtifactIsItsCardThatCloses(t *testing.T) {
 	was := phoneOS
 	phoneOS = true
 	defer func() { phoneOS = was }()
@@ -22,32 +24,36 @@ func TestAPhonesPinnedArtifactsAreASheetThatCloses(t *testing.T) {
 			break
 		}
 	}
-	if len(s.railCards()) == 0 {
+	pinned := s.paneDefault()
+	if pinned == "" {
 		t.Skip("no pinned cards in the fixture")
 	}
+	title := s.titleOfItem(pinned)
 	tt := ui.NewTester(s.View, 390, 844)
 	frame := func() { tt.Frame(); settle(); tt.Frame() }
 	frame()
-	if tt.HasText("PINNED ARTIFACTS") {
-		t.Fatal("the pinned sheet is open before it was asked for")
+	if s.item != "" || s.pane.shown != "" {
+		t.Fatalf("a card stands before it was asked for: item %q, shown %q", s.item, s.pane.shown)
 	}
-	tab, ok := tt.Find("Open the pinned artifacts")
+	tab, ok := tt.Find("Open " + title + ", pinned")
 	if !ok {
-		t.Fatalf("no tab to open it: %q", tt.Texts())
+		t.Fatalf("no button to open it: %q", tt.Texts())
+	}
+	if bottom := tab.Y + tab.H; bottom > s.headH() {
+		t.Fatalf("the Pinned button ends at %v, below the bar (%v): it floats over the feed", bottom, s.headH())
 	}
 	tt.ClickAt(tab.X+tab.W/2, tab.Y+tab.H/2)
 	frame()
-	x, ok := tt.Find("Close the pinned artifacts")
-	if !ok || !tt.HasText("PINNED ARTIFACTS") {
-		t.Fatalf("the tab did not open the sheet: %q", tt.Texts())
+	if s.item != pinned {
+		t.Fatalf("the button did not open the pinned artifact: item %q, want %q", s.item, pinned)
 	}
-	if x.W < 28 {
-		t.Fatalf("its × is %v wide, under a finger", x.W)
+	if _, ok := tt.Find("Remove " + title); !ok {
+		t.Fatalf("its card is not drawn: %q", tt.Texts())
 	}
 	tt.Key(0, ui.KeyBack)
 	frame()
-	if tt.HasText("PINNED ARTIFACTS") {
-		t.Fatal("Back left the sheet open")
+	if s.item != "" {
+		t.Fatal("Back left the card open")
 	}
 }
 
@@ -76,8 +82,8 @@ func TestAPhoneHasNoEdgeHandles(t *testing.T) {
 	if _, ok := tt.Find("Show the dock"); ok {
 		t.Fatal("the dock still has a tab at the phone's edge")
 	}
-	if len(s.railCards()) > 0 {
-		pins, ok := tt.Find("Open the pinned artifacts")
+	if pinned := s.paneDefault(); pinned != "" {
+		pins, ok := tt.Find("Open " + s.titleOfItem(pinned) + ", pinned")
 		if !ok {
 			t.Fatalf("no Pinned button: %q", tt.Texts())
 		}

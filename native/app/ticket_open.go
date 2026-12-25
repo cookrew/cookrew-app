@@ -16,7 +16,16 @@ import (
 // ticketHeadMost is how far into a page the address is looked for.
 const ticketHeadMost = 4096
 
-var ticketMeta = regexp.MustCompile(`<meta name="cookrew-opens" content="(https://note\.cookrew\.dev/(?:h/[0-9a-f]{64}|g/[a-z0-9]{12}))">`)
+// ticketTablePattern is a table's address on the apps host: a hosted one, or a game's.
+const ticketTablePattern = `https://note\.cookrew\.dev/(?:h/[0-9a-f]{64}|g/[a-z0-9]{12})`
+
+var (
+	ticketMeta    = regexp.MustCompile(`<meta name="cookrew-opens" content="(` + ticketTablePattern + `)">`)
+	ticketAddress = regexp.MustCompile(`^` + ticketTablePattern + `$`)
+)
+
+// isTicketTable is whether an address is a table of the apps host, as a ticket names one.
+func isTicketTable(address string) bool { return ticketAddress.MatchString(address) }
 
 // ticketOpens is the table a page's head names, or "".
 func ticketOpens(page string) string {

@@ -148,7 +148,7 @@ const toastStay = 1800 * time.Millisecond
 
 // promptViewKey is the zoom's deliberate place: a pick or a let-go lasts until it changes.
 func (s *Store) promptViewKey() string {
-	return strings.Join([]string{s.full, s.card, s.item, string(rune('0' + s.stop))}, "|")
+	return strings.Join([]string{s.full, s.card, s.promptItem(), string(rune('0' + s.stop))}, "|")
 }
 
 // promptRows is the crew as the picker draws them, with their latest activity.
@@ -236,9 +236,9 @@ func (s *Store) promptViewed(rows []whoRow) string {
 	if b := s.m17.bar; b != nil && b.Kind == "agent" && !b.Away && b.Machine == "" {
 		return b.ID
 	}
-	if s.item != "" {
+	if item := s.promptItem(); item != "" {
 		for _, a := range s.promptArtifacts() {
-			if a.ID == s.item {
+			if a.ID == item {
 				return latestUser(a.Owners, rows)
 			}
 		}

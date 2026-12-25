@@ -199,7 +199,7 @@ func m17BarSpot(face rect, w, h, vw, floor, ceiling float64) (left, top float64)
 
 // m17BarFloor is the top of the bottom row currently holding the dock slot.
 func (s *Store) m17BarFloor(stageH, stageW float64) float64 {
-	if stageW-s.railShown-s.roleRailShown > p6NarrowW {
+	if stageW-s.roleRailShown > p6NarrowW {
 		return stageH - dockH - dockBottom
 	}
 	if s.promptShown() {

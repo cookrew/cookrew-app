@@ -6,9 +6,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Owner 12-16 「按钮还是有点分散」: both full views' heads carry one toolbar at the right — the
-// view's actions in one pill, the window's keys in the other — on the same row, in the same
-// place, so going from an agent to an artifact moves nothing.
+// Owner 12-16 (the keys were still scattered): both cards' heads carry one toolbar at the right — the
+// view's actions in one pill, the window's keys in the other. Owner 12-25: the two cards are one
+// window, and stand side by side: both heads on one row, each toolbar at its own card's right,
+// the window's keys spaced alike.
 func TestHeadToolbarIsOneRowOnBothCards(t *testing.T) {
 	s, tt, settle := chatFullWorld(t, 1280)
 	a, _ := chatTwoAgents(t, s)
@@ -30,28 +31,41 @@ func TestHeadToolbarIsOneRowOnBothCards(t *testing.T) {
 	s.openItem("rr-browser")
 	settle()
 	shelfShot(tt, "head-artifact.png")
-	// Owner 12-20: the artifact's head is four keys on the agent's toolbar row, in this order:
-	// back, pin, full screen, remove; and nothing else.
-	order := []string{"Back to " + s.fullBackWord(), "Pin Release notes", "Full screen", "Remove Release notes"}
-	var x float32 = -1
-	for _, label := range order {
-		var r ui.Rect
-		ok := false
-		for _, n := range tt.AccessAll() { // the Shelf names its pins too: the one on the toolbar's row
-			if n.Name == label && n.Bounds.Y == agentClose.Y {
-				r, ok = n.Bounds, true
+	line, ok := tt.Find("Resize the artifact card")
+	if !ok {
+		t.Fatalf("the artifact's card does not stand beside the agent's: %q", tt.Texts())
+	}
+	// What the artifact's card shows: everything right of the line between the two.
+	onCard := func(label string) (ui.Rect, bool) {
+		for _, n := range tt.AccessAll() {
+			if n.Name == label && n.Bounds.X > line.X {
+				return n.Bounds, true
 			}
 		}
-		if !ok || r.X <= x {
+		return ui.Rect{}, false
+	}
+	agentClose, _ = tt.Find("Close " + a.Name) // the agent's card is narrower beside the artifact's
+	agentBack, ok := tt.Find("Back to " + s.fullBackWord())
+	if !ok || agentClose.X >= line.X {
+		t.Fatalf("the agent's card lost its keys beside the artifact's: ‹ %v %v, × %v", agentBack, ok, agentClose)
+	}
+	// Owner 12-20: the artifact's head is four keys and nothing else: its pin, then the window's
+	// keys where the agent's stand: back, full screen, remove.
+	order := []string{"Pin Release notes", "Back to " + s.itemBackWord(), "Full screen", "Remove Release notes"}
+	at := map[string]ui.Rect{}
+	var x float32 = -1
+	for _, label := range order {
+		r, ok := onCard(label)
+		if !ok || r.Y != agentClose.Y || r.X <= x {
 			t.Fatalf("%q not on the toolbar row after the key before it: %v %v (row y %v)", label, r, ok, agentClose.Y)
 		}
-		x = r.X
+		at[label], x = r, r.X
 	}
-	if remove, _ := tt.Find("Remove Release notes"); remove.X != agentClose.X {
-		t.Errorf("the artifact's × is not where the agent's stands: %v vs %v", remove, agentClose)
+	if own, agents := at[order[3]].X-at[order[1]].X, agentClose.X-agentBack.X; own != agents {
+		t.Errorf("the artifact's window keys are not spaced as the agent's: ‹ to × %v vs %v", own, agents)
 	}
 	for _, gone := range []string{"New tab", "Expand", "Close Release notes", "More for Release notes", "Open in your browser", "Used by Checker", "2 tabs"} {
-		if _, ok := tt.Find(gone); ok {
+		if _, ok := onCard(gone); ok {
 			t.Errorf("the artifact still shows %q", gone)
 		}
 	}

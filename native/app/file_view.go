@@ -127,7 +127,7 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 			}
 			nc = NativeCard{ID: card.ID, URL: "about:blank#" + f.Hash, HTML: page, Sealed: true}
 		}
-		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {
+		if !s.Native.Show(c, nc, w, h, k.R(10), s.pagesHeld(), over) {
 			nativeLoading(c, k, w, h)
 		}
 		return
@@ -142,7 +142,7 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 		} else if foreignPage(card, kind, s.member != nil) {
 			nc.HTML, nc.URL, nc.Sealed = got.sealed(), "about:blank#sealed-"+f.Hash, true
 		}
-		if !s.Native.Show(c, nc, w, h, k.R(10), s.nativeHeld, over) {
+		if !s.Native.Show(c, nc, w, h, k.R(10), s.pagesHeld(), over) {
 			nativeLoading(c, k, w, h)
 		}
 	case "failed":
@@ -236,7 +236,7 @@ func (s *Store) startFetch(card *Card, hand bool) *fileFetch {
 	s.keepFetch(f.Hash, got)
 	name, kind := f.Name, fileViewKind(f.Name)
 	shown := kind != "" && f.Size <= fileViewMax
-	pull := filePull{src: s.src, id: card.ID, ws: s.railWorkspace(), name: name, hash: f.Hash, size: got.size,
+	pull := filePull{src: s.src, id: card.ID, ws: s.paneWorkspace(), name: name, hash: f.Hash, size: got.size,
 		progress: func(done int64) { got.done.Store(done) }}
 	later(s, pullTime(got.size), func(ctx context.Context) (fetched, error) {
 		here, err := pull.run(ctx)

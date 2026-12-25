@@ -88,7 +88,7 @@ func (s *Store) shellFolder(id string) string {
 // shellAlone is whether a shell stands in full on a desk: its terminal is all there is to type into,
 // so no prompt box is drawn (a phone's box is its keyboard's way in, and stays).
 func (s *Store) shellAlone() bool {
-	if s.full == "" || s.item != "" || !s.linkedFull() || s.stageW <= p6NarrowW {
+	if s.full == "" || s.itemAlone() || !s.linkedFull() || s.stageW <= p6NarrowW {
 		return false
 	}
 	return s.recordless(&FleetAgent{ID: s.full})

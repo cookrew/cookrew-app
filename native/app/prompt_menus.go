@@ -283,7 +283,7 @@ func waitRowLook(c *ui.Context, k Ink, L func(float64) float32, v *waitView, i i
 
 func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harness string, pw float64) {
 	p := &s.pr
-	first := usersInView(map[bool]string{true: "items", false: "agents"}[s.stop == StopArtifacts], 0, map[bool]string{true: "item", false: ""}[s.item != ""], s.item, s.promptArtifacts())
+	first := usersInView(map[bool]string{true: "items", false: "agents"}[s.stop == StopArtifacts], 0, map[bool]string{true: "item", false: ""}[s.promptItem() != ""], s.promptItem(), s.promptArtifacts())
 	waiting, recent := pickerRows(rows, to, first, 4, p.whoQuery)
 	news := whoFilter(s.promptHarnesses(), p.whoQuery, func(h string) string { return h })
 	keys := whoKeys(waiting, recent, news)
@@ -308,7 +308,7 @@ func (s *Store) whoPicker(c *ui.Context, k Ink, to string, rows []whoRow, harnes
 		s.pr.focus = true
 	}
 	recentTitle := "recent"
-	if s.item != "" {
+	if s.promptItem() != "" {
 		recentTitle = "used it"
 	}
 	// prompt-face.css · .pf-who: 300 wide, 440 at most, 8 in, 14 round, the sumi lift.

@@ -23,7 +23,7 @@ func lastPinPatch(a *accountSource, id string) (bool, bool) {
 	return false, false
 }
 
-func railQAShot(t *testing.T, tt *ui.Tester, name string) {
+func cardQAShot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	if os.Getenv("AGENT_RAIL_SHOTS") != "" {
 		os.MkdirAll("/tmp/agent-rail-qa", 0o755)
@@ -32,7 +32,7 @@ func railQAShot(t *testing.T, tt *ui.Tester, name string) {
 }
 
 // The artifacts page is gone (owner 12-15): a pin no longer sits on a thumbnail, so the
-// page's pin geometry test went with it. The item view's pin is covered by the rail tests.
+// page's pin geometry test went with it. The pin on an artifact's card is the one tested here.
 
 func TestItemHeadPinReceivesCoordinateClicks(t *testing.T) {
 	for _, tc := range []struct {
@@ -51,11 +51,15 @@ func TestItemHeadPinReceivesCoordinateClicks(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 
-			remove := railTarget(t, tt, "Remove release-checklist")
-			owner := railTarget(t, tt, "Used by Planner")
+			// The head's toolbar (owner 12-20: pin, back, full screen, remove, and no holders' faces).
+			remove := cardTarget(t, tt, "Remove release-checklist")
+			full := cardTarget(t, tt, "Full screen")
+			if _, ok := tt.Find("Used by Planner"); ok {
+				t.Fatalf("the card's head still carries its holders' faces: %q", tt.Texts())
+			}
 			pin := checkRenderedPin(t, tt, s, src, pump, "rr-note", "release-checklist")
-			if owner.X+owner.W > pin.X || pin.X+pin.W > remove.X || pin.Y >= remove.Y+remove.H || pin.Y+pin.H <= remove.Y {
-				t.Fatalf("owner %v, pin %v and remove %v should have separate targets in the same row", owner, pin, remove)
+			if pin.X+pin.W > full.X || full.X+full.W > remove.X || pin.Y >= remove.Y+remove.H || pin.Y+pin.H <= remove.Y {
+				t.Fatalf("pin %v, full screen %v and remove %v should have separate targets in the same row", pin, full, remove)
 			}
 			if s.item != "rr-note" || s.closing != "" {
 				t.Fatalf("pin changed the open item (%q) or opened the removal dialog (%q)", s.item, s.closing)
@@ -108,7 +112,7 @@ func TestRefusedPinIsTakenBack(t *testing.T) {
 	src.accountSource.mu.Unlock()
 	s.setPinned("rr-browser", true)
 	if c := s.itemCard("rr-browser"); c == nil || !c.Pinned {
-		t.Fatal("the pin waited for the Mac: the rail should take it at once")
+		t.Fatal("the pin waited for the Mac: the card should take it at once")
 	}
 	pump("the refusal", func() bool { c := s.itemCard("rr-browser"); return c != nil && !c.Pinned })
 	if s.deep.arts.err == "" {

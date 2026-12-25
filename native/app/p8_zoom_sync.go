@@ -30,7 +30,13 @@ func (a *ConsoleApp) applyRoute(machine string, route console.Route) {
 	if st == nil || route.Kind != "machine" || route.Machine != machine {
 		return
 	}
+	moved := false // to another workspace than the one shown
 	if route.Workspace != "" {
+		shown := st.open
+		if shown == "" {
+			shown = st.paneWorkspace() // none chosen: the front one, once the machine said which
+		}
+		moved = shown != route.Workspace
 		st.open = route.Workspace
 	}
 	// A face pressed twice on the devices level, or a notification: that agent in full.
@@ -38,8 +44,12 @@ func (a *ConsoleApp) applyRoute(machine string, route console.Route) {
 		st.openFull(route.Agent)
 		return
 	}
-	// A notification of an artifact an agent made or changed: that artifact in full.
+	// A notification of an artifact an agent made or changed: that artifact's card. The agent
+	// in full stays by it (artifact_pane.go), unless it is the workspace left behind's.
 	if route.Item != "" && route.Workspace != "" {
+		if moved {
+			st.openFull("")
+		}
 		st.openItem(route.Item)
 		return
 	}

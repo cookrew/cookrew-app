@@ -11,7 +11,7 @@ import (
 
 // TRUE FULL SCREEN (owner 12-20: a borderless full screen): the page alone, edge to edge —
 // no address, no New tab, the whole window — and the window's own full screen with it, given back
-// on Esc. The panel under a transcript carries the card's round keys: open in full, full screen, close.
+// on Esc. The card's head carries its keys: pin, full screen, remove.
 func TestArtifactTrueFullScreen(t *testing.T) {
 	fx := loadFixture(t)
 	var canvas map[string]any
@@ -57,12 +57,12 @@ func TestArtifactTrueFullScreen(t *testing.T) {
 		return ws != nil && len(ws.Agents) > 0
 	})
 	s.openFull("rr-checker")
-	s.p2ToggleAttach("rr-checker", "rr-browser")
-	poll("the page under Checker's transcript", func() bool { _, ok := tt.Find("Release notes's page"); return ok })
+	s.openItem("rr-browser")
+	poll("the page in its card", func() bool { _, ok := tt.Find("Release notes's page"); return ok })
 	shelfShot(tt, "art-panel.png")
-	for _, label := range []string{"Pin Release notes", "Full screen", "Close Release notes"} {
+	for _, label := range []string{"Pin Release notes", "Full screen", "Remove Release notes"} {
 		if _, ok := tt.Find(label); !ok {
-			t.Errorf("the panel's head has no %q key", label)
+			t.Errorf("the card's head has no %q key", label)
 		}
 	}
 
@@ -88,7 +88,7 @@ func TestArtifactTrueFullScreen(t *testing.T) {
 	s.WindowFullChanged(true)
 
 	tt.Key(0, ui.KeyEscape)
-	poll("back under the transcript", func() bool { return !s.browser.full })
+	poll("back in its card", func() bool { return !s.browser.full })
 	tt.Frame()
 	if len(asked) != 2 || asked[1] {
 		t.Fatalf("leaving did not give the window back: %v", asked)
@@ -107,10 +107,10 @@ func TestArtifactTrueFullScreen(t *testing.T) {
 		t.Error("leaving the window's full screen left the page in full screen")
 	}
 
-	// Owner 12-20: no New tab, no ⤢ on the panel.
+	// Owner 12-20: no New tab, no ⤢ on the card.
 	for _, gone := range []string{"New tab", "Open Release notes in full"} {
 		if _, ok := tt.Find(gone); ok {
-			t.Errorf("the panel still shows %q", gone)
+			t.Errorf("the card still shows %q", gone)
 		}
 	}
 }

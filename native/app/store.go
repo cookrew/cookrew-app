@@ -51,7 +51,8 @@ type Card struct {
 	Content     string    `json:"content,omitempty"`
 	CustomName  string    `json:"customName,omitempty"`
 	Locked      bool      `json:"locked,omitempty"`
-	// Pinned: a browser shown in the Agents view's right rail (todo_rail.go).
+	// Pinned: kept by the person: first on the Shelf, and the card a desk stands beside the
+	// conversation when none is opened (artifact_pinned.go, artifact_pane.go).
 	Pinned bool `json:"pinned,omitempty"`
 	// CastOnly: show this browser card as the Mac's own Chrome (the live cast) on
 	// the phone, never in the phone's web view (owner 12-11, 云窗 · `cookrew browser
@@ -257,12 +258,11 @@ type Store struct {
 	winFullMine bool
 	// bareDraw: the artifact being drawn is in true full screen, edge to edge (no rounding).
 	bareDraw bool
-	// sheetNoCorner: the artifact's sheet draws no ↗ over its page (its menu has it).
-	sheetNoCorner bool
 	// itemPull: how far a phone's artifact sheet's grabber is pulled down (phone_motion.go · itemGrabber).
 	itemPull ui.Point
-	// pageAt is what the place drawing an artifact under its small head offers (art_full.go).
-	pageAt pageKeys
+	// fullOver is a nested store's artifact in true full screen, handed up to this window's
+	// store to draw over the whole window (art_full.go); nil for none this frame.
+	fullOver func(ww, wh float32)
 	// pr is the global prompt (prompt_state.go).
 	pr        promptBox
 	creating  *workspaceCreate
@@ -331,13 +331,14 @@ type Store struct {
 	// trail is the full views' walk: the place each was opened from, so back lands
 	// there instead of on the stop behind the sheet (full_back.go).
 	trail []fullStep
-	cast  *castView
-	// railCast is the pinned rail's own stream (todo_rail.go), apart from the
-	// stage's: two different pages shown at once must not close each other's
-	// line on every draw. It stays warm while its card is pinned.
-	railCast *castView
-	// rail is the rail's fold, width and sheet, by workspace (rail_fold.go).
-	rail      railState
+	// cast is the one page stream: the artifact's card's, or its full screen's (cast.go).
+	// castAsked: a card asked for it this frame; castIdle: the frames it went unasked
+	// (artifact_pane.go · castSweep).
+	cast      *castView
+	castAsked bool
+	castIdle  int
+	// pane is the artifact card's place beside the conversation, by workspace (artifact_pane.go).
+	pane      paneState
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
 	chat      *chatModel
@@ -432,8 +433,6 @@ type Store struct {
 	// dockHost is the window's store when this one is a machine entered in it: its dock is the window's.
 	dockHost *Store
 	p6       p6State
-	// railPip is the artifacts agents are operating, drawn in the pinned rail (rail_pip.go).
-	railPip railPipState
 	// p7Room is the rooms this window holds (p7_room_store.go).
 	p7Room p7Rooms
 	// p7Devices is the devices stop's rooms (p7_rooms_devices.go), and p7MemberRoom the one open (p7_member_room_place.go).
@@ -454,8 +453,6 @@ type Store struct {
 	// noCast is a bridge with no browser stream (the renderer's demo client): a
 	// page in full stands on its unavailable surface (cast.go).
 	noCast bool
-	// railShown is the width of the Agents view's rail this frame drew, 0 for none (todo_rail.go).
-	railShown float64
 	// roleRailShown is the width of the roles rail this frame drew at the Agents view's left,
 	// 0 for none (role_rail.go): the dock and the box centre between the two rails.
 	roleRailShown float64
@@ -610,7 +607,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			case source.UseSignalChanged:
 				s.applyUseSignal(c.Payload, time.Now())
 			case source.BrowserStepFrame:
-				s.railPipStepFrame(c.Payload)
+				// A step's keyframe: no view shows a still of a page any more (owner 12-25).
 			default:
 				s.shellChange(c)
 			}
@@ -718,9 +715,6 @@ func (s *Store) applyWorkspace(raw json.RawMessage) bool {
 		return false
 	}
 	s.Workspace, s.Err = w, ""
-	// Another workspace's pinned cards are not this one's: a warm rail page
-	// that is not pinned there is let go (todo_rail.go).
-	s.closeCastUnlessPinned()
 	return true
 }
 
@@ -882,11 +876,6 @@ func (s *Store) goStop(stop Stop) {
 	s.openFull("")
 	s.openItem("")
 	s.trail = nil // a stop is a new walk, not a full view's way back (full_back.go)
-	// The pinned page stays warm through the walk (todo_rail.go): only a card
-	// that is no longer pinned is let go.
-	if stop != StopAgents {
-		s.closeCastUnlessPinned()
-	}
 	s.stop = stop
 	s.card = ""
 	if stop == StopDevices || stop == StopWorkspaces {

@@ -8,9 +8,10 @@ import "github.com/egoist/mygo/ui"
 //
 //	[face] Name                    [holders] [ view actions │ ‹ ⤢ × ]
 //
-// the view's own actions (the look, the pin, an artifact's full screen, ⋯), then the window's keys
-// (back, expand, close), the owner's three side by side (L194). Both full views draw it on the
-// same row, so moving between an agent and an artifact moves nothing.
+// the view's own actions (an agent's look and ⋯, an artifact's pin), then the window's keys: an
+// agent's back, expand and close, the owner's three side by side (L194); an artifact's back,
+// full screen and remove (owner 12-20). Both kinds of card draw it on the same row of the one
+// window (card_window.go), so an agent's and an artifact's stand alike side by side.
 
 // barGap is the room between the toolbar and what stands left of it.
 const barGap = 6
@@ -113,44 +114,4 @@ func (s *Store) lookTool(c *ui.Context, k Ink, a *FleetAgent) barTool {
 // (Rename, Retire; Remove), where what is rare or destructive lives off the head.
 func (s *Store) moreTool(c *ui.Context, k Ink, id, name string) barTool {
 	return keyTool(c, k, cardKey{id: id, label: "More for " + name, glyph: keyGlyph("more"), do: s.openMore})
-}
-
-// itemHeadKeys is an artifact's head on a desk, all of it (owner 12-20: back, pin, full screen,
-// remove, and nothing else):
-// back leaves the view, the pin pins it, full screen is the true one (art_full.go), and × removes
-// the artifact after the confirm (confirm.go). The pin is drawn in its place by itemHeadPill.
-func (s *Store) itemHeadKeys(t thing, card Card) []cardKey {
-	id := t.ID
-	return []cardKey{
-		backKey("item-back", s.fullBackWord(), func() { s.openItem("") }),
-		{id: "item-pin-" + id}, // the pin's place (pinButton draws it)
-		s.fullKeyFor(card),
-		{id: "item-remove", label: "Remove " + t.Title, glyph: keyWord("×", 17), do: func() { s.closing, s.closeErr = id, "" }},
-	}
-}
-
-// itemHeadPill draws the artifact's keys in one pill at the head's right, centred on cy.
-func (s *Store) itemHeadPill(c *ui.Context, k Ink, t thing, keys []cardKey, sw, cy float64) {
-	x := sw - cardKeysW(len(keys)) - fullKeysIn
-	At(ui.Row(c.Key("full-toolbar")).Height(fullKeyD+4).Padding(2).Gap(2).AlignItems(ui.Center).Radius(k.R(999)).
-		Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).Children(func() {
-		for _, key := range keys {
-			if key.glyph == nil {
-				s.pinButton(c, k, key.id, t.ID, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
-				continue
-			}
-			cardKeyEl(c, k, key)
-		}
-	}), x, cy-float64(fullKeyD+4)/2)
-}
-
-// fullCardItemHead is an artifact's head on the card: the agent's (g), so both heads are one
-// height, their faces one size in one place, and their toolbars on one row.
-func fullCardItemHead(g fullGeo) p6ItemHead {
-	mid := float64(g.toolY) + float64(g.toolH)/2 // the tools' row, where the toolbar is centred
-	return p6ItemHead{
-		face: [2]float64{float64(g.faceX), float64(g.faceY)}, faceD: float64(g.face),
-		who: [2]float64{float64(g.whoX), float64(g.whoY)}, title: float64(g.title), line: float64(g.state),
-		owner: [2]float64{68, mid - 13}, del: [2]float64{32, mid - 11}, rule: float64(g.rule),
-	}
 }

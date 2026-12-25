@@ -1,98 +1,75 @@
 package app
 
-// BACK FROM A FULL VIEW GOES WHERE IT WAS OPENED FROM (owner 12-12: 「返回artifacts
-// 就直接返回active agents主界面...或者按之前设计的，返回来时的界面」; the renderer's
+// BACK FROM AN AGENT IN FULL GOES WHERE IT WAS OPENED FROM (owner 12-12: back lands on the
+// active agents' page, or, as first designed, on the view one came from; the renderer's
 // zoom/full-return.ts, owner 2026-11-17).
 //
-// openFull and openItem each set their own stop behind the sheet (an agent's the crew,
-// an artifact's the artifacts grid), so leaving one by its ‹ used to land on that stop
-// however it was opened — an artifact tapped in the Agents page's Shelf dropped the
-// owner into the artifacts view, which says what the Shelf already said. The trail
-// remembers the place each full view was opened from, so back lands there instead;
-// agent full ↔ artifact full unwind both ways, as the renderer's trail does.
+// The trail remembers the stop each agent was opened from, so its ‹ lands there. An artifact's
+// card is not a place on the trail (owner 12-25): it stands beside the conversation or over it,
+// apart from which agent is in full, and closing it shows what it stood by. So there is nothing
+// to unwind between the two.
 
 // fullTrailMost is enough for any walk a person takes; past it the oldest step is forgotten.
 const fullTrailMost = 24
 
-// fullPlace is a place the store can rest at: a stop, or a full view standing there.
-type fullPlace struct {
-	stop  Stop
-	agent string // the agent in full ("" none)
-	item  string // the browser or note in full ("" none)
-}
-
-func (p fullPlace) isFull() bool { return p.agent != "" || p.item != "" }
-
-// fullStep is one opening: the place it was opened from, and the full view it opened.
+// fullStep is one opening: the stop an agent was opened from, and the agent it opened.
 type fullStep struct {
-	from fullPlace
-	to   fullPlace
+	from Stop
+	to   string
 }
 
-// placeNow is where the store stands: the full view up, else its resting stop.
-func (s *Store) placeNow() fullPlace {
-	return fullPlace{stop: s.stop, agent: s.full, item: s.item}
-}
-
-// sameFullView is whether two places are the same full view.
-func sameFullView(a, b fullPlace) bool {
-	return a.agent == b.agent && a.item == b.item && a.isFull()
-}
-
-// openedFull records a full view about to open. Opened from the pager (the same kind of
-// full view) the step already taken is repointed, so paging past ten cards adds no ten
-// steps; opened from anywhere else a step is added.
-func (s *Store) openedFull(to fullPlace) {
-	from := s.placeNow()
-	if !to.isFull() || sameFullView(from, to) {
+// openedFull records agent id about to open in full. Opened from another agent's full view (the
+// pager, a pick in the box) the step already taken is repointed, so paging past ten agents adds
+// no ten steps; opened from a stop a step is added.
+func (s *Store) openedFull(id string) {
+	if id == "" || id == s.full {
 		return
 	}
-	if from.isFull() {
-		sameKind := to.agent != "" && from.agent != "" || to.item != "" && from.item != ""
-		if sameKind {
-			if n := len(s.trail); n > 0 && sameFullView(s.trail[n-1].to, from) {
-				s.trail[n-1].to = to
-			}
-			return
+	if s.full != "" {
+		if n := len(s.trail); n > 0 && s.trail[n-1].to == s.full {
+			s.trail[n-1].to = id
 		}
+		return
 	}
-	s.trail = append(s.trail, fullStep{from: from, to: to})
+	s.trail = append(s.trail, fullStep{from: s.stop, to: id})
 	if len(s.trail) > fullTrailMost {
 		s.trail = s.trail[len(s.trail)-fullTrailMost:]
 	}
 }
 
-// fullBackFrom is the place leaving the standing full view goes to: where it was
-// opened from when the trail knows it, else the stop it stands on (one stop out).
-func (s *Store) fullBackFrom() fullPlace {
-	here := s.placeNow()
-	if n := len(s.trail); n > 0 && sameFullView(s.trail[n-1].to, here) {
-		return s.trail[n-1].from
+// fullStepHere is the trail's last step when it opened the agent now in full.
+func (s *Store) fullStepHere() (fullStep, bool) {
+	if n := len(s.trail); n > 0 && s.full != "" && s.trail[n-1].to == s.full {
+		return s.trail[n-1], true
 	}
-	return fullPlace{stop: s.stop}
+	return fullStep{}, false
 }
 
-// leaveFull closes the full view standing and puts the store back where it was opened
-// from. With nothing in full it does nothing, so a stray close leaves the stop alone.
+// fullBackStop is the stop leaving the agent in full goes to: where it was opened from when
+// the trail knows it, else the stop it stands on.
+func (s *Store) fullBackStop() Stop {
+	if step, ok := s.fullStepHere(); ok {
+		return step.from
+	}
+	return s.stop
+}
+
+// leaveFull closes the agent in full and puts the store back on the stop it was opened from.
+// With none in full it does nothing, so a stray close leaves the stop alone. An artifact's card
+// stays as it is.
 func (s *Store) leaveFull() {
-	if s.full == "" && s.item == "" {
+	if s.full == "" {
 		return
 	}
-	back := s.fullBackFrom()
-	if n := len(s.trail); n > 0 && sameFullView(s.trail[n-1].to, s.placeNow()) {
-		s.trail = s.trail[:n-1]
+	back := s.fullBackStop()
+	if _, ok := s.fullStepHere(); ok {
+		s.trail = s.trail[:len(s.trail)-1]
 	} else {
 		s.trail = nil // a stop or a route moved the view: the walk is over
 	}
 	s.shutFull()
-	s.full, s.item, s.card = "", "", ""
-	s.stop = back.stop
-	if back.agent != "" {
-		s.full, s.focus = back.agent, back.agent
-	}
-	if back.item != "" {
-		s.item = back.item
-	}
+	s.full, s.card = "", ""
+	s.stop = back
 }
 
 // shutFull lets go of what the full view standing uses: its terminal, its transcript,
@@ -106,26 +83,12 @@ func (s *Store) shutFull() {
 	s.deep.watchOn = false
 }
 
-// fullBackWord is where leaving the standing full view goes, in a word for its ‹:
-// the place it was opened from (an agent's name, an artifact's title, a stop's word).
+// fullBackWord is where leaving the agent in full goes, in a word for its ‹.
 func (s *Store) fullBackWord() string {
-	back := s.fullBackFrom()
-	switch {
-	case back.agent != "":
-		if a, ok := s.agentInFleet(back.agent); ok {
-			return a.Name
-		}
-		return "agents"
-	case back.item != "":
-		if t := s.titleOfItem(back.item); t != "" {
-			return t
-		}
-		return "artifacts"
-	case back.stop == StopArtifacts:
-		return "artifacts"
-	case back.stop == StopWorkspaces:
+	switch s.fullBackStop() {
+	case StopWorkspaces:
 		return "workspaces"
-	case back.stop == StopDevices:
+	case StopDevices:
 		return "devices"
 	}
 	return "agents"

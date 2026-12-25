@@ -467,3 +467,34 @@ func TestASealedPageIsRefusedEveryNavigationOfItsOwn(t *testing.T) {
 		t.Fatal("an ordinary page was refused a navigation")
 	}
 }
+
+// Another machine's file artifact shown in this window's web view (app/native_away.go) is no
+// card of this machine: its view is made, loaded with the bytes and shown, and never said to
+// this machine's daemon as held, so no agent's step is sent to it.
+func TestAnotherMachinesFileIsShownAndNeverHeld(t *testing.T) {
+	r, a := newWindowRig(t)
+	const id = "studio/f1"
+	away := app.NativeCard{ID: id, URL: "about:blank#abc", HTML: "<p>report</p>", Away: true}
+	show := func() bool {
+		shown := false
+		ui.Render(func(c *ui.Context) { shown = r.set.Show(c, away, 400, 300, 8, false, func() {}) }, 400, 300, 1)
+		return shown
+	}
+	show()
+	r.q.drainUntil(t, "the view made", func() bool { p := r.set.pages[id]; return p != nil && p.view != nil })
+	v := a.made()[0]
+	v.mu.Lock()
+	h := v.hooks
+	v.mu.Unlock()
+	h.ready()
+	r.q.drainUntil(t, "the file's page in", func() bool { p := r.set.pages[id]; return p != nil && p.ready })
+	if !show() || v.timesShown() == 0 {
+		t.Fatal("the file's page is not shown")
+	}
+	if p := r.set.pages[id]; !p.placed || !p.away {
+		t.Fatalf("the page: placed %v, away %v", p.placed, p.away)
+	}
+	if held := r.set.Held(); len(held) != 0 {
+		t.Fatalf("another machine's file is held for this machine's agents: %+v", held)
+	}
+}

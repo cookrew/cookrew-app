@@ -58,7 +58,7 @@ func phoneFileStore(t *testing.T, name string, card []byte, served []byte) (*Sto
 	native := &fakeNative{ready: true}
 	s, _ := nativeStore(t, "https://docs.example/start", native)
 	src := &phoneFiles{cookieSource: s.src.(*cookieSource), files: map[string][]byte{}}
-	ws := s.railWorkspace()
+	ws := s.paneWorkspace()
 	src.files["/"+ws+"/"+name] = served
 	s.src = src
 	updates := make(chan func(), 4)
@@ -86,7 +86,7 @@ func TestAPhoneOpensAPageFileFromTheShelfAtOnce(t *testing.T) {
 	if len(native.shown) == 0 || native.shown[len(native.shown)-1].HTML != string(page) {
 		t.Fatalf("the fetched page was not given to the web view: %+v", native.shown)
 	}
-	if want := "/" + s.railWorkspace() + "/rover-composer-v2.html"; len(src.fetched) != 1 || src.fetched[0] != want {
+	if want := "/" + s.paneWorkspace() + "/rover-composer-v2.html"; len(src.fetched) != 1 || src.fetched[0] != want {
 		t.Fatalf("fetched %v, want once %s", src.fetched, want)
 	}
 	// Kept: drawn again, it is not fetched again.

@@ -23,7 +23,7 @@ import (
 //
 // A click opens the role's detail (prompt AND skills, role_sheet.go), whose
 // GIVE TO… lets the next tapped face take it. The rail stands on a desk only,
-// beside the crew; the right rail (todo_rail.go) is untouched.
+// beside the crew.
 
 // roleUndoFor is how long a drop waits for UNDO (a var only so a test need not wait it out).
 var roleUndoFor = 4 * time.Second
