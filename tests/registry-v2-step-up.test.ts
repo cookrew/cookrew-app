@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -28,6 +28,13 @@ import { STEP_UP_ACTS, STEP_UP_ENFORCEMENT, isStepUpAct } from '../src/shared/st
  */
 
 const PASSWORD = 'correct horse battery staple'
+const NOW = Date.UTC(2026, 11, 23, 12, 0, 30)
+
+// Keep adjacent codes distinct so the replay and wrong-code tests do not depend on a random secret.
+vi.mock('../registry/src/v2-totp', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../registry/src/v2-totp')>()),
+  mintTotpSecret: () => 'JBSWY3DPEHPK3PXP'
+}))
 
 const device = (name = 'MacBook Pro') => ({
   id: randomUUID(),
@@ -49,7 +56,7 @@ async function up(): Promise<Up> {
     identity: new IdentityService(dir),
     doors: new DoorStore(dir, { allowPrivate: true }),
     stars: new StarStore(dir),
-    v2: createV2(dir, { secondStep: 'legacy', freshWindowMs: 0, limits: { accountsPerMinute: 1000, sessionsPerMinute: 1000 } })
+    v2: createV2(dir, { now: () => NOW, secondStep: 'legacy', freshWindowMs: 0, limits: { accountsPerMinute: 1000, sessionsPerMinute: 1000 } })
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as AddressInfo).port
@@ -115,7 +122,7 @@ async function secondDevice(owner: { token: string }): Promise<{ token: string; 
 }
 
 const codeFor = (secret: string, shift = 0): string =>
-  totpAt(base32Decode(secret) as Buffer, Date.now() + shift * TOTP_STEP_MS)
+  totpAt(base32Decode(secret) as Buffer, NOW + shift * TOTP_STEP_MS)
 
 /** Give the account something stronger than its password. */
 async function addTotp(token: string): Promise<string> {
@@ -230,7 +237,7 @@ describe('minting a join code on an account that holds a factor', () => {
     // have.
     expect(out.next).toContain('totp')
     expect(out.pending).toMatch(/^[0-9a-f-]{36}$/)
-    expect(out.expiresAt).toBeGreaterThan(Date.now())
+    expect(out.expiresAt).toBeGreaterThan(NOW)
     /**
      * AND NOT THE NUMBER — this assertion used to require it (C1).
      *
@@ -282,6 +289,21 @@ describe('minting a join code on an account that holds a factor', () => {
     const got = await call('POST', '/v2/me/join-codes', { stepUp: pending }, bearer(owner.token))
     expect(got.status).toBe(201)
     expect((await bodyOf<{ code: string }>(got)).code).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/)
+  })
+
+  it('uses the registry clock when the wall clock crosses a TOTP boundary', async () => {
+    const owner = await claim()
+    const wallClock = vi.spyOn(Date, 'now').mockReturnValue(NOW - 1)
+    try {
+      const secret = await addTotp(owner.token)
+      const { pending } = await bodyOf<{ pending: string }>(
+        await call('POST', '/v2/me/join-codes', {}, bearer(owner.token))
+      )
+      expect((await call('POST', `/v2/sessions/${pending}/totp`, { code: codeFor(secret) })).status).toBe(204)
+      expect((await call('POST', '/v2/me/join-codes', { stepUp: pending }, bearer(owner.token))).status).toBe(201)
+    } finally {
+      wallClock.mockRestore()
+    }
   })
 
   it('the proof is spent — a second mint asks again', async () => {
