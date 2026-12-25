@@ -35,13 +35,6 @@ const (
 	// A terminal's screen and keys, a browser's cast: on the link they ride its own frames,
 	// with no request per key. They move when the door carries a stream as cheaply.
 	bothTerminal = "keys and screens ride the link's own frames"
-	// TWO INDEX SPACES (main/claude-fork.ts · checkpoint-session-alignment). The window lists a
-	// card's turns from the tracker's ledger, whose numbering goes on across a compact; a device
-	// lists them from the session file's stream (stream-adapters.ts), numbered from that file.
-	// A fork, a team fork and the exact read mark (ReplyReader, the other doors' alone) are
-	// joined in the lister's space, and the ledger can miss a checkpoint the stream shows. One
-	// space first, in the daemon; then the three move together.
-	bothTurnSpaces = "TODO: the window lists a card's turns from the ledger, a device from the session file's stream"
 	// The desk is asked where the person is. The channel answers the machine's own viewer, here
 	// (MAC_VIEWER, remoteDesk.access('here')); the route answers a device away, by its
 	// credential (use-source-routes.ts: "everything here is a device somewhere else").
@@ -74,9 +67,6 @@ var ledgerBoth = map[string][]string{
 	},
 	bothTerminal: {
 		"Attach", "BrowserStill", "Input", "OpenCast", "Resize", "Seed",
-	},
-	bothTurnSpaces: {
-		"ForkTerminal", "ListTurns", "TurnHistory",
 	},
 	bothHere: {
 		"Away", "DeskAccess", "DeskRestart", "DeskSettings", "DeskWake",
@@ -165,9 +155,6 @@ const (
 	// An artifact's bytes and the folders a machine shares are fetched from a machine away
 	// (the sheets a phone opens them in); its own window reads them off this disk, in its web views.
 	remoteBytes = "fetched from a machine away; its own window reads them off this disk"
-	// The exact read mark: joined in the space a device lists a card's turns in (bothTurnSpaces).
-	// The window marks a reply read by the older acknowledgement, which names no checkpoint.
-	remoteTurnSpaces = "TODO: the exact read mark, in the stream's numbering: the window lists turns from the ledger"
 	// A route with a method here and no view that asks it.
 	remoteUnused = "no view asks it yet"
 )
@@ -182,9 +169,6 @@ var ledgerRemoteOnly = map[string][]string{
 	},
 	remoteBytes: {
 		"ArtifactView", "FilesList", "FilesRaw", "FilesRoots",
-	},
-	remoteTurnSpaces: {
-		"ReplySeen",
 	},
 	remoteUnused: {
 		"SwapCrew",
@@ -319,4 +303,4 @@ func TestLedgerCounts(t *testing.T) {
 }
 
 // ledgerTwiceAtMost is how many operations were written twice when this was last lowered. It only goes down.
-const ledgerTwiceAtMost = 48
+const ledgerTwiceAtMost = 45

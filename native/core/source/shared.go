@@ -27,6 +27,7 @@ type Shared interface {
 	FileSending
 	GitReader
 	Handoffs
+	History
 	HitlBook
 	Lanes
 	LooseBook
@@ -36,6 +37,7 @@ type Shared interface {
 	Pictures
 	Prompting
 	Renamer
+	ReplyReader
 	RoleBook
 	Roles
 	Roster
@@ -51,6 +53,7 @@ type Shared interface {
 	Translator
 	Tuning
 	TurnSearch
+	Turns
 	Watch
 	Wiring
 	Workdirs

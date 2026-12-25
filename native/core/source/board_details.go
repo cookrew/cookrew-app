@@ -113,9 +113,6 @@ type Lineage interface {
 	RestoreSegment(context.Context, string, int, string) (ActionResult, error)
 }
 
-func (o *Owner) TurnHistory(ctx context.Context, id string) ([]Checkpoint, error) {
-	return ownerResult[[]Checkpoint](ctx, o, "turn:history", id)
-}
 func (r *Remote) TurnHistory(ctx context.Context, id string) ([]Checkpoint, error) {
 	var result []Checkpoint
 	err := r.API.Get(ctx, "/api/terminal/"+url.PathEscape(id)+"/turns", &result)

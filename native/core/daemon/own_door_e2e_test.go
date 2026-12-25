@@ -25,6 +25,13 @@ import (
 // source on its owner link: the channels, and the own door beside them.
 func ownDoorDaemon(t *testing.T, port int) (*source.Owner, context.Context, string) {
 	t.Helper()
+	return ownDoorDaemonWith(t, port, nil)
+}
+
+// ownDoorDaemonWith is ownDoorDaemon with its options looked at before the launch: base is the
+// daemon's own folder (its HOME is base/home).
+func ownDoorDaemonWith(t *testing.T, port int, before func(base string, opts *Options)) (*source.Owner, context.Context, string) {
+	t.Helper()
 	if os.Getenv("COOKREW_NATIVE_E2E") != "1" {
 		t.Skip("set COOKREW_NATIVE_E2E=1")
 	}
@@ -39,6 +46,9 @@ func ownDoorDaemon(t *testing.T, port int) (*source.Owner, context.Context, stri
 		t.Skip(err)
 	}
 	opts.Runtime = CheckoutRuntime(repo)
+	if before != nil {
+		before(base, &opts)
+	}
 	var logs bytes.Buffer
 	opts.Stdout, opts.Stderr = &logs, &logs
 	owner := source.NewOwner()
@@ -860,6 +870,30 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		wantN, errA := viaChannel[*source.SetupNow](t, ctx, owner, "setup-line:now", a, "no-such-run")
 		gotN, errB := owner.SetupLineNow(ctx, a, "no-such-run")
 		same("a setup run nobody started", wantN, gotN, errA, errB)
+	}
+	// A card's turns, its fork and the exact read mark: a shell has no turns and is not forked, by
+	// either road. The window marks a reply read by the checkpoint it names now, as every device
+	// does; one that is not there is refused, and no other is marked in its place.
+	{
+		want, errA := viaChannel[[]source.TurnRecord](t, ctx, owner, "turn:history", a)
+		got, errB := owner.ListTurns(ctx, a)
+		same("a shell's turns", want, got, errA, errB)
+		wantH, errA := viaChannel[[]source.Checkpoint](t, ctx, owner, "turn:history", a)
+		gotH, errB := owner.TurnHistory(ctx, a)
+		same("a shell's checkpoints", wantH, gotH, errA, errB)
+		for _, id := range []string{a, "no-such-card"} {
+			_, errA = raw("terminal:fork", id, nil)
+			errB = owner.ForkTerminal(ctx, id, nil)
+			same("a fork of "+id, nil, nil, errA, errB)
+			if errB == nil {
+				t.Errorf("a fork of %s went through the door", id)
+			}
+		}
+		err := owner.ReplySeen(ctx, a, source.TurnRecord{Index: 1, StartedAt: 1})
+		if err == nil || errors.Is(err, source.ErrReplySeenUnsupported) {
+			t.Errorf("an exact read of a reply that is not there: %v", err)
+		}
+		t.Logf("an exact read of a reply that is not there: %v", err)
 	}
 	// The event log, asked as the bar and the Activity panel ask it.
 	{

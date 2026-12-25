@@ -115,13 +115,6 @@ type Secrets interface {
 func (r *Remote) ListTuning(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/tuning")
 }
-func (o *Owner) ListTurns(ctx context.Context, id string) ([]TurnRecord, error) {
-	return ownerResult[[]TurnRecord](ctx, o, "turn:history", id)
-}
-func (o *Owner) ForkTerminal(ctx context.Context, id string, index *int) error {
-	_, err := o.invoke(ctx, "terminal:fork", id, index)
-	return err
-}
 func terminalPath(id, rest string) string { return "/api/terminal/" + url.PathEscape(id) + rest }
 
 func (r *Remote) TerminalTuning(ctx context.Context, id string) (json.RawMessage, error) {
