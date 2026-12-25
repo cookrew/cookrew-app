@@ -42,6 +42,7 @@ type Shared interface {
 	Routing
 	Secrets
 	Serve
+	SetupLines
 	SkinPicker
 	Stopping
 	Strays

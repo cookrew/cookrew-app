@@ -848,6 +848,19 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			t.Logf("the picture at %s: %d bytes by either road", filepath.Base(file), len(got))
 		}
 	}
+	// A Setup line: one that is on no list is refused by either road, and a run nobody started is none.
+	{
+		ask := map[string]any{"terminalId": a, "line": "rm -rf /", "enter": true, "fresh": false}
+		wantS, errA := viaChannel[source.SetupStart](t, ctx, owner, "setup-line:start", ask)
+		gotS, errB := owner.SetupLineStart(ctx, a, "rm -rf /", true, false)
+		same("a setup line that is on no list", wantS, gotS, errA, errB)
+		if gotS.OK {
+			t.Error("a line on no list was typed through the door")
+		}
+		wantN, errA := viaChannel[*source.SetupNow](t, ctx, owner, "setup-line:now", a, "no-such-run")
+		gotN, errB := owner.SetupLineNow(ctx, a, "no-such-run")
+		same("a setup run nobody started", wantN, gotN, errA, errB)
+	}
 	// The event log, asked as the bar and the Activity panel ask it.
 	{
 		want, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})

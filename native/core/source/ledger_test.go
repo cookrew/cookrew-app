@@ -22,22 +22,39 @@ import (
 // for one door is caught before it is missed on the others.
 
 // Why an operation that exists on BOTH sides is not served through one implementation yet.
+// Each reason was read off the daemon: what its channel does, and what its route does.
 const (
-	// No reason left: its channel and its route run the same code in the daemon. Name its
-	// interface in Shared and delete Owner's method.
-	bothSame = "the channel and the route run the same code: move it to Shared"
-	// The daemon answers the channel and the route differently (another source, another shape,
-	// a side effect on one only): the daemon is made one first, then it moves.
-	bothDrift = "the daemon answers the channel and the route differently: make them one first"
-	// The window's workspace is the machine's own focus; another device takes a seat and moves
-	// nothing. The route asks fromOwnerDoor before it moves.
-	bothFocus = "the window moves the machine's focus, a device its own seat"
+	// The live feed. The window hears the daemon's events on the link and reads what stands
+	// beside them (the canvas bare, every card's subagents and monitors once, the full view's
+	// pages and its push); a device follows the event stream, which opens with what it would
+	// have read, and the canvas route carries each card's git. The kinds a machine serves are
+	// the same on both; the two move together, when the window follows the stream. Measured on
+	// a real daemon (own_door_bench_e2e_test.go): the door costs 0.3 to 0.8 ms an ask over
+	// the channel, and 1.7 times the channel on an answer of 360 KB.
+	bothFeed = "the live feed: the link's events and reads here, the event stream there"
 	// A terminal's screen and keys, a browser's cast: on the link they ride its own frames,
 	// with no request per key. They move when the door carries a stream as cheaply.
 	bothTerminal = "keys and screens ride the link's own frames"
-	// The window hears the daemon's events on the link, a device on the event stream; the two
-	// carry different kinds (14 the link alone).
-	bothEvents = "the link's events and the event stream carry different kinds"
+	// TWO INDEX SPACES (main/claude-fork.ts · checkpoint-session-alignment). The window lists a
+	// card's turns from the tracker's ledger, whose numbering goes on across a compact; a device
+	// lists them from the session file's stream (stream-adapters.ts), numbered from that file.
+	// A fork, a team fork and the exact read mark (ReplyReader, the other doors' alone) are
+	// joined in the lister's space, and the ledger can miss a checkpoint the stream shows. One
+	// space first, in the daemon; then the three move together.
+	bothTurnSpaces = "TODO: the window lists a card's turns from the ledger, a device from the session file's stream"
+	// The desk is asked where the person is. The channel answers the machine's own viewer, here
+	// (MAC_VIEWER, remoteDesk.access('here')); the route answers a device away, by its
+	// credential (use-source-routes.ts: "everything here is a device somewhere else").
+	bothHere = "here or away is what the question is"
+	// The machine's own switch for remote control, its restart, its settings pane and the address
+	// it hands a phone: set where the person sits. No route reaches them, by design; a device
+	// is told so (ErrDesktopOnly) or answered nothing.
+	bothAtTheMachine = "the machine's own switch and address: only where the person sits, by design"
+	// The first run is walked at the machine itself; every other door opens on a machine
+	// already set up, and is told the first run is closed.
+	bothFirstRun = "the first run is walked at the machine itself"
+	// At the machine, the whole account (account:status); away from it, only its face (/api/account).
+	bothAccount = "the whole account at the machine, its face away from it"
 	// The desktop reaches the account's other machines through its own daemon; a console with
 	// its own session. One reach for both is its own piece of work.
 	bothReach = "the account's other machines are reached by the daemon here, by the console's session there"
@@ -45,34 +62,34 @@ const (
 	bothNative = "the desktop's own web views hold the card's sign-in"
 	// A path on this machine is the machine's own file; from another device the bytes are sent.
 	bothLocal = "a path here is the machine's own file"
-	// Remote answers nothing: the machine has no route for it, so every device but its own window goes without.
-	bothNoRoute = "TODO: no route: only the machine's own window has it"
-	// The desk is asked where the person is: at the machine, or away from it.
-	bothHere = "here or away is what the question is"
 	// Not an operation of the machine: what the road itself carries at most.
 	bothRoad = "each road says its own limit"
 )
 
 var ledgerBoth = map[string][]string{
-	bothSame: {
-		"DeskAccess",
-		"DeskRestart", "DeskSettings", "ForkTerminal",
-		"OpenUseSource",
-		"RemoteCardControl",
-		"SetupLineNow", "SetupLineStart",
-		"UseSources",
+	bothFeed: {
+		"Follow", "FollowTail", "Monitors", "ResyncFleet",
+		"StreamBlocks", "StreamIndex", "StreamOpen", "StreamOpenWithWindow",
+		"Subagents", "Workspace",
 	},
-	bothDrift: {
-		"AccountStatus", "ListTurns",
-		"StreamBlocks", "StreamIndex",
-		"StreamOpen", "StreamOpenWithWindow", "TurnHistory", "Workspace",
-	},
-	bothFocus: {},
 	bothTerminal: {
 		"Attach", "BrowserStill", "Input", "OpenCast", "Resize", "Seed",
 	},
-	bothEvents: {
-		"Follow", "FollowTail", "ResyncFleet",
+	bothTurnSpaces: {
+		"ForkTerminal", "ListTurns", "TurnHistory",
+	},
+	bothHere: {
+		"Away", "DeskAccess", "DeskRestart", "DeskSettings", "DeskWake",
+		"OpenUseSource", "RemoteCardControl", "UseSources",
+	},
+	bothAtTheMachine: {
+		"OpenScreenSettings", "PairingURL", "RemoteAccess", "RemoteRestart", "SetRemoteSwitch",
+	},
+	bothFirstRun: {
+		"FirstRunAdvance", "FirstRunCanStart", "FirstRunDiscard", "FirstRunPreflight", "FirstRunRead", "FirstRunTask",
+	},
+	bothAccount: {
+		"AccountStatus",
 	},
 	bothReach: {
 		"AccountMachines", "CallMachine", "FleetOf", "GaugesOf",
@@ -83,21 +100,14 @@ var ledgerBoth = map[string][]string{
 	bothLocal: {
 		"KeepFile",
 	},
-	bothNoRoute: {
-		"FirstRunAdvance", "FirstRunCanStart", "FirstRunDiscard", "FirstRunPreflight", "FirstRunRead", "FirstRunTask",
-		"Monitors", "OpenScreenSettings", "PairingURL", "RemoteAccess", "RemoteRestart",
-		"SetRemoteSwitch", "Subagents",
-	},
 	bothRoad: {"AttachLimit"},
-	bothHere: {
-		"Away", "DeskWake",
-	},
 }
 
 // Why an operation only the desktop's own window has (Owner) is not on Remote.
 const (
 	// Asked where the person sits: the account's sign-in, a phone's or a watch's pairing, the
-	// words two machines are compared by, this machine's proof. Never from afar, by design.
+	// words two machines are compared by, this machine's proof, who is on this machine and the
+	// Stop for them all. Never from afar, by design: no route reaches them.
 	ownerMachine = "proved at the machine itself"
 	// The app's own hands on this device: its browser, its web views, its ear, its updates.
 	ownerHands = "this device's own hands"
@@ -106,17 +116,21 @@ const (
 	// The account's sandboxes, rooms and model desktops: the desktop asks them through its
 	// daemon, which holds the session; a console asks the registry itself (Host.Clouds, Host.Rooms).
 	ownerAccount = "the account's, asked through the daemon that holds its session"
-	// The machine has the route; Remote has no method for it yet.
-	ownerTodoClient = "TODO: the route exists, Remote does not ask it"
-	// The machine has no route: a machine entered from another device goes without.
+	// A channel with a method here and no view that asks it. It gets a route when one does.
+	ownerUnused = "no view asks it yet"
+	// The machine has no route for it: a machine entered from another device, a phone and the
+	// console go without. Keys, money and this machine's own settings are among them (an
+	// agent's access, a shared route's budget, launch settings, notifications, telemetry), so
+	// which of them a device away may reach is the owner's to say, one by one. Each that may
+	// is a route, a method on Remote and a line in Shared.
 	ownerTodoRoute = "TODO: no route: a machine entered from another device goes without"
 )
 
 var ledgerOwnerOnly = map[string][]string{
 	ownerMachine: {
 		"AccountCall", "DeviceBrowserSignIn", "DeviceJoinCode", "PhonePairAnswer", "PhonePairClear", "PhonePairInvite",
-		"PhonePairRemove", "PhonePairWaiting", "ProveMachine", "SealPeerAnswer", "SealPeersWaiting", "TrustState",
-		"WatchSealConfirm", "WatchSealForget", "WatchSealPending",
+		"PhonePairRemove", "PhonePairWaiting", "ProveMachine", "RemoteHost", "SealPeerAnswer", "SealPeersWaiting",
+		"StopRemote", "TrustState", "WatchSealConfirm", "WatchSealForget", "WatchSealPending",
 	},
 	ownerHands: {
 		"ListenAvailable", "ListenStart", "ListenStop", "NativeHeld", "NativeResult", "NotifyRemote",
@@ -130,14 +144,14 @@ var ledgerOwnerOnly = map[string][]string{
 		"ChatSend", "ChatShare", "ChatWatch", "CloudModels", "ModelDesktops", "RoomInvitesNew", "RoomInvitesRevoke",
 		"SandboxEnd", "SandboxOrder", "SandboxOrders", "SandboxProviders", "SetCloudModels", "UseModelDesktop",
 	},
-	ownerTodoClient: {
-		"RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList",
+	ownerUnused: {
+		"LineageSegments", "RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList",
 	},
 	ownerTodoRoute: {
-		"AccessClear", "AccessSave", "AccessState", "ClearMovedDoor", "DoorsMoved", "LaunchStatus", "LineageSegments",
-		"MagpieLive", "NotificationsOn", "RemoteHost", "RoutingAgentsPage", "SandboxShareApply", "SandboxShareList",
+		"AccessClear", "AccessSave", "AccessState", "ClearMovedDoor", "DoorsMoved", "LaunchStatus",
+		"MagpieLive", "NotificationsOn", "RoutingAgentsPage", "SandboxShareApply", "SandboxShareList",
 		"SandboxSharePatch", "SandboxShareStart", "SaveLaunch", "SetMagpieLive", "SetNotifications",
-		"SetTelemetry", "ShareAct", "ShareIssue", "ShareList", "SimpleOffer", "StopRemote", "TakeBackDoor",
+		"SetTelemetry", "ShareAct", "ShareIssue", "ShareList", "SimpleOffer", "TakeBackDoor",
 		"TelemetryStatus", "UseSimple",
 	},
 }
@@ -148,8 +162,14 @@ const (
 	remoteAway = "only away from the machine"
 	// A member's room: its calls are the room's, never the owner's window's.
 	remoteRoom = "a member's room"
-	// The desktop's own window does it another way, or not at all.
-	remoteTodoOwn = "TODO: the machine's own window does it another way or not at all"
+	// An artifact's bytes and the folders a machine shares are fetched from a machine away
+	// (the sheets a phone opens them in); its own window reads them off this disk, in its web views.
+	remoteBytes = "fetched from a machine away; its own window reads them off this disk"
+	// The exact read mark: joined in the space a device lists a card's turns in (bothTurnSpaces).
+	// The window marks a reply read by the older acknowledgement, which names no checkpoint.
+	remoteTurnSpaces = "TODO: the exact read mark, in the stream's numbering: the window lists turns from the ledger"
+	// A route with a method here and no view that asks it.
+	remoteUnused = "no view asks it yet"
 )
 
 var ledgerRemoteOnly = map[string][]string{
@@ -160,8 +180,14 @@ var ledgerRemoteOnly = map[string][]string{
 	remoteRoom: {
 		"RoomCall", "RoomStop",
 	},
-	remoteTodoOwn: {
-		"ArtifactView", "FilesList", "FilesRaw", "FilesRoots", "ReplySeen", "SwapCrew",
+	remoteBytes: {
+		"ArtifactView", "FilesList", "FilesRaw", "FilesRoots",
+	},
+	remoteTurnSpaces: {
+		"ReplySeen",
+	},
+	remoteUnused: {
+		"SwapCrew",
 	},
 }
 
@@ -293,4 +319,4 @@ func TestLedgerCounts(t *testing.T) {
 }
 
 // ledgerTwiceAtMost is how many operations were written twice when this was last lowered. It only goes down.
-const ledgerTwiceAtMost = 56
+const ledgerTwiceAtMost = 48

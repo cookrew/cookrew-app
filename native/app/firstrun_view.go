@@ -35,7 +35,7 @@ func setupCardOf(raw json.RawMessage) string {
 // runSetupLine types a fix's line into the Setup card (made when there is
 // none, right of the canvas on the 110 grid) and watches it to its end.
 func (s *Store) runSetupLine(line string) {
-	fr, ok1 := s.src.(source.FirstRun)
+	fr, ok1 := s.src.(source.SetupLines)
 	makers, ok2 := s.src.(source.Makers)
 	if !ok1 || !ok2 || (s.setupRun != nil && s.setupRun.running) {
 		return
