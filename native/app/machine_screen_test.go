@@ -56,6 +56,7 @@ func pointAtMachine(t *testing.T, s *Store, machine string) string {
 
 // A card of another machine's screen stands on its face on every way in: nothing is streamed
 // for it here, and its one button is the way into that machine.
+// See postmortem/2026-12-25-everything-to-another-computer-slow-after-opening-its-screen.md
 func TestAMachineScreenCardIsAWayInOnEverySource(t *testing.T) {
 	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
 		id := pointAtMachine(t, sw.s, "8ecc50fd-9068-8ef8-a3b8-a8c76fdea6f9")
