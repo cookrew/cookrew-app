@@ -134,7 +134,7 @@ func TestRealCookrewdHitlBook(t *testing.T) {
 	// The owner's own note, made and then edited: a look at it.
 	note := map[string]any{"kind": "note", "id": "note-own", "name": "Own", "customName": nil, "content": "one", "locked": false,
 		"position": map[string]float64{"x": 0, "y": 0}, "size": map[string]float64{"width": 200, "height": 120}}
-	if _, err := owner.Link.Invoke(ctx, "node:add", note); err != nil {
+	if _, err := owner.AddNode(ctx, note); err != nil {
 		stop()
 		t.Fatalf("note: %v", err)
 	}

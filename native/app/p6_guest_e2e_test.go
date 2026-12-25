@@ -154,7 +154,7 @@ func TestRealCookrewdGuestMachine(t *testing.T) {
 	})
 	dir := filepath.Join(farBase, "far-shelf")
 	os.Mkdir(dir, 0o700)
-	if _, err := far.Link.Invoke(ctx, "workspace:create", "Far Shelf", dir); err != nil {
+	if _, err := far.CreateWorkspace(ctx, "Far Shelf", dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	// Wait for the far daemon's companion listener, which starts after the owner link.

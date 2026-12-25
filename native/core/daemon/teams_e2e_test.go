@@ -66,12 +66,11 @@ func TestRealCookrewdTeams(t *testing.T) {
 	}
 	var ids []string
 	for _, name := range []string{"Planner İ", "Writer 中文"} {
-		v, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": name, "preset": "Shell", "command": ""})
+		b, err := owner.CreateTerminal(ctx, map[string]any{"name": name, "preset": "Shell", "command": ""})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var c app.Card
-		b, _ := json.Marshal(v)
 		json.Unmarshal(b, &c)
 		ids = append(ids, c.ID)
 	}

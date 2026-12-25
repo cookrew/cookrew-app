@@ -66,12 +66,11 @@ func TestRealCookrewdCards(t *testing.T) {
 	}
 	create := func(name string) app.Card {
 		t.Helper()
-		v, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": name, "preset": "Shell", "command": ""})
+		b, err := owner.CreateTerminal(ctx, map[string]any{"name": name, "preset": "Shell", "command": ""})
 		if err != nil {
 			t.Fatal(err)
 		}
 		var c app.Card
-		b, _ := json.Marshal(v)
 		if json.Unmarshal(b, &c) != nil || c.ID == "" {
 			t.Fatalf("card: %s", b)
 		}

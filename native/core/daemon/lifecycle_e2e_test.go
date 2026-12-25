@@ -69,13 +69,13 @@ func TestRealCookrewdAgentLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	const name = "Lifecycle scout"
-	created, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": name, "preset": "Shell", "command": ""})
+	created, err := owner.CreateTerminal(ctx, map[string]any{"name": name, "preset": "Shell", "command": ""})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var agent app.Card
-	if b, _ := json.Marshal(created); json.Unmarshal(b, &agent) != nil || agent.ID == "" {
-		t.Fatalf("agent: %v", created)
+	if json.Unmarshal(created, &agent) != nil || agent.ID == "" {
+		t.Fatalf("agent: %s", created)
 	}
 	// Past the first run (TestRealCookrewd walks it): closed, the stage itself.
 	if stage, err := owner.FirstRunAdvance(ctx, "closed"); err != nil || stage != "closed" {
