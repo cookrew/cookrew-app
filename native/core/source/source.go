@@ -96,6 +96,10 @@ func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
 // Owner reads the desktop's own daemon over the owner link.
 type Owner struct {
 	Link *ownerlink.Link
+	// Shared is every operation this machine serves all doors the same way, run on own: this
+	// machine through its own door (own.go, shared.go).
+	Shared
+	own *Remote
 
 	mu        sync.Mutex
 	listeners []func(Change)
@@ -108,7 +112,12 @@ type Owner struct {
 }
 
 // NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
-func NewOwner() *Owner { return &Owner{} }
+func NewOwner() *Owner {
+	o := &Owner{}
+	o.own = ownMachine(o)
+	o.Shared = o.own
+	return o
+}
 
 // Dispatch routes the daemon's owner-window events to followers
 // (ownerlink.EventFunc).
