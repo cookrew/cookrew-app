@@ -93,6 +93,24 @@
 "noun": "dispatch",
 "verb": "had a dispatch interrupted"
 },
+"hitl.read": {
+"hatch": false,
+"icon": "dot",
+"label": "Read",
+"metric": null,
+"noun": "mark",
+"toast": false,
+"verb": "marked read"
+},
+"hitl.snoozed": {
+"hatch": false,
+"icon": "dot",
+"label": "Later",
+"metric": null,
+"noun": "mark",
+"toast": false,
+"verb": "put off"
+},
 "note.created": {
 "hatch": false,
 "icon": "note",
