@@ -5,9 +5,7 @@ package main
 import (
 	"context"
 	"errors"
-	"net"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +43,10 @@ const cardFollows = false
 // the Mac's for every kind.
 const cardOptIn = true
 
+// cardFar: a phone's every card is on another machine, the Mac in scope, so its
+// loopback pages are always that Mac's (native_pages_desktop.go · macLine).
+const cardFar = true
+
 // cardHost is the phone's window: web views in the default store.
 func cardHost(w *mygo.Window) nativeHost { return phoneHost{w} }
 
@@ -60,25 +62,6 @@ func cardShows(raw string) bool {
 		return u.Scheme == "http" && loopPort(u) != 0
 	}
 	return true
-}
-
-// loopPort is a loopback page's port when the Mac may forward it (a user port); else 0.
-func loopPort(u *url.URL) int {
-	p, err := strconv.Atoi(u.Port())
-	if err != nil || p < 1024 || p > 65535 {
-		return 0
-	}
-	return p
-}
-
-// loopbackHost: 127.0.0.1, ::1, localhost and *.localhost, which on a phone are the phone.
-func loopbackHost(host string) bool {
-	h := strings.ToLower(strings.TrimSuffix(host, "."))
-	if h == "localhost" || strings.HasSuffix(h, ".localhost") {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && ip.IsLoopback()
 }
 
 type phoneHost struct{ w *mygo.Window }
@@ -114,21 +97,11 @@ func (h phoneHost) NewSealedView(_, preload string) (nativeView, error) {
 }
 
 // phoneView is a card's web view on a phone: MyGo's, its cookies the default store's.
+// Its Mac's loopback pages are served here (mygoView.far: phone_loopback.go · macPages).
 type phoneView struct {
 	*mygoView
-	mu    sync.Mutex
-	at    string             // the address it loaded or went to last: whose cookies it hands back
-	mac   source.MacLoopback // the card's line to its Mac, for its loopback pages
-	loops *loopbacks         // its servers of the Mac's loopback ports; nil until one is asked
-}
-
-// ReachMac takes the card's line to its Mac, which carries its loopback pages.
-func (v *phoneView) ReachMac(src source.CardCookies) {
-	if mac, ok := src.(source.MacLoopback); ok {
-		v.mu.Lock()
-		v.mac = mac
-		v.mu.Unlock()
-	}
+	mu sync.Mutex
+	at string // the address it loaded or went to last: whose cookies it hands back
 }
 
 func (v *phoneView) SharedStore() {}
@@ -151,7 +124,7 @@ func (v *phoneView) LoadURL(raw string) error {
 	if !cardShows(raw) {
 		return errors.New("this page opens on the Mac only")
 	}
-	at, err := v.onPhone(raw)
+	at, err := v.far.local(raw, setPhoneKey)
 	if err != nil {
 		return err
 	}
@@ -159,78 +132,27 @@ func (v *phoneView) LoadURL(raw string) error {
 	return v.view.Page().LoadURL(at)
 }
 
-// onPhone is where the phone loads raw: itself, or for a page of the Mac's
-// loopback the phone's server of that port, its secret cookie set first.
-func (v *phoneView) onPhone(raw string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil || !loopbackHost(u.Hostname()) {
-		return raw, err
-	}
-	v.mu.Lock()
-	if v.loops == nil && v.mac != nil {
-		var live liveAsk
-		if l, ok := v.mac.(source.MacLoopbackLive); ok {
-			live = l.LoopbackLive
-		}
-		v.loops = newLoopbacks(v.mac.Loopback, live)
-	}
-	loops := v.loops
-	v.mu.Unlock()
-	if loops == nil {
-		return "", errors.New("no line to this page's Mac")
-	}
-	served, err := loops.serve(loopPort(u))
-	if err != nil {
-		return "", err
-	}
-	u.Host = "127.0.0.1:" + strconv.Itoa(served)
+// setPhoneKey gives the phone's one cookie store the key to its server of the Mac's loopback.
+func setPhoneKey(at string, key source.CardCookie) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	secret := []webcookies.Cookie{{Name: loopCookie, Value: loops.currentSecret(), Domain: "127.0.0.1", Path: "/", HTTPOnly: true}}
-	if n, err := webcookies.Set(ctx, u.String(), secret); err != nil || n != 1 {
-		return "", errors.New("the page's key could not be set")
+	if n, err := webcookies.Set(ctx, at, []webcookies.Cookie{webcookies.Cookie(key)}); err != nil || n != 1 {
+		return errors.New("cookie not set")
 	}
-	return u.String(), nil
-}
-
-// onMac is the Mac's address of a page the phone serves (its loopback): the
-// card follows the Mac's, never the phone's port.
-func (v *phoneView) onMac(raw string) string {
-	u, err := url.Parse(raw)
-	v.mu.Lock()
-	loops := v.loops
-	v.mu.Unlock()
-	if err != nil || loops == nil || u.Hostname() != "127.0.0.1" {
-		return raw
-	}
-	phonePort, _ := strconv.Atoi(u.Port())
-	if mac := loops.macPort(phonePort); mac != 0 {
-		u.Host = "127.0.0.1:" + strconv.Itoa(mac)
-		return u.String()
-	}
-	return raw
+	return nil
 }
 
 func (v *phoneView) Listen(h viewHooks) {
+	// The view keeps the phone's own address (whose cookies it hands back); the card
+	// is told the Mac's, never the phone's port (macPages.remote).
 	went := h.went
 	h.went = func(to string) {
 		v.went(to)
 		if went != nil {
-			went(v.onMac(to))
+			went(v.far.remote(to))
 		}
 	}
-	v.mygoView.Listen(h)
-}
-
-// Destroy lets the view go, and its servers of the Mac's loopback with it.
-func (v *phoneView) Destroy() {
-	v.mu.Lock()
-	loops := v.loops
-	v.mu.Unlock()
-	if loops != nil {
-		loops.stop()
-	}
-	v.mygoView.Destroy()
+	v.mygoView.listen(h)
 }
 
 func (v *phoneView) SetCookie(c source.CardCookie) error {

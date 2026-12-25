@@ -154,3 +154,25 @@ owner 12-19 21:25：「同样地用 h.264 优化远程浏览器，之前远程�
 - 隐藏输入框切成 secure 时，键盘会不会闪一下或者丢焦点（MyGo 在 traits 变化时会重建输入会话）。
 - 交接推送打开卡片时直接是串流，左上角有提示。
 - passkey 站点在 B 里能不能用（app 内 WKWebView 调 WebAuthn 需要 associated domains，见上文，预计多数站点用不了）。
+
+## 12-25 窗口里进入另一台机器：它的 coboard 走原生页面，不走串流
+
+owner 12-25：「在a设备中访问b设备，查看coboard还是使用原生视图…目前不是原生视图，而是一个远程浏览器。要类似于手机上访问…代码尽量复用手机端，特别是协议层。」
+
+**之前**：桌面窗口里进入账号下的另一台机器（`p6_machine_guest.go`），它的浏览器卡一律是那台机器 Chrome 的串流，coboard 也是（`awayPages.Shows` 恒为 false）。
+
+**现在**：coboard（`http://127.0.0.1:<端口>/d/<工作区>`，那台机器自己的 Note host）用本窗口的 web view 直接加载，做法和手机的 B 方案是同一套代码：
+
+- 协议层零新增。本机在自己的 127.0.0.1 上起一个服务，把页面的每个请求交给已有的 `source.MacLoopback`（`POST /api/loopback/<端口>` 和 `/live`，`src/main/loopback-forward.ts` / `loopback-live.ts`），走的是桌面到那台机器本来就有的加密会话（`machine-road.ts`），所以那台机器的 `sealed-only` 检查照常通过。
+- `phone_loopback.go` 里把手机视图那段提成了 `macPages`，手机的 `phoneView` 和桌面的 `mygoView` 共用；区别只有钥匙 cookie 放在哪（手机是系统唯一的 cookie 库，桌面是这个视图自己的 session）。
+- 只有 coboard，只对自己账号的机器（`awayNativeOwn`）。别的浏览器卡的登录态在那台机器的 Chrome 里，仍然串流；room 的沙箱是别人的机器，loopback 是 owner-only，仍然串流。
+- 和文件 artifact 一样与本机的卡片隔开：视图挂在那台机器的名下（`<机器>/<卡片>`），不取不回写 cookie，本机 daemon 不知道它，agent 的步骤不会跑进去。
+- 那台机器的端口在本机被占用时，页面在本机另一个端口上；转给那台机器的 `Origin` / `Referer` 改回它自己的端口（`asMacOrigin`），否则 Note host 会按「只收本源的写入」拒掉在看板里输入的每条命令。手机上同样受益。
+
+- 页面加载失败（到那台机器的线路断了、钥匙没设上）时退回串流，和改动之前一样，不留一张死页面（`awayPages.GaveWay`）。本机自己的卡不退回，那条规则不变。
+
+**没变的**：手机默认还是串流，「Phone browser」才是这条路；浏览器里的 console 没有 web view，还是串流；桌面的原生 web view 默认只在 macOS 开（`nativeEnabled`），Linux / Windows 上自己的卡和别的机器的卡都还是串流，除非 `COOKREW_NATIVE_BROWSER=1`。
+
+**实测**（Linux，无 WKWebView）：真实的 Note host + 真实的两个 loopback 路由 + Go 客户端（`source.Remote`）+ `macPages`，用 Chrome 代替 web view：不带钥匙 403；带钥匙读到看板和 agent；在页面里输入的任务落到那台机器的表上（端口被占、Origin 改写的那条路）；那台机器上的改动 11 ms 后出现在页面里，无刷新。
+
+**需要真机确认**：两台 Mac（或一台 Mac 进入一台 Linux）上，进入另一台机器后右侧置顶的 coboard 是清晰的页面而不是串流画面；滚动、输入、Accept 都即时；离开那台机器后本机 127.0.0.1 上的服务关闭。
