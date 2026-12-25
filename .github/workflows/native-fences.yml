@@ -1,0 +1,49 @@
+name: Native fences
+
+# A short list of native tests that pin bugs that came back, run on Linux: an
+# Ubuntu runner is there at once, where the macOS job waits or does not come
+# (a third of its jobs on 2026-12-25 got no runner). It reports; nothing waits.
+on:
+  push:
+    branches: [dev]
+    paths: ['native/**', '.github/workflows/native-fences.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-fences
+  cancel-in-progress: true
+
+jobs:
+  fences:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: native/go.mod
+          cache-dependency-path: native/go.sum
+
+      # Each names the report it holds (postmortem/README.md): a rewrite that loses
+      # one turns this red on the push, not a release later.
+      - name: The chat keeps its foot, the keyboard never hides it
+        working-directory: native
+        run: >-
+          go test -count=1 -timeout 8m -v ./app -run
+          '^(TestTranscriptFootHoldsStillWhilePinned|TestTranscriptScrollsUpFromTheFoot|TestTranscriptKeyboardKeepsTheFoot|TestPhoneKeyboardLiftsTheFeedOffTheEnd|TestPhoneKeyboardKeepsTheFeedEnd|TestKeepFootY)$'
+
+      - name: An agent with live work says its watch; words read in both schemes
+        if: always()
+        working-directory: native
+        run: >-
+          go test -count=1 -timeout 8m -v ./app -run
+          '^(TestOfflineWithBackgroundWorkSaysItsWatch|TestTheDefaultLooksWordsReadInBothSchemes|TestCodeAndPrimaryButtonsReadInBothSchemes|TestAnItemsInitialReadsOnItsTintInTheDark)$'
+
+      - name: A reply the Mac numbers differently is still marked read
+        if: always()
+        working-directory: native
+        run: go test -count=1 -timeout 5m -v ./core/source -run '^TestRemoteReplySeen'
