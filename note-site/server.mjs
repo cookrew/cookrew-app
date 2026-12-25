@@ -42,7 +42,7 @@ const AGENTS_EVERY_MS = 1500
  * (`event: crew`): a running agent's latest output changes every read, and the
  * whole sheet with it was 12 MB a minute and a redraw of every row each time.
  */
-export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, agents, saveCloud }) {
+export function createLocalNoteServer({ data, assets = here, browserOnly = false, agentIds, agents, saveCloud, tables }) {
 const DATA = data
 /**
  * A page's file, or a page saying it is missing. One file a build left out (0.8.21 shipped
@@ -324,6 +324,8 @@ async function handle(req, res) {
     const pick = url.searchParams.get('ws') ?? 'demo'
     return send(res, 200, galleryPage({ origin: `http://${req.headers.host ?? 'localhost'}`, slug: SLUG.test(pick) ? pick : 'demo' }), 'text/html; charset=utf-8')
   }
+  // The tables an agent hosts on this computer (src/main/app-table-remote.ts): theirs to answer, under /t alone.
+  if (!browserOnly && first === 't' && tables && tables(req, res, url)) return
   if (!browserOnly && (Object.hasOwn(GAMES, first) || (first === 'api' && Object.hasOwn(GAMES, slug ?? '')))) return handleGame(req, res, url)
   if (first === 'd' && slug && SLUG.test(slug)) {
     if (req.method === 'GET' && !tail) return send(res, 200, pageFor(currentSkin()), 'text/html; charset=utf-8')

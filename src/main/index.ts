@@ -179,7 +179,7 @@ import { HARNESS_FACTS } from './route/setup'
 import { AgentExportStore } from './agent-export'
 import { isOwnerPage, isOwnerSender } from './owner-grant'
 import { Accounts, DEFAULT_LOCK_AFTER_MS, registryOrigin, signWithDevice } from './account-v2'
-import { consoleOrigin } from './registry-origin'
+import { consoleOrigin, siteOrigin } from './registry-origin'
 import { createMachineKeyStore, createRefusedMachines, enterMachines } from './machine-keys'
 import { createMachineTrust } from './machine-trust-state'
 import { parseAccountMachines } from '../shared/zoom-fleet'
@@ -304,6 +304,7 @@ import { noteCrew } from './note-crew'
 import { carryFile } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
+import { APP_ID as APP_TABLE_ID, createAppTables, type AppTables } from './app-table-remote'
 import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
@@ -811,6 +812,8 @@ const voice = new VoiceEngine()
 const roles = new RoleStore(undefined, { scrubValues: (text) => scrub(text) })
 let localNoteServer: ReturnType<typeof createLocalNoteServer> | null = null
 let localNoteOrigin: string | null = null
+/** The game tables agents host on this computer (app-table-remote.ts); made once the local Note server stands. */
+let appTables: AppTables | null = null
 let appCardSeeds: AppCardSeeds | null = null
 /** Swarm and Five beside the workspace's sheet, pinned once per workspace (app-cards.ts). Never in the way of anything. */
 function pinAppCards(workspaceId: string, sheetUrl: string): void {
@@ -10014,6 +10017,7 @@ app.whenReady().then(async () => {
       localNoteServer = createLocalNoteServer({
         data: path.join(cookrewHome(), 'todo-boards'),
         assets: path.join(app.getAppPath(), 'note-site'),
+        tables: (request, response, url) => appTables?.local(request, response, url) ?? false,
         agentIds: (doc) => {
           const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
@@ -10801,6 +10805,22 @@ app.whenReady().then(async () => {
       })
     : undefined
 
+  // The game tables an agent hosts here (app-table-remote.ts): kept on this computer, played from cookrew.dev/app/table.
+  if (localNoteServer && localNoteOrigin) {
+    const local = localNoteOrigin
+    // A disk that cannot hold the tables costs the tables alone, never the server started below.
+    try { appTables = createAppTables({
+      person: () => accounts.account()?.username ?? null,
+      resource: () => appResourceFor(registryOrigin(), APP_TABLE_ID),
+      signed: registrySigned,
+      relayed: (request) => relayedRequest(request),
+      directory: path.join(cookrewHome(), 'app-tables'),
+      machine: () => accounts.account()?.deviceId ?? null,
+      page: `${siteOrigin()}/app/table`,
+      local: () => local
+    }) } catch (error) { console.error('[tables] not started:', error) }
+  }
+
   startMobileServer({
     appVersion: () => app.getVersion(),
     credit: () => machineCredit.read(),
@@ -10941,6 +10961,7 @@ app.whenReady().then(async () => {
     artifactDesk,
     remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
     appBoard,
+    appTables: appTables ? (request, response, url) => appTables!.web(request, response, url) : undefined,
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,

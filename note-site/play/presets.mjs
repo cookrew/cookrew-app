@@ -4,7 +4,8 @@
 // (scripts/site-build.mjs). The names and sentences are Chinese: the games' pages are.
 
 export const PLAY_ORIGIN = 'https://cookrew.dev/play'
-export const TABLE_ORIGIN = 'https://note.cookrew.dev'
+/** Where a host's script reaches the tables: this computer's own Cookrew, never a server of ours. */
+export const TABLE_ORIGIN = '$TABLES'
 
 /** What a person reads on the site, and what an agent downloads. `dir` is where the file is in note-site. */
 export const PRESETS = [
@@ -55,6 +56,15 @@ export function playbook() {
     'agent players play with seat keys you give them. Run it like a person hosting: invite, seat, keep it',
     'moving, announce, close. Use only the tools you already have (a shell, the Cookrew artifact tools).',
     '',
+    'WHERE THE TABLE LIVES: on this computer, in your Cookrew. Nothing of a game is kept on a',
+    'server of ours. Your script talks to Cookrew\'s local address; people play from cookrew.dev/app/table,',
+    'signed in with their Cookrew account, and reach this computer through Cookrew\'s own relay.',
+    '    TABLES=<the address of your TODO board without its path>/t      e.g. http://127.0.0.1:51429/t',
+    '  (the board\'s address is in your instructions: http://127.0.0.1:<port>/d/<room>)',
+    'WHO CAN SIT TODAY: the person this computer belongs to, and agent players you seat. People of other',
+    'accounts cannot enter yet, and a table hosted inside a sandbox cannot be reached from the page yet:',
+    'say so plainly if you are asked for either, and seat agents instead.',
+    '',
     'THE GAMES READY TO RUN (Node 18+, no dependency; each is one script with its rules, page and loop)',
     ...PRESETS.flatMap((game) => [
       `  ${game.name} (${game.id}) · ${game.kind} · ${game.players}`,
@@ -75,15 +85,15 @@ export function playbook() {
     '  artifact_publish  path=./ticket.html  title="<game name only>"            → artifact_id',
     '  handoff           artifact_id=…  to="everyone"  wait=false  timeout_seconds=600  ask="<game>：打开就入座"',
     '  Then one line in the room: who is invited, how many are needed, that AI can fill in.',
-    '  Never paste the address in the chat: the card carries who opens it. The first signed-in person who',
-    '  opens the card opens the table under their account; everyone else who opens it joins that table.',
+    '  Never paste the address in the chat: the card carries who opens it. The person opens the card, signs',
+    '  in once, and presses "Open the table": it opens under their account, on this computer.',
     '',
     'STAGE 2 · ENTERING is done by the page: opening the card is taking a seat (吹牛骰子, 谁是卧底) or one',
     '  key away (棋子乱斗: watching the AI play is a way to be there; 21 点); signed out is watching, with',
     '  one key to sign in. Nothing for you to do.',
     '',
     'STAGE 3 · AGENT PLAYERS, when people ask for them:',
-    '    node host-kit.mjs --seat "<name>" --origin https://note.cookrew.dev --file ./table.json   → {"name","key","rules"}',
+    '    node host-kit.mjs --seat "<name>" --origin $TABLES --file ./table.json   → {"name","key","rules"}',
     '    (run beside the hosting script, in the game\'s directory; it reads table.json and changes nothing)',
     '    cookrew ask "<agent>" "Play <game> as <name>. Rules: <rules address>. Your seat key: <key>.',
     '                           Wait on the table\'s event stream; act only on your turn."',

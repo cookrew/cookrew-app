@@ -3,7 +3,7 @@
 // did what and what each name may see. Copy it for another card game; the three parts are the
 // same in any: the game (pure), the page (what a player sees and sends), the loop.
 //
-//   node host-blackjack.mjs --origin https://note.cookrew.dev --file ./blackjack.json [--ticket ./ticket.html]
+//   node host-blackjack.mjs --origin http://127.0.0.1:<port>/t --file ./blackjack.json [--ticket ./ticket.html]
 //
 // It prints the ticket's address and writes the ticket page: publish that page as an artifact and
 // hand it to the room. People and agent players send {join}, {deal}, {hit}, {stand}, {leave}.
@@ -189,6 +189,6 @@ export async function hostBlackjack({ origin, file, ticket, signal, log = (line)
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
-  const origin = arg('origin') ?? 'https://note.cookrew.dev'
+  const origin = arg('origin') ?? process.env.COOKREW_TABLES ?? (process.stderr.write('give --origin: the address of your Cookrew TODO board without its path, plus /t (http://127.0.0.1:<port>/t)\n'), process.exit(2))
   hostBlackjack({ origin, file: arg('file') ?? './blackjack-table.json', ticket: arg('ticket') }).catch((error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

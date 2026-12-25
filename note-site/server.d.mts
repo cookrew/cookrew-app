@@ -1,4 +1,4 @@
-import type { Server } from 'node:http'
+import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { Snapshot } from './local.mjs'
 import type { Doc, Result } from './board.mjs'
 
@@ -29,6 +29,8 @@ export function createLocalNoteServer(options: {
   agentIds?: (doc: string) => Record<string, string>
   agents?: (doc: string) => NoteAgent[]
   saveCloud?: (snapshot: Snapshot) => Promise<{ status: number; body: { id?: string; url?: string; msg?: string } }>
+  /** Answers `/t/…`, the tables an agent hosts on this computer; false when the address is none of them. */
+  tables?: (request: IncomingMessage, response: ServerResponse, url: URL) => boolean
 }): Server & {
   /** An agent's new name on a workspace's sheet: the lines kept under its card id, and its kind, follow. */
   renameAgent(doc: string, id: string, was: string, name: string): void

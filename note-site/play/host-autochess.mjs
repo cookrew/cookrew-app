@@ -2,7 +2,7 @@
 // 棋子乱斗 (an auto-battler), a preset game of cookrew.dev/play, hosted by an agent with the Cookrew
 // host kit: the rules, the AI players and the loop. Its page is autochess.page (drawn with three.js).
 //
-//   node host-autochess.mjs --origin https://note.cookrew.dev --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
+//   node host-autochess.mjs --origin http://127.0.0.1:<port>/t --kit ./host-kit.mjs --file ./table.json --ticket ./ticket.html --result ./result.html
 //
 // Each round everyone shops (buy pieces, place them on a 2x4 board; three alike merge into a
 // stronger one), then boards fight in pairs by themselves. The loser loses health; the last one
@@ -361,6 +361,6 @@ export async function hostAutoChess({ origin, kit, file, ticket, result, signal,
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = (name) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : undefined }
-  hostAutoChess({ origin: arg('origin') ?? 'https://note.cookrew.dev', kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './autochess-table.json', ticket: arg('ticket'), result: arg('result') })
+  hostAutoChess({ origin: arg('origin') ?? process.env.COOKREW_TABLES ?? (process.stderr.write('give --origin: the address of your Cookrew TODO board without its path, plus /t (http://127.0.0.1:<port>/t)\n'), process.exit(2)), kit: pathToFileURL(arg('kit') ?? './host-kit.mjs').href, file: arg('file') ?? './autochess-table.json', ticket: arg('ticket'), result: arg('result') })
     .catch((error) => { process.stderr.write(`${error.message}\n`); process.exit(1) })
 }

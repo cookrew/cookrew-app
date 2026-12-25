@@ -96,8 +96,9 @@ describe('the files', () => {
     expect(() => buildStaticSite(input({ fonts: { 'nunito.woff2': new Uint8Array([1]) } }))).toThrow(/jetbrains-mono\.woff2/)
   })
 
-  it('hold no page that runs a script, posts a form or frames anything, but the apps under /app', () => {
-    for (const [path, html] of pages(files).filter(([p]) => !p.startsWith('app/'))) {
+  it('hold no page that runs a script, posts a form or frames anything, but the apps under /app and the frame a table’s page runs in', () => {
+    // play/table-frame.html is that frame: it runs under a policy of its own that gives it nothing to reach (below).
+    for (const [path, html] of pages(files).filter(([p]) => !p.startsWith('app/') && p !== 'play/table-frame.html')) {
       expect(html, path).not.toMatch(/<script\b(?![^>]*type="application\/ld\+json")/i)
       expect(html, path).not.toMatch(/<form\b|<iframe\b|\son[a-z]+=/i)
     }
@@ -260,6 +261,33 @@ describe('Note at /app/note', () => {
     expect(block).toContain("frame-ancestors 'none'")
     // The block for everything else still runs nothing.
     expect(headers.slice(0, headers.indexOf('/app/*'))).toContain("script-src 'none'")
+  })
+})
+
+describe('a hosted table at /app/table', () => {
+  const files = buildStaticSite(input())
+
+  it('is the shell under the apps’ one policy, its inline module pinned, and frames this site alone', async () => {
+    const { createHash } = await import('node:crypto')
+    const html = text(files, 'app/table.html')
+    expect(html).toContain('<body data-auth="https://auth.cookrew.dev" data-api="https://api.cookrew.dev" data-frame="/play/table-frame">')
+    const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(html)![1]
+    const headers = text(files, '_headers')
+    const block = headers.slice(headers.indexOf('/app/*'), headers.indexOf('/play/table-frame'))
+    expect(block).toContain(`'sha256-${createHash('sha256').update(inline).digest('base64')}'`)
+    expect(block).toContain("frame-src 'self';")
+    expect(block.match(/Content-Security-Policy: /g)).toHaveLength(1)
+    // No script of the shell is taken from anywhere but its own pinned module.
+    expect(html.match(/<script/g)).toHaveLength(1)
+  })
+
+  it('runs the host agent’s page in a frame with no network, no storage and an origin of its own', () => {
+    const headers = text(files, '_headers')
+    const block = headers.slice(headers.indexOf('/play/table-frame'))
+    expect(block).toMatch(/^\/play\/table-frame\n\s+! Content-Security-Policy\n\s+Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline';/)
+    expect(block).not.toContain('allow-same-origin')
+    expect(block).not.toContain('connect-src')
+    expect(text(files, 'play/table-frame.html')).toContain("event.source !== parent")
   })
 })
 

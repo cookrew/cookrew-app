@@ -37,11 +37,22 @@ export interface WebApp {
   /** Its page on the site, where the code goes back to. Never chosen by a request. */
   readonly path: string
   readonly scopes: readonly AppScope[]
+  /** What the person is told it may do, for an app whose scopes do not say it all (one that reaches no sheet). */
+  readonly asks?: readonly string[]
+  /** Where what it touches is kept, as the person is told; without it, the words for a sheet's tasks. */
+  readonly kept?: string
 }
 
 /** THE APPS THAT SIGN IN. One more is one more line here, and nothing else on the registry. */
 export const WEB_APPS: readonly WebApp[] = [
-  { id: 'note', name: 'coboard', path: '/app/note', scopes: ['board:read', 'board:write', 'dispatch'] }
+  { id: 'note', name: 'coboard', path: '/app/note', scopes: ['board:read', 'board:write', 'dispatch'] },
+  // A game an agent hosts on one of the person's computers (src/main/app-table-remote.ts). It asks for no
+  // scope: it reaches no sheet and no agent, only the tables' own door.
+  {
+    id: 'table', name: 'Game table', path: '/app/table', scopes: [],
+    asks: ['Open and play at the game tables an agent hosts on your computers, as you'],
+    kept: 'A table lives on the computer its host agent runs on, and is reached through Cookrew\'s relay; none of it is kept on Cookrew\'s servers. Signing out here ends it at once.'
+  }
 ]
 
 export const webAppById = (id: unknown): WebApp | null => (typeof id === 'string' ? (WEB_APPS.find((app) => app.id === id) ?? null) : null)

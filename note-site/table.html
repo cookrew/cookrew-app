@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Table · Cookrew</title>
+<style>
+:root{--bg:#fbf6ee;--card:#fffdf8;--ink:#1d1b18;--mute:#7a7268;--hair:#e4dacb;--acc:#c2372c;--key:#1d1b18;--keyink:#fbf6ee}
+@media (prefers-color-scheme:dark){:root{--bg:#161412;--card:#1f1c19;--ink:#f2ece2;--mute:#a39a8d;--hair:#3a342d;--acc:#ef6b5e;--key:#f2ece2;--keyink:#161412}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));border-bottom:1px solid var(--hair);background:var(--card);min-height:46px}
+header b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+.chip{font-size:12px;border:1px solid var(--hair);border-radius:999px;padding:2px 9px;color:var(--mute);white-space:nowrap}
+.chip.warn{color:var(--acc);border-color:var(--acc)}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:7px 16px;background:var(--key);color:var(--keyink);cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+main{flex:1;min-height:0;display:flex}
+iframe{flex:1;border:0;width:100%;height:100%;background:var(--bg)}
+.gate{margin:auto;max-width:420px;padding:28px 22px;text-align:center}
+.gate h1{font-size:22px;margin:0 0 8px}
+.gate p{color:var(--mute);margin:0 0 18px}
+.gate small{display:block;margin-top:14px;color:var(--mute)}
+#made{font-size:12px;color:var(--mute);padding:3px 12px;border-bottom:1px solid var(--hair);background:var(--card)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <b id="title">Table</b>
+  <span class="chip warn" id="away" hidden></span>
+  <span class="chip" id="closed" hidden></span>
+  <span class="chip" id="who" hidden></span>
+</header>
+<div id="made" hidden></div>
+<main>
+  <div class="gate" id="gate" hidden>
+    <h1 id="gate-title"></h1>
+    <p id="gate-words"></p>
+    <button id="gate-key" type="button"></button>
+    <small id="gate-note"></small>
+  </div>
+  <iframe id="page" title="The table" sandbox="allow-scripts" hidden></iframe>
+</main>
+<script type="module">
+// THE SHELL OF A TABLE AN AGENT HOSTS (cookrew.dev/app/table; src/main/app-table-remote.ts). The
+// table lives on the computer its host agent runs on: this page signs the person in on the auth
+// host as every app of the site does (shared/app-access.ts), and reaches that computer through
+// the app's resource on the API host, carried over the relay. Nothing of a table is kept on the
+// way. The game's own page is the host agent's words: it runs in a frame with no storage, an origin of
+// its own, and a policy that refuses every request a page makes by fetch, image, form or socket
+// (/play/table-frame), is sent every view (what everyone sees, and what this person alone sees),
+// and may ask for one thing: an action.
+const $ = (id) => document.getElementById(id)
+const AUTH = document.body.dataset.auth
+const API = document.body.dataset.api
+const FRAME = document.body.dataset.frame
+const APP = 'table'
+const sessionKey = 'cookrew.app.table.session'
+const pkceKey = 'cookrew.app.table.pkce'
+const ticketKey = 'cookrew.app.table.ticket'
+const POLL_MS = 1000
+const zh = /^zh/i.test(navigator.language || '')
+const say = (en, cn) => (zh ? cn : en)
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+
+let session = null
+let ticket = null
+let table = null
+let view = null
+let mine = null
+let pageRev = -1
+let mineRev = -1
+let misses = 0
+let html = null
+let ready = false
+
+/** The ticket: which computer, and the host key's fingerprint or the table. Kept for this tab across the sign-in. */
+function readTicket() {
+  // #<computer, by its id: a lowercase uuid>/<the host key's fingerprint, or the table>
+  const named = /^#([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(?:([a-f0-9]{64})|([a-z0-9]{12}))$/.exec(location.hash)
+  if (named) {
+    const found = { m: named[1], h: named[2] ?? null, t: named[3] ?? null }
+    try { sessionStorage.setItem(ticketKey, JSON.stringify(found)) } catch {}
+    return found
+  }
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(ticketKey) ?? 'null')
+    return kept && typeof kept.m === 'string' ? kept : null
+  } catch { return null }
+}
+function loadSession() {
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
+    return kept && typeof kept.token === 'string' && kept.exp > Date.now() + 5000 ? kept : null
+  } catch { return null }
+}
+async function signIn() {
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(32)))
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
+  const state = b64u(crypto.getRandomValues(new Uint8Array(18)))
+  sessionStorage.setItem(pkceKey, JSON.stringify({ verifier, state }))
+  location.assign(`${AUTH}/apps/authorize?app=${APP}&code_challenge=${challenge}&state=${state}`)
+}
+/** The way back from the auth host: `#code=…&state=…`, or `#error=…&state=…`. Its note, when it did not finish. */
+async function comeBack() {
+  const params = new URLSearchParams(location.hash.slice(1))
+  if (!params.has('state') || (!params.has('code') && !params.has('error'))) return null
+  // Off the address bar before anything else: a code is spent once, and is nobody's to copy.
+  history.replaceState(null, '', location.pathname)
+  let kept = null
+  try { kept = JSON.parse(sessionStorage.getItem(pkceKey) ?? 'null') } catch {}
+  sessionStorage.removeItem(pkceKey)
+  if (!kept || kept.state !== params.get('state')) return say('Sign-in was not started from this tab. Press the key again.', '登录不是从这个标签页发起的，再按一次。')
+  if (params.has('error')) return say('Not signed in: the table was not allowed.', '没有登录：没有允许这张牌桌。')
+  try {
+    const res = await fetch(`${AUTH}/apps/token`, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, code: params.get('code'), verifier: kept.verifier }) })
+    if (!res.ok) throw new Error()
+    const body = await res.json()
+    session = { token: body.access_token, exp: Date.now() + body.expires_in * 1000, username: body.username }
+    sessionStorage.setItem(sessionKey, JSON.stringify(session))
+    return null
+  } catch { return say('Sign-in could not finish. Press the key again.', '登录没有完成，再按一次。') }
+}
+/** One call to the table's computer, through the app's resource at the registry's edge. */
+async function ask(method, route, body) {
+  try {
+    const res = await fetch(`${API}/v2/apps/${APP}/m/${ticket.m}/api/${route}`, { method, redirect: 'error', headers: { authorization: `Bearer ${session.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const answer = await res.json().catch(() => ({}))
+    // The edge's own 401 is a sign-in that ended; anything else is the computer's word.
+    if (res.status === 401 && answer.at === 'edge') { sessionStorage.removeItem(sessionKey); session = null }
+    return { status: res.status, body: answer }
+  } catch { return { status: 0, body: {} } }
+}
+
+function gate(title, words, keyWords, act, note) {
+  $('page').hidden = true
+  $('gate').hidden = false
+  $('gate-title').textContent = title
+  $('gate-words').textContent = words
+  $('gate-key').hidden = !keyWords
+  $('gate-key').disabled = false
+  $('gate-key').textContent = keyWords || ''
+  $('gate-key').onclick = act || null
+  $('gate-note').textContent = note || ''
+}
+const askToSignIn = (note) => gate(say('A table is waiting', '牌桌在等你'), say('Sign in with your Cookrew account to take a seat.', '用 Cookrew 账号登录就能入座。'), say('Sign in with Cookrew', '用 Cookrew 账号登录'), signIn, note)
+
+function send() {
+  if (!ready || !view || !session) return
+  $('page').contentWindow.postMessage({ cookrew: 'view', view: { me: `@${session.username}`, title: view.title, pub: view.pub, mine, seats: view.seats ?? [], rev: view.rev, closed: view.closed, hostLive: view.hostLive } }, '*')
+}
+async function show(next) {
+  view = next
+  document.title = `${view.title} · Cookrew`
+  $('title').textContent = view.title
+  $('away').hidden = view.hostLive || view.closed
+  $('closed').hidden = !view.closed
+  if (view.pageRev !== pageRev) {
+    const page = await ask('GET', `g/${table}/page`)
+    if (page.status === 200 && typeof page.body.html === 'string') {
+      pageRev = view.pageRev
+      html = page.body.html
+      ready = false
+      // A new frame for a new page: it asks for the page itself once it stands.
+      $('page').src = `${FRAME}?v=${pageRev}`
+    }
+  }
+  // What this person alone sees is read again until it was read for THIS view: a read that failed is not kept as the new one.
+  if (view.rev !== mineRev) {
+    const rev = view.rev
+    const own = await ask('GET', `g/${table}/mine`)
+    if (own.status === 200) { mine = own.body.mine; mineRev = rev }
+  }
+  send()
+}
+
+addEventListener('message', async (event) => {
+  if (event.source !== $('page').contentWindow || !event.data) return
+  if (event.data.cookrew === 'frame') { if (html !== null) $('page').contentWindow.postMessage({ cookrew: 'page', html }, '*'); return }
+  if (event.data.cookrew === 'ready') { ready = true; send(); return }
+  if (event.data.cookrew !== 'act' || !session) return
+  await ask('POST', `g/${table}/op`, { do: event.data.do })
+})
+
+async function poll() {
+  if (!session) return askToSignIn(say('Your sign-in ended.', '登录已结束。'))
+  const out = await ask('GET', `g/${table}`)
+  if (out.status === 200) { misses = 0; await show(out.body) }
+  else if (out.status === 404) return gate(say('No table here', '这里没有牌桌'), say('This table is gone. Ask the host for a new one.', '这张牌桌没有了，请主持人再开一桌。'), '', null)
+  else misses += 1
+  if (!session) return askToSignIn(say('Your sign-in ended.', '登录已结束。'))
+  $('away').hidden = out.status === 200 ? view.hostLive || view.closed : false
+  // A computer that does not answer is asked less and less often, up to every half minute; a hidden tab every five seconds.
+  setTimeout(poll, misses > 0 ? Math.min(30000, POLL_MS * 2 ** Math.min(misses, 5)) : document.hidden ? POLL_MS * 5 : POLL_MS)
+}
+
+async function start() {
+  $('away').textContent = say('host away', '主持人不在')
+  $('closed').textContent = say('closed', '已结束')
+  const note = await comeBack()
+  ticket = readTicket()
+  session = session ?? loadSession()
+  if (!ticket) return gate(say('No table here', '这里没有牌桌'), say('Open the card your host sent again.', '请重新打开主持人发来的卡片。'), '', null)
+  if (!session) return askToSignIn(note)
+  $('who').hidden = false
+  $('who').textContent = `@${session.username}`
+  if (ticket.t) table = ticket.t
+  else {
+    const found = await ask('GET', `host/${ticket.h}`)
+    if (!session) return askToSignIn()
+    if (found.status === 404) return gate(say('Not one of your computers', '不在你自己的电脑上'), say('This table is hosted on a computer that is not one of your own (another account’s, or a sandbox). Joining such a table from here is not available yet.', '这张牌桌不在你自己的电脑上（是别的账号的，或者是沙箱）。从这里加入这样的牌桌暂时还不行。'), '', null)
+    if (found.status === 503) return gate(say('The host’s computer is offline', '主持人的电脑不在线'), say('The table lives on that computer. Try again when it is back.', '牌桌在那台电脑上，等它上线再试。'), say('Try again', '再试一次'), start)
+    if (found.status !== 200) return gate(say('The table cannot be reached', '连不上牌桌'), say('Try again in a moment.', '稍后再试。'), say('Try again', '再试一次'), start, String(found.body.error ?? found.status))
+    if (found.body.table) table = found.body.table
+    else return gate(say('Open the table?', '开桌？'), say('The host is ready. The table opens under your account, on your own computer.', '主持人准备好了。牌桌开在你的账号下、你自己的电脑上。'), say('Open the table', '开桌'), async () => {
+      $('gate-key').disabled = true
+      const made = await ask('POST', 'tables', { app: 'host', host: ticket.h })
+      if (!made.body.id) { $('gate-key').disabled = false; $('gate-note').textContent = say('Could not open the table', '没能开桌') + ` (${made.body.error ?? made.status})`; return }
+      table = made.body.id
+      enter()
+    })
+  }
+  enter()
+}
+function enter() {
+  // Said by the shell, outside the frame, for as long as the host's page is shown: the page is not Cookrew's.
+  $('made').hidden = false
+  $('made').textContent = say('The page below is made by the table’s host, not by Cookrew. Never type a password or a code into it.', '下面的页面是这桌的主持人做的，不是 Cookrew 的。不要在里面输入密码或验证码。')
+  $('gate').hidden = true
+  $('page').hidden = false
+  poll()
+}
+// Another ticket in the same tab is another table: the page starts over for it.
+addEventListener('hashchange', () => { if (/^#[0-9a-f-]{36}\//.test(location.hash)) location.reload() })
+start()
+</script>
+</body>
+</html>

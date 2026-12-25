@@ -168,8 +168,8 @@ export function createAppsAuth(deps: AppsAuthDeps) {
     draw(`${ticket.app.name} asks to sign in`, 200,
       `<h1 style="font-size:34px;line-height:1.15">${esc(ticket.app.name)} wants to work with your computers</h1>
 <p class="lede">You are signed in as <b>@${esc(username)}</b>. If you allow it, ${esc(ticket.app.name)} at ${esc(new URL(deps.site).host)}${esc(ticket.app.path)} may, for the next twelve hours in this browser:</p>
-<ul>${ticket.app.scopes.map((one) => `<li>${esc(APP_SCOPE_WORDS[one])}</li>`).join('')}</ul>
-<p class="meta">Tasks are read from your own computers when the app asks, and carried through Cookrew's relay; none is kept on Cookrew's servers. Signing out here ends it at once.</p>
+<ul>${[...ticket.app.scopes.map((one) => APP_SCOPE_WORDS[one]), ...(ticket.app.asks ?? [])].map((words) => `<li>${esc(words)}</li>`).join('')}</ul>
+<p class="meta">${esc(ticket.app.kept ?? "Tasks are read from your own computers when the app asks, and carried through Cookrew's relay; none is kept on Cookrew's servers. Signing out here ends it at once.")}</p>
 <form method="post" action="/apps/authorize/${esc(id)}" class="row" style="margin:18px 0 36px">
 <button class="btn primary lg" name="decision" value="allow">Allow</button>
 <button class="btn lg" name="decision" value="deny">Deny</button>

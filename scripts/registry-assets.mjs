@@ -58,6 +58,8 @@ const FILES = [
   ['note-swarm.mjs', '../../note-site/swarm.mjs', 'text/javascript; charset=utf-8'],
   ['note-swarm-rules.mjs', '../../note-site/swarm-rules.mjs', 'text/javascript; charset=utf-8'],
   ['host-page.html', '../../note-site/host.html', 'text/html; charset=utf-8'],
+  ['table-page.html', '../../note-site/table.html', 'text/html; charset=utf-8'],
+  ['table-frame.html', '../../note-site/table-frame.html', 'text/html; charset=utf-8'],
   ['note-host-kit.mjs', '../../note-site/host-kit.mjs', 'text/javascript; charset=utf-8'],
   ['note-host-blackjack.mjs', '../../note-site/host-blackjack.mjs', 'text/javascript; charset=utf-8'],
 ]
