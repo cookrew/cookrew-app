@@ -54,6 +54,7 @@ func planSend(text, to, fullAgentID string, mention *promptMention) sendPlan {
 type placeholderAgent struct {
 	Name    string
 	Status  string
+	Shell   bool // a plain shell: its words are commands
 	Failure *struct {
 		Blocked bool
 		Why     string
@@ -72,6 +73,9 @@ func promptPlaceholder(agent *placeholderAgent, stop, workspace, item string, as
 			return agent.Name + " could not start · " + agent.Failure.Why
 		}
 		return agent.Name + " stopped · send to start it again"
+	}
+	if agent != nil && agent.Shell {
+		return "Command for " + agent.Name + "…"
 	}
 	if agent != nil && agent.Status == "offline" {
 		return agent.Name + " is asleep · wakes on send"

@@ -29,6 +29,12 @@ func menuFor(goos string, store *app.Store, win *mygo.Window) *mygo.Menu {
 	closeTop := func(*mygo.MenuItem, *mygo.Window) { win.Update(func() { store.CmdW() }) }
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{
+			Label:       "New Shell",
+			Accelerator: app.ShortcutNewShell.Accelerator(goos),
+			ToolTip:     app.ShortcutNewShell.Label(goos),
+			Click:       func(*mygo.MenuItem, *mygo.Window) { win.Update(store.NewShell) },
+		},
+		{
 			Label:       "Close Card",
 			Accelerator: app.ShortcutCloseTopmost.Accelerator(goos),
 			ToolTip:     app.ShortcutCloseTopmost.Label(goos),

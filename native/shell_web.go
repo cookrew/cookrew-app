@@ -13,7 +13,7 @@ func attachDeskWindow(*mygo.Window, *app.Store) {}
 func attachDeskGlobal(*app.Store)               {}
 
 // cookrewMenu: a page has no menu bar.
-func cookrewMenu(func()) *mygo.Menu { return nil }
+func cookrewMenu(_, _ func()) *mygo.Menu { return nil }
 
 // oneInstance: a page is one of many.
 func oneInstance() bool { return true }

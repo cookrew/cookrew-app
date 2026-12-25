@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -24,7 +25,7 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	if ph == "" {
 		var agent *placeholderAgent
 		if to != "" {
-			agent = &placeholderAgent{Name: name, Status: row.Status}
+			agent = &placeholderAgent{Name: name, Status: row.Status, Shell: s.recordless(&FleetAgent{ID: to})}
 		}
 		ws := ""
 		if f := s.frontWorkspace(); f != nil {
@@ -264,8 +265,8 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 			bg, fg = k.Gold, k.OnGold
 		}
 		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if icon == "Esc" {
-				ui.Text(c, "Esc").Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+			if trayWord(icon) {
+				ui.Text(c, icon).Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
 				return
 			}
 			k.Glyph(c, icon, fg, 13)
@@ -280,7 +281,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
 			p3TrayLift(k, b)
 		}
-		if icon == "Esc" {
+		if trayWord(icon) {
 			b.Width(d * 38.5 / 26)
 		}
 		if do != nil {
@@ -289,6 +290,15 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		return b
 	}
 }
+
+// termTrayKey is one of the agent's keys in the tray.
+type termTrayKey struct {
+	icon, label string
+	key         termKey
+}
+
+// trayWord is whether a tray key is drawn as its word, not a glyph.
+func trayWord(icon string) bool { return icon == "Esc" || icon == "Tab" || icon == "⌃C" }
 
 // promptTrayShown is the tray's tools when shown: 📎, 🔊 and, with an agent in the box, its keys.
 func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services, tray func(icon, label, tip string, ring bool, do func()) ui.Element) {
@@ -313,16 +323,17 @@ func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services
 		if to != "" {
 			ui.Box(c).Size(1, 18).Background(k.Hair2)
 			// The keys land on release, and a held one repeats (p8_term_keys.go · VoiceBar.tsx · TermKeys).
-			keys := []struct {
-				icon, label string
-				key         termKey
-			}{
+			keys := []termTrayKey{
 				{"Esc", "Escape", termKey{"\x1b", false}},
 				{"key-left", "Arrow left", termKey{"\x1b[D", true}},
 				{"key-down", "Arrow down", termKey{"\x1b[B", true}},
 				{"key-up", "Arrow up", termKey{"\x1b[A", true}},
 				{"key-right", "Arrow right", termKey{"\x1b[C", true}},
 				{"paste", "Paste from the clipboard", termKey{"", false}},
+			}
+			if s.recordless(&FleetAgent{ID: to}) {
+				// A shell's own: a phone's keyboard has neither.
+				keys = slices.Insert(keys, 1, termTrayKey{"Tab", "Tab, complete", termKey{"\t", false}}, termTrayKey{"⌃C", "Control C, interrupt", termKey{"\x03", false}})
 			}
 			for i, k := range keys {
 				tray(k.icon, k.label, k.label, false, nil).HandleInput(s.termKeyInput(to, i, k.key, svc))

@@ -69,7 +69,7 @@ func (s *Store) chatNewArtifactRows(c *ui.Context, k Ink, w float32) {
 // makerArtifactRows are the kind rows themselves, under a + or in the capsule's artifacts list.
 func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) {
 	st := &s.deep.arts
-	row := func(id, icon, label string, act func()) {
+	rowWith := func(id, label string, mark func(), act func()) {
 		b := ui.Row(c).Key("shelf-kind-"+id).Width(w).Height(28).Gap(7).AlignItems(ui.Center).Padding(0, 3).Radius(k.R(6)).Label(label)
 		if st.making != "" {
 			b.Opacity(0.45)
@@ -79,11 +79,16 @@ func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) 
 			done()
 			act()
 		}), k.Ink, k.R(6)).Children(func() {
+			mark()
+			ui.Text(c, label).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
+		})
+	}
+	row := func(id, icon, label string, act func()) {
+		rowWith(id, label, func() {
 			ui.Box(c).Size(22, 22).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				k.Glyph(c, icon, k.Ink, 13)
 			})
-			ui.Text(c, label).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
-		})
+		}, act)
 	}
 	row("note", "fv-note", "New note", func() { s.makeRoomItem("note") })
 	row("browser", "fv-browser", "New browser", func() { s.makeRoomItem("browser") })
@@ -93,6 +98,9 @@ func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) 
 	})
 	if s.canShareScreen() {
 		row("desk", "fv-desk", tsw("zoom/ViewTools.tsx", "Remote desktop"), func() { s.openSourcePicker("", true) })
+	}
+	if s.canMakeShell() {
+		rowWith("shell", "New shell", func() { shellMark(c, k, 22) }, s.NewShell)
 	}
 	if st.roomErr != "" {
 		ui.Text(c, st.roomErr).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-error").Label(st.roomErr)

@@ -151,7 +151,7 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 	}
 	icon := func(fg ui.Color) { k.Glyph(c, "agent", fg, 17).IgnoreInput(true) }
 	if a := s.gulpAgent(); a != nil {
-		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
+		icon = func(ui.Color) { s.barAgentFace(c, k, a, dockIconD-6) }
 	} else if h := s.newPickHarness(); h != "" {
 		// A new agent picked ("@", + NEW; owner 12-18 L302): the half wears its harness in a dashed
 		// ring until the words are sent; Backspace in the empty box takes the pick back.
@@ -161,7 +161,7 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 		// Plan B (owner 12-18, L279): the agent in full is the capsule's agents icon — the chip and
 		// the icon were one thing in two places.
 		agentsLabel += " · " + a.Name + " in view"
-		icon = func(ui.Color) { s.barAgentFace(c, a, dockIconD-6) }
+		icon = func(ui.Color) { s.barAgentFace(c, k, a, dockIconD-6) }
 	}
 	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
 		Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -189,7 +189,11 @@ func (s *Store) barAgent() *FleetAgent {
 }
 
 // barAgentFace is the agent in full's live face, d across.
-func (s *Store) barAgentFace(c *ui.Context, a *FleetAgent, d float32) {
+func (s *Store) barAgentFace(c *ui.Context, k Ink, a *FleetAgent, d float32) {
+	if isShell(*a) {
+		shellMark(c, k, d*0.82)
+		return
+	}
 	st := s.faceStatus(a.ID, InkStatus(a.Phase))
 	s.avatarLive(c, FaceOf(a.ID, a.Harness, st, a.Orch, "regular"), d, st, s.p6FaceNow()).IgnoreInput(true)
 }

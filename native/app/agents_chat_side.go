@@ -154,6 +154,7 @@ func (s *Store) shelfShown(it chatShelfItem) bool {
 func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatStations, w, h float32) {
 	shelf := s.shelfOf(ws, lanes)
 	all := s.benchOf(lanes)
+	shells := shellsOf(ws)
 	const line = 7
 	top := max(60, min(h-line-60, (h-line)*s.chatSideSplit()))
 	side := ui.Box(c.Key("chat-side")).Size(w, h).Background(k.Paper)
@@ -196,19 +197,26 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				if i == 0 {
 					return "shelf-head"
 				}
-				return shelf[i-1].t.ID
+				if i <= len(shells) {
+					return shells[i-1].ID
+				}
+				return shelf[i-1-len(shells)].t.ID
 			}
-			ui.List(c.Key("chat-side-shelf"), rows, 1+len(shelf), func(i int) {
+			ui.List(c.Key("chat-side-shelf"), rows, 1+len(shells)+len(shelf), func(i int) {
 				if i == 0 {
 					ui.Column(c).Width(w - 21).Gap(5).Children(func() {
-						s.chatSideHead(c, k, w-21, "shelf", fmt.Sprintf("SHELF · %d ARTIFACTS", len(shelf)))
+						s.chatSideHead(c, k, w-21, "shelf", shelfTitle(len(shelf), len(shells)))
 						s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
 						s.shelfSecret(c, k, w-21)         // its box, under the row it came from
 						s.shelfAgentErr(c, k, w-21)       // the agent in full's failure
 					})
 					return
 				}
-				s.chatSideArtifact(c, k, ws, shelf[i-1], w-21)
+				if i <= len(shells) {
+					s.chatSideShell(c, k, shells[i-1], w-21)
+					return
+				}
+				s.chatSideArtifact(c, k, ws, shelf[i-1-len(shells)], w-21)
 			}).Width(w).Grow(1).MinHeight(0).Padding(6, 10, 10, 11).Gap(5)
 		})
 		// The right edge: dragged, it moves the panel's width.
@@ -286,27 +294,8 @@ func (s *Store) shelfRowFace(c *ui.Context, k Ink, ws *FleetWorkspace, it chatSh
 	}
 }
 
-// benchCounts is the bench split as the sheet's crew counts it: a shell is a plain terminal, not
-// an agent (note-crew.ts · noteCrew: shells and served sessions are not crew), so the bench says
-// its agents and its shells apart and its agent count is the one the sheet's Agents box shows
-// (owner 12-10 patrol: BENCH said 63 while the coboard said 62).
-func benchCounts(bench []FleetAgent) (crew, shells int) {
-	for _, a := range bench {
-		if a.Harness == "shell" {
-			shells++
-			continue
-		}
-		crew++
-	}
-	return crew, shells
-}
-
-// benchTitle is the bench's caption: "BENCH · 62 AGENTS", and "· 1 SHELL" when one rests there.
+// benchTitle is the bench's caption: "BENCH · 62 AGENTS", the count the sheet's Agents box shows
+// (a shell is no agent: benchOf leaves it to the Shelf).
 func benchTitle(bench []FleetAgent) string {
-	crew, shells := benchCounts(bench)
-	out := fmt.Sprintf("BENCH · %d AGENTS", crew)
-	if shells > 0 {
-		out += fmt.Sprintf(" · %d SHELL", shells)
-	}
-	return out
+	return fmt.Sprintf("BENCH · %d AGENTS", len(bench))
 }

@@ -58,7 +58,11 @@ func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
 	}
-	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, s.lastInputFor(a.ID), s.keys, func() { s.update(func() {}) })
+	last := s.lastInputFor(a.ID)
+	if s.recordless(a) {
+		last = time.Now() // a shell is opened to be used: it takes this view's size, not the last one's
+	}
+	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, last, s.keys, func() { s.update(func() {}) })
 	return s.term
 }
 
@@ -81,6 +85,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	if s.fullCol {
 		g = deskFullGeo // the Active column is a desk's, however narrow
 		foot = fullColFoot
+	}
+	if s.shellAlone() {
+		foot = fullColFoot // no box under it, in the whole stage either
 	}
 	foot += s.pr.grow // the box's words run to lines: the sheet ends over them
 	s.deep.phone = g.phone
@@ -153,11 +160,16 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			if k.sorbet != nil {
 				ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 					name(max(1, whoW-70))
-					if !activityBelowTools {
+					if !activityBelowTools && !s.recordless(a) {
 						s.stateWordSized(c, head, a, status, g.state)
 					}
 				})
-				s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
+				if s.recordless(a) {
+					ui.Box(c).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) }) // its folder, on the line an agent's model has
+				}
+				if !s.recordless(a) { // a shell runs no model
+					s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt).AlignSelf(ui.Start)
+				}
 				return
 			}
 			name(whoW)
@@ -173,7 +185,9 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				if !activityBelowTools {
 					s.stateWordSized(c, head, a, status, g.state)
 				}
-				s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
+				if !s.recordless(a) {
+					s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), s.openPrompt)
+				}
 			})
 		}), float64(g.whoX), float64(g.whoY))
 		if activityBelowTools {
@@ -276,7 +290,17 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			if g, ok := t.Scr.(p2Grounded); ok && !gl {
 				pane.Draw(func(p *ui.Painter, r ui.Rect) { g.Ground(p, r, around) })
 			}
-			pane.Children(func() { t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal") })
+			pane.Children(func() {
+				view := t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
+				if s.shellAlone() && t.takesKeys(s.fullMax) {
+					view.Focus() // opened to be typed in
+				}
+			})
+			if s.recordless(a) && t.shellEnded(a.Phase) {
+				At(s.shellEndedLine(c, k, a, bw), 0, 0) // over the ended pane's empty screen, where its prompt was
+			} else {
+				steadyGap(c)
+			}
 		}), 7, bodyY)
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
 	}), g.inset, g.inset).Key("full-sheet")
@@ -315,7 +339,7 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 	}
 
 	// The prompt: in the Active column it is the dock's, at the stage's foot (full_active.go).
-	if s.fullCol {
+	if s.fullCol || s.shellAlone() {
 		return
 	}
 	s.prompt(c, k, a, w, h)
@@ -602,6 +626,9 @@ func (s *Store) typeKeysThen(id, data string, done func(error)) {
 	if s.keys == nil {
 		s.keys = make(chan termKeys, 256)
 		go runKeys(s.ctx, s.src, s.keys)
+	}
+	if t := s.term; t != nil && t.id == id && s.recordless(&FleetAgent{ID: id}) {
+		t.touch() // typed from the box: this view is the shell's, as a key in it says
 	}
 	s.keys <- termKeys{id, data, done}
 }
