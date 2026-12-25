@@ -143,7 +143,7 @@ function restricted(raw: string) {
     withheld: { providerData: true, mcpServers: true, addGroupLine: true },
     remoteRisks: { plain: expect.stringContaining('unencrypted'), loopback: expect.stringContaining('loopback') },
     harnesses: expect.arrayContaining([expect.objectContaining({ id: 'opencode', installed: false, loginLine: 'opencode auth login' })]),
-    setup: { installLine: expect.stringContaining('usemagpie.ai/install.sh'), serveLine: 'magpie autostart on',
+    setup: { installLine: expect.stringContaining(process.platform === 'win32' ? 'magpie-releases/releases/latest/download/magpie-windows-' : 'usemagpie.ai/install.sh'), serveLine: 'magpie autostart on',
       pluginLine: '', addSubscriptionLine: 'magpie accounts add codex', addLocalLine: 'magpie provider add ollama', addGroupLine: null }
   })
   expect(view.setup).not.toHaveProperty('future')

@@ -147,7 +147,8 @@ describe('the route over HTTP', () => {
     expect(res.status).toBe(200)
     const text = await res.text()
     expect(text).toContain('"status":"online"')
-    expect(text).not.toContain('magpie-')
+    // Magpie's keys: the one a card sends here, and the ones it makes. Its Windows install line names magpie-windows-….
+    expect(text).not.toMatch(/magpie-cookrew|sk-magpie-/)
     expect(text).not.toContain('"key"')
   })
 
