@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
 import { ProducerLease } from '../src/main/producer-lease'
 import type { PtySession } from '../src/main/pty'
-import { StuckSends } from '../src/main/stuck-send'
+import { StuckSends, leftWords } from '../src/main/stuck-send'
 import { TurnTracker } from '../src/main/turn-tracker'
 import type { TerminalActivity } from '../src/shared/turn'
 
@@ -32,6 +32,7 @@ function world(screens: string[], free = true, mirror = STUCK) {
   const session = new FakeSession()
   tracker.track(session as unknown as PtySession, true)
   const said: string[] = []
+  const told: string[] = []
   let timers: Array<{ run: () => void }> = []
   let reads = 0
   let during: (() => void) | null = null
@@ -49,7 +50,9 @@ function world(screens: string[], free = true, mirror = STUCK) {
     },
     left: (id, sent) => {
       said.push('left')
-      tracker.takeBackSent(id, sent)
+      const back = tracker.takeBackSent(id, sent)
+      told.push(leftWords(back))
+      return back
     },
     gone: (id) => {
       said.push('gone')
@@ -67,6 +70,8 @@ function world(screens: string[], free = true, mirror = STUCK) {
   tracker.on('owner-sent', ({ terminalId, sent }) => stuck.sent(terminalId, sent))
   return {
     said,
+    told,
+    detach: () => tracker.untrack('agent-1'),
     reads: () => reads,
     waiting: () => timers.length,
     duringRead: (run: () => void) => {
@@ -170,6 +175,23 @@ describe('a send that stayed in the box', () => {
     expect(w.activity().unsent).toBeUndefined()
     expect(w.composing()).toBe(false)
     w.end()
+  })
+
+  it('says they are back in the box only when they are', async () => {
+    const back = world([UNREAD])
+    const away = world([UNREAD])
+    for (const w of [back, away]) {
+      w.type(SENT)
+      w.type('\r')
+    }
+    away.detach()
+    for (let i = 0; i < 3; i += 1) await Promise.all([back.tick(), away.tick()])
+    expect(back.told).toEqual([expect.stringContaining('back in the box')])
+    expect(away.told).toEqual([expect.stringContaining("still in the agent's own input box")])
+    // Nothing was given back, so nothing is watched to be taken away again.
+    expect([back.waiting(), away.waiting()]).toEqual([1, 0])
+    back.end()
+    away.end()
   })
 
   it('stops being a draft when an agent that was only stalled takes it after all', async () => {

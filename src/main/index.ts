@@ -348,7 +348,7 @@ import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } fro
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
-import { StuckSends } from './stuck-send'
+import { StuckSends, leftWords } from './stuck-send'
 import { boxTaken, dropOldMark } from './box-free'
 import { createQueueStore } from './dispatch-queue-store'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -5993,12 +5993,14 @@ const stuckSends = new StuckSends({
   },
   gone: (id) => turns.dropDraft(id),
   left: (id, sent) => {
-    turns.takeBackSent(id, sent)
+    const takenBack = turns.takeBackSent(id, sent)
     const hit = store.nodeAcrossWorkspaces(id)
-    if (!hit) return
-    store.withOpContext({ actor: 'agent' }, () =>
-      store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, 'Your last message is back in the box, unsent. Press Enter to send it again.')
-    )
+    if (hit) {
+      store.withOpContext({ actor: 'agent' }, () =>
+        store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, leftWords(takenBack))
+      )
+    }
+    return takenBack
   }
 })
 turns.on('typed', ({ terminalId }) => stuckSends.typed(terminalId))
