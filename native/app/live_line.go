@@ -314,9 +314,21 @@ func (s *Store) observeLine(id string, d *string) {
 		pending = *a.PendingInput
 	}
 	// Words this box sent and the agent never took: they stand on its line, and come back to be sent again.
-	if a.Unsent && pending != "" && *d == "" && s.lines[id].seen != pending {
+	// A message already begun goes after them, or its send would land behind words nobody sees; one for
+	// another agent ("@Other …") is left alone, and they come back once it has gone.
+	if a.Unsent && pending != "" && s.lines[id].seen != pending {
+		if strings.HasPrefix(jsTrim(*d), "@") {
+			line := s.lineOf(id)
+			line.typed, line.whole = pending, true
+			s.setLine(id, line)
+			return
+		}
 		s.setLine(id, liveLine{typed: pending, seen: pending, whole: true})
-		*d = pending
+		if *d == "" {
+			*d = pending
+		} else {
+			*d = pending + "\n" + *d
+		}
 		return
 	}
 	known, ok := s.lines[id]
