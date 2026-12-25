@@ -20,6 +20,8 @@ type teamSource struct {
 	mu    sync.Mutex
 	calls []string
 	forks []source.TeamForkSpec
+	// checkout is what the machine answers a card payment's start with ("" refuses it).
+	checkout string
 }
 
 func (t *teamSource) note(call string) {
@@ -84,6 +86,9 @@ func (t *teamSource) ServeGate(_ context.Context, link, intent string) (json.Raw
 	return json.RawMessage(`{"ok":true,"door":"direct","phase":` + quoted + `,"wallet":{"address":"0x1234567890abcdef"}}`), nil
 }
 func (t *teamSource) ServeCheckout(context.Context, string) (json.RawMessage, error) {
+	if t.checkout != "" {
+		return json.RawMessage(t.checkout), nil
+	}
 	return json.RawMessage(`{"ok":false,"reason":"unavailable"}`), nil
 }
 func (t *teamSource) ServeSettle(_ context.Context, _, rail, _, shown string) (json.RawMessage, error) {
