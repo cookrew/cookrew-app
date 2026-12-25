@@ -76,6 +76,13 @@ type p1Harness struct {
 
 // newP1Store is the demo cast at a stop, with an owner link whose daemon
 // answers from the scene (a channel it does not carry answers null).
+// p1SceneChannel is the channel a scene answers a route by, for the operations the window
+// asks through its own door where the reference's bridge asked a channel.
+var p1SceneChannel = map[string]string{
+	"GET /api/machine/launch":      "launch-settings:status",
+	"GET /api/machine/launch/live": "launch-settings:live",
+}
+
 func newP1Store(t *testing.T, scene string, stop Stop) *p1Harness {
 	t.Helper()
 	answers := p1Scene(t, scene)
@@ -85,6 +92,11 @@ func newP1Store(t *testing.T, scene string, stop Stop) *p1Harness {
 		h.calls = append(h.calls, channel)
 		h.mu.Unlock()
 		if v, ok := answers[channel]; ok {
+			return v
+		}
+		// A scene is what the reference's bridge answered, by channel; the window asks the
+		// same of its machine's routes now (core/source/shared.go).
+		if v, ok := answers[p1SceneChannel[channel]]; ok {
 			return v
 		}
 		return nil

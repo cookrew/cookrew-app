@@ -35,8 +35,8 @@ set for one store is set for the others. The row that was not there raised no er
 | `97bcb76c9` | one constructor for a machine's app (`Host.Stand`), and a table of ways in | 0.8.330 |
 | `f8fcebbf8` `0efb30dc3` | the machine's own window asks the HTTP API too, in process, through its own door | 0.8.330 |
 | `9e7fab9d3` `2009349de` | a ledger of operations, and the sources read for a hook set outside `Host.Wire` | 0.8.330 |
-| `e6d540f10` | an agent's turns and the exact read mark, one for every door | after 0.8.331 |
-| `8304c8c22` | what only the machine's own window had: routes for every door of the owner's | after 0.8.331 |
+| `e6d540f10` | an agent's turns and the exact read mark, one for every door | 0.8.332 |
+| `8304c8c22` | what only the machine's own window had: routes for every door of the owner's | 0.8.332 |
 
 136 operations have one implementation now. 45 are still on both sides, each with its reason
 in the ledger: the live feed, a terminal's keys and screen, what is asked at the machine itself.
