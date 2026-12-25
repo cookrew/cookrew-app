@@ -1,0 +1,11 @@
+name: Probe a Mac runner
+on:
+  push:
+    branches: ['alma/cicd-mac']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ${{ github.event.head_commit.message }}
+    timeout-minutes: 3
+    steps:
+      - run: sw_vers -productVersion; uname -m
