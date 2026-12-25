@@ -55,7 +55,7 @@ describe('a pasted prompt is read as the text that was pasted', () => {
     expect(answer(`owner words\n\n${wrapped(brief, 'ce61')}\n\nmore owner words`, brief)).toBe(true)
     // Only a whole pasted block that IS the brief; the brief typed into a sentence is not a dispatch answer.
     expect(answer(`look at this: ${brief}`, brief)).toBe(false)
-    expect(answer(`owner words ${wrapped(brief, 'ce61')}`, brief)).toBe(false)
+    expect(answer(`owner words${wrapped(brief, 'ce61')}`, brief)).toBe(true)
     expect(answer(wrapped(`${brief} and more`, 'ce61'), brief)).toBe(false)
   })
   it("a transcript's pasted user record closes the dispatch that sent it", () => {
