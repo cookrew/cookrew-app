@@ -34,6 +34,14 @@ export const LOOP_WINDOWS_KEPT = 15
 const RESOLUTION_MS = 20
 /** Tick durations kept per loop; the drain at 5 s is 180 per window. */
 const TICKS_KEPT_PER_LOOP = 4000
+/**
+ * How far a loop's list may run past that before it is cut back. Cut at every
+ * tick, a full list was shifted whole for each one: 6 to 49 µs a tick against
+ * 0.05 µs, and 72 ms of 10 s in a profile of the live daemon, whose socket
+ * asks tick thousands of times a minute. A read takes the newest
+ * TICKS_KEPT_PER_LOOP either way.
+ */
+const TICKS_SLACK = 500
 
 export interface LoopWindow {
   /** Window start, epoch ms. */
@@ -174,7 +182,7 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
   const observe = (loop: LoopName, ms: number): void => {
     const list = ticks.get(loop) ?? []
     list.push({ at: now(), ms })
-    if (list.length > TICKS_KEPT_PER_LOOP) list.splice(0, list.length - TICKS_KEPT_PER_LOOP)
+    if (list.length > TICKS_KEPT_PER_LOOP + TICKS_SLACK) list.splice(0, list.length - TICKS_KEPT_PER_LOOP)
     ticks.set(loop, list)
   }
 
