@@ -62,3 +62,31 @@ func TestOwnersLaunchSettingsRowIsNoMembers(t *testing.T) {
 		t.Error("a room's member is offered the owner's Launch settings")
 	}
 }
+
+// A row that opens on the owner's routes is offered where the machine answers them to this
+// device: at its own window always; from elsewhere once one has answered. An older machine has
+// none and a read-only viewer is refused them: the row was there and a press did nothing.
+func TestOwnersRowsWaitForTheMachineToAnswerThem(t *testing.T) {
+	window := &Store{src: source.NewOwner()}
+	if !window.ownersRoutes() {
+		t.Error("the machine's own window waits for its own routes")
+	}
+	phone := &Store{src: &source.Remote{}}
+	if phone.ownersRoutes() {
+		t.Error("a device is offered the owner's rows before the machine has answered one")
+	}
+	phone.shell.telemetry = &source.TelemetryStatus{}
+	if !phone.ownersRoutes() {
+		t.Error("the machine answered its usage switch and the owner's rows are still held back")
+	}
+	told := &Store{src: &source.Remote{}}
+	told.shell.notifyKnown = true
+	if !told.ownersRoutes() {
+		t.Error("the machine answered its notifications and the owner's rows are still held back")
+	}
+	member := &Store{src: &source.Remote{RoomLoose: true}, member: &roomMember{owner: "ada"}}
+	member.shell.telemetry = &source.TelemetryStatus{}
+	if member.ownersRoutes() {
+		t.Error("a room's member is offered the owner's rows")
+	}
+}
