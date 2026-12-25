@@ -113,10 +113,12 @@ export const SECRETS_DIR_NAME = 'secrets'
 /** A tmp file older than this was left by a crash; younger, it may be in flight. */
 export const STALE_TMP_MS = 60_000
 
+/** What a name that is none, and a value that is none, are told: the same words at the window and on every route. */
+export const SECRET_NAME_RULE = 'not a secret name: lower-case letters, digits and dashes, up to 64, never a leading dash'
+export const SECRET_NEEDS_VALUE = 'a secret needs a value'
+
 const assertName = (name: string): void => {
-  if (!isSecretName(name)) {
-    throw new Error(`not a secret name: lower-case letters, digits and dashes, up to 64, never a leading dash`)
-  }
+  if (!isSecretName(name)) throw new Error(SECRET_NAME_RULE)
 }
 
 /** What the file holds: `sealed` (base64 ciphertext), or from older versions the value, or a `keychain` mark. */
@@ -293,7 +295,7 @@ export const createSecretsStore = (options: SecretsStoreOptions = {}): SecretsSt
 
   const put: SecretsStore['put'] = (name, value, putOptions = {}) => {
     assertName(name)
-    if (typeof value !== 'string' || value.length === 0) throw new Error('a secret needs a value')
+    if (typeof value !== 'string' || value.length === 0) throw new Error(SECRET_NEEDS_VALUE)
     const sealing = sealer?.available() === true
     if (!sealing && requireSealer) throw new Error(`the keychain is not available: ${name} was not sealed`)
     ensureDir()

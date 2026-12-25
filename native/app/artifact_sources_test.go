@@ -210,12 +210,24 @@ func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	if kind == sourceOwn {
 		return sw
 	}
-	// The machine entered: the same fixture, read as a far machine is, in a store nested in the window.
+	// The machine entered: the same fixture, read as a far machine is, in a store nested in the
+	// window and stood there as the window stands one (Host.Stand): what it is wired with is
+	// what ships, and a hook added for one kind is here for all three or the session table fails.
 	fx := loadFixture(t)
 	src := remoteLike{&accountSource{fx: fx}}
-	st := &Store{Machines: fx.Machines, Skin: "ink", stop: StopAgents, src: src, ctx: win.ctx, update: win.update, dockHost: win}
+	door := Door{Inside: win, Stop: StopAgents}
+	switch kind {
+	case sourceRemote:
+		door.Kind, door.MachineID, door.Name = DoorMachine, "studio", "Studio"
+	case sourceSandbox:
+		door.Kind, door.Scope, door.Name = DoorRoom, "sbx-1", "@anvztor’s sandbox"
+		door.Member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
+	default:
+		t.Fatalf("no such kind of machine: %q", kind)
+	}
+	st := win.hostOf().Stand(door)
+	st.Machines, st.Skin, st.src, st.ctx, st.update = fx.Machines, "ink", src, win.ctx, win.update
 	st.shell.chatTour = "done"
-	st.p6.guestIn = true
 	for _, a := range fx.Activity {
 		st.putActivity(a)
 	}
@@ -226,17 +238,10 @@ func newSourceWorld(t *testing.T, kind string, w int) *sourceWorld {
 	st.applyWorkspace(raw)
 	switch kind {
 	case sourceRemote:
-		st.pane.scope = "studio"
-		st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "Studio"
 		win.p6.guest = &p6Guest{id: "studio", name: "Studio", state: "open", st: st}
 	case sourceSandbox:
-		st.pane.scope = "sbx-1"
-		st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@anvztor’s sandbox"
-		st.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
 		win.p6.roomApp = &p6RoomApp{deviceID: "sbx-1", state: "open", st: st}
 		win.p7MemberPlaceOpen(source.RoomRow{DeviceID: "sbx-1", Owner: "anvztor", Workspace: "Release Room"})
-	default:
-		t.Fatalf("no such kind of machine: %q", kind)
 	}
 	sw.s = st
 	settle()

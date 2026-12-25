@@ -104,15 +104,16 @@ func pageWindowFull(fs PageFullscreen) *WindowFull {
 	}}
 }
 
-// PageFullscreenTo gives s the page's own full screen for its artifacts': a machine's own page
-// in a browser, which is no console (the console wires each machine's store itself). update
-// runs what it is given on the UI thread.
-func PageFullscreenTo(s *Store, update Updater) {
+// PageOwnWindowFull is the page's own full screen for its artifacts': a machine's own page in a
+// browser, which is no console (a console's machines take theirs in Host.Wire). The page's shell
+// gives it to its store as a desk's shell gives its window's, and watch tells the store when the
+// page enters or leaves full screen by itself. update runs what it is given on the UI thread.
+func PageOwnWindowFull(s *Store, update Updater) *WindowFull {
 	fs := consolePageFullscreen()
-	update(func() { s.WinFull = pageWindowFull(fs) })
 	if w, ok := fs.(PageFullWatch); ok {
 		w.Watch(func(on bool) { update(func() { s.WindowFullChanged(on) }) })
 	}
+	return pageWindowFull(fs)
 }
 
 // PageFullWatch is a page's full screen that tells when the page enters or leaves it, however

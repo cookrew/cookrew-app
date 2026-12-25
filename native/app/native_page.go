@@ -56,8 +56,13 @@ type NativePages interface {
 }
 
 // NativeShows is NativePages that show only some pages: a phone's web view
-// cannot open a file of the Mac, nor (yet) the Mac's own loopback.
+// cannot open a file of the Mac; a window shows of another machine entered in
+// it only that machine's coboard (native_away.go).
 type NativeShows interface{ Shows(url string) bool }
+
+// nativeGivesWay is NativePages whose page of a card may give way to the cast when it could not
+// load: another machine's board in this window (native_away.go).
+type nativeGivesWay interface{ GaveWay(card string) bool }
 
 // nativeShows is whether the store's web view shows url; else the cast does.
 func (s *Store) nativeShows(url string) bool {
@@ -104,6 +109,11 @@ type NativeCard struct {
 	Away bool
 	// Cookies is where the card's logins come from and go back to.
 	Cookies source.CardCookies
+	// Reach, when set, is the line to the machine the page is on, which is not this one (another
+	// machine of the account entered in this window: native_away.go). URL is then an address of
+	// THAT machine's loopback, its coboard: the view serves it here and hands each of the page's
+	// requests over this line, as a phone shows a page of its Mac (native/phone_loopback.go).
+	Reach source.MacLoopback
 	// Navigated: the page went somewhere of itself (a link the person
 	// clicked); the card follows, and Chrome with it — except to an address
 	// spent when loaded (a sign-in's return, core/onetime), which Chrome
@@ -152,6 +162,9 @@ func (s *Store) nativeFor(v *castView) func(c *ui.Context, k Ink, w, h float32) 
 		}
 		tab := activeBrowserTab(*card)
 		if v.tab != "" && v.tab != tab.ID || !s.nativeShows(tab.URL) {
+			return false
+		}
+		if f, ok := s.Native.(nativeGivesWay); ok && f.GaveWay(card.ID) {
 			return false
 		}
 		nc := s.nativeCardOf(card.ID, tab, cookies)

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { handle, rotateActivePairingToken, type MobileServerDeps } from '../src/main/mobile-server'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { rotatePairingToken } from '../src/main/pairing-token'
+import { createOwnerDoor, OWNER_DOOR_SCHEME } from '../src/main/owner-door'
 import { SEALED_V2_HEADER, sealProofHeaders } from '../src/main/seal-proof'
 import { SEALED_MARKER } from '../src/shared/remote-unlock'
 import { ROUTE_HTTP_SCHEMA_VERSION } from '../src/shared/route'
@@ -84,6 +85,7 @@ async function start(
   const turns = Object.assign(new EventEmitter(), { list: () => [] })
   let state = { ...fixtureState(), ...initial }
   let admitted = true
+  let probes = 0
   const writes: unknown[] = []
   const writer = (patch: Partial<typeof state>) => {
     writes.push(patch)
@@ -96,7 +98,7 @@ async function start(
     store, turns, ops: { listWorkspaces: () => ({ workspaces: [], activeId: 'fixture' }) }, routeBus,
     identity: { admitted: { deviceFor: (token: string) => admitted && token === ADMITTED ? 'fixture-device' : null } },
     ...(tokenNow ? { pairingTokenNow: tokenNow } : {}),
-    route: { state: () => state, endpointInventory: retainedInventory, hold: () => () => undefined,
+    route: { state: () => state, refresh: async () => { probes += 1; return state }, endpointInventory: retainedInventory, hold: () => () => undefined,
       setDefault: (defaultModel: string | null) => writer({ defaultModel }), setSharedMcp: (sharedMcp: boolean) => writer({ sharedMcp }) }
   } as unknown as MobileServerDeps
   const fail = (res: http.ServerResponse) => (error: Error) => {
@@ -118,7 +120,7 @@ async function start(
   await once(server, 'listening')
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   return {
-    origin, server, routeBus, state: () => state, writes, revoke: () => { admitted = false },
+    origin, server, routeBus, state: () => state, writes, revoke: () => { admitted = false }, probes: () => probes,
     // THIS CLIENT KNOWS THE SCHEMA: it names it in the URL, the way the
     // shipped renderer does. The old-client cases below build their own URLs.
     request: (path: string, headers: Record<string, string>, body?: Record<string, unknown> | string) => fetch(`${origin}${path.startsWith('/api/route') ? `${path}${path.includes('?') ? '&' : '?'}route=${ROUTE_HTTP_SCHEMA_VERSION}` : path}`, {
@@ -656,5 +658,50 @@ describe('route diagnostics over the real mobile request handler', () => {
     api.routeBus.emit('route', api.state())
     expect(JSON.parse(await owner('route'))).toEqual(view)
     expect(api.state().gateway.url).toBe(gatewayUrl)
+  })
+})
+
+// The owner's own window asks these routes through its door (owner-door.ts), where it asked
+// channels before: no road stands between it and this machine, so it reads the whole state.
+describe('the route, for the owner’s own window', () => {
+  const at = (path: string) => `${OWNER_DOOR_SCHEME}://this${path}${path.includes('?') ? '&' : '?'}route=${ROUTE_HTTP_SCHEMA_VERSION}`
+  const put = (body: unknown): RequestInit => ({ method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+
+  it('reads the whole state through its door, probed now, with no token and no seal', async () => {
+    const api = await start()
+    const res = await createOwnerDoor(api.server).handle(new Request(at('/api/route')))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual(wire(api.state()))
+    expect(api.probes()).toBe(1)
+  })
+
+  it('a device’s read probes nothing: it reads what the held monitor last saw', async () => {
+    const api = await start()
+    expect((await api.request('/api/route', { ...bearer(OWNER), ...v2 })).status).toBe(200)
+    expect((await api.request('/api/route', bearer(OWNER))).status).toBe(200)
+    expect(api.probes()).toBe(0)
+  })
+
+  it('sets the default and the shared MCP through its door, answered whole', async () => {
+    const api = await start()
+    const door = createOwnerDoor(api.server)
+    const model = api.state().models[0].id
+    const first = await door.handle(new Request(at('/api/route/default'), put({ model })))
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual(wire(api.state()))
+    expect(api.state().defaultModel).toBe(model)
+    const cleared = await door.handle(new Request(at('/api/route/default'), put({ model: null })))
+    expect((await cleared.json()).defaultModel).toBeNull()
+    const shared = await door.handle(new Request(at('/api/route/shared-mcp'), put({ on: true })))
+    expect(await shared.json()).toEqual(wire(api.state()))
+    expect(api.writes).toEqual([{ defaultModel: model }, { defaultModel: null }, { sharedMcp: true }])
+  })
+
+  it('no header makes a request the window’s: off a listener on loopback it is answered as any plain owner', async () => {
+    const api = await start()
+    const res = await api.request('/api/route', { ...bearer(OWNER), 'x-cookrew-owner-door': '1', 'x-cookrew-own': '1' })
+    expect(res.status).toBe(200)
+    restricted(await res.text())
+    expect(api.probes()).toBe(0)
   })
 })

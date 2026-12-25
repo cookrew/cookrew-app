@@ -115,9 +115,10 @@ type cookieBatch interface {
 	SetCookies(list []source.CardCookie) []source.CardCookie
 }
 
-// macReacher is a view that serves the Mac's loopback pages itself (a phone:
-// phone_loopback.go), over the card's line to its Mac.
-type macReacher interface{ ReachMac(src source.CardCookies) }
+// macReacher is a view that serves the loopback pages of the card's machine itself
+// (phone_loopback.go · macPages), over the line to that machine: a phone's every
+// card, and on a desktop a page of another machine entered in its window.
+type macReacher interface{ ReachMac(mac source.MacLoopback) }
 
 // sharedStore is a view whose cookies live in the app's own store, which
 // outlives it and answers off the UI thread only (a phone: no named sessions).
@@ -166,6 +167,9 @@ type nativePage struct {
 	asked   string       // the card's own address as last seen here: only a change of it moves the view
 	shownAt time.Time    // the last frame that showed it
 	cookies source.CardCookies
+	// reach is the line to the machine the page is on, when that is not this one
+	// (app.NativeCard.Reach): its loopback pages are served here over it.
+	reach   source.MacLoopback
 	follow  func(string) bool
 	userNav time.Time // when the person last started a navigation in it
 	dropped bool
@@ -192,6 +196,29 @@ func (p *nativePage) setCookies(c source.CardCookies) {
 	p.mu.Lock()
 	p.cookies = c
 	p.mu.Unlock()
+}
+
+// setReach is Show giving the page the line to its machine, when that is another.
+func (p *nativePage) setReach(mac source.MacLoopback) {
+	p.mu.Lock()
+	p.reach = mac
+	p.mu.Unlock()
+}
+
+// macLine is the line the card's loopback pages cross to their machine; nil when
+// they are this machine's own (a desktop's own cards). On a phone every card is
+// far (cardFar), and the line is the card's cookie link's.
+func (p *nativePage) macLine() source.MacLoopback {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.reach != nil {
+		return p.reach
+	}
+	if !cardFar {
+		return nil
+	}
+	mac, _ := p.cookies.(source.MacLoopback)
+	return mac
 }
 
 // cardCookies is the card's cookie link, from any goroutine.
@@ -237,6 +264,7 @@ func (n *nativeSet) Show(c *ui.Context, card app.NativeCard, w, h, radius float3
 		n.pages[card.ID] = p
 	}
 	p.setCookies(card.Cookies)
+	p.setReach(card.Reach)
 	p.sealed.Store(card.Sealed)
 	p.away = card.Away
 	p.follow, p.shownAt = card.Navigated, time.Now()
@@ -342,7 +370,9 @@ func (n *nativeSet) make(p *nativePage, host nativeHost, url, html string) {
 		return
 	}
 	if r, ok := view.(macReacher); ok {
-		r.ReachMac(p.cardCookies())
+		if mac := p.macLine(); mac != nil {
+			r.ReachMac(mac)
+		}
 	}
 	made := time.Now()
 	list := <-asked
@@ -799,7 +829,14 @@ type mygoView struct {
 	view    *mygo.WebView
 	session *mygo.Session
 	storeID string // its session's data store (mygoStoreID): how the trusted press finds it
+	// far serves the loopback pages of the card's machine here, once ReachMac gave
+	// the line to it (phone_loopback.go · macPages); until then a loopback page is
+	// this machine's own and loads as it is.
+	far macPages
 }
+
+// ReachMac takes the line to the machine the card is on (macReacher).
+func (v *mygoView) ReachMac(mac source.MacLoopback) { v.far.reach(mac) }
 
 func (v *mygoView) Element(c *ui.Context) ui.Element { return ui.WebView(c, v.view) }
 
@@ -808,6 +845,15 @@ func (v *mygoView) Element(c *ui.Context) ui.Element { return ui.WebView(c, v.vi
 func (v *mygoView) LoadURL(raw string) error {
 	if path, ok := localFile(raw); ok {
 		return v.view.Page().LoadFile(path)
+	}
+	if v.far.reached() {
+		// A page of another machine's loopback: served here over the line to it,
+		// this view's own session holding the key to that server.
+		at, err := v.far.local(raw, func(_ string, key source.CardCookie) error { return v.SetCookie(key) })
+		if err != nil {
+			return err
+		}
+		raw = at
 	}
 	return v.view.Page().LoadURL(raw)
 }
@@ -867,9 +913,23 @@ func (v *mygoView) Cookies() ([]source.CardCookie, error) {
 	}
 	return out, err
 }
-func (v *mygoView) Destroy()   { v.view.Destroy() }
+
+// Destroy lets the view go, and its servers of another machine's loopback with it.
+func (v *mygoView) Destroy() {
+	v.far.stop()
+	v.view.Destroy()
+}
 func (v *mygoView) Gone() bool { return v.view.IsDestroyed() }
 func (v *mygoView) Listen(h viewHooks) {
+	// A page served here from its machine's loopback is said by that machine's address.
+	if went := h.went; went != nil {
+		h.went = func(to string) { went(v.far.remote(to)) }
+	}
+	v.listen(h)
+}
+
+// listen hears the page, each address as the view itself has it.
+func (v *mygoView) listen(h viewHooks) {
 	page := v.view.Page()
 	page.OnDOMReady(h.ready)
 	page.OnWillNavigate(func(e *mygo.NavigateEvent) {

@@ -40,6 +40,11 @@ type FirstRun interface {
 	FirstRunDiscard(context.Context) error
 	// FirstRunCanStart is why a harness cannot start the first agent, "" when it can.
 	FirstRunCanStart(context.Context, string) (string, error)
+}
+
+// SetupLines types a fix's line at the Setup card's prompt and says how it stands
+// (main/setup-line.ts; POST and GET /api/setup-line): the first run's fixes, and Routing's.
+type SetupLines interface {
 	SetupLineStart(ctx context.Context, terminalID, line string, enter, fresh bool) (SetupStart, error)
 	SetupLineNow(ctx context.Context, terminalID, runID string) (*SetupNow, error)
 }
@@ -79,32 +84,6 @@ func (o *Owner) FirstRunCanStart(ctx context.Context, preset string) (string, er
 	v, err := o.Link.Invoke(ctx, "first-run:can-start", preset)
 	s, _ := v.(string)
 	return s, err
-}
-
-func (o *Owner) SetupLineStart(ctx context.Context, id, line string, enter, fresh bool) (SetupStart, error) {
-	var out SetupStart
-	raw, err := o.invoke(ctx, "setup-line:start", map[string]any{"terminalId": id, "line": line, "enter": enter, "fresh": fresh})
-	if err == nil {
-		err = json.Unmarshal(raw, &out)
-	}
-	return out, err
-}
-
-func (o *Owner) SetupLineNow(ctx context.Context, id, runID string) (*SetupNow, error) {
-	raw, err := o.invoke(ctx, "setup-line:now", id, runID)
-	if err != nil || string(raw) == "null" {
-		return nil, err
-	}
-	var out SetupNow
-	return &out, json.Unmarshal(raw, &out)
-}
-
-func (o *Owner) CreateTerminal(ctx context.Context, opts map[string]any) (json.RawMessage, error) {
-	return o.invoke(ctx, "terminal:create", opts)
-}
-
-func (o *Owner) AddNode(ctx context.Context, node map[string]any) (json.RawMessage, error) {
-	return o.invoke(ctx, "node:add", node)
 }
 
 // The console has no first run: it opens on a machine already set up.

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // ANOTHER MACHINE OF THE ACCOUNT, DRAWN IN THIS WINDOW (shared/machine-guest.ts,
@@ -55,31 +57,32 @@ func (o *Owner) GuestBoot(ctx context.Context, machineID string) (string, error)
 // GuestTransport is the guest's calls through main's door, as an http.RoundTripper.
 type GuestTransport struct{ Owner *Owner }
 
-// guestBodyMax is what the door takes as a request's body.
-const guestBodyMax = 8 << 20
+// GuestBodyMax is what the door takes as a request's body (machine-guest.ts · GUEST_ASK_BODY_MAX).
+const GuestBodyMax = 8 << 20
 
 // ErrGuestCall is the door saying the call failed before an answer (its {t:error}).
 var ErrGuestCall = errors.New("source: the guest's call failed")
 
 func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch")
+	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch", GuestBodyMax)
 }
 
-// doorTrip is one call through one of main's doors (the guest's, a room's): the
-// ask sent on channel with a nonce, its answer on the port main opens for it.
-func (o *Owner) doorTrip(req *http.Request, scheme, channel string) (*http.Response, error) {
+// doorTrip is one call through one of main's doors (the guest's, a room's, this machine's
+// own): the ask sent on channel with a nonce, its answer on the port main opens for it.
+// bodyMax is the most the door takes as a request's body.
+func (o *Owner) doorTrip(req *http.Request, scheme, channel string, bodyMax int) (*http.Response, error) {
 	if req.URL.Scheme != scheme {
 		return nil, fmt.Errorf("source: %s is not on the %s door", req.URL.Scheme, scheme)
 	}
 	var body []byte
 	if req.Body != nil {
-		b, err := io.ReadAll(io.LimitReader(req.Body, guestBodyMax+1))
+		b, err := io.ReadAll(io.LimitReader(req.Body, int64(bodyMax)+1))
 		req.Body.Close()
 		if err != nil {
 			return nil, err
 		}
-		if len(b) > guestBodyMax {
-			return nil, errors.New("source: the guest's request is too large")
+		if len(b) > bodyMax {
+			return nil, errors.New("source: the request is too large for the door")
 		}
 		body = b
 	}
@@ -233,6 +236,12 @@ func (b *guestBody) Close() error {
 // GuestDoor is the guest's door as a transport (the desktop's: main over the owner link).
 func (o *Owner) GuestDoor() http.RoundTripper { return GuestTransport{o} }
 
+// GuestMachine is another machine of the account as a source, on a client that rides the
+// guest's door: made here, so what the door carries at most is said with it.
+func GuestMachine(client *api.Client) *Remote {
+	return &Remote{API: client, BodyMax: GuestBodyMax}
+}
+
 // ANOTHER ACCOUNT'S ROOM, DRAWN IN THIS WINDOW (main/room/room-guest-door.ts;
 // owner 2026-12-10: a member sees the room as the owner's app draws it). The
 // window stands a whole app up for the room's workspace on a Remote source whose
@@ -254,8 +263,18 @@ func RoomBase(owner, deviceID string) string {
 type RoomTransport struct{ Owner *Owner }
 
 func (t RoomTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	return t.Owner.doorTrip(req, RoomScheme, "room-guest:fetch")
+	return t.Owner.doorTrip(req, RoomScheme, "room-guest:fetch", GuestBodyMax)
 }
 
 // RoomDoor is the room's door as a transport (the desktop's: main over the owner link).
 func (o *Owner) RoomDoor() http.RoundTripper { return RoomTransport{o} }
+
+// RoomMember is a room member's source on client, whichever door the client rides (the
+// console's relay as a guest, the desktop's room door). A member's streams name no route
+// schema: the room's guest routes take no such query and answer 404 to one
+// (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES), which ends a stream for good. Set
+// here, where the member's source is made, so no door can stand a room without it.
+func RoomMember(client *api.Client) *Remote {
+	client.NoRouteSchema = true
+	return &Remote{API: client, RoomLoose: true}
+}

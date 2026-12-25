@@ -15,15 +15,6 @@ type Handoffs interface {
 	HandBack(ctx context.Context, cardID, outcome string) error
 }
 
-func (o *Owner) Handoffs(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "browser:handoffs")
-}
-
-func (o *Owner) HandBack(ctx context.Context, cardID, outcome string) error {
-	_, err := o.Link.Invoke(ctx, "browser:handback", cardID, outcome)
-	return err
-}
-
 // A room member's app asks the room's door for the artifacts handed to that member
 // (src/main/room/room-artifacts.ts); the owner's devices ask the machine.
 func (r *Remote) Handoffs(ctx context.Context) (json.RawMessage, error) {

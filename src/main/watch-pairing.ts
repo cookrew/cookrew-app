@@ -44,6 +44,8 @@ export interface WatchPairingOptions {
   /** Where the token lives; absent, ~/.cookrew/watch-token. */
   readonly file?: string
   readonly now?: () => number
+  /** The watch was forgotten: let go of what else is held for it (its seal keys and their marks). */
+  readonly forgotten?: () => void
 }
 
 interface LiveCode {
@@ -96,6 +98,7 @@ const plainCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCa
 export class WatchPairing {
   private readonly file: string
   private readonly now: () => number
+  private readonly forgotten: (() => void) | undefined
   private token: string | null
   /** The account's id for the watch let in by its pass; null for one paired by digits. */
   private deviceId: string | null = null
@@ -116,6 +119,7 @@ export class WatchPairing {
   constructor(options: WatchPairingOptions = {}) {
     this.file = options.file ?? path.join(cookrewHome(), 'watch-token')
     this.now = options.now ?? Date.now
+    this.forgotten = options.forgotten
     this.token = this.read()
   }
 
@@ -289,7 +293,11 @@ export class WatchPairing {
     return true
   }
 
-  /** Forget the watch: its token stops working here and now. */
+  /**
+   * Forget the watch: its token stops working here and now, and what else is held for it goes
+   * with it (`forgotten`), whoever asked: this machine's own window, another device, a rotation
+   * of the pairing token, the account revoking it.
+   */
   unpair(): void {
     this.previous = null
     this.previousUntil = null
@@ -300,6 +308,11 @@ export class WatchPairing {
       rmSync(this.file, { force: true })
     } catch (error) {
       console.error('Removing the watch token failed:', error)
+    }
+    try {
+      this.forgotten?.()
+    } catch (error) {
+      console.error('Forgetting what was held for the watch failed:', error)
     }
   }
 }

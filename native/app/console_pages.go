@@ -102,9 +102,6 @@ func (a *ConsoleApp) devicesPage(c *ui.Context, k Ink, view console.View, notice
 	// as one card under the bar: no canvas, no bar of stops, no search over every machine.
 	a.devices.Skin = skinFrom(a.Skin)
 	st := &a.devices
-	if st.ConsoleAccount == nil {
-		st.ConsoleAccount = a.phoneAccount()
-	}
 	ui.Box(c).Fill().Background(k.Paper).Children(func() {
 		ui.Column(c).Fill().Children(func() {
 			ui.Box(c).Size(ww, HeaderH).Background(k.Paper).Children(func() {

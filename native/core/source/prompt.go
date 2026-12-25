@@ -3,13 +3,13 @@ package source
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 
-	"github.com/cookrew/cookrew-app/native/core/ownerlink"
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // The global prompt's own roads (M09): the presets a new agent can take
@@ -83,48 +83,23 @@ type Ear interface {
 	ListenStop(ctx context.Context) error
 }
 
-func (o *Owner) ListPresets(ctx context.Context) ([]Preset, error) {
-	return ownerResult[[]Preset](ctx, o, "preset:list")
-}
-
-func (o *Owner) AnswerMenu(ctx context.Context, id string, answer MenuAnswer) (MenuResult, error) {
-	return ownerResult[MenuResult](ctx, o, "menu:answer", id, structToMap(answer))
-}
-
-func (o *Owner) SpeakAvailable(ctx context.Context) (bool, error) {
-	v, err := o.Link.Invoke(ctx, "speak:available")
-	b, _ := v.(bool)
-	return b, err
-}
-
-func (o *Owner) SpeakAudio(ctx context.Context, id, text, lang string) ([]byte, string, error) {
-	v, err := o.Link.Invoke(ctx, "speak:audio", id, text, lang)
-	if err != nil {
-		return nil, "", err
+// AttachLimit is the most bytes SaveAttachment carries from the window: what its own door
+// takes (OwnBodyMax), which is what one line of the owner link holds as base64.
+func (o *Owner) AttachLimit() int {
+	if o.own == nil {
+		return OwnBodyMax - 64*1024
 	}
-	m, _ := v.(map[string]any)
-	typ, _ := m["type"].(string)
-	switch a := m["audio"].(type) {
-	case []byte:
-		return a, typ, nil
-	case string:
-		b, err := base64.StdEncoding.DecodeString(a)
-		return b, typ, err
+	return o.own.AttachLimit()
+}
+
+// AttachLimit is the most bytes SaveAttachment carries on this road: its body's cap less the
+// room a request's head takes, or no cap of the road's own.
+func (r *Remote) AttachLimit() int {
+	if r.BodyMax <= 0 {
+		return math.MaxInt
 	}
-	return nil, typ, errors.New("speak:audio answered no audio")
+	return r.BodyMax - 64*1024
 }
-
-func (o *Owner) SpeakCancel(id string) { o.Link.Send("speak:cancel", id) }
-
-func (o *Owner) SaveAttachment(ctx context.Context, name string, data []byte) (string, error) {
-	v, err := o.Link.Invoke(ctx, "attach:save", name, data)
-	s, _ := v.(string)
-	return s, err
-}
-
-// AttachLimit is the most bytes SaveAttachment carries: they cross as base64 in one line
-// of the owner link (ownerlink.MaxLine), a little kept for the frame around them.
-func (o *Owner) AttachLimit() int { return (ownerlink.MaxLine - 64*1024) / 4 * 3 }
 
 func (o *Owner) ListenAvailable(ctx context.Context) (bool, error) {
 	v, err := o.Link.Invoke(ctx, "listen:available")
@@ -164,8 +139,20 @@ func (r *Remote) AnswerMenu(ctx context.Context, id string, answer MenuAnswer) (
 	return out, err
 }
 
-// SpeakAvailable: the console asks per chunk, and a refusal falls back (reply-voice.ts).
-func (r *Remote) SpeakAvailable(context.Context) (bool, error) { return true, nil }
+// SpeakAvailable asks the machine whether its local voice is installed (GET /api/speak), which
+// also warms it for the reply about to land. A machine with no such question (404) is asked
+// per chunk, as before: its refusal there says why.
+func (r *Remote) SpeakAvailable(ctx context.Context) (bool, error) {
+	var out struct {
+		Available bool `json:"available"`
+	}
+	err := r.API.Get(ctx, r.seatedPath("/api/speak"), &out)
+	var refused *api.HTTPError
+	if errors.As(err, &refused) && refused.Status == http.StatusNotFound {
+		return true, nil
+	}
+	return out.Available, err
+}
 
 func (r *Remote) SpeakAudio(ctx context.Context, _, text, lang string) ([]byte, string, error) {
 	body := map[string]string{"text": text}

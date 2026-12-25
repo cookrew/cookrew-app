@@ -3,6 +3,10 @@ package source
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // The shell's channels (M16): the ⋯ menu's switches (update-check, usage data,
@@ -170,19 +174,24 @@ func (o *Owner) ClearMovedDoor(ctx context.Context, slug string) error {
 	return err
 }
 
-func (o *Owner) TerminalSession(ctx context.Context) (*TerminalSession, error) {
-	return o.terminalSession(ctx, "terminals:session")
+// TerminalSession is whether the machine's terminals are from an earlier login (GET
+// /api/terminal-session), and TerminalRestart a terminal host in this login now (POST
+// /api/terminal-session/restart). A machine with no such route (404), or none wired (503), has
+// nothing to say: no notice.
+func (r *Remote) TerminalSession(ctx context.Context) (*TerminalSession, error) {
+	return r.terminalSession(ctx, http.MethodGet, "/api/terminal-session")
 }
 
-func (o *Owner) TerminalRestart(ctx context.Context) (*TerminalSession, error) {
-	return o.terminalSession(ctx, "terminals:restart")
+func (r *Remote) TerminalRestart(ctx context.Context) (*TerminalSession, error) {
+	return r.terminalSession(ctx, http.MethodPost, "/api/terminal-session/restart")
 }
 
-func (o *Owner) terminalSession(ctx context.Context, channel string) (*TerminalSession, error) {
-	raw, err := o.invoke(ctx, channel)
-	if err != nil {
-		return nil, err
-	}
+func (r *Remote) terminalSession(ctx context.Context, method, path string) (*TerminalSession, error) {
 	var st *TerminalSession
-	return st, json.Unmarshal(raw, &st)
+	err := r.API.Do(ctx, method, path, nil, &st)
+	var refused *api.HTTPError
+	if errors.As(err, &refused) && (refused.Status == http.StatusNotFound || refused.Status == http.StatusServiceUnavailable) {
+		return nil, nil
+	}
+	return st, err
 }

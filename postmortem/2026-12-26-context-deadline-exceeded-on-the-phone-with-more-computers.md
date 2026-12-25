@@ -36,9 +36,17 @@ other computer is asked only whether it still holds. One that sends it whole all
 older Cookrew, or a list that changes all the time) is asked less and less often, down to every
 10 minutes. The phone says a send with no answer in words, and that it may have arrived.
 
+Found while checking the fix on the machine: after two restarts nothing listened on the forwarder's
+port (3428), so other computers' Magpies could not be reached at all, and the repeated lists were
+gone for that reason and not because of the fix. The port was taken at the start (the FTP door,
+which has a fixed port too, had moved to a free one) and was tried once only. It is now tried every
+3 s until it is free (`src/main/magpie-remote/setup.ts` · `keepTrying`). Which process held it was
+not seen; the Cookrew being replaced is the likely one.
+
 ## What holds it now
 
 - `tests/magpie-remote-sealed.test.ts` · "B's model list asked for over and over".
+- `tests/magpie-remote-auto.test.ts` · "takes the forwarder's port once the program holding it lets go".
 - `native/app/send_words_test.go` · `TestASendWithNoAnswerIsSaidInWords`.
 
 ## Still open

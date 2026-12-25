@@ -33,6 +33,9 @@ import (
 // errMemberKeys is why a member's key went nowhere: a room's LIVE terminal is the owner's to type into.
 var errMemberKeys = errors.New("the room’s terminal is read-only here: say it in the box instead")
 
+// errMemberFiles is the paperclip in a member's room: the room carries a member's words, no file.
+const errMemberFiles = "A room takes words only: files cannot be attached here."
+
 // roomDoorSource is a source that reaches main's room door (the desktop's, over the owner link).
 type roomDoorSource interface {
 	RoomDoor() http.RoundTripper
@@ -130,17 +133,12 @@ func (s *Store) p6RoomProbe(row *source.RoomRow) {
 func (s *Store) p6RoomAppOpen(a *p6RoomApp, row *source.RoomRow, door roomDoorSource, canvas json.RawMessage) {
 	deviceID, owner := row.DeviceID, row.Owner
 	// It opens on the room's crew, as a room is entered for its agent (its workspaces stop holds the one).
-	st := &Store{dockHost: s, stop: StopAgents}
-	st.pane.scope = deviceID           // its panes are kept in this window's prefs, under the sandbox (artifact_pane.go)
-	st.Native = s.awayNative(deviceID) // its file artifacts show their page here, sealed (native_away.go)
-	st.p6.guestIn = true
-	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+owner+"’s sandbox"
-	st.member = &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
+	member := &roomMember{owner: owner, say: func(words string, done func(string)) { s.p6RoomSay(deviceID, words, done) },
 		reads: newMemberReads(s.Kept, owner, deviceID), me: s.looseWho}
-	st.firstCanvas = canvas
+	st := s.hostOf().Stand(Door{Kind: DoorRoom, Name: "@" + owner + "’s sandbox", Scope: deviceID, Inside: s, Member: member, Stop: StopAgents, FirstCanvas: canvas})
 	ctx, cancel := context.WithCancel(s.ctx)
 	a.state, a.st, a.stop = "open", st, cancel
-	st.Run(ctx, &source.Remote{API: roomClient(door, owner, deviceID), RoomLoose: true}, s.update)
+	st.Run(ctx, source.RoomMember(roomClient(door, owner, deviceID)), s.update)
 }
 
 // p6RoomAppClose lets go of the open room's app.
@@ -148,6 +146,7 @@ func (s *Store) p6RoomAppClose() {
 	if a := s.p6.roomApp; a != nil && a.stop != nil {
 		a.stop()
 	}
+	s.earTakeBack()
 	s.p6.roomApp = nil
 }
 

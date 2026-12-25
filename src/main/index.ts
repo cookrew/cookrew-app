@@ -1,3 +1,4 @@
+import { createRoomOrders } from './room-order'
 import { launchBoot } from './launch-settings-boot'
 import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
@@ -109,6 +110,7 @@ import type { UiCommandEvent } from '../shared/sous-ui'
 import { EventEmitter } from 'node:events'
 import {
   cachedTailnet,
+  ownerDoorFetch,
   startMobileServer,
   localFleetService,
   mobileUrls,
@@ -443,6 +445,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
+import { OWNER_DOOR_BODY_MAX, ownerDoorPathOf } from './owner-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -1038,6 +1041,9 @@ const recordSecretChange = (change: SecretChange): void => {
   })
   noticeSecret(change.type, change.source, change.name)
 }
+
+/** The sealed slots as the owner's own window writes them: a change there is told as made at this Mac. */
+const desktopSecrets = withSecretActivity(secrets, 'This Mac', recordSecretChange)
 
 const auditSecret = (event: SecretAudit): void => {
   const hit = store.nodeAcrossWorkspaces(event.terminalId)
@@ -7020,6 +7026,55 @@ function seedConductorIfEmpty(workspaceId: string = store.focusedId): void {
 // Switching changes focus. Resident mirrors survive; cold terminals stay
 // detached until a transcript viewer asks for them.
 
+/**
+ * Checkpoint search: the whole ledger AND every agent's stream heads, scanned in main, matches
+ * back with a capped snippet. Turn bodies never cross the wire. The ledger alone is frozen
+ * history (one-stream T4 stopped writing it for file/door cards), so heads carry every turn
+ * since: see turn-search.ts. One search, for the window's channel and every device's route.
+ */
+function searchAllTurns(query: string, cap: number): ReturnType<typeof searchTurns> {
+  return [...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }), ...searchHeads(streamHeads(), query, cap)]
+    .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
+    .slice(0, cap)
+}
+
+/** The teams this machine serves, for the window's channel and every device's route. */
+function servingList(): unknown[] {
+  return serving.served.list().map((t) => ({
+    ...t,
+    ...servedReach(t.slug),
+    paymentRails: t.access === 'paid' ? servedPaymentRails(servedPaymentTerms(t)) : []
+  }))
+}
+
+/** The owner's Sessions table: who is on, on which version. One list for the channel and the route. */
+function servingSessions(): unknown[] {
+  return serving.instantiator.sessions().map((s) => ({
+    sessionId: s.identity.sessionId,
+    serviceId: s.serviceId,
+    caller: s.accountId,
+    workspaceName: s.identity.workspaceName,
+    version: s.version,
+    // The door's own card for this session — what a caller's imported card
+    // is a line into. Owner-only; the twin-census gate diffs the two.
+    conductorId: serving.instantiator.conductorFor(s.identity.sessionId)
+  }))
+}
+
+/**
+ * Harness presets PLUS saved templates: a template is a terminal preset, so placing it imports
+ * the crew as one orch terminal. Templates last, so a built-in always wins a name clash (and
+ * createTerminal checks them last too). Each harness preset carries what a new agent of it can
+ * start on (the prompt box's tune chip, read off the harness's own catalog). One list, for the
+ * window's channel and every device's route.
+ */
+function listPresets(): Array<{ name: string; command: string }> {
+  return [
+    ...PRESETS.map((p) => ({ ...p, launch: launchOfferFor(p.command) })),
+    ...teams.list().map((t) => ({ name: t.name, command: `cookrew call · ${t.name}` }))
+  ]
+}
+
 function listWorkspaces(): ReturnType<WorkspaceStore['list']> {
   return store.list()
 }
@@ -9644,7 +9699,10 @@ const browserCastIpc = createBrowserCastIpc({
 })
 
 /** The wrist's credential (watch-pairing.ts): module scope, because rotating every session ends it too. */
-const watchPairing = new WatchPairing()
+// A forgotten watch is let in sealed no more either: its keys and its sealed-only marks go with
+// its token, by whichever road it was forgotten. Only the window's channel dropped them; a watch
+// unpaired from a phone, the console or another machine kept its seal keys.
+const watchPairing = new WatchPairing({ forgotten: () => void forgetWatchSeal(sealWatchKeys, sealMarks) })
 
 /**
  * Where a phone's live view is encoded as H.264 (cast-encoder.ts): the app's
@@ -10724,6 +10782,8 @@ app.whenReady().then(async () => {
     ftp: { door: ftpDoor, workspaceOf: (terminalId) => (terminalId ? (store.ownerOf(terminalId) ?? null) : null) },
     // `cookrew fleet`, and recruit and ask across the account's machines (fleet-schedule/schedule.ts).
     fleet: fleetSchedule,
+    // `cookrew room`: an agent starts the shared room its person's friends can join (room-order.ts).
+    rooms: createRoomOrders({ sandboxes: cookrewCloud.sandboxes, inSandbox: () => sandboxBootDir !== null }),
     voice,
     mobileUrls,
     mobileEndpoints: mobileEndpointList,
@@ -10906,6 +10966,7 @@ app.whenReady().then(async () => {
     listPins: (terminalId) => pinsFor(terminalId),
     // The sealed slots, for the phone's note editor: names out, values in.
     secrets: withSecretActivity(secrets, 'Phone', recordSecretChange),
+    secretsHere: desktopSecrets,
     // The direct link over WebRTC (rtc-peer.ts), answered on the published addresses.
     rtc: rtcHost,
     // The browser card's socket over plain HTTP, for a phone on the relay.
@@ -11009,6 +11070,7 @@ app.whenReady().then(async () => {
     // `route` field on /api/health (mobile-api.ts).
     route: {
       state: () => routeService.state(),
+      refresh: () => routeService.refresh(),
       endpointInventory: () => routeService.endpointInventory(),
       setDefault: (model) => routeService.setDefault(model),
       setSharedMcp: (on) => routeService.setSharedMcp(on),
@@ -11039,6 +11101,8 @@ app.whenReady().then(async () => {
     workspaceShots: currentWorkspaceShots,
     // Terminals from an earlier login, for the phone (GET /api/terminal-session).
     terminalSession: () => staleTerminals.check(),
+    terminalRestart: () => staleTerminals.restartNow(),
+    searchTurns: searchAllTurns,
     // Attach-free dispatch (v4 §3): the two /api routes answer 503 without it.
     dispatch: dispatchService,
     // While a dispatch is armed, the HTTP input/ask producers refuse 409 —
@@ -11083,6 +11147,9 @@ app.whenReady().then(async () => {
     turns,
     // Each preset's `launch` offer is read per request (launch-offers.ts).
     presets: withLaunchOffers(PRESETS),
+    presetList: listPresets,
+    // Spoken replies in this machine's local voice, for every device and not its own window alone.
+    speak: replyVoice,
     ops: {
       useSources,
       checkLaunch,
@@ -11134,6 +11201,9 @@ app.whenReady().then(async () => {
       teamClipGet: teamClipStatus,
       teamPaste,
       teamList: () => teams.list(),
+      templateImport: importTemplateAsSession,
+      servingList,
+      servingSessions,
       roleSave: roleSaveTracked,
       roleList: () => roles.list(),
       roleDelete: (name: string) => roles.delete(name),
@@ -11780,26 +11850,9 @@ function registerIpc(handlers: RestoreHandlers): void {
     doorsMovedHere = doorsMovedHere.filter((held) => held.slug !== slug)
     return { ok: true as const }
   })
-  ipcMain.handle('serving:list', () =>
-    serving.served.list().map((t) => ({
-      ...t,
-      ...servedReach(t.slug),
-      paymentRails: t.access === 'paid' ? servedPaymentRails(servedPaymentTerms(t)) : []
-    }))
-  )
+  ipcMain.handle('serving:list', () => servingList())
   /** The owner's Sessions table: who is on, on which version. */
-  ipcMain.handle('serving:sessions', () =>
-    serving.instantiator.sessions().map((s) => ({
-      sessionId: s.identity.sessionId,
-      serviceId: s.serviceId,
-      caller: s.accountId,
-      workspaceName: s.identity.workspaceName,
-      version: s.version,
-      // The door's own card for this session — what a caller's imported card
-      // is a line into. Owner-only; the twin-census gate diffs the two.
-      conductorId: serving.instantiator.conductorFor(s.identity.sessionId)
-    }))
-  )
+  ipcMain.handle('serving:sessions', () => servingSessions())
   /**
    * D7: who is at each served door, for the avatars on the door's card.
    *
@@ -11982,7 +12035,6 @@ function registerIpc(handlers: RestoreHandlers): void {
   // Lanes: worktree per agent, landing as a product action (lanes.ts).
   // The sealed slots (R4): the zoom editor's SEAL button and its listing.
   // The value crosses IPC once, into the store, and is never sent back.
-  const desktopSecrets = withSecretActivity(secrets, 'This Mac', recordSecretChange)
   ipcMain.handle('secret:put', (_e, name: string, value: string, served?: boolean) =>
     desktopSecrets.put(name, value, { served: served === true })
   )
@@ -12174,15 +12226,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // MAIN, and return matches with a capped snippet. Turn bodies never cross the
   // wire. The ledger alone is frozen history (one-stream T4 stopped writing it
   // for file/door cards), so heads carry every turn since — see turn-search.ts.
-  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => {
-    const cap = limit ?? 50
-    return [
-      ...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }),
-      ...searchHeads(streamHeads(), query, cap)
-    ]
-      .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
-      .slice(0, cap)
-  })
+  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => searchAllTurns(query, limit ?? 50))
   ipcMain.handle('trace:lineage', (_e, terminalId: string) => lineageSegmentsFor(terminalId))
   // T4 push: a card subscribes while it shows a checkpoint; the file watch then
   // nudges it (`trace:latest-changed`) on every append, no poll wait.
@@ -12405,6 +12449,26 @@ function registerIpc(handlers: RestoreHandlers): void {
     }
     void answerGuestFetch(roomDoor, checked, port1)
   })
+  // THIS MACHINE, THROUGH THE DOOR EVERY OTHER DEVICE USES (owner-door.ts; owner 2026-12-25): the native
+  // window's calls of this machine's own HTTP API, answered in process by the handler the listeners run,
+  // each on a fresh port as the guest's are. The owner window's top frame only; it needs no token, and no
+  // lock stands in its way (the window's own lock screen covers what the answers draw, as for the channels).
+  // The door stands once this is registered: the window asks before its first request, since a
+  // request sent to a channel nobody hears yet is dropped without a word (native/core/source/own.go).
+  ipcMain.handle('machine-own:ready', ownerOnly(() => true))
+  ipcMain.on('machine-own:fetch', (event, ask: unknown, nonce: unknown) => {
+    if (!ownerFrame(event)) return
+    if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
+    const checked = parseGuestFetchAsk(ask, (url) => ownerDoorPathOf(url) !== null, OWNER_DOOR_BODY_MAX)
+    const { port1, port2 } = new MessageChannelMain()
+    event.sender.postMessage('machine-own:port', { nonce }, [port2])
+    if (checked === null) {
+      port1.postMessage({ t: 'error' })
+      port1.close()
+      return
+    }
+    void answerGuestFetch({ handle: ownerDoorFetch }, checked, port1)
+  })
   // Owner acts, gated as the account's are: work in another machine from here, and this machine's one proof.
   // Full control of another machine is never handed out behind a locked screen.
   ipcMain.handle('zoom-fleet:call', ownerOnly((machineId: unknown, method: unknown, route: unknown, body: unknown) =>
@@ -12506,10 +12570,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // built-in always wins a name clash (and createTerminal checks them last too).
   // Each harness preset carries what a new agent of it can start on (the
   // prompt box's tune chip, read off the harness's own catalog).
-  ipcMain.handle('preset:list', () => [
-    ...PRESETS.map((p) => ({ ...p, launch: launchOfferFor(p.command) })),
-    ...teams.list().map((t) => ({ name: t.name, command: `cookrew call · ${t.name}` }))
-  ])
+  ipcMain.handle('preset:list', () => listPresets())
 
   ipcMain.handle('terminal:create', (_e, opts: CreateTerminalOpts) => createTerminal(opts))
 
@@ -12769,11 +12830,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   }
   ipcMain.handle(
     'watch:forget',
-    ownerOnly(() => {
-      // A forgotten watch is let in sealed no more either: its keys and its sealed-only marks go with its token.
-      forgetWatchSeal(sealWatchKeys, sealMarks)
-      return watchPairing.unpair()
-    })
+    ownerOnly(() => watchPairing.unpair())
   )
   ipcMain.handle('turn:stop', (_e, terminalId: unknown) => (typeof terminalId === 'string' ? stopTurn(terminalId) : 'not_running'))
   ipcMain.handle('menu:answer', (_e, terminalId: string, body: unknown) => {

@@ -68,14 +68,14 @@ func TestSecurityTab(t *testing.T) {
 		case "account:oauthProviders":
 			// The SECURITY tab lists the providers a link could add (m17_links.go).
 			return []any{map[string]any{"id": "github", "label": "GitHub", "device": true}}
-		case "hitl:book":
+		case "GET /api/hitl/book":
 			return map[string]any{"cutoff": 0, "rows": []any{}}
-		case "hitl:cutoff":
+		case "GET /api/hitl/cutoff":
 			// And its starting point (m17_artifacts.go · m17MachineCutoff).
-			return 0
-		case "events:query":
+			return map[string]any{"cutoff": 0}
+		case "GET /api/events/query":
 			// The bar's ARTIFACTS group reads the activity log at boot (m17_artifacts.go).
-			return []any{}
+			return map[string]any{"events": []any{}}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil

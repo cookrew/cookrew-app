@@ -118,13 +118,8 @@ func (s *Store) bootGuest(g *p6Guest, door guestDoor, ok bool, until time.Time) 
 // openGuest stands the machine's app up: an api.Client on the guest's door with
 // the machine's key, a Remote source on it, and a Store with no title line.
 func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
-	st := &Store{dockHost: s}
-	st.pane.scope = g.id           // its panes are kept in this window's prefs, under the machine (artifact_pane.go)
-	st.Native = s.awayNative(g.id) // its file artifacts show their page in this window's web views (native_away.go)
-	st.p6.guestIn = true
-	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, g.name
 	// The fleet this window already read of that machine: its crew stands at once (runAccount).
-	st.firstFleet = s.remoteSnapshotCopy(g.id)
+	st := s.hostOf().Stand(Door{Kind: DoorMachine, MachineID: g.id, Name: g.name, Inside: s, FirstFleet: s.remoteSnapshotCopy(g.id)})
 	client := api.NewConsole(func() string { return key })
 	client.HTTP = &http.Client{Transport: p6GuestWatch{door.GuestDoor(), func(why string) {
 		s.update(func() { s.guestLeft(g, why) })
@@ -133,7 +128,7 @@ func (s *Store) openGuest(g *p6Guest, door guestDoor, key string) {
 	ctx, cancel := context.WithCancel(s.ctx)
 	g.st, g.stop, g.state = st, cancel, "open"
 	s.p4WireGuest(g, st)
-	st.Run(ctx, &source.Remote{API: client}, s.update)
+	st.Run(ctx, source.GuestMachine(client), s.update)
 }
 
 // remoteSnapshotCopy is another machine's fleet as runAccount last read it, copied (a guest's
@@ -243,6 +238,7 @@ func (s *Store) leaveGuest() {
 			g.stop()
 		}
 	}
+	s.earTakeBack()
 	s.p6.guest, s.p7Inside, s.p7GuestCommand = nil, nil, nil
 	if back != "" && s.itemCard(back) != nil {
 		s.openItem(back)

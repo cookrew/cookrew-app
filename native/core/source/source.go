@@ -1,9 +1,20 @@
-// Package source is where the UI's data comes from, one interface with two
-// ends, as the renderer has api.ts (IPC) and remote-api.ts (HTTP):
+// Package source is where the UI's data comes from.
 //
-//   - Owner: the desktop app, over the owner link to its own cookrewd
-//     (the preload's ipcRenderer channels, src/preload/index.ts);
-//   - Remote: the console (and a phone), over HTTP + SSE to a machine.
+// A machine is read and driven through one surface, its HTTP API, by one
+// implementation, Remote. Every way into a machine is a Remote on a door:
+//
+//   - a phone and the console: the relay, sealed where the machine has a code
+//     (core/console);
+//   - a machine entered on the desktop: main's guest door (guest.go);
+//   - a member's room: the room's door (guest.go · RoomMember);
+//   - the desktop's own machine: main's own door (own.go).
+//
+// Owner is the desktop's own machine. The operations named in Shared
+// (shared.go) it has from a Remote on its own door, like every other device,
+// so they are written once. What is still its own rides the owner link itself:
+// the daemon's events, a terminal's frames, the app's own hands, the account
+// the daemon holds. ledger_test.go accounts for each of those, and fails on an
+// operation written for one side and not the others.
 package source
 
 import (
@@ -67,11 +78,7 @@ type Change struct {
 type Source interface {
 	// Workspace is the focused workspace's state.
 	Workspace(ctx context.Context) (json.RawMessage, error)
-	// Workspaces is the list of workspaces.
-	Workspaces(ctx context.Context) (json.RawMessage, error)
-	Skin(ctx context.Context) (string, error)
-	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
-	Gauges(ctx context.Context) (json.RawMessage, error)
+	Desk
 	// AccountMachines is the account's desktops (shared/zoom-fleet.ts · AccountMachines).
 	AccountMachines(ctx context.Context) (json.RawMessage, error)
 	// FleetOf and GaugesOf read another machine of the account: its FleetSnapshot and its load, or null.
@@ -79,11 +86,6 @@ type Source interface {
 	GaugesOf(ctx context.Context, machineID string) (json.RawMessage, error)
 	// Input types data into an agent's terminal, as keys (pty:input; /api/terminal/:id/raw).
 	Input(ctx context.Context, terminalID, data string) error
-	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
-	RemoveNode(ctx context.Context, id string) error
-	// Activities is every terminal's turn (an array of TerminalActivity).
-	Activities(ctx context.Context) (json.RawMessage, error)
-	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
 	// Follow delivers changes until ctx ends. It runs on its own goroutine.
 	Follow(ctx context.Context, fn func(Change))
 	Terminals
@@ -91,11 +93,34 @@ type Source interface {
 	Casts
 }
 
+// Desk is the machine's desk as every door reads and moves it the same way (Shared): its
+// workspaces and the one in front, its skin, its load, each terminal's turn, a card closed.
+type Desk interface {
+	// Workspaces is the list of workspaces.
+	Workspaces(ctx context.Context) (json.RawMessage, error)
+	// SwitchWorkspace brings a workspace in front: the machine's own focus from its own
+	// window, this device's seat from any other (mobile-api.ts · ownerWindow).
+	SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error)
+	Skin(ctx context.Context) (string, error)
+	// Gauges is this machine's load (CPU, memory, disk, GPU), or null.
+	Gauges(ctx context.Context) (json.RawMessage, error)
+	// Activities is every terminal's turn (an array of TerminalActivity).
+	Activities(ctx context.Context) (json.RawMessage, error)
+	// RemoveNode closes a card: an agent ends its session, a browser closes, a note is deleted.
+	RemoveNode(ctx context.Context, id string) error
+}
+
 func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
 
 // Owner reads the desktop's own daemon over the owner link.
 type Owner struct {
 	Link *ownerlink.Link
+	// Shared is every operation this machine serves all doors the same way, run on own: this
+	// machine through its own door (own.go, shared.go).
+	Shared
+	own *Remote
+	// ownUp: main said its own door stands (ownReady).
+	ownUp atomic.Bool
 
 	mu        sync.Mutex
 	listeners []func(Change)
@@ -108,7 +133,12 @@ type Owner struct {
 }
 
 // NewOwner wraps a link. Pass Owner.Dispatch as the link's event function.
-func NewOwner() *Owner { return &Owner{} }
+func NewOwner() *Owner {
+	o := &Owner{}
+	o.own = ownMachine(o)
+	o.Shared = o.own
+	return o
+}
 
 // Dispatch routes the daemon's owner-window events to followers
 // (ownerlink.EventFunc).
@@ -199,20 +229,6 @@ func (o *Owner) Workspace(ctx context.Context) (json.RawMessage, error) {
 	}
 }
 
-func (o *Owner) Workspaces(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:list")
-}
-
-func (o *Owner) Skin(ctx context.Context) (string, error) {
-	v, err := o.Link.Invoke(ctx, "skin:get")
-	skin, _ := v.(string)
-	return skin, err
-}
-
-func (o *Owner) Gauges(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "zoom-fleet:gauges")
-}
-
 func (o *Owner) AccountMachines(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "zoom-fleet:machines")
 }
@@ -227,19 +243,6 @@ func (o *Owner) GaugesOf(ctx context.Context, id string) (json.RawMessage, error
 
 func (o *Owner) Input(_ context.Context, id, data string) error {
 	return o.Link.Send("pty:input", id, data)
-}
-
-func (o *Owner) RemoveNode(ctx context.Context, id string) error {
-	_, err := o.Link.Invoke(ctx, "node:remove", id)
-	return err
-}
-
-func (o *Owner) Activities(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "activity:list")
-}
-
-func (o *Owner) SwitchWorkspace(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "workspace:switch", id)
 }
 
 func (o *Owner) Follow(ctx context.Context, fn func(Change)) {
@@ -275,6 +278,10 @@ type Remote struct {
 	// RoomLoose: a room member's app on the room's sandbox. Its Active-board words go through the
 	// room's message routes, the only ones a member's pass opens (loose.go · roomLoose*).
 	RoomLoose bool
+	// BodyMax is the most one request's body may be on this road, 0 where the road carries what
+	// the machine saves (the desktop's guest door takes GuestBodyMax): an attachment over it is
+	// refused in the file's words before it leaves (AttachLimit).
+	BodyMax int
 
 	mu         sync.Mutex
 	seat       string
@@ -534,6 +541,14 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 			return
 		}
 	}
+}
+
+// Seat is the workspace this client sits at, "" while it follows the machine's own focus (the
+// machine's own window always does).
+func (r *Remote) Seat() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.seat
 }
 
 // TakeSeat sits this page at a workspace of the machine before anything is read

@@ -52,8 +52,6 @@ func (a *ConsoleApp) roomGuest(room p4RoomView) *console.GuestRelay {
 func roomGuestClient(g *console.GuestRelay) *api.Client {
 	client := api.NewConsole(func() string { return "" })
 	client.HTTP = &http.Client{Transport: g}
-	// A member's streams name no route schema: the room's guest routes would refuse them (404).
-	client.NoRouteSchema = true
 	client.Enter(api.Scope{Base: g.Base()})
 	return client
 }
@@ -108,16 +106,15 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 	st := a.roomStore(r, client)
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
-	st.Run(ctx, &source.Remote{API: client, RoomLoose: true}, a.update)
+	st.Run(ctx, source.RoomMember(client), a.update)
 }
 
 // roomStore is the member's store on room r as this page wires it, before it reads the room.
 // The one place it is wired: a check of what a member sees in a console or on a phone runs on
 // the store they get (artifact_sources_test.go).
 func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
-	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, stop: StopAgents}
-	st.PathRelayed, st.PathMachines, st.PathDesktop = true, true, "@"+r.room.Account+"’s sandbox"
-	st.member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
+	door := Door{Kind: DoorRoom, Name: "@" + r.room.Account + "’s sandbox", Scope: r.room.DeviceID, Stop: StopAgents}
+	door.Member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 			defer cancel()
@@ -126,11 +123,9 @@ func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
 		}()
 	}}
 	if r.fromMachine {
-		st.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
+		door.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
 	}
-	st.WinFull = pageWindowFull(a.Fullscreen)      // an artifact's full screen takes the page's (art_full.go)
-	st.KeepPanesIn(a.keptStore(), r.room.DeviceID) // its artifact panes as the member left them (pane_kept.go)
-	return st
+	return a.host().Stand(door)
 }
 
 // keptStore is where this page or phone keeps its own things (localStorage, the app's file); nil in tests.

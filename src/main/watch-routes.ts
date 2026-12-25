@@ -254,6 +254,11 @@ export interface WatchRequest {
   readonly cleared: boolean
   /** Encrypted on the way here (mobile-api.ts · sealedTransport): a password may arrive on it. */
   sealed(): boolean
+  /**
+   * Asked at this machine's own window (owner-door.ts): a provider's sign-in trip may open
+   * here, as it does for the window's channel. Absent, the person is on another device.
+   */
+  readonly here?: boolean
   /** `wide`: a week of rows, for one workspace's whole crew rather than the day's. */
   board(wide?: boolean): Promise<BoardSnapshot>
   activities(): readonly TerminalActivity[]
@@ -646,7 +651,8 @@ export async function handleWatchRoutes(ctx: WatchRequest): Promise<boolean> {
     return true
   }
   if (ctx.owner && method === 'GET' && path === '/api/watch/pairing') {
-    respondJson(response, 200, { paired: current.pairing.paired, pending: current.pairing.pending(), account: current.accountKind(), sealed: ctx.sealed(), claims: current.pairing.claims, platform: platformOf(current) })
+    // deviceId: the account's id for a watch let in by its pass, as the window's channel says it.
+    respondJson(response, 200, { paired: current.pairing.paired, deviceId: current.pairing.accountDeviceId, pending: current.pairing.pending(), account: current.accountKind(), sealed: ctx.sealed(), claims: current.pairing.claims, platform: platformOf(current) })
     return true
   }
   if (ctx.owner && method === 'POST' && path === '/api/watch/invite') {
@@ -655,7 +661,7 @@ export async function handleWatchRoutes(ctx: WatchRequest): Promise<boolean> {
       return true
     }
     const body = await readJson<{ current?: unknown }>(ctx.request)
-    respondJson(response, 200, await inviteWatch(current, typeof body.current === 'string' ? body.current : '', false))
+    respondJson(response, 200, await inviteWatch(current, typeof body.current === 'string' ? body.current : '', ctx.here === true))
     return true
   }
   if (method === 'POST' && path === '/api/watch/unpair') {

@@ -20,16 +20,10 @@ type Strays interface {
 	EndStrayPane(context.Context, string) (ActionResult, error)
 }
 
-func (o *Owner) StrayPanes(ctx context.Context) ([]StrayPane, error) {
-	return ownerResult[[]StrayPane](ctx, o, "strays:list")
-}
 func (r *Remote) StrayPanes(ctx context.Context) ([]StrayPane, error) {
 	var result struct{ Strays []StrayPane }
 	err := r.API.Get(ctx, "/api/strays", &result)
 	return result.Strays, err
-}
-func (o *Owner) EndStrayPane(ctx context.Context, session string) (ActionResult, error) {
-	return ownerResult[ActionResult](ctx, o, "strays:end", session)
 }
 func (r *Remote) EndStrayPane(ctx context.Context, session string) (ActionResult, error) {
 	return remotePost[ActionResult](ctx, r, "/api/strays/"+url.PathEscape(session)+"/end", nil)
@@ -44,9 +38,6 @@ type GitReader interface {
 	GitInfo(context.Context, string) (*GitInfo, error)
 }
 
-func (o *Owner) GitInfo(ctx context.Context, dir string) (*GitInfo, error) {
-	return ownerResult[*GitInfo](ctx, o, "git:info", dir)
-}
 func (r *Remote) GitInfo(ctx context.Context, dir string) (*GitInfo, error) {
 	var result *GitInfo
 	err := r.API.Get(ctx, "/api/git?dir="+url.QueryEscape(dir), &result)
@@ -74,24 +65,6 @@ type Lanes interface {
 	AutoLand(context.Context, string, bool) error
 }
 
-func (o *Owner) ListLanes(ctx context.Context, dir string) ([]LaneInfo, error) {
-	return ownerResult[[]LaneInfo](ctx, o, "lane:list", dir)
-}
-func (o *Owner) OpenLane(ctx context.Context, id, name string) error {
-	_, err := o.invoke(ctx, "lane:open", id, name)
-	return err
-}
-func (o *Owner) LandLane(ctx context.Context, id string, close bool) (LandResult, error) {
-	return ownerResult[LandResult](ctx, o, "lane:land", id, map[string]bool{"close": close})
-}
-func (o *Owner) CloseLane(ctx context.Context, id string) error {
-	_, err := o.invoke(ctx, "lane:close", id, false)
-	return err
-}
-func (o *Owner) AutoLand(ctx context.Context, id string, on bool) error {
-	_, err := o.invoke(ctx, "lane:auto", id, on)
-	return err
-}
 func (r *Remote) ListLanes(ctx context.Context, dir string) ([]LaneInfo, error) {
 	var result []LaneInfo
 	err := r.API.Get(ctx, "/api/lanes?dir="+url.QueryEscape(dir), &result)
@@ -164,9 +137,6 @@ type Metrics interface {
 	MetricEvents(context.Context, int64, int) ([]MetricEvent, error)
 }
 
-func (o *Owner) MetricEvents(ctx context.Context, since int64, limit int) ([]MetricEvent, error) {
-	return ownerResult[[]MetricEvent](ctx, o, "events:query", map[string]any{"since": since, "limit": limit})
-}
 func (r *Remote) MetricEvents(ctx context.Context, since int64, limit int) ([]MetricEvent, error) {
 	var result struct{ Events []MetricEvent }
 	query := url.Values{"since": {strconv.FormatInt(since, 10)}, "limit": {strconv.Itoa(limit)}}

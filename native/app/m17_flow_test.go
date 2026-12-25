@@ -614,13 +614,13 @@ func TestM17SecurityLinks(t *testing.T) {
 			unlinked = "github"
 			links = nil
 			return ok(nil)
-		case "hitl:book":
+		case "GET /api/hitl/book":
 			return map[string]any{"cutoff": 0, "rows": []any{}}
-		case "hitl:cutoff":
+		case "GET /api/hitl/cutoff":
 			// And its starting point (m17_artifacts.go · m17MachineCutoff).
-			return 0
-		case "events:query":
-			return []any{}
+			return map[string]any{"cutoff": 0}
+		case "GET /api/events/query":
+			return map[string]any{"events": []any{}}
 		}
 		t.Errorf("unexpected %s", channel)
 		return nil

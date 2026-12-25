@@ -39,38 +39,10 @@ type ReplyReader interface {
 // ErrReplySeenUnsupported is a Mac whose /reply-seen route does not exist.
 var ErrReplySeenUnsupported = errors.New("this Mac cannot save an exact read mark")
 
-func (o *Owner) ReadHitlBook(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "hitl:book")
-}
-
 func (r *Remote) ReadHitlBook(ctx context.Context) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := r.API.Get(ctx, "/api/hitl/book", &out)
 	return out, err
-}
-
-func (o *Owner) TurnSeen(_ context.Context, id string) error {
-	if o.Link == nil {
-		return errors.New("no shell")
-	}
-	return o.Link.Send("turn:seen", id)
-}
-
-func (o *Owner) HitlCutoff(ctx context.Context) (float64, error) {
-	raw, err := o.invoke(ctx, "hitl:cutoff")
-	if err != nil {
-		return 0, err
-	}
-	var at float64
-	if err := json.Unmarshal(raw, &at); err != nil {
-		return 0, err
-	}
-	return at, nil
-}
-
-func (o *Owner) HitlMarks(ctx context.Context, marks []map[string]any) error {
-	_, err := o.invoke(ctx, "hitl:marks", map[string]any{"marks": marks})
-	return err
 }
 
 func (r *Remote) TurnSeen(ctx context.Context, id string) error {

@@ -152,6 +152,16 @@ func TestConsoleFlow(t *testing.T) {
 	// Left (it is not gone into again by itself straight away): the card offers it.
 	p.app.C.Runtime.Leave()
 	p.until(t, "the card", func() bool { return p.app.machine == nil && p.tt.HasText("Open Studio") })
+	// The way back in is named as the list names it and stands on the fleet the list read:
+	// the crew is there at the first frame, as a machine entered on the desktop's is.
+	p.until(t, "the list's read of Studio", func() bool { return p.app.machineDoor(flowMac).FirstFleet != nil })
+	if d := p.app.machineDoor(flowMac); d.Kind != DoorMachine || d.MachineID != flowMac || d.Name != "Studio" ||
+		len(d.FirstFleet.Workspaces) != 1 || d.FirstFleet.Workspaces[0].Name != "Cookrew" {
+		t.Fatalf("the way into Studio: %+v, fleet %+v", d, d.FirstFleet)
+	}
+	if d := p.app.machineDoor("00000000-0000-8000-8000-00000000ffff"); d.Name != "" || d.FirstFleet != nil {
+		t.Fatalf("a machine the list does not hold has a name or a fleet: %+v", d)
+	}
 
 	// The avatar's one menu: out, and nothing of the machines is kept.
 	p.click(t, "Account @drej and menu")

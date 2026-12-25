@@ -25,6 +25,8 @@ paths are known and which test holds each one.
 | --- | --- |
 | Anything a person sees in the desktop app, the browser console or the phone app | `native/` (Go, [MyGo](native/.agents/skills/mygo-maintenance/SKILL.md)). One view tree for all of them; there is no React UI any more |
 | The daemon `cookrewd`: agents, turns, cards, the local API | `src/main/`, and `src/shared/` for what both sides read |
+| Something the app asks of a machine (a read, a write, a stream) | One route in `src/main/mobile-api.ts` and one method on `source.Remote`, its interface named in `source.Shared` (`native/core/source/shared.go`). Every device asks that route, the machine's own window too |
+| What a machine's app needs from the device in hand (a picker, an ear, storage) | `app.Host` in `native/app/session.go`, handed out in `Host.Wire` |
 | The `cookrew` command agents use | `cli/`; its commands are answered in `src/main/socket-server.ts` |
 | Accounts, sign-in, cookrew.dev, the apps host | `registry/` |
 | The TODO board and the games beside it | `note-site/` |
@@ -79,6 +81,14 @@ paths are known and which test holds each one.
   find nearly always means the old React UI**, deleted in 44fdfaf8f. It says where a rule
   came from; what the UI does is in `native/` alone. To read the original:
   `git show 44fdfaf8f^:<path>` (`git show --stat=200 44fdfaf8f` lists the paths).
+- **A machine is the same from every device.** The desktop's own window, a machine entered
+  on the desktop, a phone and the console all ask a machine the same routes with the same
+  code. Do not add an `ipcMain.handle` channel with a method on `source.Owner` for something
+  a machine does: that is a second implementation every other device goes without.
+  `native/core/source/ledger_test.go` fails on one; `native/app/session_test.go` fails on a
+  hook handed to one way into a machine and not the others, `session_wiring_test.go` beside
+  it on one set anywhere but `Host.Wire`. What the owner's window must have differently is
+  asked once, in the route (`fromOwnerDoor`, `src/main/owner-door.ts`).
 - **CI's machines are not a person's machine.** Windows runners are elevated, no runner has
   anybody signed in, and their clock is UTC.
 

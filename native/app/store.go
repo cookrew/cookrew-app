@@ -108,6 +108,10 @@ type WorkspaceList struct {
 
 // Store is read and written on the UI thread. Network results go through update.
 type Store struct {
+	// host is the app in the person's hands that wired this store, and doorKind which
+	// machine it is of (session.go): a machine entered from here is stood by the same host.
+	host     *Host
+	doorKind DoorKind
 	// fileSend is the one file artifact being sent to another machine, its picker and its fate (file_send.go).
 	fileSend *fileSend
 	// SchemeAuto: this page follows the system's dark appearance (a browser's page); the

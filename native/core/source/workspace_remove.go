@@ -49,15 +49,6 @@ func noticeOf(data json.RawMessage) string {
 	return answer.Notice
 }
 
-func (o *Owner) WorkspaceRemovePlan(ctx context.Context, id string) (WorkspaceRemovePlan, error) {
-	return decodePlan(o.invoke(ctx, "workspace:removePlan", id))
-}
-
-func (o *Owner) RemoveWorkspace(ctx context.Context, id string, worktree bool) (string, error) {
-	data, err := o.invoke(ctx, "workspace:remove", id, map[string]bool{"worktree": worktree})
-	return noticeOf(data), err
-}
-
 func (r *Remote) WorkspaceRemovePlan(ctx context.Context, id string) (WorkspaceRemovePlan, error) {
 	var data json.RawMessage
 	err := r.API.Get(ctx, "/api/workspaces/"+url.PathEscape(id)+"/plan", &data)

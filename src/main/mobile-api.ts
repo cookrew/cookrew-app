@@ -18,7 +18,7 @@ import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
 import { appendFile } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import type { WorkspaceStore } from "./store";
 import type { PtyManager } from "./pty";
 import type { CloseOutcome } from "./terminal-close";
@@ -114,9 +114,11 @@ import { HEAR_MAX_BYTES, type Heard } from "./hear-file";
 import type { RtcBind } from "../shared/rtc-bind";
 import { SpeakError, type LocalVoice } from "./local-voice";
 import type { EventEmitter } from "node:events";
-import type { SecretsStore } from "./secrets-store";
+import { SECRET_NAME_RULE, SECRET_NEEDS_VALUE, type SecretsStore } from "./secrets-store";
 import { isSecretName } from "../shared/secret-slot";
 import { RELAY_MARKER, isLoopbackPeer } from "./relay-base";
+import { fromOwnerDoor } from "./owner-door";
+import { RELAY_BODY_MAX } from "../shared/attachment-limit";
 import { emit } from "./telemetry";
 import { handleLooseRoute } from "./loose-route";
 import type { LooseDoor } from "./loose-words";
@@ -134,6 +136,14 @@ import type { LooseDoor } from "./loose-words";
  *
  * A plain-HTTP request from the LAN is none of these and is refused.
  */
+
+/**
+ * What a write of a card may carry (a note's words, a new agent's first prompt): what every
+ * door carries, the relay's own cap. The default was a megabyte of text while the owner's
+ * window sent the same card by a channel that took any length: a long note saved from the
+ * desktop and was refused, as "Body too large", from a phone.
+ */
+const CANVAS_WRITE_MAX = RELAY_BODY_MAX;
 
 /** Open terminal streams by the id their hello announced (POST …/seed). */
 const seedStreams = new Map<string, { terminalId: string; send: (event: string, data: unknown) => void }>();
@@ -161,6 +171,18 @@ export const fromAnotherDevice = (request: {
   if (peer === undefined) return false;
   return !isLoopbackPeer(peer) || request.headers?.[RELAY_MARKER] === "1";
 };
+
+/**
+ * Where the person who asks is, for what records who did a thing: at this machine's own
+ * window (owner-door.ts: the same routes, asked through the owner link), on another device, or
+ * on a page this machine served. One answer for every route, so an act done from the window
+ * is the window's on the route as it was on its channel.
+ */
+export const askedFrom = (request: {
+  socket?: { remoteAddress?: string } | null;
+  headers?: Record<string, string | string[] | undefined>;
+}): "desktop" | "phone" | "console" =>
+  fromOwnerDoor(request) ? "desktop" : fromAnotherDevice(request as Parameters<typeof fromAnotherDevice>[0]) ? "phone" : "console";
 
 /** A `secret.*` event with its details — the name — withheld. */
 export const redactSecretDetails = <T extends { type: string; details?: string }>(event: T): T => {
@@ -275,6 +297,15 @@ export interface MobileOps {
   teamClipGet: () => TeamClipStatus | null;
   teamPaste: () => Promise<TeamCopyResult>;
   teamList: () => TeamMeta[];
+  /**
+   * A saved template imported as a session: one workspace, one orch terminal (the window's
+   * template:import). Remote asked POST /api/templates/import for it and no route ever
+   * answered: an import worked from the machine's own window and nowhere else. Absent answers 501.
+   */
+  templateImport?: (team: string, position?: { x: number; y: number }) => Promise<WorkspaceMeta>;
+  /** The teams this machine serves, and who is on them (the owner's Serving list and Sessions table). Absent, none. */
+  servingList?: () => unknown[];
+  servingSessions?: () => unknown[];
   roleSave: (input: { nodeId: string; name: string; rolePrompt: string }) => AgentRole;
   roleList: () => AgentRole[];
   roleDelete: (name: string) => boolean;
@@ -345,6 +376,11 @@ export interface MobileApiDeps {
    * from the note slot. Nothing on this API ever answers a value.
    */
   secrets?: SecretsStore;
+  /**
+   * The same store as the owner's own window writes it (owner-door.ts): a seal or a delete
+   * made there is told as made at this Mac, as its channel told it.
+   */
+  secretsHere?: SecretsStore;
   /**
    * The Mac's WebRTC end (rtc-peer.ts): answers a phone's offer with
    * candidates on this Mac's published addresses. Owner token only — the
@@ -495,6 +531,8 @@ export interface MobileApiDeps {
    */
   route?: {
     state: () => RouteState;
+    /** One probe now: the owner's own window reads so (route/http.ts). */
+    refresh?: () => Promise<RouteState>;
     /** Private configured origins, read at each restricted route projection; null = unreadable. */
     endpointInventory?: () => string[] | null;
     setDefault: (model: string | null) => RouteState;
@@ -560,6 +598,18 @@ export interface MobileApiDeps {
   /** Whether the terminals' herdr server predates this macOS login (terminal-session.ts). */
   terminalSession?: () => Promise<TerminalSession>;
   /**
+   * RESTART TERMINALS: a terminal host in this login now, mid-turn agents or not (the window's
+   * terminals:restart). The notice was said to every device and its one button worked at the
+   * machine alone. The owner's devices only.
+   */
+  terminalRestart?: () => Promise<TerminalSession>;
+  /**
+   * Checkpoint search (turn-search.ts): the ledger and every agent's stream heads, scanned on the
+   * machine, matches back with a capped snippet. The window's turn:search; no route asked it, so
+   * the board's search found words in agents' turns at the machine and names alone elsewhere.
+   */
+  searchTurns?: (query: string, limit: number) => unknown[];
+  /**
    * Importing a served team FROM THE PHONE — the desktop's own operations,
    * reached over this API. Absent = the six /api/serve routes answer 503
    * rather than pretending; the phone bridge then reports the refusal.
@@ -585,6 +635,13 @@ export interface MobileApiDeps {
   bridgedDeviceName?: string | null;
   ops: MobileOps;
   presets: readonly { name: string; command: string }[];
+  /**
+   * Every preset a new agent can be made of, as it stands at each request: the harness presets
+   * and the saved templates after them (a template is a terminal preset: placing it imports its
+   * crew). The window's channel listed both and this route the harness presets alone, so a saved
+   * template could be picked on the desktop and nowhere else. Absent, `presets`.
+   */
+  presetList?: () => readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
   saveAttachment: (name: string, data: Buffer) => string;
   /**
@@ -828,6 +885,16 @@ export async function handleMobileApi(
   /** The canvas this request answers for. */
   const scopedState = (): WorkspaceState =>
     scope === null ? store.focusedState : store.workspaceState(scope);
+  /**
+   * THE OWNER'S WINDOW IS THE MACHINE'S FOCUS (ruling 11-04: switching is focus only). Another
+   * device takes a seat and moves nothing here: a workspace it makes, forks or chooses is its
+   * own place, and the desktop never hears. The window at this machine (owner-door.ts) asks the
+   * same routes and moves the machine, as its channels did: no seat is handed to it.
+   */
+  const ownerWindow = fromOwnerDoor(request);
+  /** Made without moving the desktop: every device's, never the window's own. Asked at the route, not before the gate. */
+  const stays = (): boolean => store.isMultiInstance && !ownerWindow;
+  const placed = (meta: WorkspaceMeta): WorkspaceMeta & { seat?: string } => (ownerWindow ? meta : seatOn(store, meta));
 
   // C1 gate: every state-changing route requires the pairing token. This
   // choke point runs BEFORE any route match (and before the mobile server's
@@ -1200,7 +1267,7 @@ export async function handleMobileApi(
     return true;
   }
   if (method === "GET" && p === "/api/presets") {
-    respondJson(response, 200, presets);
+    respondJson(response, 200, deps.presetList?.() ?? presets);
     return true;
   }
   if (method === "GET" && p === "/api/activity") {
@@ -1232,6 +1299,7 @@ export async function handleMobileApi(
       cleared: hasPairing,
       who: () => ops?.useSources?.whoIs(presentedToken(request, url)) ?? null,
       sealed: () => sealedTransport(request),
+      here: fromOwnerDoor(request),
       board: async (wide?: boolean) => {
         const board = deps.board as BoardSources;
         await probeWarmed(board);
@@ -1348,7 +1416,9 @@ export async function handleMobileApi(
     return true;
   }
   const secretMatch = p.match(/^\/api\/secrets(?:\/([^/]+))?$/);
-  if (secretMatch && deps.secrets) {
+  // One store behind every door; what differs is who a seal or a delete is told as made by.
+  const secrets = ownerWindow && deps.secretsHere ? deps.secretsHere : deps.secrets;
+  if (secretMatch && secrets) {
     // No pairing token configured means no owner to answer to: refused, not open.
     if (!deps.pairingToken) {
       respondJson(response, 403, { error: "secrets need a paired companion" });
@@ -1366,11 +1436,11 @@ export async function handleMobileApi(
       return true;
     }
     if (method === "GET" && name === null) {
-      respondJson(response, 200, deps.secrets.list());
+      respondJson(response, 200, secrets.list());
       return true;
     }
     if (name !== null && !isSecretName(name)) {
-      respondJson(response, 400, { error: "not a secret name" });
+      respondJson(response, 400, { error: SECRET_NAME_RULE });
       return true;
     }
     if (method === "PUT" && name !== null) {
@@ -1383,14 +1453,14 @@ export async function handleMobileApi(
       }
       const body = await readJson<{ value?: unknown; served?: unknown }>(request);
       if (typeof body.value !== "string" || body.value.length === 0) {
-        respondJson(response, 400, { error: "value is required" });
+        respondJson(response, 400, { error: SECRET_NEEDS_VALUE });
         return true;
       }
-      respondJson(response, 200, deps.secrets.put(name, body.value, { served: body.served === true }));
+      respondJson(response, 200, secrets.put(name, body.value, { served: body.served === true }));
       return true;
     }
     if (method === "DELETE" && name !== null) {
-      respondJson(response, 200, { removed: deps.secrets.remove(name) });
+      respondJson(response, 200, { removed: secrets.remove(name) });
       return true;
     }
   }
@@ -1482,16 +1552,36 @@ export async function handleMobileApi(
     respondJson(response, 200, await deps.terminalSession());
     return true;
   }
+  if (method === "POST" && p === "/api/terminal-session/restart") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (!deps.terminalRestart) {
+      respondJson(response, 503, { error: "terminal session not wired" });
+      return true;
+    }
+    respondJson(response, 200, await deps.terminalRestart());
+    return true;
+  }
+  // The board's search in agents' turns (turn-search.ts): the owner's devices read what agents said.
+  if (method === "GET" && p === "/api/turns/search") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (!deps.searchTurns) {
+      respondJson(response, 503, { error: "turn search not wired" });
+      return true;
+    }
+    const asked = Number(url.searchParams.get("limit"));
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 200) : 50;
+    respondJson(response, 200, { turns: deps.searchTurns(url.searchParams.get("q") ?? "", limit) });
+    return true;
+  }
   if (method === "POST" && p === "/api/workspaces") {
     const body = await readJson<{ name?: string; dir?: string; team?: string }>(
       request,
     );
     // Refused in the check's own sentence (workspace-door.ts); the phone shows it.
     await respondRefusable(response, async () =>
-      seatOn(
-        store,
+      placed(
         await ops.createWorkspace(body.name ?? "workspace", body.dir ?? "", body.team, {
-          stay: store.isMultiInstance,
+          stay: stays(),
         }),
       ),
     );
@@ -1509,10 +1599,13 @@ export async function handleMobileApi(
   if (method === "POST" && p === "/api/workspaces/switch") {
     const body = await readJson<{ id?: string }>(request);
     const id = body.id ?? "";
-    // One workspace held at a time (the flag off): focus is all there is.
-    if (!store.isMultiInstance) {
-      ops.switchWorkspace(id);
-      respondJson(response, 200, ops.listWorkspaces());
+    // One workspace held at a time (the flag off): focus is all there is. And the window at
+    // this machine moves the machine's focus whatever the flag: it is the screen the others follow.
+    if (!store.isMultiInstance || ownerWindow) {
+      await respondRefusable(response, () => {
+        ops.switchWorkspace(id);
+        return ops.listWorkspaces();
+      });
       return true;
     }
     const list = ops.listWorkspaces();
@@ -1667,7 +1760,7 @@ export async function handleMobileApi(
   }
 
   if (method === "POST" && p === "/api/nodes") {
-    const node = await readJson<CanvasNode>(request);
+    const node = await readJson<CanvasNode>(request, CANVAS_WRITE_MAX);
     respondJson(response, 200, ops.addNode(node));
     return true;
   }
@@ -1683,7 +1776,7 @@ export async function handleMobileApi(
   }
   const nodeMatch = p.match(/^\/api\/nodes\/([^/]+)$/);
   if (nodeMatch && method === "POST") {
-    const patch = await readJson<Partial<CanvasNode>>(request);
+    const patch = await readJson<Partial<CanvasNode>>(request, CANVAS_WRITE_MAX);
     respondJson(response, 200, ops.updateNode(nodeMatch[1], patch));
     return true;
   }
@@ -1733,7 +1826,7 @@ export async function handleMobileApi(
       prompt?: string;
       autoName?: boolean;
       tune?: unknown;
-    }>(request);
+    }>(request, CANVAS_WRITE_MAX);
     try {
       respondJson(response, 200, ops.createTerminal(opts));
     } catch (error) {
@@ -1749,7 +1842,7 @@ export async function handleMobileApi(
     const body = await readJson<{ spec?: TeamForkSpec }>(request);
     try {
       if (!body.spec) throw new Error("Missing spec");
-      respondJson(response, 200, seatOn(store, await ops.teamFork(body.spec, { stay: store.isMultiInstance })));
+      respondJson(response, 200, placed(await ops.teamFork(body.spec, { stay: stays() })));
     } catch (error) {
       respondJson(response, 400, {
         error: error instanceof Error ? error.message : String(error),
@@ -1769,6 +1862,24 @@ export async function handleMobileApi(
         error: error instanceof Error ? error.message : String(error),
       });
     }
+    return true;
+  }
+  // A saved template imported as a session (the window's template:import): one workspace, one
+  // orch terminal. The same act for every door.
+  if (method === "POST" && p === "/api/templates/import") {
+    if (!ops.templateImport) {
+      respondJson(response, 501, { error: "This machine imports no template here" });
+      return true;
+    }
+    const body = await readJson<{ team?: unknown; position?: unknown }>(request);
+    const importing = ops.templateImport;
+    await respondRefusable(response, () => importing(typeof body.team === "string" ? body.team : "", servePosition(body.position)));
+    return true;
+  }
+  // The teams this machine serves and who is on them: the owner's, on every door of the owner's.
+  if (method === "GET" && (p === "/api/serving" || p === "/api/serving/sessions")) {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    respondJson(response, 200, (p === "/api/serving" ? ops.servingList?.() : ops.servingSessions?.()) ?? []);
     return true;
   }
   // SELECT-mode clipboard (copy/cut → paste), phone parity with the bar.
@@ -1981,10 +2092,12 @@ export async function handleMobileApi(
       ? /^[A-Za-z0-9-]{1,64}$/.test(q.get("uuid") ?? "") && /^\d{1,4}$/.test(q.get("i") ?? "") && q.get("file")
         ? { terminalId: decodeURIComponent(imageMatch[1]), file: q.get("file") as string, uuid: q.get("uuid") as string, i: Number(q.get("i")) }
         : null
-      : q.get("path")?.startsWith("/")
+      : isAbsolute(q.get("path") ?? "")
         ? { path: q.get("path") as string }
         : null;
-    const image = ref && deps.promptImage ? await deps.promptImage.read(ref, { trusted: false }) : null;
+    // The owner's own window is the owner at the owner's machine: any image file a prompt
+    // names, as its channel read (prompt-image.ts). Every other device stays inside the attach store.
+    const image = ref && deps.promptImage ? await deps.promptImage.read(ref, { trusted: ownerWindow }) : null;
     if (!image) {
       respondJson(response, 404, { error: "No such picture" });
       return true;
@@ -2270,7 +2383,7 @@ export async function handleMobileApi(
     }
     let cardId: string;
     try { cardId = decodeURIComponent(handbackMatch[1]); } catch { respondJson(response, 400, { error: "bad card" }); return true; }
-    respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, fromAnotherDevice(request) ? "phone" : "console") });
+    respondJson(response, 200, { ok: deps.handoffs.finish(cardId, outcome, askedFrom(request)) });
     return true;
   }
   // AN ARTIFACT'S FEEDBACK, BY ITS CARD (artifact-desk.ts): the owner's devices read and write
@@ -2282,7 +2395,7 @@ export async function handleMobileApi(
     const desk = deps.artifactDesk;
     let id: string;
     try { id = decodeURIComponent((deskCard ?? deskThread)![1]); } catch { respondJson(response, 400, { error: "bad id" }); return true; }
-    const by = fromAnotherDevice(request) ? "phone" : "console";
+    const by = askedFrom(request);
     try {
       if (deskCard && method === "GET" && !deskCard[2]) {
         const detail = desk.detail(id);

@@ -195,8 +195,9 @@ func TestRealCookrewdSkin(t *testing.T) {
 	if skin, _ := owner.Skin(ctx); skin != "riso" {
 		t.Fatalf("the desktop after the phone's pick: %q", skin)
 	}
-	if _, err := phone.PickSkin(ctx, "中文"); err == nil {
-		t.Fatal("the phone's non-skin was held")
+	// Refused for the phone as for the desktop: held "", and nothing thrown.
+	if held, err := phone.PickSkin(ctx, "中文"); held != "" || err != nil {
+		t.Fatalf("the phone's non-skin was held, or thrown: %q %v", held, err)
 	}
 	if skin, _ := phone.Skin(ctx); skin != "riso" {
 		t.Fatalf("after the phone's refusal: %q", skin)

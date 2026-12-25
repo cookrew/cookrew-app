@@ -28,13 +28,6 @@ type Stopping interface {
 	StopTurn(ctx context.Context, terminalID string) (StopAnswer, error)
 }
 
-func (o *Owner) StopTurn(ctx context.Context, terminalID string) (StopAnswer, error) {
-	if o.Link == nil {
-		return "", errors.New("Cookrew is not connected")
-	}
-	return ownerResult[StopAnswer](ctx, o, "turn:stop", terminalID)
-}
-
 // StopTurn on a machine read over the network. A room member's goes through the room's door
 // (RoomStop); the owner's own phone or another machine of the account uses the route a watch has.
 func (r *Remote) StopTurn(ctx context.Context, terminalID string) (StopAnswer, error) {

@@ -63,6 +63,8 @@ export interface MagpieRemoteDeps {
   callerIsMagpie(clientPort: number): Promise<boolean>
   /** The forwarder's port; tests pass 0. */
   readonly forwardPort?: number
+  /** Tests shorten it; defaults to PORT_RETRY_MS. */
+  readonly portRetryMs?: number
   env(): DiscoveryEnv
   log(line: string): void
   /** The share-keys audit (route/share-audit.ts), for what a blocked desktop's keys came to; log() when absent. */
@@ -105,6 +107,8 @@ const ASK_KEY_MS = 300_000
 const SMALL_TALK_MS = 60_000
 /** How often a key still waiting for its acknowledgement is said again. */
 const RESUME_MS = 5 * 60_000
+/** How often a port another program holds is tried again. */
+const PORT_RETRY_MS = 3_000
 /** How long the gate's answer is kept for forwarded requests: Seatbelt's check scans every process (lsof). */
 const GATE_OPEN_MS = 30_000
 /** A shut answer is asked again sooner: the owner restarting a served session should not wait long. */
@@ -216,15 +220,37 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
    * Magpie's providers would then send prompts to. While the gate is shut every request is refused
    * (open() above), so holding the port lets nothing through.
    */
+  let portTaken = false
   const ensureForwarder = async (): Promise<boolean> => {
     if (forwarder.port() !== null) return true
     try {
       await forwarder.listen(forwardPort)
+      portTaken = false
       return true
     } catch (error) {
-      deps.log(`magpie remote: the forwarder could not take 127.0.0.1:${forwardPort}: ${error instanceof Error ? error.message : 'unknown'}`)
+      if (!portTaken) deps.log(`magpie remote: the forwarder could not take 127.0.0.1:${forwardPort}: ${error instanceof Error ? error.message : 'unknown'}`)
+      portTaken = true
       return false
     }
+  }
+  /**
+   * Another Cookrew (the one this replaces, on its way out) may hold the port at the start: tried
+   * until it lets go, as the phone's port is (mobile-server.ts · listenWithRetry). Tried once, no
+   * other computer's Magpie could be reached until the next launch (2026-12-26).
+   */
+  let holdTimer: ReturnType<typeof setInterval> | null = null
+  const letGoOfHoldTimer = (): void => {
+    if (holdTimer !== null) clearInterval(holdTimer)
+    holdTimer = null
+  }
+  const keepTrying = (): void => {
+    if (holdTimer !== null) return
+    holdTimer = setInterval(() => {
+      void ensureForwarder().then((held) => {
+        if (held) letGoOfHoldTimer()
+      })
+    }, deps.portRetryMs ?? PORT_RETRY_MS)
+    holdTimer.unref?.()
   }
 
   /**
@@ -348,7 +374,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     // One port, always the same: Magpie's providers name it, so taking another would send them elsewhere.
     start: async () => {
       stopped = false
-      await ensureForwarder()
+      if (!(await ensureForwarder())) keepTrying()
       await resume()
       if (!stopped) auto.start()
       if (!stopped && deps.magpieBin() !== null) void tidyAll().catch(unfinished)
@@ -362,6 +388,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     },
     stop: () => {
       stopped = true
+      letGoOfHoldTimer()
       auto.stop()
       if (resumeTimer !== null) clearInterval(resumeTimer)
       resumeTimer = null

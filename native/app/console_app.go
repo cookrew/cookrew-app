@@ -111,8 +111,7 @@ type ConsoleApp struct {
 // NewConsoleApp wraps the console's parts.
 func NewConsoleApp(c *console.Console) *ConsoleApp {
 	a := &ConsoleApp{C: c, gauges: map[string]*Gauges{}, Fullscreen: consolePageFullscreen()}
-	a.devices.OpenMachine = func(id string) { c.Runtime.Open(id, "", "", "") }
-	a.devices.OnConsole = true
+	a.host().Wire(&a.devices, Door{Kind: DoorDevices})
 	// ⋯ · Skin on the Devices level is this browser's (no machine here keeps the account's): worn and kept.
 	a.devices.OnSkin = func(id string) {
 		a.Skin = id
@@ -123,6 +122,34 @@ func NewConsoleApp(c *console.Console) *ConsoleApp {
 	return a
 }
 
+// host is this console (a browser's page, the phone app) as every machine it shows has it
+// (session.go): its picker, its ear, its web views, what it keeps, its account and the ways
+// to the account's other machines. Made when a store is stood, so what the shell handed in
+// since (Native, PickToSend, PhoneEar) is in it.
+func (a *ConsoleApp) host() *Host {
+	h := &Host{
+		SchemeAuto: true,
+		Native:     a.Native,
+		PickToSend: a.PickToSend,
+		Ear:        a.PhoneEar,
+		Fullscreen: a.Fullscreen,
+	}
+	if a.C == nil {
+		return h // a test's app, with no console behind it
+	}
+	h.Kept, h.RunKept = a.C.Kept, a.runKept()
+	h.OpenMachine = func(id string) { a.C.Runtime.Open(id, "", "", "") }
+	h.OpenMachineAt = func(id, workspace string) { a.C.Runtime.Open(id, workspace, "", "") }
+	h.MoreMachines = a.phoneMoreMachines
+	// A room shared with this account opens as its member's view, over the machine (console_room.go).
+	h.OpenRoom = a.openSharedRoom
+	h.Account = a.phoneAccount()
+	// ＋ Room orders cloud sandboxes for this account; its Share sheet and rooms are the owner's
+	// own sandboxes', over the console's own lines (phone_rooms.go).
+	h.Clouds, h.Rooms = a.C.Sandboxes(), a.phoneRooms()
+	return h
+}
+
 // Run boots the console and follows it until ctx ends. Call it on the UI thread.
 func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	a.ctx, a.update = ctx, update
@@ -131,10 +158,10 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 		go a.C.Session.Boot(ctx)
 		return
 	}
-	// The Devices level's own store: its sandbox panel reads and acts through the console's session.
+	// The Devices level's own store: its sandbox panel reads and acts through the console's
+	// session, and a failed sandbox's Dismiss lasts (sandbox_dismiss.go).
 	a.devices.ctx, a.devices.update = ctx, update
-	a.devices.Clouds = a.C.Sandboxes()
-	a.devices.Kept = a.C.Kept // a failed sandbox's Dismiss lasts (sandbox_dismiss.go)
+	a.host().Wire(&a.devices, Door{Kind: DoorDevices})
 	repaint := func() { update(func() { a.sync() }) }
 	a.C.Session.Subscribe(repaint)
 	a.C.Gate.Subscribe(repaint)
@@ -350,7 +377,15 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := a.machineStore(id)
+	door := a.machineDoor(id)
+	// Entered at an agent or an artifact (a notification pressed, a face pressed twice): the
+	// list's read can be older than what the address names, and a crew that lacks it closes its
+	// full view before the machine's own feed lands. Only a plain entry stands on the list's read.
+	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && (route.Agent != "" || route.Item != "") {
+		door.FirstFleet = nil
+	}
+	st := a.host().Stand(door)
+	_ = a.C.Kept.Set(phoneLastMachineKey, id)
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
 	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
@@ -383,27 +418,22 @@ func (a *ConsoleApp) enter(id string) {
 // screen for an artifact's; the phone app has its web view and is the whole screen already.
 // Neither has a prefs file. The tests of what a person sees draw this store for those two ways
 // in (artifact_sources_test.go).
-func (a *ConsoleApp) machineStore(id string) *Store {
-	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
-	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
-	st.PathRelayed, st.PathMachines = true, true
-	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
-	st.Clouds = a.C.Sandboxes()
-	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
-	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
-	st.RunKept = a.runKept()
-	st.KeepPanesIn(a.C.Kept, id) // its artifact panes as the person left them (pane_kept.go)
-	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
-	st.Rooms = a.phoneRooms()
-	// A room shared with this account opens as its member's view, over this machine (console_room.go).
-	st.OpenRoom = a.openSharedRoom
-	a.wirePhone(st, id)
+func (a *ConsoleApp) machineStore(id string) *Store { return a.host().Stand(a.machineDoor(id)) }
+
+// machineDoor is the way into a machine of the account from this console. Its path badge
+// names it as the Devices list does (a machine here is reached through the relay, path-link.ts ·
+// relayed), and it stands on the fleet that list already read of it: its crew is drawn at
+// once, as a machine entered on the desktop's is, and not after its own feed crossed the relay.
+func (a *ConsoleApp) machineDoor(id string) Door {
+	d := Door{Kind: DoorMachine, MachineID: id}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	for _, m := range a.C.Devices.Get().Machines {
 		if row := a.machineOf(m); row.ID == id {
-			st.PathDesktop = row.Name
+			d.Name, d.FirstFleet = row.Name, row.Snapshot
 		}
 	}
-	return st
+	return d
 }
 
 // phoneRooms is the owner's room calls on the phone: the registry with this session, each

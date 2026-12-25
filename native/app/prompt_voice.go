@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -28,6 +29,9 @@ type promptEar struct {
 	heard        string
 	aim          string // the draft the words go to
 	aimSet       bool
+	// lent is the hearing a machine drawn inside this window has open with this window's ear
+	// (lentEar): what the ear says is that machine's, until a final or an error.
+	lent func(json.RawMessage)
 }
 
 // heardActivity reads a reply aloud as the box's agent finishes one (shouldSpeak).
@@ -164,6 +168,82 @@ func (p phoneEar) ListenStart(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
+// lentEar is a window's own ear (its machine's: the microphone of the desk the person sits
+// at) as a machine drawn inside that window hears with it. The words are said here and land in
+// that machine's draft, as a phone's own recognizer's do (PhoneEar): before, the same prompt
+// box had no mic once the window showed another machine. One ear, one box at a time.
+type lentEar struct{ win *Store }
+
+var errEarInUse = errors.New("the microphone is already listening")
+
+// onUI runs fn on the window's own goroutine and waits for it, or at once where there is none (a test's store).
+func (l lentEar) onUI(fn func()) {
+	if l.win.update == nil {
+		fn()
+		return
+	}
+	done := make(chan struct{})
+	l.win.update(func() { fn(); close(done) })
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+	}
+}
+
+func (l lentEar) Available(ctx context.Context) (bool, error) {
+	ear, ok := l.win.ear()
+	if !ok {
+		return false, nil
+	}
+	return ear.ListenAvailable(ctx)
+}
+
+func (l lentEar) Start(ctx context.Context, heard func(json.RawMessage)) error {
+	ear, ok := l.win.ear()
+	if !ok {
+		return errors.New("this window has no microphone")
+	}
+	taken := false
+	l.onUI(func() {
+		e := &l.win.pr.ear
+		if taken = l.win.listening() || e.lent != nil; !taken {
+			e.lent = heard
+		}
+	})
+	if taken {
+		return errEarInUse
+	}
+	started, err := ear.ListenStart(ctx)
+	if err == nil && started {
+		return nil
+	}
+	l.onUI(func() { l.win.pr.ear.lent = nil })
+	if err == nil {
+		err = errors.New("no ear answered")
+	}
+	return err
+}
+
+func (l lentEar) Stop(ctx context.Context) error {
+	ear, ok := l.win.ear()
+	if !ok {
+		return nil
+	}
+	return ear.ListenStop(ctx)
+}
+
+// earTakeBack ends a hearing the machine inside this window had open: that machine is let go
+// of, and the ear is not left listening for a box nobody sees.
+func (s *Store) earTakeBack() {
+	if s.pr.ear.lent == nil {
+		return
+	}
+	s.pr.ear.lent = nil
+	if ear, ok := s.ear(); ok && s.ctx != nil {
+		go ear.ListenStop(s.ctx)
+	}
+}
+
 // ear is the box's ear: the phone's own where it has one, else the source's (the Mac's).
 func (s *Store) ear() (source.Ear, bool) {
 	if s.PhoneEar != nil {
@@ -222,13 +302,21 @@ func (s *Store) toggleEar(to string) {
 
 // onListen is the Mac's ear speaking (listen:event).
 func (s *Store) onListen(raw json.RawMessage) {
-	if !s.listening() {
-		return
-	}
 	var ev struct {
 		Kind, Text, Message string
 	}
 	if json.Unmarshal(raw, &ev) != nil {
+		return
+	}
+	if lent := s.pr.ear.lent; lent != nil {
+		// The ear is lent to the machine drawn inside this window: the words are that machine's.
+		if ev.Kind == "final" || ev.Kind == "error" {
+			s.pr.ear.lent = nil
+		}
+		lent(raw)
+		return
+	}
+	if !s.listening() {
 		return
 	}
 	switch ev.Kind {

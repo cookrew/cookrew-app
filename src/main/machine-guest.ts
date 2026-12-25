@@ -350,7 +350,12 @@ const GUEST_ASK_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELET
  * `addressed` says whose door the url must be on: a machine's by default, a
  * room's for the room's door (room/room-guest-door.ts).
  */
-export function parseGuestFetchAsk(value: unknown, addressed: (url: string) => boolean = (url) => guestMachineOf(url) !== null): GuestFetchAsk | null {
+export function parseGuestFetchAsk(
+  value: unknown,
+  addressed: (url: string) => boolean = (url) => guestMachineOf(url) !== null,
+  /** The most a request's body may be: the relay's for a guest and a room, the owner link's line for this machine's own door. */
+  bodyMax: number = GUEST_ASK_BODY_MAX
+): GuestFetchAsk | null {
   if (value === null || typeof value !== 'object') return null
   const ask = value as Record<string, unknown>
   const { url, method, headers, body } = ask
@@ -363,7 +368,7 @@ export function parseGuestFetchAsk(value: unknown, addressed: (url: string) => b
     kept[key] = v
   }
   if (body !== undefined && body !== null && !(body instanceof Uint8Array)) return null
-  if (body instanceof Uint8Array && body.byteLength > GUEST_ASK_BODY_MAX) return null
+  if (body instanceof Uint8Array && body.byteLength > bodyMax) return null
   return { url, method: method.toUpperCase(), headers: kept, body: body instanceof Uint8Array && body.byteLength > 0 ? body : null }
 }
 

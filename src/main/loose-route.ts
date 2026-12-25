@@ -12,8 +12,14 @@
 import type http from 'node:http'
 import type { LooseDoor } from './loose-words'
 import { readJson, respondJson } from './mobile-http'
+import { RELAY_BODY_MAX } from '../shared/attachment-limit'
 
-const BODY_MAX = 64 * 1024
+/**
+ * What one of these requests may carry: what every door carries (the relay's own cap). It was
+ * 64 KB while the owner's window sent the same words by a channel that took any length, so a
+ * long prompt went from the desktop and was refused, as "Body too large", from a phone.
+ */
+const BODY_MAX = RELAY_BODY_MAX
 
 export async function handleLooseRoute(
   request: http.IncomingMessage,

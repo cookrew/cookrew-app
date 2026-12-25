@@ -158,20 +158,6 @@ func (a *ConsoleApp) phoneMoreMachines() []Machine {
 	return out
 }
 
-// wirePhone hands a machine's store what the phone app's Devices screen held.
-func (a *ConsoleApp) wirePhone(st *Store, id string) {
-	// The account is the bar's avatar on every console, wide or phone: one button for the
-	// account and ⋯ (owner 2026-12-19: keep the avatar, as on the phone).
-	st.ConsoleAccount = a.phoneAccount()
-	// Full screen, which the Devices level's ⋯ held, is the machine's menu's now; an artifact's
-	// full screen takes the page there too (art_full.go · pageWindowFull).
-	st.PageFullscreen = a.Fullscreen
-	st.WinFull = pageWindowFull(a.Fullscreen)
-	_ = a.C.Kept.Set(phoneLastMachineKey, id)
-	st.MoreMachines = a.phoneMoreMachines
-	st.OpenMachineAt = func(other, workspace string) { a.C.Runtime.Open(other, workspace, "", "") }
-}
-
 // consoleAvatar is the phone app's bar: the account's avatar where ⋯ was, and its press
 // opens the one menu (the account's rows over ⋯'s).
 func (s *Store) consoleAvatar(c *ui.Context, k Ink, right, top float32) {

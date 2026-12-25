@@ -2,7 +2,6 @@ package source
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 )
 
@@ -17,29 +16,10 @@ type WorkspaceWall interface {
 	SetWorkspaceIcon(context.Context, string, string) error
 }
 
-func (o *Owner) WorkspaceShots(ctx context.Context) (map[string]WorkspaceShot, error) {
-	var shots map[string]WorkspaceShot
-	data, err := o.invoke(ctx, "workspace:shots")
-	if err == nil {
-		err = json.Unmarshal(data, &shots)
-	}
-	return shots, err
-}
-
 func (r *Remote) WorkspaceShots(ctx context.Context) (map[string]WorkspaceShot, error) {
 	var shots map[string]WorkspaceShot
 	err := r.API.Get(ctx, "/api/workspaces/shots", &shots)
 	return shots, err
-}
-
-func (o *Owner) RenameWorkspace(ctx context.Context, id, name string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:rename", id, name)
-	return err
-}
-
-func (o *Owner) SetWorkspaceIcon(ctx context.Context, id, icon string) error {
-	_, err := o.Link.Invoke(ctx, "workspace:icon", id, icon)
-	return err
 }
 
 func (r *Remote) RenameWorkspace(ctx context.Context, id, name string) error {
