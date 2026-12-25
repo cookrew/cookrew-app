@@ -33,8 +33,7 @@ export const RELAY_LIMIT: AttachLimit = { bytes: RELAY_BODY_MAX, via: 'relay' }
  * attachment at its own cap on that path too (main/seal2-serve-http.ts). What
  * the phone sends there is still every byte through cookrew.dev, a round trip
  * per megabyte: 25 MB, the size WeChat sends a video at without asking, keeps
- * a minute of 720p and a fair wait. Compressing (prompt/attach-plan.ts) fits
- * a video to it.
+ * a minute of 720p and a fair wait. Nothing compresses a video to fit it.
  */
 export const SEALED_RELAY_BODY_MAX = 25 * 1024 * 1024
 export const SEALED_RELAY_LIMIT: AttachLimit = { bytes: SEALED_RELAY_BODY_MAX, via: 'relay' }
