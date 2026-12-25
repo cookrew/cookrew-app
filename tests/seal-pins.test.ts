@@ -62,9 +62,37 @@ describe('seal pins', () => {
     expect(pins.pinned()).toEqual([A])
   })
 
-  it('first contact waits for the owner\'s words; same pins, not the same blocks both ways, later waits for the next launch', () => {
+  it('a computer of the account is met with nothing to answer: it is let in, and no words wait', () => {
     const file = fileIn()
     const pins = createSealPinStore(file)
+    pins.contact(A)
+    expect(pins.waiting()).toEqual([])
+    expect(pins.allows(A)).toBe(true)
+    expect(createSealPinStore(file).waiting()).toEqual([])
+  })
+
+  it('the owner may compare words when they like, a pinned computer again too; each answer closes the question', () => {
+    const pins = createSealPinStore(fileIn())
+    pins.compare(A.toUpperCase())
+    expect(pins.waiting()).toEqual([A])
+    pins.pin(A)
+    expect(pins.waiting()).toEqual([])
+    pins.compare(A)
+    expect(pins.waiting()).toEqual([A])
+    pins.later(A)
+    expect(pins.waiting()).toEqual([])
+    expect(pins.pinned()).toEqual([A])
+    pins.compare(A)
+    pins.block(A)
+    expect(pins.waiting()).toEqual([])
+    expect(pins.allows(A)).toBe(false)
+    expect(() => pins.compare('../../etc')).toThrow()
+  })
+
+  it('under pinned, first contact waits for the owner\'s words; same pins, not the same blocks both ways, later waits for the next launch', () => {
+    const file = fileIn()
+    const pins = createSealPinStore(file)
+    pins.setPolicy('pinned')
     expect(pins.contact(A)).toBe(true)
     expect(pins.contact(A)).toBe(false)
     expect(pins.waiting()).toEqual([A])
@@ -79,6 +107,7 @@ describe('seal pins', () => {
     expect(pins.allows(B)).toBe(false)
     expect(pins.waiting()).toEqual([])
     // The account policy still lets in a desktop never compared; a blocked one never.
+    pins.setPolicy('account')
     expect(pins.allows('0f0e0d0c-0b0a-4908-8706-050403020100')).toBe(true)
     pins.pin(B)
     expect(pins.allows(B)).toBe(true)

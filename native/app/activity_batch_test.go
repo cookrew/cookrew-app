@@ -46,7 +46,7 @@ func TestActivityIsFoldedInBatches(t *testing.T) {
 	hear("", 42)                                      // no terminal: dropped
 	s.hearActivity(ctx, update, json.RawMessage(`{`)) // unreadable: dropped
 	if now := take(); len(now) != 0 {
-		t.Fatalf("a burst inside %v asked for %d updates at once, want none", activityEvery, len(now))
+		t.Fatalf("a burst inside %v asked for %d updates at once, want none", streamEvery, len(now))
 	}
 	var later []func()
 	for wait := time.Now().Add(5 * time.Second); len(later) == 0 && time.Now().Before(wait); time.Sleep(10 * time.Millisecond) {

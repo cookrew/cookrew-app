@@ -304,7 +304,7 @@ import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
-import { carryFile } from './board-carry'
+import { carryFile, endedAway } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
 import { APP_ID as APP_TABLE_ID, createAppTables, roomGuests, type AppTables } from './app-table-remote'
@@ -348,7 +348,7 @@ import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } fro
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
-import { StuckSends } from './stuck-send'
+import { StuckSends, leftWords } from './stuck-send'
 import { boxTaken, dropOldMark } from './box-free'
 import { createQueueStore } from './dispatch-queue-store'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -1791,7 +1791,16 @@ const machineTrust = createMachineTrust({
     return account?.session ? `${account.username}|${account.deviceId}|${account.session.exp}` : null
   }
 })
-machineTrustLearn = () => machineTrust.learn()
+/** The sign-in whose first key round was started: once each, not at every change of the account. */
+let pairedAtSignIn: string | null = null
+/** A sign-in that proved this machine takes its keys for the others at once, not at the next ten minutes' round. */
+machineTrustLearn = async () => {
+  const who = machineTrust.who()
+  const standing = await machineTrust.learn()
+  if (standing !== 'trusted' || who === null || who === pairedAtSignIn || who !== machineTrust.who()) return
+  pairedAtSignIn = who
+  await collectMachineKeys().catch(() => undefined)
+}
 
 let collectingMachineKeys: Promise<void> | null = null
 
@@ -2409,14 +2418,14 @@ const sealTerminus = createSealTerminus({
   currentCodeId: async () => connectCodes.currentId(),
   device: sealDevice.device,
   // A phone or console on v2 sends everything sealed from now on; its plain requests on the relay line are refused.
-  // Desktops use sealPeers for machine calls. First contact still offers the words for comparison.
+  // Desktops use sealPeers for machine calls.
   onSealed: ({ peer, outer }) => {
     if (peer.mode === 'code' && outer.device !== undefined) sealMarks.mark(outer.device)
     if (peer.mode !== 'device') return
     // A watch the owner confirmed by its words speaks sealed from now on: its plain relay requests are refused,
     // as a v2 phone's are (seal-marks.ts). Its words were its own; it is not a desktop met for the first time.
     if (sealWatchKeys.keyOf(peer.deviceId) !== null) return sealMarks.mark(peer.deviceId)
-    // Another desktop met for the first time: its words wait for the owner on both screens (seal-pins.ts).
+    // Another desktop met: under the "pinned" policy its words wait for the owner on both screens (seal-pins.ts).
     sealPins.contact(peer.deviceId)
   },
   deviceHttp: (deviceId, method, route, headers) => {
@@ -5958,7 +5967,7 @@ const dropOldDraftMark = async (id: string): Promise<boolean> => {
 }
 
 /** A person's unsent text in this agent's box (box-free.ts). */
-const personsTextIn = (id: string): Promise<boolean> =>
+const personsTextIn = (id: string): Promise<boolean | 'unread'> =>
   boxTaken(id, {
     composing: (at) => turns.ownerComposing(at),
     draft: (at) => turns.hasDraft(at),
@@ -5969,23 +5978,29 @@ const personsTextIn = (id: string): Promise<boolean> =>
 /** A person's words whose Enter the agent took for a line break (stuck-send.ts). */
 const stuckSends = new StuckSends({
   screen: paneScreen,
-  free: (id) =>
-    turns.phaseOf(id) !== 'waiting' &&
-    !turns.hasArmedDispatch(id) &&
-    !turns.ownerComposing(id) &&
-    defaultProducerLease().holderOf(id) === null,
+  free: (id) => {
+    const session = ptys.get(id)
+    const mayPress =
+      turns.phaseOf(id) !== 'waiting' &&
+      !turns.hasArmedDispatch(id) &&
+      !turns.ownerComposing(id) &&
+      defaultProducerLease().holderOf(id) === null
+    return session && mayPress ? { mirror: session.viewportText() } : null
+  },
   enter: async (id) => {
     const session = ptys.get(id)
     if (session) await ownerSubmit(session, '\r')
   },
   gone: (id) => turns.dropDraft(id),
   left: (id, sent) => {
-    turns.takeBackSent(id, sent)
+    const takenBack = turns.takeBackSent(id, sent)
     const hit = store.nodeAcrossWorkspaces(id)
-    if (!hit) return
-    store.withOpContext({ actor: 'agent' }, () =>
-      store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, 'Your last message is back in the box, unsent. Press Enter to send it again.')
-    )
+    if (hit) {
+      store.withOpContext({ actor: 'agent' }, () =>
+        store.recordEventIn(hit.workspaceId, 'terminal.words-unsent', id, hit.node.name, leftWords(takenBack))
+      )
+    }
+    return takenBack
   }
 })
 turns.on('typed', ({ terminalId }) => stuckSends.typed(terminalId))
@@ -6691,18 +6706,19 @@ const awayRead = new Set<string>()
 
 /** A turn the last run of this daemon left open at `since`: its reply when it has ended, null while that is not certain (board-turns.ts). */
 function turnEndedAway(agentId: string, since: number): { reply: string | null } | null {
-  const phase = turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId)
-  const status = agentStatus(sessionNameFor(agentId))
-  if (phase === 'thinking' || phase === 'waiting' || status === 'working' || status === 'blocked') return null
   if (!awayRead.has(agentId)) {
     awayRead.add(agentId)
     if (watchSessionTurns(agentId, { deferInitial: true })) sessionSync.release(agentId)
     return null
   }
-  const last = turns.history(agentId).at(-1)
-  if (last?.final === true && last.endedAt >= since) return { reply: last.reply || null }
-  // Its file does not say. herdr's word for an agent at rest does, and so does a pane that is gone.
-  return status !== null || !paneAlive(agentId) ? { reply: null } : null
+  const spec = traces.watchSpec(agentId)
+  return endedAway({
+    phase: turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId),
+    status: agentStatus(sessionNameFor(agentId)),
+    paneAlive: paneAlive(agentId),
+    keepsFile: spec !== null && settlesFromFile(spec.finality),
+    last: turns.history(agentId).at(-1)
+  }, since, Date.now())
 }
 
 /** The live Claude process holding this card's session; undefined for a card that is no Claude's. */
@@ -12604,6 +12620,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       screen: (id) => ptys.get(id)?.viewportText() ?? null,
       createTerminal,
       stop: stopTurn,
+      stopped: (id) => turns.history(id).at(-1)?.outcome === 'interrupted',
       workspaces: () => store.list().workspaces.map((w) => ({ id: w.id, name: w.name })),
       accountKind: () => (accounts.account() === null ? 'none' : accounts.isPasswordless() ? 'passwordless' : 'password'),
       invite: (current, here) => mintWatchInvite({ accounts, lock: ownerLock }, current, here)
@@ -12649,7 +12666,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       claims: watchPairing.claims
     }))
   )
-  // Another desktop of the account, met for the first time: the six words both screens show (seal-pins.ts).
+  // Another desktop of the account whose words the owner asked to compare: the six words both screens show (seal-pins.ts).
   ipcMain.handle(
     'seal:peers-waiting',
     ownerOnly(async () => {
@@ -12659,7 +12676,20 @@ function registerIpc(handlers: RestoreHandlers): void {
       return Promise.all(sealPins.waiting().map(async (deviceId) => ({ deviceId, mine, theirs: (await deviceWords(deviceId)).words })))
     })
   )
-  // Same pins, Later asks again next launch, Not the same refuses it on every lane and ends every way it is in.
+  // Account → Devices → Compare words. This computer itself, or anything that is no device id: false.
+  ipcMain.handle(
+    'seal:peer-compare',
+    ownerOnly((deviceId: unknown) => {
+      if (typeof deviceId !== 'string' || deviceId.toLowerCase() === accounts.account()?.deviceId.toLowerCase()) return false
+      try {
+        sealPins.compare(deviceId)
+        return true
+      } catch {
+        return false
+      }
+    })
+  )
+  // Same pins, Later closes the question, Not the same refuses it on every lane and ends every way it is in.
   ipcMain.handle(
     'seal:peer-answer',
     ownerOnly((deviceId: unknown, answer: unknown) =>

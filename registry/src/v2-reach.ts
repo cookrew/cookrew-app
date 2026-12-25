@@ -197,6 +197,28 @@ export function readReach(
 }
 
 /**
+ * WHY A CARD WAS REFUSED, for the operator's log and never for the caller (readReach
+ * answers all of them alike). An address is named by its first octet only.
+ */
+export function reachRefusal(input: { reach: unknown; sig: unknown }): string {
+  const raw = input.reach
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'no card'
+  const { lan, tailnet, relay, at } = raw as { lan?: unknown; tailnet?: unknown; relay?: unknown; at?: unknown }
+  if (!Array.isArray(lan)) return 'no address list'
+  if (lan.length > LAN_MAX) return `${lan.length} addresses`
+  const slots = [...lan.map((entry, i) => [`address ${i + 1} of ${lan.length}`, entry] as const), ...(tailnet ? [['the tailnet address', tailnet] as const] : [])]
+  for (const [slot, entry] of slots) {
+    if (readAddress(entry) !== null) continue
+    const url = (entry as { url?: unknown } | null)?.url
+    const first = typeof url === 'string' ? /^https:\/\/(\d{1,3})\.\d/.exec(url)?.[1] : undefined
+    return `${slot} ${reachHostKind(url) === null ? `is in no private network${first ? ` (${first}.x)` : ''}` : 'names no certificate'}`
+  }
+  if (typeof relay !== 'boolean') return 'no word on the relay'
+  if (typeof at !== 'string' || !ISO.test(at)) return 'no time'
+  return 'the signature'
+}
+
+/**
  * THE HELLO A DESKTOP ANSWERS WITH, VERSION 1. `cookrew-hello/1 <deviceId>
  * <nonce>`, signed by the device key — one line, so it can be typed into a
  * test and read in a log. The nonce is the phone's, which is what makes the

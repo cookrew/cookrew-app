@@ -13,15 +13,24 @@ const LOOKS_MS: readonly number[] = [2500, 5000, 10_000]
 /** Once said, how often it is asked whether they went after all (an agent that was only stalled). */
 const AFTER_MS = 30_000
 
+/** What the person is told of words that stay unsent: where they are. */
+export const leftWords = (takenBack: boolean): string =>
+  takenBack
+    ? 'Your last message is back in the box, unsent. Press Enter to send it again.'
+    : "Your last message is still in the agent's own input box, unsent. Open its terminal and press Enter there."
+
 export interface StuckSendDeps {
   /** The agent's screen as it stands now, read from the pane itself. */
   screen: (id: string) => Promise<string | null>
-  /** May Cookrew press a key here: no question open, no delivery holding or awaiting the box. */
-  free: (id: string) => boolean
+  /**
+   * May Cookrew press a key here, now: no question open, no delivery holding or awaiting the box.
+   * `mirror` is the screen as this process has it this very moment: the pane's read is some ms old.
+   */
+  free: (id: string) => { mirror: string } | null
   /** Enter, alone, on the owner's road. */
   enter: (id: string) => Promise<unknown>
-  /** The words are still there, and nothing more is done about it. */
-  left: (id: string, sent: SentWords) => void
+  /** The words are still there, and nothing more is done about it. True when they are the person's draft again. */
+  left: (id: string, sent: SentWords) => boolean
   /** Words said to be left have gone since, with nothing typed here. */
   gone: (id: string) => void
   after?: (ms: number, run: () => void) => () => void
@@ -74,7 +83,8 @@ export class StuckSends {
     if (said && (screen === null || sentWordsInBox(screen, sent))) return this.wait(id, sent, look, pressed)
     if (said) return this.deps.gone(id)
     if (screen === null || !sentWordsInBox(screen, sent)) return
-    const press = !pressed && enterBecameBreak(screen, sent) && this.deps.free(id)
+    const now = !pressed && enterBecameBreak(screen, sent) ? this.deps.free(id) : null
+    const press = now !== null && enterBecameBreak(now.mirror, sent)
     if (look + 1 < LOOKS_MS.length) {
       if (press) {
         // This Enter comes back as typing (typed), so the next look is set after it.
@@ -84,7 +94,7 @@ export class StuckSends {
       this.wait(id, sent, look + 1, pressed || press)
       return
     }
-    this.deps.left(id, sent)
-    this.wait(id, sent, look + 1, pressed)
+    // Only a draft given back has to be taken away again if the agent takes the words after all.
+    if (this.deps.left(id, sent)) this.wait(id, sent, look + 1, pressed)
   }
 }

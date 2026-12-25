@@ -21,7 +21,7 @@
 //
 // One watch at a time: a new claim replaces the old token.
 
-import { createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -66,6 +66,20 @@ const same = (a: string, b: string): boolean => {
  */
 export const watchProof = (token: string, nonce: string): string =>
   createHmac('sha256', token).update(`cookrew-watch-hello/1 ${nonce}`).digest('base64url')
+
+/**
+ * THE MAC'S ADDRESSES, FOR THE WATCH ALONE. A watch keeps an address it is told, over restarts and networks, so
+ * it takes one from nobody but the Mac that holds its token: the list is encrypted and authenticated (AES-256-GCM)
+ * under a key made of that token and the watch's own nonce. Nobody else can write one, change one or play an old
+ * one back, and whoever asks without the token learns nothing. iv, text and tag in one, as CryptoKit reads them;
+ * byte for byte with the watch (Session.swift · openAddresses).
+ */
+export function sealAddresses(token: string, nonce: string, bases: readonly unknown[], iv: Buffer = randomBytes(12)): string {
+  const key = createHmac('sha256', token).update(`cookrew-watch-addresses/1 ${nonce}`).digest()
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const text = Buffer.concat([cipher.update(JSON.stringify(bases), 'utf8'), cipher.final()])
+  return Buffer.concat([iv, text, cipher.getAuthTag()]).toString('base64url')
+}
 
 /** A code as a person types it, as a code is kept: one case, no separators. */
 const plainCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCase()
@@ -135,6 +149,11 @@ export class WatchPairing {
   /** The proof for this nonce, or null with no watch paired. */
   proof(nonce: string): string | null {
     return this.token === null ? null : watchProof(this.token, nonce)
+  }
+
+  /** Where this Mac is now, for the paired watch's eyes and this nonce; null with no watch paired. */
+  addresses(nonce: string, bases: readonly unknown[]): string | null {
+    return this.token === null ? null : sealAddresses(this.token, nonce, bases)
   }
 
   accepts(candidate: string | null | undefined): boolean {

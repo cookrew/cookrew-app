@@ -16,11 +16,14 @@ export function lineOf(prompt: string): string | null {
   return /(?:^|[^\w-])(L\d{1,5})(?![\w-])/.exec(prompt)?.[1] ?? null
 }
 
-type Ended = Pick<DispatchRecord, 'id' | 'state' | 'line' | 'reply' | 'error'>
+type Ended = Pick<DispatchRecord, 'id' | 'state' | 'line' | 'reply' | 'error' | 'turnIndex'>
+
+/** The agent's own file closed the turn as interrupted: somebody stopped it. Every other interruption is only our losing sight of it. */
+const stopped = (record: Ended): boolean => record.state === 'interrupted' && record.turnIndex !== undefined
 
 /** The same for the person, when its asker could not be told. */
 export function reportMissed(record: Ended, name: string, asker: string): string {
-  const how = record.state === 'done' ? 'has answered' : record.state === 'failed' ? 'failed its ask' : neverTyped(record) ? 'never got its ask' : 'ended, how is unknown'
+  const how = record.state === 'done' ? 'has answered' : record.state === 'failed' ? 'failed its ask' : neverTyped(record) ? 'never got its ask' : stopped(record) ? 'was stopped before it finished' : 'ended, how is unknown'
   return `${asker} could not be told that ${name}${record.line ? ` (${record.line})` : ''} ${how}`
 }
 
@@ -39,5 +42,6 @@ export function reportText(record: Ended, name: string): string {
   const why = record.error ? `: ${record.error}` : ''
   if (record.state === 'failed') return `You asked to be told: your ask to ${which} failed${why}. Look before you ask again: ${look}`
   if (neverTyped(record)) return `You asked to be told: your ask to ${which} was not typed${why}. Send it again if it is still wanted; nothing of it reached the agent.`
+  if (stopped(record)) return `You asked to be told: ${which} was stopped before it finished your ask, by a person's Stop or an Esc. What it did until then stands. Look before you ask again: ${look}`
   return `You asked to be told: how your ask to ${which} ended is unknown${why}. It may have been done all the same. Look before you ask again: ${look}`
 }

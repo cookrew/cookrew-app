@@ -122,11 +122,11 @@ final class WatchApp {
     liveSealer = sealer
     liveNodes = nodes
     let api = HTTPWatchAPI(
-      bases: urls, token: session.token, relay: pass, guarded: roams, sealer: sealer,
+      bases: urls, token: session.token, relay: pass, guarded: roams || session.proves, sealer: sealer,
       rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0) },
       latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } },
-      onAddresses: { named, answering in
-        vault.readdressed(key, named: named, answering: answering).filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
+      onAddresses: { named in
+        vault.readdressed(key, named: named).filter { relays || $0.kind != "relay" }.compactMap { URL(string: $0.url) }
       }
     )
     store = WatchStore(api: api, feel: feel)

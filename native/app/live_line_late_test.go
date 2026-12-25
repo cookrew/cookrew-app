@@ -167,3 +167,53 @@ func TestWordsTheAgentNeverTookComeBackToTheBox(t *testing.T) {
 		t.Fatalf("the edit was lost: %q", d)
 	}
 }
+
+// A message too long for the agent's line is written meanwhile (it is not typed as it is written): the
+// words left there go ahead of it in the box, and its send clears the line first (2026-12-25).
+func TestWordsTheAgentNeverTookGoAheadOfALongMessage(t *testing.T) {
+	w, writes, _, _ := lateWorld(t)
+	w.tt.Type("fix the login page")
+	w.tt.Frame()
+	w.tt.Key(0, ui.KeyEnter)
+	all := func() string { return strings.Join(writes(), "") }
+	w.pump("the Enter", func() bool { w.tt.Frame(); return strings.HasSuffix(all(), "\r") })
+	long := strings.Repeat("and then the sign-up ", 28)
+	*w.s.draftOf("rr-checker") = long
+	w.tt.Frame()
+	var a Activity
+	if err := json.Unmarshal([]byte(`{"terminalId":"rr-checker","phase":"replied","pendingInput":"fix the login page","unsent":true}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	w.s.putActivity(a)
+	w.tt.Frame()
+	if d := *w.s.draftOf("rr-checker"); d != "fix the login page\n"+long {
+		t.Fatalf("the draft is %.60q…", d)
+	}
+	sent := len(all())
+	w.tt.Key(0, ui.KeyEnter)
+	w.pump("the send", func() bool { w.tt.Frame(); return strings.HasSuffix(all()[sent:], "\r") })
+	got := all()[sent:]
+	if clear := strings.Repeat(lineBackspace, len("fix the login page")+lineSpareBackspaces); !strings.HasPrefix(got, clear+"fix the login page\nand then") {
+		t.Fatalf("the send began %.80q", got)
+	}
+}
+
+// A message for another agent keeps its name first; the words come back once it has gone.
+func TestWordsTheAgentNeverTookWaitForAMessageToAnother(t *testing.T) {
+	w, _, _, _ := lateWorld(t)
+	d := "@Reviewer look at this"
+	w.s.setLine("rr-checker", liveLine{sent: "fix the login page"})
+	pending := "fix the login page"
+	a := w.s.Activity["rr-checker"]
+	a.PendingInput, a.Unsent, a.Mirrorless = &pending, true, false
+	w.s.Activity["rr-checker"] = a
+	w.s.observeLine("rr-checker", &d)
+	if d != "@Reviewer look at this" || w.s.lineOf("rr-checker").typed != pending {
+		t.Fatalf("draft %q, line %+v", d, w.s.lineOf("rr-checker"))
+	}
+	d = ""
+	w.s.observeLine("rr-checker", &d)
+	if d != pending {
+		t.Fatalf("the words did not come back: %q", d)
+	}
+}

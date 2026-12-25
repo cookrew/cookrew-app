@@ -203,6 +203,39 @@ describe('a sign-in that did not make it answers the session alone', () => {
   })
 })
 
+describe('a computer is paired with the others by its sign-in', () => {
+  /** A new account made on a desktop, its password typed, the second step ended by `finish`: is the desktop trusted? */
+  async function madeOn(name: string, finish: (page: Client, pending: string, request: string) => Promise<{ body: Record<string, unknown>; text: string }>, payload = { username: name, password: PASSWORD }): Promise<{ trusted: boolean; grant: number }> {
+    clock += 60_000
+    const app = new Client(site, `${name}-app`)
+    const desk = desktopDevice(`${name} PC`)
+    const opened = await openApp(app, desk, { intent: 'create' })
+    const browser = new Client(site, `${name}-browser`)
+    await browser.page('POST', '/auth/api/claim', null, { request: opened.request })
+    const made = await browser.page('POST', '/v2/accounts', opened.request, payload)
+    expect(made.body.error, made.text).toBe('second_step_setup')
+    const done = await finish(browser, String(made.body.pending), opened.request)
+    expect(done.body.status, done.text).toBe('authorized')
+    const spent = await app.api('POST', '/v2/auth/token', { code: codeOf(done.body.handoff).code, verifier: opened.verifier })
+    expect(spent.status, spent.text).toBe(201)
+    const grant = await app.api('POST', '/v2/me/device-grant/machine', {}, { authorization: `Bearer ${String(spent.body.token)}` })
+    return { trusted: site.v2.accounts.get(name)?.devices.find((d) => d.id === desk.payload.id)?.machine === true, grant: grant.status }
+  }
+
+  it('the password, its second step put off: trusted at once, and its pass takes no second proof', async () => {
+    expect(await madeOn('pairlater', (page, pending, request) => page.page('POST', `/v2/sessions/${pending}/setup/later`, request, {}))).toEqual({ trusted: true, grant: 201 })
+  })
+
+  it('the password, its second step set up in the same sign-in', async () => {
+    const done = await madeOn('pairsetup', async (page, pending, request) => {
+      const started = await page.page('POST', `/v2/sessions/${pending}/setup/totp`, request, {})
+      await page.page('POST', `/v2/sessions/${pending}/setup/totp/confirm`, request, { code: codeNow(String(started.body.secret), clock) })
+      return page.page('POST', `/v2/sessions/${pending}/setup/finish`, request, { saved: true })
+    })
+    expect(done).toEqual({ trusted: true, grant: 201 })
+  })
+})
+
 describe('what a sign-in proved, as the pass reads it', () => {
   it('the gate’s own two: a passkey that answered, or the password typed', () => {
     expect(signInProvesPass({ by: 'passkey', firstFactor: null, trust: true })).toBe(true)

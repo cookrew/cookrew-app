@@ -116,6 +116,32 @@ describe('a message to a busy agent waits instead of bouncing', () => {
     expect(prompted).toEqual(['hello'])
   })
 
+  it("does not hold another agent's line while the box of one is read", async () => {
+    const typed: string[] = []
+    const { service } = harness({
+      submitAgent: async (_name, prompt) => (typed.push(prompt), 'submitted'),
+      lease: new ProducerLease(),
+      resolveAgent: (id) => ({ name: id, workspaceId: 'ws-1' }),
+      ownerComposing: (id) => id === 'marked',
+      // The first read says there is text; every later one hangs.
+      dropOldDraftMark: (() => {
+        let reads = 0
+        return () => (reads++ === 0 ? Promise.resolve(false) : new Promise<boolean>(() => undefined))
+      })(),
+      now: (() => {
+        let clock = NOW
+        return () => (clock += 11_000)
+      })()
+    })
+    await service.dispatch('marked', { text: 'behind a mark', queue: true })
+    const first = String((await service.dispatch('agent-2', { text: 'one', queue: true })).body.dispatchId)
+    await service.dispatch('agent-2', { text: 'two', queue: true })
+    await flush()
+    service.completeTurn(first, { turnIndex: 1, reply: 'ok' })
+    await flush()
+    expect(typed).toEqual(['one', 'two'])
+  })
+
   it('reads the box again for a waiting message, every ten seconds and not more', async () => {
     let clock = NOW
     let marked = true

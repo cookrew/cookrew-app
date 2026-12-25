@@ -9,10 +9,10 @@ import { menuHeldOnScreen } from '../shared/wait-choice'
  *
  *   stopped        the file closed that turn, or a live line seen before the
  *                  press is gone in two looks running with no menu up
- *   still_running  a live line is still there after every press
+ *   still_running  a live line is still there after every press, or the key could not be sent to an agent that runs
  *   unknown        the keys went in and nothing here can tell (a harness whose
  *                  spinner and file we cannot read)
- *   not_running    no turn was running, or no pane to write to: nothing was sent
+ *   not_running    no turn was running: nothing was sent
  *
  * NEVER a second Esc without a live line: in a Claude at rest it opens the
  * rewind list. And none once another turn has begun: it would stop that one.
@@ -63,7 +63,9 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
 
   const stop = async (id: string): Promise<StopAnswer> => {
     const said = deps.running(id)
-    if (said === false || !(await deps.ready(id))) return 'not_running'
+    if (said === false) return 'not_running'
+    // Known to run, and no pane to write to now: nothing was sent, and it was not stopped either.
+    if (!(await deps.ready(id))) return said === true ? 'still_running' : 'not_running'
     const turn = deps.turns(id).at(-1)
     const began = deps.turnBegan(id)
     const pressedAt = now()
@@ -93,7 +95,7 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
       }
       if (last || (press > 0 && !live)) {
         // Nothing more to press, or nothing to press at: only the file and the pane can still answer.
-      } else if (!(await deps.press(id))) return press === 0 ? 'not_running' : 'still_running'
+      } else if (!(await deps.press(id))) return 'still_running' // refused: a message was going in, for one
       for (const end = now() + ms; now() < end; ) {
         await sleep(LOOK_MS)
         if (last) deps.readNow?.(id)

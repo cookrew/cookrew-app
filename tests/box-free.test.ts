@@ -5,7 +5,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { boxTaken, dropOldMark, waitForBox, type BoxDeps, type OldMarkDeps } from '../src/main/box-free'
+import { boxRefusal, boxTaken, dropOldMark, waitForBox, type BoxDeps, type OldMarkDeps } from '../src/main/box-free'
 import { cmdAsk, type SocketServerDeps } from '../src/main/socket-server'
 import { WorkspaceStore } from '../src/main/store'
 import type { CliRequest, TerminalNodeData } from '../src/shared/model'
@@ -32,7 +32,10 @@ describe('boxTaken', () => {
     const mark = { composing: () => true }
     expect(await boxTaken('a', boxOf(mark))).toBe(false)
     expect(await boxTaken('a', boxOf({ ...mark, screen: async () => DRAFT }))).toBe(true)
-    expect(await boxTaken('a', boxOf({ ...mark, screen: async () => null }))).toBe(true)
+    // Codex draws no box this can read, empty or not; and there may be no pane to read.
+    for (const screen of ['› Ask Codex to do anything\n\n  ? for shortcuts', null]) {
+      expect(await boxTaken('a', boxOf({ ...mark, screen: async () => screen }))).toBe('unread')
+    }
   })
 
   it('is yes for words that were sent and never left, and for a key typed while the pane was read', async () => {
@@ -85,10 +88,27 @@ describe('waitForBox', () => {
   it('waits until the words are gone, and gives up at its limit', async () => {
     let clock = 0
     const wait = { limitMs: 3000, everyMs: 1000, now: () => clock, sleep: async (ms: number) => void (clock += ms) }
-    expect(await waitForBox(async () => clock < 2000, wait)).toBe(true)
+    expect(await waitForBox(async () => clock < 2000, wait)).toBe('free')
     expect(clock).toBe(2000)
     clock = 0
-    expect(await waitForBox(async () => true, wait)).toBe(false)
+    expect(await waitForBox(async () => true, wait)).toBe('taken')
+  })
+})
+
+// An old mark on an agent whose box cannot be read held a blocking ask for ten minutes, and then
+// said the person had words there, which nobody knew (review, 2026-12-25).
+describe('a box nobody can read', () => {
+  it('is waited for a short time only, and is not said to hold words', async () => {
+    let clock = 0
+    const wait = { now: () => clock, sleep: async (ms: number) => void (clock += ms) }
+    expect(await waitForBox(async () => 'unread', wait)).toBe('unread')
+    expect(clock).toBe(15_000)
+    // Read after all, the words are the person's: the long wait again.
+    clock = 0
+    expect(await waitForBox(async () => (clock < 10_000 ? 'unread' : true), wait)).toBe('taken')
+    expect(clock).toBe(600_000)
+    expect(boxRefusal('X', 'unread')).toContain('may have unsent words')
+    expect(boxRefusal('X', 'taken')).toContain('has unsent words')
   })
 })
 

@@ -15,8 +15,11 @@ public struct WatchSession: Equatable, Sendable {
   public let offer: SealOffer?
   /** The claim's token was traded for one inside the sealed session (HTTPWatchAPI · tradeToken). */
   public let sealRekeyed: Bool
+  /** Its addresses are more than the pairing's own: every road but the relay proves itself before the token goes there. */
+  public let proves: Bool
 
-  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false) {
+  public init(desktop: String, bases: [Base], token: String, seal: SealPeer? = nil, sealPinned: Bool = false, offer: SealOffer? = nil, sealRekeyed: Bool = false, proves: Bool = false) {
+    self.proves = proves
     self.sealRekeyed = sealRekeyed
     self.desktop = desktop
     self.bases = bases
@@ -32,7 +35,7 @@ public struct WatchSession: Equatable, Sendable {
    * relay can say as well as the Mac) is a failure from now on, never a reason to go plain.
    */
   public func matched(_ peer: SealPeer?) -> WatchSession {
-    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil)
+    WatchSession(desktop: desktop, bases: bases, token: token, seal: peer, sealPinned: peer != nil, offer: nil, proves: proves)
   }
 
   public var urls: [URL] { bases.compactMap { URL(string: $0.url) } }
@@ -58,6 +61,10 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     public var seal: SealPeer?
     public var sealPinned: Bool?
     public var sealRekeyed: Bool?
+    /** Session's `proves`. Absent in what a build kept that took addresses from any answer (dropUnproven). */
+    public var proves: Bool?
+    /** It had direct roads and let go of them (dropUnproven): it takes the Mac's list though it has none now. */
+    public var regains: Bool?
   }
 
   public private(set) var entries: [Entry] = []
@@ -77,7 +84,7 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     let samePeer = session.seal == nil || session.seal?.x == was?.seal?.x
     let pinned = session.sealPinned || (was?.sealPinned == true && samePeer)
     // A new claim is a new token, the claim's: it is traded again.
-    let entry = Entry(key: key, desktop: session.desktop, bases: session.bases, seal: seal, sealPinned: pinned, sealRekeyed: session.sealRekeyed)
+    let entry = Entry(key: key, desktop: session.desktop, bases: session.bases, seal: seal, sealPinned: pinned, sealRekeyed: session.sealRekeyed, proves: session.proves)
     if let at = entries.firstIndex(where: { $0.key == key }) { entries[at] = entry } else { entries.append(entry) }
     if goIn || active == nil { active = key }
     return key
@@ -102,11 +109,27 @@ public struct SessionShelf: Codable, Equatable, Sendable {
     entries[at].sealRekeyed = true
   }
 
+  /**
+   * WHAT AN OLDER BUILD KEPT is let go of, once. For a day a watch kept whatever addresses an answer named, so an
+   * address of its cannot be told from one the Mac never had. A machine the relay reaches keeps the relay alone and
+   * hears its addresses again at the first contact (regains). One paired by six digits has no other way, so it keeps its
+   * addresses on the owner's own network, and each has to prove itself from now on; a public one goes.
+   */
+  public mutating func dropUnproven(relayWorks: Bool) {
+    entries = entries.map { was in
+      guard was.proves == nil else { return was }
+      let relay = was.bases.filter { $0.kind == "relay" }
+      let near = was.bases.filter { $0.kind != "relay" && $0.url.hasPrefix("http://") }
+      let bases = relay.isEmpty || !relayWorks ? near + relay : relay
+      return Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed, proves: true, regains: bases.count < was.bases.count)
+    }
+  }
+
   /** This machine said where it is now. The key stays, whatever name it goes by. */
   public mutating func readdress(_ key: String, bases: [Base]) {
     guard let at = entries.firstIndex(where: { $0.key == key }) else { return }
     let was = entries[at]
-    entries[at] = Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed)
+    entries[at] = Entry(key: was.key, desktop: was.desktop, bases: bases, seal: was.seal, sealPinned: was.sealPinned, sealRekeyed: was.sealRekeyed, proves: true)
   }
 
   /** This machine's relay road went sealed: from now on it is sealed only. */
@@ -135,6 +158,19 @@ func isPrivateHost(_ host: String) -> Bool {
 public func helloProof(token: String, nonce: String) -> String {
   let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
   return base64urlEncoded(Data(code))
+}
+
+/**
+ * The Mac's own list of its addresses, or nil: only the machine that holds this watch's token can have made it, for
+ * this nonce (src/main/watch-pairing.ts · sealAddresses). An answer without one, or with one that does not open,
+ * names nothing.
+ */
+func openAddresses(_ sealed: String?, token: String, nonce: String) -> [Base]? {
+  let key = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-addresses/1 \(nonce)".utf8), using: SymmetricKey(data: Data(token.utf8)))
+  guard let sealed, let box = try? AES.GCM.SealedBox(combined: base64urlDecoded(sealed)),
+    let text = try? AES.GCM.open(box, using: SymmetricKey(data: Data(key)))
+  else { return nil }
+  return try? JSONDecoder().decode([Base].self, from: text)
 }
 
 /** The token never goes in the clear to an address on the open internet. */
@@ -170,22 +206,21 @@ public func basesAfterJoin(relay: URL, named: [Base]) -> [Base] {
 }
 
 /**
- * Every way to a paired Mac once it has said where it is now (HTTPWatchAPI · refreshAddresses): its own list in
- * place of the direct roads held. The road it answered on stays, and so does a name typed by hand; an address
- * the Mac no longer has goes, since on the next network it is somebody else's. A pairing with no direct road
- * (a machine entered with the account's pass) gains none, and the relay stays last.
+ * Every way to a paired Mac once it has said where it is now (HTTPWatchAPI · refreshAddresses): `named`, its own
+ * list, in place of the direct roads held. A name typed by hand stays; an address the Mac no longer has goes, since
+ * on the next network it is somebody else's. A pairing with no direct road (a machine entered with the account's
+ * pass) gains none, unless it let go of some (`regains`), and the relay stays last.
  */
-public func basesAfterRefresh(held: [Base], answering: URL, named: [Base]) -> [Base] {
+public func basesAfterRefresh(held: [Base], named: [Base], regains: Bool = false) -> [Base] {
   let direct = held.filter { $0.kind != "relay" }
   let usable = named.filter { base in base.kind != "relay" && URL(string: base.url).map(mayCarryToken) ?? false }
-  guard !direct.isEmpty, !usable.isEmpty else { return held }
-  let stays = direct.filter { base in
-    guard !usable.contains(where: { $0.url == base.url }) else { return false }
-    return base.url == answering.absoluteString || (base.kind == "typed" && !isAddress(URL(string: base.url)?.host() ?? ""))
+  guard regains || !direct.isEmpty, !usable.isEmpty else { return held }
+  let typed = direct.filter { base in
+    base.kind == "typed" && !isAddress(URL(string: base.url)?.host() ?? "") && !usable.contains { $0.url == base.url }
   }
   let secure = usable.filter { $0.url.hasPrefix("https://") }
   let others = usable.filter { !$0.url.hasPrefix("https://") }
-  return secure + others + stays + held.filter { $0.kind == "relay" }
+  return secure + others + typed + held.filter { $0.kind == "relay" }
 }
 
 /** Four numbers, or IPv6: an address, not a name. */
@@ -269,7 +304,13 @@ public struct SessionVault: Sendable {
 
   /** The machines held. A watch from before there could be several has its one carried over. */
   public func shelf() -> SessionShelf {
-    if let data = UserDefaults.standard.data(forKey: shelfKey), let shelf = try? JSONDecoder().decode(SessionShelf.self, from: data) { return shelf }
+    if let data = UserDefaults.standard.data(forKey: shelfKey), var shelf = try? JSONDecoder().decode(SessionShelf.self, from: data) {
+      if shelf.entries.contains(where: { $0.proves == nil }) {
+        shelf.dropUnproven(relayWorks: loadAccount() != nil)
+        store(shelf)
+      }
+      return shelf
+    }
     var shelf = SessionShelf()
     if let data = read("token"), let token = String(data: data, encoding: .utf8),
       let stored = UserDefaults.standard.data(forKey: meta), let saved = try? JSONDecoder().decode(Saved.self, from: stored)
@@ -285,7 +326,7 @@ public struct SessionVault: Sendable {
 
   public func session(_ key: String?) -> WatchSession? {
     guard let entry = shelf().entry(key), let token = token(entry.key) else { return nil }
-    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false)
+    return WatchSession(desktop: entry.desktop, bases: entry.bases, token: token, seal: entry.seal, sealPinned: entry.sealPinned ?? false, sealRekeyed: entry.sealRekeyed ?? false, proves: entry.proves ?? true)
   }
 
   /** The sealed session gave this machine's watch a new token: kept, and the claim's is gone. */
@@ -296,12 +337,12 @@ public struct SessionVault: Sendable {
     store(shelf)
   }
 
-  /** The machine said where it is now, on the road `answering`: kept, and every way to it from now on. */
-  public func readdressed(_ key: String, named: [Base], answering: URL) -> [Base] {
+  /** The machine said where it is now (openAddresses): kept, and every way to it from now on. */
+  public func readdressed(_ key: String, named: [Base]) -> [Base] {
     var shelf = shelf()
     guard let entry = shelf.entry(key) else { return [] }
-    let bases = basesAfterRefresh(held: entry.bases, answering: answering, named: named)
-    if bases != entry.bases {
+    let bases = basesAfterRefresh(held: entry.bases, named: named, regains: entry.regains == true)
+    if bases != entry.bases || entry.proves != true {
       shelf.readdress(key, bases: bases)
       store(shelf)
     }

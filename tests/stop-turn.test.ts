@@ -104,10 +104,17 @@ describe('a Stop is what the pane and the file say, not the key sent', () => {
     expect(await p.stop()).toBe(want)
     expect(p.presses()).toBe(1)
   })
-  it('nothing running, or no pane: no key at all', async () => {
+  it('a key that was refused, or had no pane to go to, stopped nothing: an agent that runs still runs', async () => {
+    const delivering = pane([CLAUDE_LIVE], { press: async () => false })
+    expect(await delivering.stop()).toBe('still_running')
+    const away = pane([CLAUDE_LIVE], { ready: async () => false })
+    expect(await away.stop()).toBe('still_running')
+    expect(away.presses()).toBe(0)
+  })
+  it('nothing running: no key at all', async () => {
     const rest = pane([REST], { running: () => false })
     expect(await rest.stop()).toBe('not_running')
-    const asleep = pane([REST], { ready: async () => false })
+    const asleep = pane([REST], { running: () => null, ready: async () => false })
     expect(await asleep.stop()).toBe('not_running')
     expect(rest.presses() + asleep.presses()).toBe(0)
   })

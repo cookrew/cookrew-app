@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -138,6 +139,35 @@ func (s *Store) followSealPeers() {
 		})
 	}
 	ask()
+}
+
+// compareSealPeer shows the six words of another of the account's desktops, asked for at
+// its row in Account → Devices. The sheet comes with the answer, not the next round.
+func (s *Store) compareSealPeer(id string) {
+	peers, ok := s.src.(source.SealPeers)
+	p := s.account.sheet
+	if !ok || p.busy {
+		return
+	}
+	p.busy = true
+	later(s, 30*time.Second, func(ctx context.Context) (json.RawMessage, error) {
+		if raw, err := peers.SealPeerCompare(ctx, id); err != nil || strings.TrimSpace(string(raw)) != "true" {
+			return nil, errors.New("this computer could not show the words")
+		}
+		return peers.SealPeersWaiting(ctx)
+	}, func(raw json.RawMessage, err error) {
+		p.busy = false
+		var rows []waitingPeer
+		if err == nil {
+			err = json.Unmarshal(raw, &rows)
+		}
+		if err != nil {
+			p.problem = "The words could not be shown. Try again."
+			return
+		}
+		s.account.sheet = nil
+		s.m13.peers.waiting = rows
+	})
 }
 
 func (s *Store) answerSealPeer(id, answer string) {

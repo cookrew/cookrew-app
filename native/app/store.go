@@ -468,8 +468,8 @@ type Store struct {
 	ctx      context.Context
 	src      source.Source
 	update   Updater
-	heard    activityBatch // activity off the stream, waiting to be folded (activity_batch.go)
-	cardAt   cardIndex     // where each card of the open canvas stands (card_index.go)
+	stream   streamLine // changes off the stream, waiting to be folded (stream_line.go)
+	cardAt   cardIndex  // where each card of the open canvas stands (card_index.go)
 	pending  bool
 	stateRev uint64
 	listRev  uint64
@@ -515,24 +515,30 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	go s.readHandoffs(ctx)
 	go src.Follow(ctx, func(c source.Change) {
 		s.frames.hears(string(c.Kind))
+		if c.Kind == source.BrowserStepFrame {
+			// A step's keyframe: no view shows a still of a page any more (owner 12-25), so
+			// no frame is built for one.
+			return
+		}
 		if c.Kind == source.FleetChanged {
 			// Decode the fleet before handing it to the UI, which only folds and draws it.
 			var event FleetEvent
 			if json.Unmarshal(c.Payload, &event) == nil {
-				update(func() {
+				s.stream.hear(update, func() {
 					if ctx.Err() == nil {
 						s.applyFleet(event)
 						s.aheadFleet()
 					}
-				})
+				}, true)
 			}
 			return
 		}
 		if c.Kind == source.ActivityChanged {
-			s.hearActivity(ctx, update, c.Payload) // folded in batches (activity_batch.go)
+			s.hearActivity(ctx, update, c.Payload) // decoded here, folded with the line
 			return
 		}
-		update(func() {
+		// Every change is folded from one line, in the order it came (stream_line.go).
+		s.stream.hear(update, func() {
 			if ctx.Err() != nil {
 				return
 			}
@@ -608,12 +614,10 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				s.applyUsePush(c)
 			case source.UseSignalChanged:
 				s.applyUseSignal(c.Payload, time.Now())
-			case source.BrowserStepFrame:
-				// A step's keyframe: no view shows a still of a page any more (owner 12-25).
 			default:
 				s.shellChange(c)
 			}
-		})
+		}, streamWaits(c.Kind))
 	})
 	// A canvas already read for this store (a room's probe) is shown now and not asked for again.
 	needCanvas := true

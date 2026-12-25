@@ -113,6 +113,8 @@ private let addressesSeconds: TimeInterval = 30 * 60
 private let helloPatience: TimeInterval = 3
 /** A proof is a few dozen bytes. */
 private let helloMaxBytes = 512
+/** With the Mac's addresses in it, a few hundred more. */
+private let addressesMaxBytes = 8 * 1024
 
 /** The token goes to the road it was proved on or nowhere, so nothing here follows a redirect. */
 final class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -169,13 +171,13 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   private var lastVaultToken: String?
   private let session: URLSession
   private let relay: RelayPass?
-  /** A watch that roams: its plain roads may be anyone's, so they prove themselves first. */
+  /** A watch that roams, or keeps addresses it was told since: its roads may be anyone's, so they prove themselves first. */
   private let guarded: Bool
   private let lock = NSLock()
   /** The road that answered last; none yet, the first. */
   private var sticky: URL?
-  /** Told where the Mac says it is now and the road it said so on; answers the roads to use from then on. */
-  private let onAddresses: (@Sendable ([Base], URL) -> [URL])?
+  /** Told where the Mac says it is now; answers the roads to use from then on. */
+  private let onAddresses: (@Sendable ([Base]) -> [URL])?
   /** When the Mac was last asked where it is, and on which road. */
   private var addressesAsked: (at: Date, on: URL)?
   private var proven: [URL: Date] = [:]
@@ -194,7 +196,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     rekeyed: Bool = false,
     onToken: (@Sendable (String) -> Void)? = nil,
     latest: (@Sendable () -> (token: String, rekeyed: Bool)?)? = nil,
-    onAddresses: (@Sendable ([Base], URL) -> [URL])? = nil
+    onAddresses: (@Sendable ([Base]) -> [URL])? = nil
   ) {
     self.onAddresses = onAddresses
     self.latest = latest
@@ -239,22 +241,41 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   /**
    * WHERE THE MAC IS NOW, asked of the Mac itself. The pairing kept the addresses of that day: a router that
    * hands out another one left every direct road dead for good, and the watch on the relay, or on nothing.
-   * Asked on the first answer, on a road's first answer after another's, and every half hour of use. A plain
-   * road proves it is the Mac first, whatever the pairing: these are the roads the token will go down.
+   * Asked on the first answer, on a road's first answer after another's, and every half hour of use, without the
+   * token. The list is believed only as the Mac's own (openAddresses), whoever carried it here: any other answer
+   * changes nothing.
    */
   private func refreshAddresses(on base: URL) async {
-    if base.scheme == "http", !onRelay(base) {
-      guard await proves(base) else { return }
+    let nonce = freshNonce()
+    struct Said: Decodable {
+      let addresses: String?
     }
-    struct Me: Decodable {
-      let bases: [Base]
-    }
-    guard let (data, http) = try? await call("GET", "api/watch/me"), http.statusCode == 200, order().first == base,
-      let me = try? JSONDecoder().decode(Me.self, from: data), let roads = onAddresses?(me.bases, base), !roads.isEmpty
+    guard let body = await addressesBody(base, "/api/watch/hello?n=\(nonce)&addresses=1"), let said = try? JSONDecoder().decode(Said.self, from: body),
+      let named = openAddresses(said.addresses, token: token, nonce: nonce), let roads = onAddresses?(named), !roads.isEmpty
     else { return }
     lock.lock()
     heldBases = roads
     lock.unlock()
+  }
+
+  /** The hello's answer on this road, asked with no token: sealed on a sealed relay road, never past it in the clear. */
+  private func addressesBody(_ base: URL, _ path: String) async -> Data? {
+    guard var ask = URL(string: base.absoluteString + path).map({ URLRequest(url: $0, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10) }) else { return nil }
+    guard onRelay(base) else { return await hello(ask, atMost: addressesMaxBytes) }
+    if let sealer {
+      guard let sealed = try? await sealer.exchange(base: base, method: "GET", path: path, headers: [:], body: nil, timeout: 10) else {
+        if await sealer.isPinned { return nil }
+        return await relayHello(&ask)
+      }
+      return sealed.1.statusCode == 200 ? sealed.0 : nil
+    }
+    return await relayHello(&ask)
+  }
+
+  private func relayHello(_ ask: inout URLRequest) async -> Data? {
+    ask.httpShouldHandleCookies = false
+    ask.setValue(await relay?.token(), forHTTPHeaderField: relaySessionHeader)
+    return await hello(ask, atMost: addressesMaxBytes)
   }
 
   /** One road, one try. The relay wants the session as well as the Mac's token. */
@@ -284,7 +305,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   }
 
   /** The body of a hello, inside its deadline: a slow or endless answer is no answer. */
-  private func hello(_ ask: URLRequest) async -> Data? {
+  private func hello(_ ask: URLRequest, atMost limit: Int = helloMaxBytes) async -> Data? {
     let session = self.session
     return await within(helloPatience) {
       guard let (bytes, response) = try? await session.bytes(for: ask, delegate: noRedirects),
@@ -294,7 +315,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
       do {
         for try await byte in bytes {
           body.append(byte)
-          if body.count > helloMaxBytes { return nil }
+          if body.count > limit { return nil }
         }
       } catch {
         return nil
@@ -321,23 +342,26 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   }
 
   /**
-   * May the token go to this road? A watch that roams keeps a plain-HTTP address
-   * from home, and on the next network that address may be anyone. So it asks for
-   * proof first, sending nothing, and only the Mac holding this token can give it.
-   * That also means anything such a road says afterwards is the Mac's own word, a
-   * 401 included. A watch paired by six digits has only ever been on this network
-   * and has no other road, so it stays as it was. One that has lost its account has
-   * still roamed, and goes on asking.
+   * May the token go to this road? A watch that roams keeps an address from home,
+   * and on the next network that address may be anyone. So it asks for proof first,
+   * sending nothing, and only the Mac holding this token can give it. That also
+   * means anything such a road says afterwards is the Mac's own word, a 401
+   * included. A name with a certificate is asked like the rest: the certificate says
+   * whose name it is, not that it is this Mac. A watch paired by six digits has only
+   * been on this network, so it stays as it was until it keeps an address the Mac
+   * told it later. One that has lost its account has still roamed, and goes on asking.
    */
   private func mayUse(_ base: URL) async -> Bool {
-    guard guarded, base.scheme == "http", !onRelay(base) else { return true }
+    guard guarded, !onRelay(base) else { return true }
     return await proves(base)
   }
+
+  private func freshNonce() -> String { base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) })) }
 
   /** The machine at this address holds this watch's token, and showed it without being sent it. */
   private func proves(_ base: URL) async -> Bool {
     if let at = provenAt(base), Date().timeIntervalSince(at) < helloSeconds { return true }
-    let nonce = base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) }))
+    let nonce = freshNonce()
     var url = base.appending(path: "api/watch/hello")
     url.append(queryItems: [URLQueryItem(name: "n", value: nonce)])
     let ask = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: helloPatience)
@@ -476,7 +500,7 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
         // A Mac that forgot this watch cannot prove itself on this road, and could
         // not say so here. So a 401 is the road gone, whoever is on it now; if the
         // watch really was forgotten the relay says that in the Mac's own words.
-        if guarded, !relayed, url.scheme == "http", answer.1.statusCode == 401 {
+        if guarded, !relayed, answer.1.statusCode == 401 {
           setProven(base, nil)
           continue
         }

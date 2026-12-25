@@ -20,6 +20,9 @@ const (
 	NotRunning   StopAnswer = "not_running"   // no turn was running; nothing was sent
 )
 
+// notRunningSaid is the route's 404 for an agent at rest (main/watch-routes.ts); any other 404 is no word on the agent.
+const notRunningSaid = "Terminal not running"
+
 // Stopping is a source that can stop an agent's running turn and say what became of it.
 type Stopping interface {
 	StopTurn(ctx context.Context, terminalID string) (StopAnswer, error)
@@ -51,7 +54,7 @@ func (r *Remote) StopTurn(ctx context.Context, terminalID string) (StopAnswer, e
 		if errors.As(err, &he) && he.Status == http.StatusConflict {
 			return StillRunning, nil
 		}
-		if errors.As(err, &he) && he.Status == http.StatusNotFound {
+		if errors.As(err, &he) && he.Status == http.StatusNotFound && he.Message() == notRunningSaid {
 			return NotRunning, nil
 		}
 		return "", err

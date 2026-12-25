@@ -6,7 +6,7 @@
 // are the machine's to decide, so they are only checked for shape.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { createLoopHealth, type LoopHealth } from '../src/main/loop-health'
+import { cpuShare, createLoopHealth, type CpuTime, type LoopHealth } from '../src/main/loop-health'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -30,6 +30,10 @@ describe('loop health', () => {
     for (const k of ['p50', 'p95', 'p98', 'max'] as const) expect(Number.isFinite(s.loop.current[k])).toBe(true)
     expect(s.loop.current.elu).toBeGreaterThanOrEqual(0)
     expect(s.loop.current.elu).toBeLessThanOrEqual(1)
+    // CPU time is the machine's to decide too: a share of a core, never under nothing.
+    expect(s.loop.current.cpu).toBeGreaterThanOrEqual(0)
+    expect(Number.isFinite(s.loop.current.cpu)).toBe(true)
+    expect(s.loop.current.thread ?? 0).toBeGreaterThanOrEqual(0)
     expect(s.residency).toEqual({ store: 2, registry: 3 })
     expect(s.loops).toEqual({})
     expect(s.uptimeMs).toBeGreaterThanOrEqual(0)
@@ -111,5 +115,69 @@ describe('loop health', () => {
     const s = h.snapshot()
     expect(s.loop.current.max, JSON.stringify(s.loop.current)).toBeGreaterThanOrEqual(30)
     expect(s.loop.current.elu).toBeGreaterThan(0)
+  })
+
+  // WHY CPU TIME IS READ AT ALL (2026-12-25): the loop's utilisation of an idle process read
+  // 0.97 while the CPU profiler sampled it, and rises with the wait for a core on a loaded
+  // machine. CPU time does neither, so a window says both.
+  it('says how much CPU time the process and the loop\'s thread spent in the window', () => {
+    let clock = 1_800_000_000_000
+    let spent: CpuTime = { user: 5_000_000, system: 1_000_000 }
+    let own: CpuTime = { user: 2_000_000, system: 500_000 }
+    const h = make({ now: () => clock, cpuTime: () => spent, threadCpuTime: () => own })
+    // Ten seconds on: 1.5 s of CPU by all threads (1.2 s user, 0.3 s system), 0.4 s of it by this one.
+    clock += 10_000
+    spent = { user: 6_200_000, system: 1_300_000 }
+    own = { user: 2_350_000, system: 550_000 }
+    const { current } = h.snapshot().loop
+    expect(current.elapsedMs).toBe(10_000)
+    expect(current.cpu).toBe(0.15)
+    expect(current.thread).toBe(0.04)
+  })
+
+  it('counts every thread of the process, so a window can pass one core', () => {
+    let clock = 1_800_000_000_000
+    let spent: CpuTime = { user: 0, system: 0 }
+    const h = make({ now: () => clock, cpuTime: () => spent, threadCpuTime: null })
+    clock += 2000
+    spent = { user: 4_000_000, system: 1_000_000 }
+    const { current } = h.snapshot().loop
+    expect(current.cpu).toBe(2.5)
+    // A runtime with no clock for one thread says nothing of it, not a zero.
+    expect('thread' in current).toBe(false)
+  })
+
+  it('starts each window from the CPU time at the roll before it, not from the start', async () => {
+    // Each reading is 3 ms of CPU past the last (1 ms for the thread): a window reads once at
+    // its end and once more for the base of the next, so every window spent exactly one step.
+    let readings = 0
+    let ownReadings = 0
+    const h = make({
+      windowMs: 15,
+      keep: 4,
+      cpuTime: () => ({ user: (readings += 1) * 3000, system: 0 }),
+      threadCpuTime: () => ({ user: (ownReadings += 1) * 1000, system: 0 })
+    })
+    await sleep(130)
+    const { windows } = h.snapshot().loop
+    expect(windows.length).toBe(4)
+    for (const window of windows) {
+      expect(window.cpu).toBe(cpuShare({ user: 0, system: 0 }, { user: 3000, system: 0 }, window.elapsedMs))
+      expect(window.thread).toBe(cpuShare({ user: 0, system: 0 }, { user: 1000, system: 0 }, window.elapsedMs))
+    }
+  })
+})
+
+describe('cpuShare', () => {
+  it('is the CPU time between two readings over the time that passed, to three places', () => {
+    expect(cpuShare({ user: 1_000_000, system: 0 }, { user: 1_250_000, system: 83_000 }, 1000)).toBe(0.333)
+    expect(cpuShare({ user: 0, system: 0 }, { user: 60_000_000, system: 0 }, 60_000)).toBe(1)
+    expect(cpuShare({ user: 7, system: 9 }, { user: 7, system: 9 }, 60_000)).toBe(0)
+  })
+
+  it('is nothing over no time, and never under nothing', () => {
+    expect(cpuShare({ user: 0, system: 0 }, { user: 5000, system: 0 }, 0)).toBe(0)
+    expect(cpuShare({ user: 0, system: 0 }, { user: 5000, system: 0 }, -3)).toBe(0)
+    expect(cpuShare({ user: 9000, system: 0 }, { user: 5000, system: 0 }, 100)).toBe(0)
   })
 })

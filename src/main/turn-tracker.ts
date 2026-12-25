@@ -3195,17 +3195,19 @@ export class TurnTracker extends EventEmitter {
 
   /**
    * The words the owner sent never left the box (stuck-send.ts): they are its draft again, on
-   * the card and for every guard. An Enter sends them, and an ask waits for it.
+   * the card and for every guard. An Enter sends them, and an ask waits for it. False when they
+   * are not: no mirror of its pane here, or something is counted in that box already.
    */
-  takeBackSent(terminalId: string, sent: SentWords): void {
+  takeBackSent(terminalId: string, sent: SentWords): boolean {
     const t = this.tracked.get(terminalId)
-    if (!t || t.promptBuffer !== '' || t.inPaste) return
+    if (!t || t.promptBuffer !== '' || t.inPaste) return false
     t.promptBuffer = sent.words
     t.unsent = true
     // Their line breaks are not known byte for byte: no erase here proves the box empty.
     t.unprovenBox = true
     this.lease.markOwnerEditing(terminalId)
     this.schedulePush(terminalId)
+    return true
   }
 
   /**

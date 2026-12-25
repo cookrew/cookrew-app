@@ -86,6 +86,25 @@ describe('a message waiting in line when the app restarts', () => {
     expect(again.prompted).not.toContain('second\n  as written')
   })
 
+  it.each([true, false])('stays in line when the quit begins while its agent is being woken (woken: %s)', async (woke) => {
+    const dir = freshDir()
+    const ledger: DispatchRecord[] = []
+    let asleep = false
+    let answer: (woken: boolean) => void = () => undefined
+    const before = run(dir, ledger, { sessionExists: () => !asleep, wake: () => new Promise<boolean>((resolve) => (answer = resolve)) })
+    const first = await ask(before.service, 'first')
+    const second = await ask(before.service, 'second')
+    await flush()
+    asleep = true
+    before.service.completeTurn(first, { turnIndex: 1, reply: 'ok' })
+    await flush()
+    before.service.interruptAll('app quit')
+    answer(woke)
+    await flush()
+    expect(before.prompted).toEqual(['first'])
+    expect(view(run(dir, ledger).service, second)).toMatchObject({ state: 'queued', position: 1 })
+  })
+
   it('keeps its hour from when it joined, and its asker is told', async () => {
     const dir = freshDir()
     const ledger: DispatchRecord[] = []
@@ -153,6 +172,27 @@ describe('a message waiting in line when the app restarts', () => {
     await flush()
     expect(after.prompted).toEqual([])
     expect(view(after.service, id)).toMatchObject({ state: 'failed' })
+  })
+
+  it('says so when the disk takes no file, and still goes in when the agent is free', async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-queue-')), 'a-file')
+    writeFileSync(file, '')
+    const { service } = run(path.join(file, 'dispatch-queue'), [])
+    await ask(service, 'first')
+    const queued = await service.dispatch('agent-1', { text: 'second', queue: true })
+    expect(queued.body).toMatchObject({ queued: true, memoryOnly: true })
+    expect(view(service, String(queued.body.dispatchId))).toMatchObject({ state: 'queued' })
+    expect((await run(freshDir(), []).service.dispatch('agent-1', { text: 'x', queue: true })).body).not.toHaveProperty('memoryOnly')
+  })
+
+  it('leaves no words behind of a message whose writing was cut short', async () => {
+    const dir = freshDir()
+    const { service } = run(dir, [])
+    await ask(service, 'first')
+    await ask(service, 'second')
+    writeFileSync(path.join(dir, `${NOW}-000009.cut.agent-1..json.tmp`), '{"text":"never na')
+    expect(createQueueStore(dir).load()).toHaveLength(1)
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32')('is private on disk', async () => {

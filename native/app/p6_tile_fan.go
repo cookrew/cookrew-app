@@ -323,7 +323,7 @@ func (s *Store) p6TileCard(c *ui.Context, k Ink, ws *FleetWorkspace, t *p6Tile, 
 			}
 		}
 		if said == "" {
-			said = StatusWord(InkStatus(a.Phase))
+			said = agentWord(a, InkStatus(a.Phase))
 		}
 		ui.Text(c, said).Font(Sans).FontSize(L(12)).LineHeight(1.4).TextColor(k.InkSoft).Wrap().MaxWidth(w - L(32)).MaxLines(p6TileCardLines(h, f))
 		// Its quick reply, as the web's tile card has it (WorkspaceTileCard · AgentCard · QuickReply), along its foot.

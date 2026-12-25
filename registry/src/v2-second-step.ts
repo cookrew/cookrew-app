@@ -239,7 +239,7 @@ async function finish(ctx: V2Context, id: string): Promise<void> {
     refuseFactor(ctx.response, 400, 'setup_unproved')
     return
   }
-  // Set up in this sign-in: it proves no more than the first factor, so it trusts no machine.
+  // Set up in this sign-in: it proves no more than the first factor. The password is proof enough for a computer; a provider is not.
   if (completeSignIn(ctx, pending.username, pending.device, by, false, pending.via === undefined ? 'password' : 'provider')) ctx.v2.factors.pending.close(id)
 }
 
@@ -250,8 +250,9 @@ async function finish(ctx: V2Context, id: string): Promise<void> {
  * account, a device the account holds, or one with no device left), so a
  * stranger with the password on a device the account has never seen still
  * meets second_step_elsewhere and nothing else. The session proves the first
- * factor and no more: it trusts no machine (a console still gets the pass the
- * password typed now earns, as the grant page would give it: auth-finish.ts).
+ * factor and no more: the password typed now trusts a computer and earns a
+ * console its pass, as typing it once more would; a provider's trip does neither
+ * (auth-finish.ts · signInProvesPass).
  */
 function later(ctx: V2Context, id: string): void {
   const held = ctx.v2.factors.pending.get(id)

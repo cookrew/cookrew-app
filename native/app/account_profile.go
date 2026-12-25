@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -162,6 +163,9 @@ func (s *Store) accountDevicesView(c *ui.Context, k Ink, w float32) {
 			}, stepUp)
 		} else {
 			row(kind, name, lit("ProfileSheet.tsx", "LAST SEEN")+" "+lastSeen(d.LastSeenAt, now), false, func() {
+				if _, ok := s.src.(source.SealPeers); ok && d.Kind == "desktop" {
+					p1Btn(c, k, "COMPARE WORDS", "act", p.busy, func() { s.compareSealPeer(d.ID) }).Label("Compare words with " + name)
+				}
 				if admittedHere[d.ID] {
 					p1Btn(c, k, lit("ProfileSheet.tsx", "FORGET HERE"), "act", p.busy, func() { s.forgetAdmitted(d.ID) }).
 						Label("Forget " + name + " on this Mac only")

@@ -1,11 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentNotices, NOTICES_PER_HOUR, NOTICE_ASKING_MS, NOTICE_GATHER_MS, NOTICE_HOLD_MS, NOTICE_RETRY_MS, NOTICE_TRIES, noticeSent, type NoticeRest, type NoticeSent } from '../src/main/agent-notice'
 import { REPORT_REPLY_MAX, lineOf, reportMissed, reportText } from '../src/main/ask-report'
-import { persistedRecord, type DispatchRecord } from '../src/main/dispatch'
+import { DispatchService, persistedRecord, type DispatchDeps, type DispatchRecord } from '../src/main/dispatch'
+import { ProducerLease } from '../src/main/producer-lease'
 import { cmdTell } from '../src/main/socket-server'
 
 const record = (more: Partial<DispatchRecord> = {}): DispatchRecord => ({
   id: 'abcdef12-0000', agentId: 'b', agentName: 'Remy', workspaceId: 'w', state: 'done', via: 'herdr', createdAt: 1, updatedAt: 2, ...more
+})
+
+describe('the report of an ask whose turn was stopped', () => {
+  it('says it was stopped, as its own file does, not that the end is unknown', async () => {
+    const owed: DispatchRecord[] = []
+    const service = new DispatchService({
+      resolveAgent: () => ({ name: 'Forge', workspaceId: 'ws-1' }), sessionNameFor: (id: string) => id, sessionExists: () => true,
+      capture: () => '> ', submitAgent: async () => 'submitted', noteDispatch: () => true, beginWork: () => true, endWork: () => undefined,
+      persist: () => true, newId: () => '12345678-0000', now: () => 1, lease: new ProducerLease(), owedReport: (r: DispatchRecord) => void owed.push(r)
+    } as unknown as DispatchDeps)
+    await service.dispatch('agent-1', { text: 'do L7', origin: 'asker', report: true })
+    await service.settled('12345678-0000')
+    service.completeTurn('12345678-0000', { turnIndex: 3, outcome: 'interrupted' })
+    const text = reportText(owed[0], 'Forge')
+    expect(text).toContain('Forge, L7 (dispatch 12345678) was stopped before it finished your ask')
+    expect(text).not.toMatch(/unknown|may have been done/)
+    expect(reportMissed(owed[0], 'Forge', 'Finch')).toBe('Finch could not be told that Forge (L7) was stopped before it finished')
+  })
 })
 
 describe('the report of an ask that was kept out of the box', () => {

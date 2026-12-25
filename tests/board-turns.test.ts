@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { carryFile, type CarriedTurn, type TurnCarry } from '../src/main/board-carry'
+import { OPEN_TURN_QUIET_MS, carryFile, endedAway, type AwayFacts, type CarriedTurn, type TurnCarry } from '../src/main/board-carry'
 import { BoardTurns, CLAIM_DELAY_MS, ENDED_AWAY, RECOVER_LOOKS, RECOVER_MS, SETTLE_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
 import { applyOp, emptyDoc, renameAgent } from '../note-site/board.mjs'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
@@ -232,6 +232,48 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.posts.filter((p) => p.includes('review'))).toHaveLength(1)
   })
 
+  it('says a review again that the board did not take, and not over a turn begun since', async () => {
+    const kept: { turns: readonly CarriedTurn[] } = { turns: [] }
+    const real = board.post.getMockImplementation()!
+    const world = (): BoardTurns => new BoardTurns({
+      cardOf: () => ({ url: 'http://b/d/w', name: 'Remy' }),
+      post: board.post,
+      lines: board.lines,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      carry: { load: () => [], save: (turns) => void (kept.turns = turns) }
+    })
+    const one = world()
+    one.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    let refuse: 'said' | 'cut' | null = 'said'
+    board.post.mockImplementation(async (url, op) => {
+      if (refuse === 'cut') throw new Error('ECONNRESET')
+      return refuse ? { ok: false, msg: 'not now', line: null } : real(url, op)
+    })
+    one.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    refuse = 'cut'
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0].status).toBe('doing')
+    expect(kept.turns).toHaveLength(1)
+    refuse = null
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'Sorted.' })
+    expect(kept.turns).toEqual([])
+
+    // Refused, and the agent is at work again before it is said again: the line is that turn's.
+    one.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    refuse = 'said'
+    one.onActivity(act('replied', { reply: 'Half.' }))
+    await settle()
+    refuse = null
+    one.onActivity(act('thinking'))
+    await settle(RECOVER_MS * 2)
+    expect(board.doc.lines[0].status).toBe('doing')
+  })
+
   it('writes nothing for a card off the board, or a shell', async () => {
     turns.onActivity(act('thinking', { terminalId: 't2' }))
     turns.onActivity(act('thinking', { terminalId: 't1', agent: false }))
@@ -395,5 +437,35 @@ describe('a turn that ends while the app is down', () => {
     expect(carryFile(file).load()).toEqual([])
     carryFile(file).save([{ id: 't1', since: 5, had: ['n1'] }, { id: 7 } as never])
     expect(carryFile(file).load()).toEqual([{ id: 't1', since: 5, had: ['n1'] }])
+  })
+})
+
+describe('whether a turn left open has ended', () => {
+  const NOW = 1_800_000_000_000
+  const SINCE = NOW - 60 * 60_000
+  const rest: AwayFacts = { phase: 'idle', status: 'idle', paneAlive: true, keepsFile: true, last: undefined }
+  const turn = (final: boolean, endedAt: number) => ({ final, endedAt, reply: 'Sorted.' })
+  const ended = (over: Partial<AwayFacts>) => endedAway({ ...rest, ...over }, SINCE, NOW)
+
+  it("is read off its own file first, whatever herdr says of a pane at rest", () => {
+    expect(ended({ last: turn(true, NOW - 5_000) })).toEqual({ reply: 'Sorted.' })
+    // herdr says idle of an agent whose turn wrote a line seconds ago (review of 2026-12-25).
+    expect(ended({ last: turn(false, NOW - 5_000) })).toBeNull()
+    expect(ended({ last: turn(false, NOW - OPEN_TURN_QUIET_MS) })).toEqual({ reply: null })
+    // The file has not been read as far as that turn.
+    expect(ended({ last: turn(true, SINCE - 1) })).toBeNull()
+    expect(ended({ last: undefined })).toBeNull()
+  })
+
+  it("takes herdr's word where no file tells, and a pane that is gone for an end", () => {
+    expect(ended({ keepsFile: false })).toEqual({ reply: null })
+    expect(ended({ keepsFile: false, status: null })).toBeNull()
+    expect(ended({ paneAlive: false, status: null, last: turn(false, NOW - 5_000) })).toEqual({ reply: null })
+  })
+
+  it('is no while it is seen at work or waiting', () => {
+    for (const over of [{ phase: 'thinking' }, { phase: 'waiting' }, { status: 'working' }, { status: 'blocked' }] as Partial<AwayFacts>[]) {
+      expect(ended({ ...over, last: turn(true, NOW) })).toBeNull()
+    }
   })
 })

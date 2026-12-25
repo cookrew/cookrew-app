@@ -6,6 +6,7 @@ import { buildFleet, type FleetInput } from '../src/main/fleet/build'
 import { claudeFileLastSaid, claudeLastSaid, createLastSaidBook, lastSaidReader, type LastSaid } from '../src/main/fleet/last-said'
 import { claudeWatchFile } from '../src/main/claude-fork'
 import type { TerminalNodeData } from '../src/shared/model'
+import { isNoisePrompt } from '../src/shared/session-turns'
 import type { StreamService } from '../src/main/stream-service'
 import { terminal } from './fleet-fixture'
 
@@ -36,6 +37,12 @@ describe('the last message of a Claude transcript', () => {
     expect(claudeLastSaid([said(0, 'Old.'), asked(1, 'go'), tool(2), stop(3, ' for tool use')].join('\n'))).toEqual({ at: ms(1), text: 'go', prompt: true, stopped: true })
     expect(claudeLastSaid([said(2, 'Step 1.'), stop(3), asked(4, 'go on')].join('\n'))).toEqual({ at: ms(4), text: 'go on', prompt: true })
     expect(claudeLastSaid([said(2, 'Step 1.'), stop(3), asked(4, 'go on'), said(5, 'Done.')].join('\n'))).toEqual({ at: ms(5), text: 'Done.' })
+  })
+  it('takes a person who pastes the line and asks about it at their word', () => {
+    const pasted = '[Request interrupted by user]\nwhat does this mean?'
+    expect(claudeLastSaid([said(1, 'Done.'), asked(2, pasted)].join('\n'))).toEqual({ at: ms(2), text: pasted, prompt: true })
+    expect(isNoisePrompt(pasted)).toBe(false)
+    expect(isNoisePrompt('[Request interrupted by user for tool use]\n')).toBe(true)
   })
   it('is found behind a long run of tool output', async () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-said-')), 's.jsonl')

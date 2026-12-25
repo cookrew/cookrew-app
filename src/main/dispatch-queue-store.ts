@@ -93,6 +93,14 @@ export function createQueueStore(dir: string = defaultQueueDir()): QueueStore {
         console.error('The waiting messages could not be listed:', error)
         return []
       }
+      // A run that died between writing and naming a file left the words of a message nobody will ever ask for.
+      for (const name of files.filter((one) => one.endsWith('.json.tmp'))) {
+        try {
+          unlinkSync(path.join(dir, name))
+        } catch (error) {
+          console.error('A half-written waiting message is still on disk:', error)
+        }
+      }
       const kept = files.flatMap((name) => {
         const parts = NAME_RE.exec(name)
         return parts ? [{ name, at: Number(parts[1]), seq: Number(parts[2]), id: parts[3], agentId: parts[4], origin: parts[5] }] : []

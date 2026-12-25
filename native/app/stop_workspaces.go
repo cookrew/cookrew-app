@@ -181,7 +181,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					}
 				}), k.Ink, 0).Children(func() {
 					ui.Text(c, a.Name).Font(k.face()).FontSize(L(13)).FontWeight(600).TextColor(k.Ink).SingleLine().Width(L(160))
-					ui.Text(c, Caps(StatusWord(InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
+					ui.Text(c, Caps(agentWord(a, InkStatus(a.Phase)))).Font(Mono).FontSize(L(9)).LetterSpacing(L(0.9)).TextColor(k.InkSoft).NoWrap()
 				})
 			}
 			ui.Text(c, fmt.Sprint(len(ws.Agents))).Font(k.face()).FontSize(L(11)).FontWeight(600).TextColor(k.OnSeal).
@@ -262,7 +262,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 				for _, a := range p6TileTied(ws, front.ID) {
 					a := a
 					tapFeel(ui.Box(c).Padding(L(2)).Radius(k.R(L(17))).Background(k.Card).Shadow(0, L(1), L(3), 0, k.shadow(k.Shadow)).
-						Key("tied-"+a.ID).Label(a.Name+", "+StatusWord(InkStatus(a.Phase))).OnClick(func() {
+						Key("tied-"+a.ID).Label(a.Name+", "+agentWord(a, InkStatus(a.Phase))).OnClick(func() {
 						t.open, t.linger = false, time.Time{}
 						t.agentMode, t.agent = true, a.ID
 					}), k.Ink, k.R(L(17))).Children(func() {

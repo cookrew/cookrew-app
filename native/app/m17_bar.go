@@ -393,7 +393,7 @@ func (s *Store) m17BarAway(c *ui.Context, k Ink, b *m17BarCard, face rect, w, h 
 	}
 	status := InkStatus(ag.Phase)
 	// BarGroups.tsx: `${word} · ${line}` — its state's word and zoom-model.ts · lineOf.
-	line := StatusWord(status) + " · " + s.m17AwayLine(*ag)
+	line := agentWord(*ag, status) + " · " + s.m17AwayLine(*ag)
 	agent := *ag
 	if s.agentsChatEnabled() {
 		s.m17AwayCard(c, k, b, face, w, h, m17Away{

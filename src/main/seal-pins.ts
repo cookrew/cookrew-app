@@ -4,16 +4,19 @@ import { writeFileAtomic } from './atomic-file'
 /**
  * WHICH OF THE ACCOUNT'S DESKTOPS THIS ONE WILL SEAL WITH (seal2 device mode).
  *
- * Owner ruling 2026-11-19: the account listing works by default, and at FIRST
- * CONTACT with another desktop the owner is asked to compare six words on both
- * screens (seal2/handshake.ts · pairWords, the same on both). A compared pair is
- * PINNED. A pair the owner says does not match is BLOCKED: never dialled, never
- * let in, whatever the listing says.
+ * Owner ruling 2026-12-25: SIGNING IN PAIRS A COMPUTER. Desktops of the account
+ * reach each other from their first sign-in, and nobody is asked to compare
+ * anything (until then a sheet of six words came up on both screens at first
+ * contact, and gated nothing). The owner may still compare the six words on both
+ * screens (seal2/handshake.ts · pairWords, the same on both), from Account →
+ * Devices: `compare`. A compared pair is PINNED. A pair the owner says does not
+ * match is BLOCKED: never dialled, never let in, whatever the listing says.
  *
  *   "account" (the default): any desktop cookrew.dev lists for this account,
  *              unless blocked. The registry is trusted to say which machines
  *              are the owner's until the owner has compared.
  *   "pinned":  only pinned desktops (not offered in the app; the file may say so).
+ *              Here the words are what lets a desktop in, so first contact asks.
  *
  * A device id IS its key (a one-way function of it), so a pin cannot be met by
  * another key: "only that key from then on" holds by the id alone.
@@ -33,9 +36,14 @@ export interface SealPinStore {
   blocks(deviceId: string): boolean
   /** Every desktop the owner said is not the same. */
   blocked(): string[]
-  /** A sealed session with this desktop opened: true the first time, when its words wait for the owner. */
+  /** A sealed session with this desktop opened: true the first time. */
   contact(deviceId: string): boolean
-  /** Desktops met and not yet compared (nor blocked, nor put off): their words wait for the owner. */
+  /** The owner asked to compare words with this desktop, compared before or not. */
+  compare(deviceId: string): void
+  /**
+   * Desktops whose words the owner is shown now: those they asked to compare, and under "pinned" also every
+   * one met and not yet compared (nor blocked, nor put off).
+   */
   waiting(): string[]
   /** "Later": not asked again until this app is next launched. */
   later(deviceId: string): void
@@ -97,6 +105,8 @@ export function createSealPinStore(file: string, now: () => number = Date.now): 
   }
   /** Put off this launch only: asked again after a restart. */
   const putOff = new Set<string>()
+  /** Asked for by the owner and not answered yet. */
+  const comparing = new Set<string>()
   const checked = (deviceId: string): string => {
     const id = deviceId.toLowerCase()
     if (!UUID.test(id)) throw new Error('Not a device id')
@@ -111,6 +121,7 @@ export function createSealPinStore(file: string, now: () => number = Date.now): 
       const held = current()
       const id = checked(deviceId)
       write({ ...held, pins: { ...held.pins, [id]: { at: now() } }, blocked: without(held.blocked, id) })
+      comparing.delete(id)
     },
     unpin(deviceId) {
       const held = current()
@@ -119,6 +130,7 @@ export function createSealPinStore(file: string, now: () => number = Date.now): 
     block(deviceId) {
       const held = current()
       const id = checked(deviceId)
+      comparing.delete(id)
       write({ ...held, blocked: { ...held.blocked, [id]: { at: now() } }, pins: without(held.pins, id) })
     },
     contact(deviceId) {
@@ -131,9 +143,15 @@ export function createSealPinStore(file: string, now: () => number = Date.now): 
     },
     waiting() {
       const held = current()
-      return Object.keys(held.seen).filter((id) => !has(held.pins, id) && !has(held.blocked, id) && !putOff.has(id))
+      const met = held.policy === 'pinned' ? Object.keys(held.seen).filter((id) => !has(held.pins, id) && !has(held.blocked, id) && !putOff.has(id)) : []
+      return [...new Set([...comparing, ...met])]
     },
-    later: (deviceId) => void putOff.add(deviceId.toLowerCase()),
+    compare: (deviceId) => void comparing.add(checked(deviceId)),
+    later(deviceId) {
+      const id = deviceId.toLowerCase()
+      comparing.delete(id)
+      putOff.add(id)
+    },
     blocks: (deviceId) => has(current().blocked, deviceId.toLowerCase()),
     blocked: () => Object.keys(current().blocked),
     allows(deviceId) {

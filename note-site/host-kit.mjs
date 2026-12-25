@@ -48,7 +48,16 @@ export async function openHost({ origin, file, title = 'Table', signal }) {
   const print = createHash('sha256').update(state.key).digest('hex')
   // Where people open the table. A computer's own tables (Cookrew's local address + /t) are played
   // from the site's page, and the computer says that address; any other host is its own page.
-  const said = await fetch(`${base}/api/here/${print}`, { signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+  const here = await fetch(`${base}/api/here/${print}`, { signal }).then(async (r) => ({ status: r.status, body: r.ok ? await r.json() : null })).catch(() => null)
+  const said = here?.body ?? null
+  // Cookrew's local address + /t is this computer's own door: a ticket that names it would open for nobody. Better no table than a dead ticket.
+  if (typeof said?.ticket !== 'string' && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?\/t$/.test(base)) {
+    throw new Error(here === null
+      ? `Nothing answers at ${base}: is it the address of your TODO board without its path, plus /t?`
+      : here.status === 503
+        ? 'This computer is signed in to no Cookrew account yet, so nobody could be sent to a table here. Ask the person to sign in, then try again.'
+        : 'The Cookrew on this computer is too old to host a table (it needs 0.8.316 or newer). Tell the person plainly: update Cookrew, or start a new sandbox, then ask again. Do not hand out a ticket.')
+  }
   const ticket = typeof said?.ticket === 'string' ? said.ticket : `${base}/h/${print}`
 
   const call = async (method, route, body) => {

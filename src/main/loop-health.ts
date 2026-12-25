@@ -12,7 +12,16 @@
  *   delay  — perf_hooks.monitorEventLoopDelay: how late timers fire. Rises
  *            with BOTH the machine and the app.
  *   elu    — performance.eventLoopUtilization: the fraction of the window the
- *            loop was busy. Rises ONLY with the app's own work.
+ *            loop was not waiting. Rises with the app's own work, and with the
+ *            wait for a core on an overloaded machine. NOT TO BE READ FROM A
+ *            MINUTE THE CPU PROFILER RAN IN: its sampling signal ends every
+ *            wait of the loop, and the wait it ends is not counted as one, so
+ *            an idle process reads 0.97 (measured 2026-12-25).
+ *   cpu    — process.cpuUsage: CPU time the whole process spent in the
+ *            window, as a share of one core. True under the profiler and on
+ *            a loaded machine alike, so it is the one to compare two days by.
+ *   thread — process.threadCpuUsage: the same for this thread alone, the
+ *            loop's own work without the collector's and the pool's threads.
  *   loops  — per named periodic loop (the drain, the board probe), the tick
  *            durations observed through observe()/timed(). A max in the
  *            seconds names the loop that held the thread.
@@ -55,8 +64,12 @@ export interface LoopWindow {
   p95: number
   p98: number
   max: number
-  /** Event-loop utilisation over the window, 0..1. */
+  /** Event-loop utilisation over the window, 0..1. Void for a minute the CPU profiler ran in. */
   elu: number
+  /** CPU time of the whole process in the window, as a share of one core: its threads together can pass 1. */
+  cpu: number
+  /** CPU time of the loop's thread alone, as a share of one core. Absent where the runtime cannot say. */
+  thread?: number
 }
 
 export interface LoopTicks {
@@ -91,7 +104,17 @@ export interface LoopHealthSnapshot {
   probe?: ProbeStats
 }
 
+/** CPU time used so far, in microseconds, as process.cpuUsage() gives it. */
+export interface CpuTime {
+  user: number
+  system: number
+}
+
 export interface LoopHealthDeps {
+  /** The process's CPU time so far; process.cpuUsage by default. */
+  cpuTime?: () => CpuTime
+  /** This thread's CPU time so far; process.threadCpuUsage where the runtime has it. Null: not read. */
+  threadCpuTime?: (() => CpuTime) | null
   residency?: () => Record<string, number>
   sous?: () => SousBreakerState
   probe?: () => ProbeStats
@@ -130,6 +153,18 @@ interface Tick {
 
 const nsToMs = (ns: number): number => Math.round(ns / 1e4) / 100
 
+/** CPU time between two readings as a share of one core over `elapsedMs`, to three places. */
+export function cpuShare(from: CpuTime, to: CpuTime, elapsedMs: number): number {
+  if (!(elapsedMs > 0)) return 0
+  const usedMs = (to.user - from.user + (to.system - from.system)) / 1000
+  return Math.max(0, Math.round((usedMs / elapsedMs) * 1000) / 1000)
+}
+
+/** This thread's CPU clock, where the runtime has one (Node 23.9 on). */
+function ownThreadCpuTime(): (() => CpuTime) | null {
+  return typeof process.threadCpuUsage === 'function' ? () => process.threadCpuUsage() : null
+}
+
 export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
   const now = deps.now ?? (() => Date.now())
   const windowMs = deps.windowMs ?? LOOP_WINDOW_MS
@@ -141,6 +176,10 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
   let windows: LoopWindow[] = []
   let windowStart = startedAt
   let eluBase: EventLoopUtilization = performance.eventLoopUtilization()
+  const cpuTime = deps.cpuTime ?? (() => process.cpuUsage())
+  const threadCpuTime = deps.threadCpuTime === undefined ? ownThreadCpuTime() : deps.threadCpuTime
+  let cpuBase = cpuTime()
+  let threadBase = threadCpuTime?.() ?? null
   /**
    * Per loop, the recent ticks. Mutated in place on purpose: observe() runs
    * on every tick of every loop, and rebuilding the map plus copying a
@@ -152,15 +191,18 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
 
   const summarise = (): LoopWindow => {
     const samples = histogram.count
+    const elapsedMs = now() - windowStart
     return {
       at: windowStart,
-      elapsedMs: now() - windowStart,
+      elapsedMs,
       samples,
       p50: samples ? nsToMs(histogram.percentile(50)) : 0,
       p95: samples ? nsToMs(histogram.percentile(95)) : 0,
       p98: samples ? nsToMs(histogram.percentile(98)) : 0,
       max: samples ? nsToMs(histogram.max) : 0,
-      elu: Math.round(performance.eventLoopUtilization(eluBase).utilization * 1000) / 1000
+      elu: Math.round(performance.eventLoopUtilization(eluBase).utilization * 1000) / 1000,
+      cpu: cpuShare(cpuBase, cpuTime(), elapsedMs),
+      ...(threadCpuTime && threadBase ? { thread: cpuShare(threadBase, threadCpuTime(), elapsedMs) } : {})
     }
   }
 
@@ -168,6 +210,8 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
     windows = [...windows, summarise()].slice(-keep)
     histogram.reset()
     eluBase = performance.eventLoopUtilization()
+    cpuBase = cpuTime()
+    threadBase = threadCpuTime?.() ?? null
     windowStart = now()
   }
 

@@ -39,6 +39,9 @@ export interface ReachSlots<T> {
   readonly tailnet: T | null
 }
 
+/** What the registry's reader takes besides the plain LAN ranges (registry/src/v2-reach.ts · reachHostKind). */
+const privateHost = (host: string): boolean => /^(?:f[cd][0-9a-f]{0,2}|fe[89ab][0-9a-f]?):/i.test(host) || /\.local$/i.test(host)
+
 /** 0 beats 1 beats 2: tailnet IPv4, tailnet IPv6, then the MagicDNS name. */
 function tailnetRank(host: string): number {
   if (!isTailnetAddress(host)) return 2
@@ -48,7 +51,10 @@ function tailnetRank(host: string): number {
 /**
  * The card's slots over any endpoint shape that knows its kind and its host.
  *
- * Loopback is dropped (a phone cannot reach it), the LAN list is capped at the
+ * Loopback is dropped (a phone cannot reach it), and so is an address of no
+ * private network (`other`: a VPN's or a proxy's adapter on Windows often sits in
+ * a public range). The registry refuses a card that names one, WHOLE, and with it
+ * the computer was never listed for the account's others. The LAN list is capped at the
  * registry's own limit rather than sent long and refused whole, and at most one
  * tailnet address survives — the best one, by the ranking above. Ties keep the
  * FIRST endpoint, which is the caller's own ordering.
@@ -66,6 +72,7 @@ export function reachSlots<T extends SlotEndpoint>(endpoints: readonly T[]): Rea
       }
       continue
     }
+    if (endpoint.kind === 'other' && !privateHost(endpoint.host)) continue
     lan.push(endpoint)
   }
   return { lan: lan.slice(0, LAN_MAX), tailnet }

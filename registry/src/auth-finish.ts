@@ -106,6 +106,11 @@ export type FirstFactor = 'password' | 'provider' | null
  *   - a passkey ANSWERED in it (the whole sign-in, or its second step). A
  *     passkey set up in this same sign-in (`trust: false`) answered nothing yet.
  *
+ * A COMPUTER'S SIGN-IN READS IT TOO: the password typed is what its machine pass
+ * would ask for next (v2-device-grant.ts · issueMachineGrant), so a desktop that
+ * made the proof is a trusted machine from its first sign-in, a second step set
+ * up or put off in it or not.
+ *
  * Not a provider's round trip, whatever followed it (security review
  * 2026-11-10: a provider is not the password), and not a recovery code on its
  * own, the rescue.
@@ -167,6 +172,8 @@ export function authorizeSession(
   const minted = v2.tokens.mintSession(username, deviceId, session.jti, tokenExpiry(session, ctx.v2.now(), SESSION_TTL_MS), via)
   const codes = options.codes === true ? v2.accounts.mintRecoveryCodes(username, session.jti) : null
   const proved = signInProvesPass({ by: options.verifiedBy, firstFactor: options.firstFactor ?? null, trust: options.trust !== false })
+  // Only a desktop is marked, never a sandbox (v2-accounts.ts · trustMachine).
+  if (proved) v2.accounts.trustMachine(username, deviceId)
   const pass = proved ? consolePass(ctx, request, username, deviceId, session.sitting ?? session.jti) : null
   finishRequest(
     ctx,

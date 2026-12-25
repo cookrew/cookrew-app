@@ -97,6 +97,21 @@ describe('a card’s artifacts on a wrist', () => {
   })
 })
 
+describe('a turn its person stopped', () => {
+  it('reads stopped on the wrist, and on a card another machine draws from it, only where it would say done', () => {
+    const wordOf = (phase: 'unread' | 'done' | 'working', stopped: boolean) =>
+      watchCards({
+        rows: [row('a', phase, 'dev')],
+        activities: new Map(),
+        checkpoints: new Map(),
+        active: () => true,
+        itemsOf: () => ({ items: [], browsers: 0, notes: 0 }),
+        stopped: () => stopped
+      })[0].word
+    expect([wordOf('unread', true), wordOf('unread', false), wordOf('done', true), wordOf('working', true)]).toEqual(['stopped', 'done', 'resting', 'working'])
+  })
+})
+
 describe('a crew row the board filed elsewhere', () => {
   it('is found by its terminal, and says the workspace whose canvas it is on', () => {
     // A row with no registry entry is filed under the active workspace (board.ts · mergeBoard).

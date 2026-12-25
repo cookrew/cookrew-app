@@ -28,9 +28,11 @@ type WatchSeal interface {
 	WatchSealForget(ctx context.Context, deviceID string) (json.RawMessage, error)
 }
 
-// SealPeers is another of the account's desktops met for the first time
-// (seal:peers-waiting, seal:peer-answer). Owner's Mac only.
+// SealPeers is the six words of another of the account's desktops, shown when the
+// owner asks to compare them (seal:peer-compare, seal:peers-waiting,
+// seal:peer-answer). Owner's own computer only.
 type SealPeers interface {
+	SealPeerCompare(ctx context.Context, deviceID string) (json.RawMessage, error)
 	SealPeersWaiting(ctx context.Context) (json.RawMessage, error)
 	SealPeerAnswer(ctx context.Context, deviceID, answer string) (json.RawMessage, error)
 }
@@ -67,6 +69,9 @@ func (o *Owner) WatchSealConfirm(ctx context.Context, deviceID, x string) (json.
 }
 func (o *Owner) WatchSealForget(ctx context.Context, deviceID string) (json.RawMessage, error) {
 	return o.invoke(ctx, "watch:seal-forget", deviceID)
+}
+func (o *Owner) SealPeerCompare(ctx context.Context, deviceID string) (json.RawMessage, error) {
+	return o.invoke(ctx, "seal:peer-compare", deviceID)
 }
 func (o *Owner) SealPeersWaiting(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "seal:peers-waiting")

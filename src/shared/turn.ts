@@ -787,9 +787,12 @@ const ATTENTION_RES = [
  * "Continuing automatically at 9:55pm · esc to cancel" (2.1.358). That is a notice, not a question: it
  * read "needs you" until the reset. On a narrow pane the last words wrap to a line of their own.
  */
-const GOES_ON_BY_ITSELF = /\bcontinuing (automatically|shortly)\b/i
-const goesOnByItself = (lines: readonly string[], i: number): boolean =>
-  /esc to cancel/i.test(lines[i]) && (GOES_ON_BY_ITSELF.test(lines[i]) || (i > 0 && GOES_ON_BY_ITSELF.test(lines[i - 1])))
+const GOES_ON_BY_ITSELF = /^\s*continuing (automatically at .{3,24}|shortly) ·\s*(esc to cancel)?\s*$/i
+const goesOnByItself = (lines: readonly string[], i: number): boolean => {
+  const notice = GOES_ON_BY_ITSELF.exec(lines[i])
+  if (notice) return notice[2] !== undefined
+  return /^\s*esc to cancel\s*$/i.test(lines[i]) && i > 0 && GOES_ON_BY_ITSELF.test(lines[i - 1])
+}
 
 /** Letters and digits alone: a line of a reply as it was written, and as a pane shows it (marked down, indented, wrapped). */
 const wordsOnly = (text: string): string => text.replace(/\]\([^)\s]*\)/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')

@@ -19,8 +19,8 @@ const snapshot: LoopHealthSnapshot = {
   uptimeMs: 1000,
   windowMs: 60_000,
   loop: {
-    lastMinute: { at: 1, elapsedMs: 60_000, samples: 3000, p50: 0.4, p95: 12, p98: 40, max: 2600, elu: 0.31 },
-    current: { at: 2, elapsedMs: 100, samples: 5, p50: 0.4, p95: 0.5, p98: 0.5, max: 0.6, elu: 0.02 },
+    lastMinute: { at: 1, elapsedMs: 60_000, samples: 3000, p50: 0.4, p95: 12, p98: 40, max: 2600, elu: 0.31, cpu: 0.27, thread: 0.21 },
+    current: { at: 2, elapsedMs: 100, samples: 5, p50: 0.4, p95: 0.5, p98: 0.5, max: 0.6, elu: 0.02, cpu: 0.03 },
     windows: []
   },
   loops: { boardProbe: { count: 20, p50: 88, p95: 2400, max: 5100, lastMs: 90, lastAt: 3 } },

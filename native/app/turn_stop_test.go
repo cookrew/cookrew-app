@@ -99,3 +99,16 @@ func TestStoppedTurnIsNotSaidAsDone(t *testing.T) {
 		}
 	})
 }
+
+// Only a word that would say "done" says "stopped".
+func TestAgentWord(t *testing.T) {
+	stopped := FleetAgent{Stopped: true}
+	for status, want := range map[string]string{"done": "stopped", "idle": "resting", "working": "working", "waiting": "needs you", "failed": "failed"} {
+		if got := agentWord(stopped, status); got != want {
+			t.Errorf("%s: %q, want %q", status, got, want)
+		}
+	}
+	if got := agentWord(FleetAgent{}, "done"); got != "done" {
+		t.Errorf("a finished turn: %q", got)
+	}
+}

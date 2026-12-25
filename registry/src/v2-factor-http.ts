@@ -6,7 +6,7 @@ import { SESSION_COOKIE, type V2Context } from './v2-routes'
 import type { Pending } from './v2-pending'
 import { SESSION_TTL_MS } from './v2-tokens'
 import { tokenExpiry, type VerifiedBy } from './v2-session-age'
-import { authorizeSession, stillOpen, type FirstFactor } from './auth-finish'
+import { authorizeSession, signInProvesPass, stillOpen, type FirstFactor } from './auth-finish'
 import { heldForOpener } from './auth-step-up'
 
 /**
@@ -178,7 +178,9 @@ export function finishRung(ctx: V2Context, pending: Pending, id: string, by: Ver
  */
 /**
  * `trust: false`: the second step was set up in this same sign-in, so it proves
- * no more than the first factor did, and the machine is not trusted by it.
+ * no more than the first factor did, and the machine is not trusted by it. The
+ * account password as that first factor is itself the proof (auth-finish.ts ·
+ * signInProvesPass): the computer is trusted from this sign-in, not asked again.
  * `firstFactor`: what the sign-in's first step was (auth-finish.ts · signInProvesPass).
  */
 export function completeSignIn(
@@ -211,6 +213,7 @@ export function completeSignIn(
     refuse(response, 500, 'malformed')
     return false
   }
+  if (signInProvesPass({ by: by ?? undefined, firstFactor, trust })) v2.accounts.trustMachine(username, attached.device.id)
   const minted = v2.tokens.mintSession(username, attached.device.id, session.jti, tokenExpiry(session, ctx.v2.now(), SESSION_TTL_MS))
   json(
     response,
