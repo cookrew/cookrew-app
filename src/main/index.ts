@@ -3596,7 +3596,8 @@ const stopTurn = createTurnStopper({
     const session = ptys.get(id)
     return session !== undefined && (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
   },
-  lastTurn: (id) => turns.history(id).at(-1),
+  turns: (id) => turns.history(id),
+  readNow: (id) => sessionSync.readNow(id),
   turnBegan: (id) => turns.turnBegan(id)
 })
 
