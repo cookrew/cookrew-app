@@ -29,4 +29,5 @@ export function newestTag(tags: readonly string[]): string | null
 export function nextVersion(tags: readonly string[]): string
 export function buildingRelease(runs: readonly ReleaseRun[]): ReleaseRun | null
 export function starved(run: ReleaseRun, jobs: readonly ReleaseJob[]): boolean
+export function starvedEachTry(run: ReleaseRun, tries: readonly (readonly ReleaseJob[])[]): boolean
 export function decide(facts: ShipFacts): ShipPlan
