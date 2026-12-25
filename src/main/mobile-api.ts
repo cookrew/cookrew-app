@@ -607,6 +607,13 @@ export interface MobileApiDeps {
   bridgedDeviceName?: string | null;
   ops: MobileOps;
   presets: readonly { name: string; command: string }[];
+  /**
+   * Every preset a new agent can be made of, as it stands at each request: the harness presets
+   * and the saved templates after them (a template is a terminal preset: placing it imports its
+   * crew). The window's channel listed both and this route the harness presets alone, so a saved
+   * template could be picked on the desktop and nowhere else. Absent, `presets`.
+   */
+  presetList?: () => readonly { name: string; command: string }[];
   /** Persist a phone-uploaded attachment; returns its absolute path. */
   saveAttachment: (name: string, data: Buffer) => string;
   /**
@@ -1222,7 +1229,7 @@ export async function handleMobileApi(
     return true;
   }
   if (method === "GET" && p === "/api/presets") {
-    respondJson(response, 200, presets);
+    respondJson(response, 200, deps.presetList?.() ?? presets);
     return true;
   }
   if (method === "GET" && p === "/api/activity") {
@@ -1254,6 +1261,7 @@ export async function handleMobileApi(
       cleared: hasPairing,
       who: () => ops?.useSources?.whoIs(presentedToken(request, url)) ?? null,
       sealed: () => sealedTransport(request),
+      here: fromOwnerDoor(request),
       board: async (wide?: boolean) => {
         const board = deps.board as BoardSources;
         await probeWarmed(board);

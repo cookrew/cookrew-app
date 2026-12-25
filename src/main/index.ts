@@ -7023,6 +7023,20 @@ function seedConductorIfEmpty(workspaceId: string = store.focusedId): void {
 // Switching changes focus. Resident mirrors survive; cold terminals stay
 // detached until a transcript viewer asks for them.
 
+/**
+ * Harness presets PLUS saved templates: a template is a terminal preset, so placing it imports
+ * the crew as one orch terminal. Templates last, so a built-in always wins a name clash (and
+ * createTerminal checks them last too). Each harness preset carries what a new agent of it can
+ * start on (the prompt box's tune chip, read off the harness's own catalog). One list, for the
+ * window's channel and every device's route.
+ */
+function listPresets(): Array<{ name: string; command: string }> {
+  return [
+    ...PRESETS.map((p) => ({ ...p, launch: launchOfferFor(p.command) })),
+    ...teams.list().map((t) => ({ name: t.name, command: `cookrew call · ${t.name}` }))
+  ]
+}
+
 function listWorkspaces(): ReturnType<WorkspaceStore['list']> {
   return store.list()
 }
@@ -9647,7 +9661,10 @@ const browserCastIpc = createBrowserCastIpc({
 })
 
 /** The wrist's credential (watch-pairing.ts): module scope, because rotating every session ends it too. */
-const watchPairing = new WatchPairing()
+// A forgotten watch is let in sealed no more either: its keys and its sealed-only marks go with
+// its token, by whichever road it was forgotten. Only the window's channel dropped them; a watch
+// unpaired from a phone, the console or another machine kept its seal keys.
+const watchPairing = new WatchPairing({ forgotten: () => void forgetWatchSeal(sealWatchKeys, sealMarks) })
 
 /**
  * Where a phone's live view is encoded as H.264 (cast-encoder.ts): the app's
@@ -11088,6 +11105,9 @@ app.whenReady().then(async () => {
     turns,
     // Each preset's `launch` offer is read per request (launch-offers.ts).
     presets: withLaunchOffers(PRESETS),
+    presetList: listPresets,
+    // Spoken replies in this machine's local voice, for every device and not its own window alone.
+    speak: replyVoice,
     ops: {
       useSources,
       checkLaunch,
@@ -12531,10 +12551,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // built-in always wins a name clash (and createTerminal checks them last too).
   // Each harness preset carries what a new agent of it can start on (the
   // prompt box's tune chip, read off the harness's own catalog).
-  ipcMain.handle('preset:list', () => [
-    ...PRESETS.map((p) => ({ ...p, launch: launchOfferFor(p.command) })),
-    ...teams.list().map((t) => ({ name: t.name, command: `cookrew call · ${t.name}` }))
-  ])
+  ipcMain.handle('preset:list', () => listPresets())
 
   ipcMain.handle('terminal:create', (_e, opts: CreateTerminalOpts) => createTerminal(opts))
 
@@ -12794,11 +12811,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   }
   ipcMain.handle(
     'watch:forget',
-    ownerOnly(() => {
-      // A forgotten watch is let in sealed no more either: its keys and its sealed-only marks go with its token.
-      forgetWatchSeal(sealWatchKeys, sealMarks)
-      return watchPairing.unpair()
-    })
+    ownerOnly(() => watchPairing.unpair())
   )
   ipcMain.handle('turn:stop', (_e, terminalId: unknown) => (typeof terminalId === 'string' ? stopTurn(terminalId) : 'not_running'))
   ipcMain.handle('menu:answer', (_e, terminalId: string, body: unknown) => {

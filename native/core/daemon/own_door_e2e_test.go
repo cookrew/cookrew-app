@@ -643,4 +643,74 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		errB = owner.UpdateNode(ctx, "no-such-card", map[string]any{"name": "x"})
 		same("a card that is not there, written", nil, nil, errA, errB)
 	}
+	// The watch's pairing: the same standing either way, a code as the channel mints one, an
+	// invite asked at the machine itself, and a watch forgotten.
+	{
+		type standing struct {
+			Paired   bool            `json:"paired"`
+			DeviceID *string         `json:"deviceId"`
+			Pending  json.RawMessage `json:"pending"`
+			Account  string          `json:"account"`
+			Sealed   bool            `json:"sealed"`
+			Claims   json.RawMessage `json:"claims"`
+		}
+		want, errA := viaChannel[standing](t, ctx, owner, "watch:state")
+		gotRaw, errB := owner.WatchState(ctx)
+		var got standing
+		if errB == nil {
+			if err := json.Unmarshal(gotRaw, &got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		same("the watch's standing", want, got, errA, errB)
+		if !got.Sealed {
+			t.Error("the window's own door is not a road a password may ride: the watch's code would be refused there")
+		}
+		code, err := owner.WatchCode(ctx)
+		var minted struct {
+			Code string `json:"code"`
+		}
+		if err != nil || json.Unmarshal(code, &minted) != nil || len(minted.Code) != 6 {
+			t.Errorf("a watch's code through the door: %s %v", code, err)
+		}
+		wantInvite, errA := raw("watch:invite", "")
+		gotInvite, errB := owner.WatchInvite(ctx, "")
+		same("a watch's invite with no account", wantInvite, gotInvite, errA, errB)
+		if _, err := owner.WatchForget(ctx); err != nil {
+			t.Errorf("a watch forgotten through the door: %v", err)
+		}
+	}
+	// The wall: a workspace's name and mark through the door, read back by the channel.
+	{
+		list, err := viaChannel[struct {
+			Workspaces []struct{ ID, Name, Icon string } `json:"workspaces"`
+			ActiveID   string                            `json:"activeId"`
+		}](t, ctx, owner, "workspace:list")
+		if err != nil || list.ActiveID == "" {
+			t.Fatalf("the list: %+v %v", list, err)
+		}
+		if err := owner.RenameWorkspace(ctx, list.ActiveID, "Door hall"); err != nil {
+			t.Errorf("a workspace renamed through the door: %v", err)
+		}
+		if err := owner.SetWorkspaceIcon(ctx, list.ActiveID, "🚪"); err != nil {
+			t.Errorf("a workspace's mark set through the door: %v", err)
+		}
+		after, _ := viaChannel[struct {
+			Workspaces []struct{ ID, Name, Icon string } `json:"workspaces"`
+		}](t, ctx, owner, "workspace:list")
+		for _, ws := range after.Workspaces {
+			if ws.ID == list.ActiveID && (ws.Name != "Door hall" || ws.Icon != "🚪") {
+				t.Errorf("the channel reads the workspace as %q %q", ws.Name, ws.Icon)
+			}
+		}
+		_, errA := raw("workspace:rename", "no-such-workspace", "x")
+		errB := owner.RenameWorkspace(ctx, "no-such-workspace", "x")
+		same("a workspace that is not there, renamed", nil, nil, errA, errB)
+		_, errA = raw("workspace:icon", list.ActiveID, "far too long a mark")
+		errB = owner.SetWorkspaceIcon(ctx, list.ActiveID, "far too long a mark")
+		same("a mark that is none", nil, nil, errA, errB)
+		wantShots, errA := viaChannel[map[string]source.WorkspaceShot](t, ctx, owner, "workspace:shots")
+		gotShots, errB := owner.WorkspaceShots(ctx)
+		same("the wall's pictures", wantShots, gotShots, errA, errB)
+	}
 }

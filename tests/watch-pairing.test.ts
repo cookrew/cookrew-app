@@ -338,3 +338,33 @@ describe('trading the watch token', () => {
   })
 })
 
+
+describe('a forgotten watch', () => {
+  it('takes what else was held for it along, by whichever road it was forgotten', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'watch-pair-')), 'watch-token')
+    let forgotten = 0
+    const pairing = new WatchPairing({ file, forgotten: () => (forgotten += 1) })
+    const claim = pairing.claim(pairing.mintCode().code)
+    if (!claim.ok) throw new Error('claim failed')
+    expect(forgotten).toBe(0)
+    // The window's channel, a phone's or the console's route, a rotation: all of them are unpair.
+    pairing.unpair()
+    expect(forgotten).toBe(1)
+    expect(pairing.accepts(claim.token)).toBe(false)
+  })
+
+  it('a hook that fails does not leave the token standing', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'watch-pair-')), 'watch-token')
+    const pairing = new WatchPairing({
+      file,
+      forgotten: () => {
+        throw new Error('the seal keys could not be written')
+      }
+    })
+    const claim = pairing.claim(pairing.mintCode().code)
+    if (!claim.ok) throw new Error('claim failed')
+    expect(() => pairing.unpair()).not.toThrow()
+    expect(pairing.accepts(claim.token)).toBe(false)
+    expect(pairing.paired).toBe(false)
+  })
+})

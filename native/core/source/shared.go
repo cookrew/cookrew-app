@@ -39,10 +39,12 @@ type Shared interface {
 	Strays
 	Translator
 	Tuning
+	Watch
 	Wiring
 	Workdirs
 	WorkspaceDirectories
 	WorkspaceRemoval
+	WorkspaceWall
 }
 
 // Own is this machine as every other device reads it (a Remote on the own door): what

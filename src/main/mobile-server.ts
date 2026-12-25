@@ -324,6 +324,14 @@ export interface MobileServerDeps {
   sous?: MobileApiDeps['sous']
   /** The Mac's ear for the phone's recordings — see MobileApiDeps; passed through as-is. */
   hear?: MobileApiDeps['hear']
+  /**
+   * The Mac's local voice for spoken replies — see MobileApiDeps; passed through as-is. It
+   * was on MobileApiDeps alone, so no server ever had one: every device but the owner's own
+   * window was told this machine has no voice.
+   */
+  speak?: MobileApiDeps['speak']
+  /** Every preset a new agent can be made of — see MobileApiDeps; passed through as-is. */
+  presetList?: MobileApiDeps['presetList']
   uiBus?: MobileApiDeps['uiBus']
   /** The HITL inbox (R3) — see MobileApiDeps; passed through as-is. */
   inbox?: MobileApiDeps['inbox']

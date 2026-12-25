@@ -49,18 +49,6 @@ type SandboxShare interface {
 
 // ---- the desktop's own window
 
-func (o *Owner) WatchState(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "watch:state")
-}
-func (o *Owner) WatchCode(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "watch:code")
-}
-func (o *Owner) WatchInvite(ctx context.Context, current string) (json.RawMessage, error) {
-	return o.invoke(ctx, "watch:invite", current)
-}
-func (o *Owner) WatchForget(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "watch:forget")
-}
 func (o *Owner) WatchSealPending(ctx context.Context) (json.RawMessage, error) {
 	return o.invoke(ctx, "watch:seal-pending")
 }
