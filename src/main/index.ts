@@ -344,7 +344,9 @@ import { supportFor, unsupported, type PerHarness } from '../shared/harness-supp
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork, type SessionHolder } from './claude-live-session'
 import { createTurnStopper } from './stop-turn'
-import { SubagentReader, subagentFileOf } from './subagents'
+import { subagentFileOf } from './subagents'
+import { SubagentReader } from './subagent-reader'
+import { SignalsStore } from './subagent-signals-store'
 import { parseSubagentStreamId } from '../shared/subagents'
 import { SubagentSweep, type SweepCard } from './subagent-sweep'
 import { HarnessSubagents, type ChildHarness, type ChildStream } from './harness-subagents'
@@ -7869,7 +7871,11 @@ function announceTuning(terminalId: string): void {
  * each subagent's transcript as a card after its parent. Polled, change-gated:
  * the renderer and the phone hear a card only when its list moved.
  */
-const subagentReader = new SubagentReader()
+// What each transcript said is kept across a restart, so the next run reads only what was
+// appended. COOKREW_KEEP_SIGNALS=0 keeps nothing: every restart scans every transcript again.
+const subagentReader = new SubagentReader(
+  process.env.COOKREW_KEEP_SIGNALS === '0' ? {} : { store: new SignalsStore(path.join(cookrewHome(), 'subagent-signals.json')) }
+)
 const subagentSweep = new SubagentSweep({
   cards: () =>
     agents.list().flatMap((entry) => {

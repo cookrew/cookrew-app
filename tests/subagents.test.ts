@@ -11,12 +11,12 @@ import {
   latestActionOf,
   mainSignalsOf,
   stateOf,
-  SubagentReader,
   subagentFileOf,
   subagentOf,
   tokensOf,
   turnSubagents
 } from '../src/main/subagents'
+import { SubagentReader } from '../src/main/subagent-reader'
 import { parseSubagentStreamId, runningCount, sameSubagents, subagentStreamId, type SubagentInfo } from '../src/shared/subagents'
 
 const T0 = Date.parse('2026-11-29T00:00:00.000Z')

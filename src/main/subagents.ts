@@ -16,11 +16,10 @@
 //            and started before it (a background agent dies with its process).
 //
 // The card shows THIS turn's subagents: every one still running, and the ones
-// started since the owner's last prompt. The parsing is pure; SubagentReader
-// is the one reader, caching every file on its size and mtime so a sweep over
-// an unchanged fleet costs a readdir and a stat per subagent.
+// started since the owner's last prompt. The parsing here is pure; the one
+// reader of the files is SubagentReader (subagent-reader.ts).
 
-import { open, readdir, readFile, stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { SubagentInfo, SubagentState, WorkflowAgentInfo } from '../shared/subagents'
 import type { MonitorEnd, MonitorInfo } from '../shared/monitors'
@@ -29,16 +28,22 @@ export type Rec = Record<string, unknown>
 
 export const asRec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null)
 
+/** One line as a record; null for a blank line, one that is not JSON, and JSON that is not an object. */
+export function parseLine(line: string): Rec | null {
+  if (line.trim().length === 0) return null
+  try {
+    return asRec(JSON.parse(line))
+  } catch {
+    // A half-written last line while Claude appends: skip it, the next read has it whole.
+    return null
+  }
+}
+
 export function parseLines(lines: readonly string[]): Rec[] {
   const out: Rec[] = []
   for (const line of lines) {
-    if (line.trim().length === 0) continue
-    try {
-      const rec = asRec(JSON.parse(line))
-      if (rec) out.push(rec)
-    } catch {
-      // A half-written last line while Claude appends: skip it, the next read has it whole.
-    }
+    const rec = parseLine(line)
+    if (rec) out.push(rec)
   }
   return out
 }
@@ -253,13 +258,13 @@ export interface MainSignals {
   readonly resumed: ReadonlyMap<string, number>
 }
 
-interface PendingTask {
+export interface PendingTask {
   readonly tool: 'Monitor' | 'Bash'
   readonly description: string
   readonly earlyEnd?: { readonly id: string; readonly status: MonitorEnd }
 }
 
-const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map(), pendingTasks: new Map(), resumed: new Map() }
+export const NO_SIGNALS: MainSignals = { turnStart: null, notified: new Map(), returned: new Map(), monitors: new Map(), pendingTasks: new Map(), resumed: new Map() }
 
 function backgroundTaskOf(call: PendingTask, result: Rec, at: number): MonitorInfo | null {
   const shell = call.tool === 'Bash'
@@ -288,13 +293,22 @@ function resumedAgentOf(result: Rec | null): string | null {
 
 /** What these main-transcript lines say: where this turn began, and which subagents reported back. */
 export function mainSignalsOf(lines: readonly string[], before: MainSignals = NO_SIGNALS): MainSignals {
+  return mainSignalsOfRecs(parseLines(lines), before)
+}
+
+/**
+ * The same, of lines already parsed. A fold from the left: the records of a
+ * span taken in pieces, each piece folded onto the one before, say what the
+ * whole span folded at once says.
+ */
+export function mainSignalsOfRecs(recs: readonly Rec[], before: MainSignals = NO_SIGNALS): MainSignals {
   let turnStart = before.turnStart
   const notified = new Map(before.notified)
   const returned = new Map(before.returned)
   const monitors = new Map(before.monitors)
   const resumed = new Map(before.resumed)
   const pendingTasks = new Map(before.pendingTasks)
-  for (const rec of parseLines(lines)) {
+  for (const rec of recs) {
     if (rec.type === 'queue-operation' && rec.operation === 'enqueue' && typeof rec.content === 'string') {
       const notice = taskNoticeOf(rec.content)
       if (notice) recordShellNotice(monitors, pendingTasks, notice, timeOf(rec))
@@ -533,243 +547,5 @@ export const stamp = async (file: string): Promise<string | null> => {
     return `${s.size}:${s.mtimeMs}`
   } catch {
     return null
-  }
-}
-
-/** A subagent's head (its first record, for startedAt) is read once; its tail on every change. */
-const HEAD_BYTES = 64 * 1024
-const TAIL_BYTES = 256 * 1024
-const MAIN_TAIL_BYTES = 512 * 1024
-/** Maximum history to scan on the first read for the last prompt and live tasks. */
-const MAIN_MAX_BYTES = 32 * 1024 * 1024
-
-export class SubagentReader {
-  /** Each subagent's parsed facts, by transcript file, kept while its files' size and mtime hold. */
-  private readonly subs = new Map<string, { key: string; facts: SubagentFacts }>()
-  private readonly mains = new Map<string, { ino: number; offset: number; processStartedAt: number | null; signals: MainSignals }>()
-
-  /** This turn's subagents of the session whose transcript is `transcript`; [] when it never had any. */
-  async read(transcript: string, processStartedAt: number | null): Promise<SubagentInfo[]> {
-    const dir = subagentsDirOf(transcript)
-    let names: string[]
-    try {
-      names = await readdir(dir)
-    } catch {
-      return []
-    }
-    const ids = names.flatMap((n) => /^agent-([A-Za-z0-9_-]+)\.meta\.json$/.exec(n)?.slice(1, 2) ?? [])
-    const runs = names.includes('workflows') ? await this.runsIn(transcript, path.join(dir, 'workflows'), processStartedAt) : []
-    if (ids.length === 0 && runs.length === 0) return []
-    const main = await this.mainSignals(transcript, processStartedAt)
-    const all: SubagentInfo[] = []
-    for (const id of ids) {
-      const facts = await this.factsFor(dir, id)
-      if (!facts) continue
-      const resumedAt = main.resumed.get(id)
-      // The call that started a foreground one came back when its FIRST run ended: no word on a run resumed since.
-      const returned = facts.background || facts.toolUseId === null || resumedAt !== undefined ? undefined : main.returned.get(facts.toolUseId)
-      const notified = main.notified.get(id) ?? returned
-      all.push(infoOf(id, facts, { processStartedAt, notified, ...(resumedAt !== undefined ? { resumedAt } : {}) }))
-    }
-    all.push(...runs)
-    return turnSubagents(all, main.turnStart)
-  }
-
-  /** Each workflow run under <session>/subagents/workflows/, as one child each. */
-  private async runsIn(transcript: string, runsDir: string, processStartedAt: number | null): Promise<SubagentInfo[]> {
-    let runIds: string[]
-    try {
-      runIds = (await readdir(runsDir)).filter((n) => /^[A-Za-z0-9_-]+$/.test(n))
-    } catch {
-      return []
-    }
-    const session = transcript.replace(/\.jsonl$/, '')
-    const out: SubagentInfo[] = []
-    for (const runId of runIds) {
-      const runDir = path.join(runsDir, runId)
-      const journalFile = path.join(runDir, 'journal.jsonl')
-      const born = await stat(journalFile).catch(() => null)
-      if (!born) continue
-      const journal = journalOf(await this.cachedLines(journalFile))
-      const facts = new Map<string, SubagentFacts>()
-      for (const a of journal.started) {
-        const f = await this.factsFor(runDir, a.agentId)
-        if (f) facts.set(a.agentId, f)
-      }
-      out.push(
-        workflowRunOf(
-          { runId, journal, facts, ended: await this.runEnd(path.join(session, 'workflows', `${runId}.json`)), script: await this.scriptOf(path.join(session, 'workflows', 'scripts'), runId), bornAt: born.birthtimeMs || born.mtimeMs },
-          { processStartedAt }
-        )
-      )
-    }
-    return out
-  }
-
-  private readonly lines = new Map<string, { key: string; lines: string[] }>()
-  private readonly ends = new Map<string, { status: string; name?: string; summary?: string } | null>()
-  private readonly scripts = new Map<string, { name: string | null; description: string | null; phases: string[] }>()
-
-  /** A small file's lines, re-read only when it changed (a run's journal: a line per agent start and end). */
-  private async cachedLines(file: string): Promise<string[]> {
-    const key = await stamp(file)
-    const hit = this.lines.get(file)
-    if (hit && key !== null && hit.key === key) return hit.lines
-    const lines = await tail(file, TAIL_BYTES)
-    if (key !== null) this.lines.set(file, { key, lines })
-    return lines
-  }
-
-  /** The run's end record: absent while it runs, kept once read (an ended run does not change). */
-  private async runEnd(file: string): Promise<{ status: string; name?: string; summary?: string } | null> {
-    const held = this.ends.get(file)
-    if (held) return held
-    try {
-      const rec = asRec(JSON.parse(await readFile(file, 'utf8')))
-      if (!rec) return null
-      const end = {
-        status: typeof rec.status === 'string' ? rec.status : 'completed',
-        ...(typeof rec.workflowName === 'string' ? { name: rec.workflowName } : {}),
-        ...(typeof rec.summary === 'string' ? { summary: rec.summary } : {})
-      }
-      this.ends.set(file, end)
-      return end
-    } catch {
-      return null
-    }
-  }
-
-  /** The run's script meta (name, phases), read once: <name>-<runId>.js. */
-  private async scriptOf(scriptsDir: string, runId: string): Promise<{ name: string | null; description: string | null; phases: string[] }> {
-    const key = path.join(scriptsDir, runId)
-    const held = this.scripts.get(key)
-    if (held) return held
-    try {
-      const file = (await readdir(scriptsDir)).find((n) => n.endsWith(`-${runId}.js`))
-      if (!file) return { name: null, description: null, phases: [] }
-      const meta = scriptMetaOf(await readFile(path.join(scriptsDir, file), 'utf8'))
-      const named = { ...meta, name: meta.name ?? file.slice(0, -(runId.length + 4)) }
-      this.scripts.set(key, named)
-      return named
-    } catch {
-      return { name: null, description: null, phases: [] }
-    }
-  }
-
-  /** Every background task found in this session, oldest first. The caller picks the live ones. */
-  async monitors(transcript: string, processStartedAt: number | null): Promise<MonitorInfo[]> {
-    const main = await this.mainSignals(transcript, processStartedAt)
-    return [...main.monitors.values()].sort((a, b) => a.startedAt - b.startedAt)
-  }
-
-  /** Forget a session's files, when its card goes or moves to another session. */
-  forget(transcript: string): void {
-    const dir = subagentsDirOf(transcript) + path.sep
-    this.mains.delete(transcript)
-    for (const key of [...this.subs.keys()]) if (key.startsWith(dir)) this.subs.delete(key)
-    for (const key of [...this.lines.keys()]) if (key.startsWith(dir)) this.lines.delete(key)
-    const session = transcript.replace(/\.jsonl$/, '') + path.sep
-    for (const key of [...this.ends.keys()]) if (key.startsWith(session)) this.ends.delete(key)
-    for (const key of [...this.scripts.keys()]) if (key.startsWith(session)) this.scripts.delete(key)
-  }
-
-  /**
-   * Read back to the last prompt and the live process's start on a cold open,
-   * within MAIN_MAX_BYTES. Then read only what is appended.
-   */
-  private async mainSignals(transcript: string, processStartedAt: number | null): Promise<MainSignals> {
-    let st: { size: number; ino: number }
-    try {
-      st = await stat(transcript)
-    } catch {
-      return NO_SIGNALS
-    }
-    const hit = this.mains.get(transcript)
-    if (hit && hit.ino === st.ino && st.size >= hit.offset && hit.processStartedAt === processStartedAt) {
-      if (st.size === hit.offset) return hit.signals
-      const { lines, end } = await readSpan(transcript, hit.offset, st.size)
-      const signals = mainSignalsOf(lines, hit.signals)
-      this.mains.set(transcript, { ino: st.ino, offset: end, processStartedAt, signals })
-      return signals
-    }
-    let signals: MainSignals = NO_SIGNALS
-    let end = st.size
-    for (let chunk = MAIN_TAIL_BYTES; ; chunk *= 2) {
-      const from = Math.max(0, st.size - chunk)
-      const span = await readSpan(transcript, from, st.size, from > 0)
-      const lastChunk = from === 0 || chunk >= MAIN_MAX_BYTES
-      if (processStartedAt !== null && !lastChunk) {
-        const first = parseLines(span.lines.slice(0, 10)).map(timeOf).find((at) => at !== null)
-        if (first === undefined || first > processStartedAt) continue
-      }
-      signals = mainSignalsOf(span.lines)
-      end = span.end
-      if (lastChunk || signals.turnStart !== null) break
-    }
-    this.mains.set(transcript, { ino: st.ino, offset: end, processStartedAt, signals })
-    return signals
-  }
-
-  /** A subagent's facts: re-read only when its meta or its transcript changed; its start is read once. */
-  private async factsFor(dir: string, id: string): Promise<SubagentFacts | null> {
-    const metaFile = path.join(dir, `agent-${id}.meta.json`)
-    const file = path.join(dir, `agent-${id}.jsonl`)
-    const [metaKey, fileKey] = await Promise.all([stamp(metaFile), stamp(file)])
-    if (metaKey === null || fileKey === null) return null
-    const key = `${metaKey}|${fileKey}`
-    const hit = this.subs.get(file)
-    if (hit && hit.key === key) return hit.facts
-    try {
-      const meta = await readFile(metaFile, 'utf8')
-      const size = Number(fileKey.split(':')[0])
-      const lines = await tail(file, TAIL_BYTES)
-      // Its first record, for when it started: in the tail while the file is small, else read once.
-      const head = size <= TAIL_BYTES ? [] : hit ? [] : (await headLines(file)).slice(0, 5)
-      const facts = factsOf(meta, [...head, ...lines])
-      if (!facts) return null
-      const kept = hit && size > TAIL_BYTES ? { ...facts, startedAt: hit.facts.startedAt } : facts
-      this.subs.set(file, { key, facts: kept })
-      return kept
-    } catch {
-      return null
-    }
-  }
-}
-
-/**
- * The whole lines in [from, to): a line cut at `from` is dropped when `skipFirst`,
- * and a line not yet ended at `to` is left for the next read (`end` stops before it).
- */
-async function readSpan(file: string, from: number, to: number, skipFirst = false): Promise<{ lines: string[]; end: number }> {
-  try {
-    const handle = await open(file, 'r')
-    try {
-      const buffer = Buffer.alloc(to - from)
-      await handle.read(buffer, 0, buffer.length, from)
-      const last = buffer.lastIndexOf(0x0a)
-      if (last < 0) return { lines: [], end: from }
-      const lines = buffer.subarray(0, last).toString('utf8').split('\n')
-      return { lines: skipFirst ? lines.slice(1) : lines, end: from + last + 1 }
-    } finally {
-      await handle.close()
-    }
-  } catch {
-    return { lines: [], end: from }
-  }
-}
-
-async function headLines(file: string): Promise<string[]> {
-  try {
-    const handle = await open(file, 'r')
-    try {
-      const buffer = Buffer.alloc(HEAD_BYTES)
-      const { bytesRead } = await handle.read(buffer, 0, HEAD_BYTES, 0)
-      const lines = buffer.subarray(0, bytesRead).toString('utf8').split('\n')
-      return lines.slice(0, -1)
-    } finally {
-      await handle.close()
-    }
-  } catch {
-    return []
   }
 }
