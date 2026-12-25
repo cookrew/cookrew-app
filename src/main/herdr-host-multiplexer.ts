@@ -888,16 +888,19 @@ export class HerdrHostMultiplexer implements Multiplexer {
   /**
    * Let a just-started server finish restoring panes before anyone looks.
    *
-   * A fresh server answers `pane list` BEFORE it has replayed the session from
-   * disk, so the first look can return an empty list — and Cookrew would then
-   * create a SECOND pane wearing the label the restored original is about to
-   * come back with. Waiting for panes to appear (bounded, because a genuinely
-   * new session has none to restore) closes that race. Each probe is a process
-   * spawn, so this loop is self-throttling rather than hot.
+   * A look that finds no panes yet would have Cookrew create a SECOND pane
+   * wearing the label the restored original is about to come back with. So an
+   * empty list is asked again, for settleMs at most: a genuinely new session has
+   * none to restore. Each probe is a process spawn, so this loop is
+   * self-throttling rather than hot.
    *
-   * The FIRST pane is enough: herdr 0.9.5 restores them all before it answers
-   * (12 restarts of 40 and 80 panes, killed and stopped, asked without pause:
-   * the first answer always held every pane with its label).
+   * It stops at the first pane. This was written (17d3997ba) for a herdr that
+   * answered an empty list before it had replayed the session. Measured
+   * 2026-12-25 on 0.9.5-preview.2026-12-05, macOS: 12 restarts (6 killed, 6
+   * stopped) of 40 and 80 idle shells in one workspace, asked without pause,
+   * gave the whole list in the first answer every time. The labels were read in
+   * the 80-pane rounds only, and all had come back. Not tried: panes with agents
+   * running, several workspaces, a session file cut short, Linux, Windows.
    */
   private *waitForRestoreSteps(): Steps<void> {
     const deadline = Date.now() + this.settleMs

@@ -876,7 +876,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 	row.Children(func() {
 		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), size, func() { s.chatFull(a) })
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			word, tone := s.shownWord(a.ID, status, agentWord(a, status))
 			if watching {
 				word, tone = s.chatWatchWords(a)
 			}
@@ -884,6 +884,7 @@ func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent
 			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
 			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, inner)
 			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
+			s.chatQuestion(c, k, a, inner)
 			s.chatAttachments(c, k, artifacts, true, inner)
 			s.chatActionRow(c, k, a, read, reply)
 			s.chatActLine(c, k, a, inner) // who answered or stopped it, in a sandbox (room_turn_acts.go)
@@ -904,10 +905,10 @@ func (s *Store) chatFaceStatus(a FleetAgent, status string, watching bool) strin
 
 // chatActions is which buttons a timeline block offers. A running agent (working, or watching a
 // monitor or subagent) is never marked read: its turn is not over, so only Reply stands (owner
-// 12-10: 运行状态不该有mark read).
+// 12-10: 运行状态不该有mark read). A waiting one takes words too.
 func chatActions(status string, unread bool) (read, reply bool) {
 	running := status == "working"
-	return unread && !running, unread || running
+	return unread && !running, unread || running || status == "waiting"
 }
 
 // chatFace is an agent's face at size d. status may come as a phase (thinking, replied): it is

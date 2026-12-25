@@ -30,6 +30,13 @@ describe('the last message of a Claude transcript', () => {
     const rows = [said(1, 'Answer.'), asked(2, '<task-notification>done</task-notification>'), asked(3, '/model opus'), asked(4, 'hidden', { isMeta: true }), '{"type":"user","text']
     expect(claudeLastSaid(rows.join('\n'))).toEqual({ at: ms(1), text: 'Answer.' })
   })
+  it('says a turn its person stopped, until they say something else', () => {
+    const stop = (s: number, tail = ''): string => asked(s, '', { message: { content: [{ type: 'text', text: `[Request interrupted by user${tail}]` }] } })
+    expect(claudeLastSaid([asked(1, 'go'), said(2, 'Step 1.'), stop(3)].join('\n'))).toEqual({ at: ms(2), text: 'Step 1.', stopped: true })
+    expect(claudeLastSaid([said(0, 'Old.'), asked(1, 'go'), tool(2), stop(3, ' for tool use')].join('\n'))).toEqual({ at: ms(1), text: 'go', prompt: true, stopped: true })
+    expect(claudeLastSaid([said(2, 'Step 1.'), stop(3), asked(4, 'go on')].join('\n'))).toEqual({ at: ms(4), text: 'go on', prompt: true })
+    expect(claudeLastSaid([said(2, 'Step 1.'), stop(3), asked(4, 'go on'), said(5, 'Done.')].join('\n'))).toEqual({ at: ms(5), text: 'Done.' })
+  })
   it('is found behind a long run of tool output', async () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-said-')), 's.jsonl')
     writeFileSync(file, [said(1, 'Far back.'), tool(2, 400_000), ''].join('\n'))
@@ -67,6 +74,9 @@ describe('the last message of a Claude transcript', () => {
       expect(await read(card)).toEqual({ at: ms(1), text: 'Before.' })
       appendFileSync(file, `${next.slice(40)}\n`)
       expect(await read(card)).toEqual({ at: ms(3), text: 'After.' })
+      // The stop is a row of its own after words already held.
+      appendFileSync(file, `${asked(4, '[Request interrupted by user]')}\n`)
+      expect(await read(card)).toEqual({ at: ms(3), text: 'After.', stopped: true })
     } finally {
       vi.unstubAllEnvs()
     }
@@ -102,6 +112,9 @@ describe('the book of last messages', () => {
       clock = 31_000 // a running turn's words are read again
       book.see([{ node: a, phase: 'thinking' }])
       await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4))
+      words = { ...words, stopped: true } // the same message, its turn stopped after it
+      book.see([{ node: a, phase: 'replied' }])
+      await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(3))
       book.see([])
       expect(book.held().size).toBe(0)
       book.close()
@@ -125,12 +138,13 @@ describe('the fleet row', () => {
       now: 0,
       lastSaid: new Map<string, LastSaid>([
         ['a', { at: 50, text: '## Done\nmore' }],
-        ['b', { at: 60, text: '[from: Lead]\nlook at it', prompt: true }]
+        ['b', { at: 60, text: '[from: Lead]\nlook at it', prompt: true, stopped: true }]
       ])
     }
     const [a, b] = buildFleet(input).workspaces[0].agents
     expect(a).toMatchObject({ saidAt: 50, said: 'Done' })
     expect('saidBy' in a).toBe(false)
-    expect(b).toMatchObject({ saidAt: 60, said: '[from: Lead] look at it', saidBy: 'prompt' })
+    expect(b).toMatchObject({ saidAt: 60, said: '[from: Lead] look at it', saidBy: 'prompt', stopped: true })
+    expect('stopped' in a).toBe(false)
   })
 })

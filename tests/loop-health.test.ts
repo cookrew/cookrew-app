@@ -60,6 +60,25 @@ describe('loop health', () => {
     expect(loops.sessionDrain).toEqual({ count: 3, p50: 2, p95: 2.9, max: 3, lastMs: 2, lastAt: clock })
   })
 
+  it('reads a loop that ticked past what is kept as its newest 4000, at every count on the way', () => {
+    // The list is cut back in pieces, not at every tick: a read must not see the piece that is over.
+    let clock = 1_800_000_000_000
+    const h = make({ now: () => clock })
+    for (let i = 1; i <= 9_300; i += 1) {
+      h.observe('sessionDrain', i)
+      if (i === 4_000 || i === 4_001 || i === 4_499 || i === 4_500 || i === 4_501 || i === 9_300) {
+        clock += 2_000 // past the read's own memo
+        const ticks = h.snapshot().loops.sessionDrain
+        const kept = Math.min(i, 4_000)
+        expect(ticks.count, `after ${i}`).toBe(kept)
+        expect(ticks.max, `after ${i}`).toBe(i)
+        expect(ticks.lastMs, `after ${i}`).toBe(i)
+        // The newest `kept` are i-kept+1 … i: their median is the middle of that run.
+        expect(ticks.p50, `after ${i}`).toBe(i - (kept - 1) / 2)
+      }
+    }
+  })
+
   it('forgets ticks older than the kept horizon', () => {
     let clock = 1_800_000_000_000
     const h = make({ now: () => clock, windowMs: 1000, keep: 2 })

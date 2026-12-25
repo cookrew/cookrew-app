@@ -100,7 +100,7 @@ func (s *Store) benchPrompt(ws *FleetWorkspace, a FleetAgent, prompt string) str
 // separate open button).
 func (s *Store) chatSideAgent(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent) {
 	status := s.benchStatus(a)
-	word, tone := s.shownWord(a.ID, status, StatusWord(status))
+	word, tone := s.shownWord(a.ID, status, agentWord(a, status))
 	col, _ := stateColor(k, status)
 	col = toneColor(k, tone, col)
 	open := func() { s.chatFull(a) }

@@ -299,6 +299,7 @@ func (s *Store) answerMenu(id string, menu *WaitChoice, act map[string]any, onRe
 		s.update(func() {
 			delete(s.pr.answers, id)
 			s.sayFailed(answerFailed[reason])
+			s.pr.failedOf = id
 			if onRefused != nil {
 				onRefused()
 			}

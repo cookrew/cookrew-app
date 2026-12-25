@@ -110,7 +110,7 @@ func (s *Store) agentCardScaled(c *ui.Context, k Ink, host string, a FleetAgent,
 			})
 			col, weight := stateColor(k, status)
 			// Parked on its subagents, or watching through a monitor (AgentCard.tsx · useAgentWord).
-			word, tone := s.shownWord(a.ID, status, StatusWord(status))
+			word, tone := s.shownWord(a.ID, status, agentWord(a, status))
 			col = toneColor(k, tone, col)
 			// A card that cannot start says so over its state (zoom-model.ts · failureWord).
 			if f := s.m17FailureOf(a); f != nil {

@@ -71,3 +71,31 @@ func accountSourceOf(t *testing.T, s *Store) *accountSource {
 	t.Fatalf("no fixture under %T", s.src)
 	return nil
 }
+
+// A stopped turn is not a finished one: its block and its bench row say "stopped" until the next.
+func TestStoppedTurnIsNotSaidAsDone(t *testing.T) {
+	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
+		checker := chatAgentNamed(t, sw.s, "Checker") // done, unread
+		has := func(word string) int {
+			n := 0
+			for _, text := range sw.tt.Texts() {
+				if text == word {
+					n++
+				}
+			}
+			return n
+		}
+		done := has("done")
+		ws := sw.s.openWorkspace()
+		for i := range ws.Agents {
+			if ws.Agents[i].ID == checker.ID {
+				ws.Agents[i].Stopped = true
+			}
+		}
+		sw.tt.Frame()
+		sw.tt.Frame()
+		if got := has("stopped"); got != 2 || has("done") != done-2 {
+			t.Fatalf("stopped %d times, done %d of %d: %q", got, has("done"), done, sw.tt.Texts())
+		}
+	})
+}

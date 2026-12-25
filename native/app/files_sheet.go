@@ -60,17 +60,17 @@ func (s *Store) filesGo(at *filesLocation) {
 		root := at.Root.Path
 		a := &artifactSheet{title: name, phase: "loading", back: func() { s.filesGo(filesBack(&f.at)) }}
 		f.preview = a
-		later(s, time.Minute, func(ctx context.Context) (*api.Answer, error) { return src.FilesRaw(ctx, root, path) },
-			func(r *api.Answer, err error) {
-				if stale() {
-					return
-				}
-				if err == nil && r.Err() != nil {
-					a.phase, a.payload = "ready", artifactPayload{Kind: "unavailable", Name: name, Why: refusalWords(r, filesUnreachable)}
-					return
-				}
-				a.settle(r, err, func(r *api.Answer) artifactPayload { return filePayload(r.Header, r.Body, "x-cookrew-file", name) })
-			})
+		later(s, time.Minute, func(ctx context.Context) (sheetRead, error) {
+			r, err := src.FilesRaw(ctx, root, path)
+			if err == nil && r.Err() != nil {
+				return sheetRead{phase: "ready", payload: artifactPayload{Kind: "unavailable", Name: name, Why: refusalWords(r, filesUnreachable)}}, nil
+			}
+			return readSheet(r, err, func(r *api.Answer) artifactPayload { return filePayload(r.Header, r.Body, "x-cookrew-file", name) }), nil
+		}, func(read sheetRead, _ error) {
+			if !stale() {
+				a.show(read)
+			}
+		})
 		return
 	}
 	read := func(ctx context.Context) (*api.Answer, error) {
