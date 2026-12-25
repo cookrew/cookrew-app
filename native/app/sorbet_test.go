@@ -16,6 +16,25 @@ func sorbetOn(t *testing.T) {
 	})
 }
 
+// shippedDeskGeo is the full view's head as the app draws it: TestMain swaps in the renderer's
+// for its references after this is read.
+var shippedDeskGeo = deskFullGeo
+
+// asShipped draws a test's window as the app ships it: the flat look, the dock at the stage's
+// left (it takes its width from the conversation's room) and the full view's own head. A check
+// of how much fits at a window's size is only true of the app under it.
+func asShipped(t *testing.T) {
+	t.Helper()
+	sorbetOn(t)
+	withDock(t)
+	was := deskFullGeo
+	deskFullGeo = shippedDeskGeo
+	t.Cleanup(func() { deskFullGeo = was })
+}
+
+// firstWindowW is the width the app's first window opens at (native/main.go).
+const firstWindowW = 1180
+
 // The desk wears the phone's look: the Active card, the flat portraits and the one bar, one
 // codebase at every width.
 func TestSorbetOnTheDesk(t *testing.T) {

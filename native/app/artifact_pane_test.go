@@ -337,11 +337,11 @@ func indexOf(ids []string, id string) int {
 	return -1
 }
 
-// The shipped look (the flat one, sorbet_test.go) wears the same two cards: the pinned card
-// beside the conversation, a card beside an agent in full whose name still reads, and a phone's sheet.
-func TestTheCardsInTheShippedLook(t *testing.T) {
-	sorbetOn(t)
-	for _, w := range []int{1440, 1180, 390} {
+// The app as it ships (the flat look, the dock at the stage's left) wears the same two cards:
+// the pinned card beside the conversation, a card beside an agent in full, and a phone's sheet.
+func TestTheCardsAsTheAppShips(t *testing.T) {
+	asShipped(t)
+	for _, w := range []int{1440, firstWindowW, 390} {
 		s, tt, settle := paneWorld(t, w)
 		k := mobileInk(InkOf("ink", false), float32(w))
 		setFaceLook(k)
@@ -357,4 +357,21 @@ func TestTheCardsInTheShippedLook(t *testing.T) {
 			t.Fatalf("w %d: agent %q, item %q", w, s.full, s.item)
 		}
 	}
+}
+
+// The app's first window has room for the conversation and an artifact's card side by side,
+// on each kind of machine it shows: the pinned card stands docked there without a press.
+func TestTheFirstWindowHasRoomForTheConversationAndACard(t *testing.T) {
+	asShipped(t)
+	onEverySource(t, firstWindowW, func(t *testing.T, sw *sourceWorld) {
+		s, tt := sw.s, sw.tt
+		pinCard(t, s, "rr-browser")
+		sw.settle()
+		if !s.twoPanes() {
+			t.Fatalf("the first window has %v for the conversation and a card, which need %v", s.activeWidth(), float32(paneConvMinW+paneMinW))
+		}
+		if _, ok := tt.Find("Resize the artifact card"); !ok {
+			t.Fatalf("the pinned card does not stand beside the conversation: %q", tt.Texts())
+		}
+	})
 }
