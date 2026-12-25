@@ -254,7 +254,7 @@ func TestDockRenamesOnEverySource(t *testing.T) {
 			}
 			return ui.Rect{}, false
 		}
-		if sw.kind == sourceSandbox {
+		if sw.member() {
 			// The room's page covers the window's dock and has none of its own.
 			win.adock.open = false
 			sw.settle()
