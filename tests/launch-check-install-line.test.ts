@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { launchBlock } from '../src/main/launch-check'
-import { HARNESS_FACTS } from '../src/main/route/setup'
+import { harnessFacts } from '../src/main/route/setup'
 import { setupLineAllowed } from '../src/shared/route-lines'
 import { routeFixture } from '../src/shared/route-fixture'
 
@@ -19,7 +19,7 @@ const tool = (name: string): void => {
   writeFileSync(file, '#!/bin/sh\n')
   chmodSync(file, 0o755)
 }
-const lineOf = (word: string): string | null => HARNESS_FACTS.find((harness) => harness.bin === word)?.installLine ?? null
+const lineOf = (word: string): string | null => harnessFacts('darwin').find((harness) => harness.bin === word)?.installLine ?? null
 const fixFor = (command: string): string | undefined =>
   launchBlock({ cwd: bin, command, path: bin, checkCommand: true, installLine: lineOf })?.fix
 

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { MAGPIE_PORT, privateHost } from '../../shared/remote-magpie'
 import { isTailnetSelf, type Tailnet } from './tailnet'
 import type { PendingKey, ShareHandover, ShareIssueAnswer, SharedKey, ShareWhere } from '../../shared/share-devices'
-import type { DiscoveryEnv } from './discovery'
+import { MAGPIE_FILES, type DiscoveryEnv } from './discovery'
 import { INTENT_NAME_RE, KEY_ID_RE, type IntentStore, type IssuedVia, type ShareIntent } from './share-intents'
 
 /**
@@ -516,9 +516,10 @@ export function shareWhere(d: DiscoveryEnv, interfaces: Record<string, readonly 
 /** The magpie CLI: on PATH, else where its installer links it, else inside the app. */
 export function magpieBinary(d: DiscoveryEnv, exists: (file: string) => boolean = existsSync): string | null {
   for (const dir of (d.env.PATH ?? '').split(path.delimiter)) {
-    if (dir !== '' && exists(path.join(dir, 'magpie'))) return path.join(dir, 'magpie')
+    const found = dir === '' ? undefined : MAGPIE_FILES.map((file) => path.join(dir, file)).find((file) => exists(file))
+    if (found !== undefined) return found
   }
-  const candidates = [path.join(d.home, '.local', 'bin', 'magpie'), '/Applications/magpie.app/Contents/MacOS/magpie']
+  const candidates = [...MAGPIE_FILES.map((file) => path.join(d.home, '.local', 'bin', file)), '/Applications/magpie.app/Contents/MacOS/magpie']
   return candidates.find((file) => exists(file)) ?? null
 }
 

@@ -4,6 +4,8 @@ import path from 'node:path'
 import type { HarnessRow, RouteSetupLines } from '../../shared/route'
 import { ROUTABLE } from '../route-env'
 import { HARNESS_CARDS, HARNESS_IDS, type HarnessId } from '../../shared/harness-catalog'
+import { WINDOWS_INSTALL, windowsArch, windowsMagpieLine, windowsOpencodeLine } from '../../shared/windows-lines'
+import { programFiles } from '../program-files'
 
 /**
  * THE LINES THE SETUP TERMINAL TYPES, AND THE HARNESS ROWS (route program).
@@ -28,12 +30,15 @@ export const INSTALL_LINE = 'curl -fsSL https://usemagpie.ai/install.sh | sh'
 /** The bare stem the renderer appends a preset to and the user pastes a key after: one trailing space. */
 export const ADD_KEY_STEM = 'magpie provider add '
 
-export function setupLines(pluginDir: string): RouteSetupLines {
+/** A path as the pane's shell reads it, in single quotes: PowerShell doubles a quote inside them. */
+const quoted = (dir: string, platform: string): string => `'${dir.replace(/'/g, platform === 'win32' ? "''" : `'\\''`)}'`
+
+export function setupLines(pluginDir: string, platform: string = process.platform, arch: string = process.arch): RouteSetupLines {
   return {
-    installLine: INSTALL_LINE,
+    installLine: platform === 'win32' ? windowsMagpieLine(windowsArch(arch)) : INSTALL_LINE,
     serveLine: 'magpie autostart on',
     // Single-quoted: a packaged path can hold a space ("Cookrew Dev.app").
-    pluginLine: `magpie plugin add '${pluginDir.replace(/'/g, `'\\''`)}'`,
+    pluginLine: `magpie plugin add ${quoted(pluginDir, platform)}`,
     addSubscriptionLine: 'magpie accounts add codex',
     addKeyLine: (preset: string) => (preset === '' ? ADD_KEY_STEM : `${ADD_KEY_STEM}${preset} `),
     addLocalLine: 'magpie provider add ollama',
@@ -78,21 +83,36 @@ const OWN_FACTS: Readonly<Record<HarnessId, OwnFacts>> = {
   alma: { installLine: 'open https://alma.chat', loginLine: null, signInFiles: null, keychainSignIn: false }
 }
 
-export const HARNESS_FACTS: readonly HarnessFacts[] = HARNESS_IDS.map((id) => ({
-  id,
-  name: HARNESS_CARDS[id].name,
-  bin: HARNESS_CARDS[id].bin,
-  ...OWN_FACTS[id],
-  routable: ROUTABLE[id]
-}))
+/** What differs on Windows, whose panes run PowerShell (shared/windows-lines.ts). */
+const windowsFacts = (arch: string): Readonly<Partial<Record<HarnessId, Partial<OwnFacts>>>> => ({
+  claude: { installLine: WINDOWS_INSTALL.claude },
+  codex: { installLine: WINDOWS_INSTALL.codex },
+  opencode: { installLine: windowsOpencodeLine(windowsArch(arch)) },
+  pi: { installLine: WINDOWS_INSTALL.pi },
+  agy: { installLine: WINDOWS_INSTALL.agy },
+  // Where it keeps its sign-in there is not known: nothing readable, rather than "not signed in" for good.
+  devin: { installLine: WINDOWS_INSTALL.devin, signInFiles: null },
+  alma: { installLine: WINDOWS_INSTALL.almaPage }
+})
+
+export const harnessFacts = (platform: string = process.platform, arch: string = process.arch): readonly HarnessFacts[] => {
+  const there = platform === 'win32' ? windowsFacts(arch) : {}
+  return HARNESS_IDS.map((id) => ({
+    id,
+    name: HARNESS_CARDS[id].name,
+    bin: HARNESS_CARDS[id].bin,
+    ...OWN_FACTS[id],
+    ...there[id],
+    routable: ROUTABLE[id]
+  }))
+}
+
+export const HARNESS_FACTS: readonly HarnessFacts[] = harnessFacts()
 
 /** `which`, by hand: the first PATH entry holding an executable of that name. */
 export function onPath(bin: string, pathEnv: string | undefined): boolean {
-  for (const dir of (pathEnv ?? '').split(path.delimiter)) {
-    if (dir === '') continue
-    if (existsSync(path.join(dir, bin))) return true
-  }
-  return false
+  const files = programFiles(bin)
+  return (pathEnv ?? '').split(path.delimiter).some((dir) => dir !== '' && files.some((file) => existsSync(path.join(dir, file))))
 }
 
 /** The Keychain item claude's native install keeps its sign-in in; the item's PRESENCE is asked for, never its secret (no -w). */

@@ -312,7 +312,16 @@ func (s *Store) cloudModelsRow(c *ui.Context, k Ink, w float32) {
 func modelInstallLines(d source.ModelDesktop) []accountLine {
 	switch d.OS {
 	case "win32":
-		return []accountLine{{"Magpie", ""}, {"Claude Code", ""}, {"Codex", ""}}
+		// shared/windows-lines.ts: PowerShell's, and they run the same from cmd but for Magpie's.
+		cpu := "amd64"
+		if d.Arch == "arm64" {
+			cpu = "arm64"
+		}
+		return []accountLine{
+			{"Magpie (in PowerShell)", `New-Item -ItemType Directory -Force "$HOME\.local\bin" | Out-Null; curl.exe -fL https://github.com/yetone/magpie-releases/releases/latest/download/magpie-windows-` + cpu + `.exe -o "$HOME\.local\bin\magpie.exe"`},
+			{"Claude Code", `powershell -NoProfile -Command "irm https://claude.ai/install.ps1 | iex"`},
+			{"Codex", `powershell -NoProfile -Command "irm https://chatgpt.com/codex/install.ps1 | iex"`},
+		}
 	case "darwin", "linux":
 	default:
 		return nil

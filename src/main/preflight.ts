@@ -4,7 +4,9 @@ import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
 import { UNKNOWN_FACTS, type ToolFacts, type ToolState } from '../shared/preflight'
 import { HARNESS_IDS, type HarnessId } from '../shared/harness-catalog'
+import { programFiles } from './program-files'
 import { HarnessScan, onPath } from './route/setup'
+import { windowsPowerShell } from './windows-panes'
 import { bypassConsentState } from './claude-consent'
 
 /**
@@ -63,8 +65,20 @@ export function loginShellDirs(output: string): string[] {
   return line ? line.slice(PATH_MARK.length).split(path.delimiter).filter((dir) => dir !== '') : []
 }
 
+/**
+ * What Windows keeps as PATH now, the person's and the computer's: an installer writes
+ * it there, and this process has what it was when Cookrew started. In UTF-8, for a user
+ * name in any alphabet.
+ */
+const WINDOWS_PATH_SCRIPT = `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; '${PATH_MARK}' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')`
+
 export function readLoginShellDirs(timeoutMs = SHELL_BUDGET_MS): Promise<string[]> {
   return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_PATH_SCRIPT]
+      execFile(windowsPowerShell(process.env), args, { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' }, (_error, stdout) => resolve(loginShellDirs(String(stdout ?? '').replace(/\r/g, ''))))
+      return
+    }
     const shell = userInfo().shell ?? process.env.SHELL
     if (!shell) return resolve([])
     execFile(shell, ['-ilc', `printf '\\n${PATH_MARK}%s\\n' "$PATH"`], { timeout: timeoutMs }, (_error, stdout) => resolve(loginShellDirs(String(stdout ?? ''))))
@@ -112,7 +126,7 @@ async function factsNow(deps: ProbeDeps): Promise<ToolFacts> {
   const states = Object.fromEntries(HARNESS_IDS.map((id) => [id, agentState(agents, id)])) as Record<HarnessId, ReturnType<typeof agentState>>
   const { claude, codex } = states
   const bin = (name: string): ToolState => {
-    const onThisPath = (): boolean => pathEnv.split(path.delimiter).some((dir) => deps.exists(path.join(dir, name)))
+    const onThisPath = (): boolean => pathEnv.split(path.delimiter).some((dir) => programFiles(name, deps.platform).some((file) => deps.exists(path.join(dir, file))))
     return check(onThisPath)
   }
   const ollama = check(() => bin('ollama') === 'found' || deps.exists('/Applications/Ollama.app'))

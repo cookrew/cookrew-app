@@ -101,10 +101,14 @@ export function launchValues(env: Env): LaunchValues {
 }
 
 /** `current` to the character, then each dir it does not hold yet. */
-export function appendedPath(current: string | undefined, dirs: readonly string[]): string {
-  const held = (current ?? '').split(':')
-  const missing = dirs.filter((dir, i) => dir !== '' && !held.includes(dir) && dirs.indexOf(dir) === i)
-  return [current ?? '', ...missing].filter((part) => part !== '').join(':')
+export function appendedPath(current: string | undefined, dirs: readonly string[], platform: string = 'posix'): string {
+  // Windows splits PATH at ';' and does not tell folders apart by case or a last backslash.
+  const windows = platform === 'win32'
+  const mark = windows ? ';' : ':'
+  const same = (dir: string): string => (windows ? dir.toLowerCase().replace(/\\+$/, '') : dir)
+  const held = new Set((current ?? '').split(mark).map(same))
+  const missing = dirs.filter((dir, i) => dir !== '' && !held.has(same(dir)) && dirs.findIndex((other) => same(other) === same(dir)) === i)
+  return [current ?? '', ...missing].filter((part) => part !== '').join(mark)
 }
 
 /**
@@ -132,7 +136,23 @@ export function widenedPath(env: Env, home: string, platform: string = process.p
 /** Where the OS keeps its own tools, lsof and sysctl among them. */
 const SYSTEM_DIRS = ['/usr/bin', '/bin', '/usr/sbin', '/sbin']
 
+/**
+ * The same on Windows, under the person's home: Claude Code (and what windows-lines.ts
+ * fetches), Pi, Codex, Antigravity, Devin, Ollama and npm's own. An installer there adds its
+ * folder to the user's PATH, which nothing already running sees.
+ */
+const WINDOWS_INSTALLER_DIRS = [
+  '.local\\bin',
+  '.pi\\agent\\bin',
+  'AppData\\Local\\Programs\\OpenAI\\Codex\\bin',
+  'AppData\\Local\\agy\\bin',
+  'AppData\\Local\\devin\\cli\\bin',
+  'AppData\\Local\\Programs\\Ollama',
+  'AppData\\Roaming\\npm'
+]
+
 /** Where installers put a tool, whether or not any shell has been told. */
 export function installerDirs(home: string, platform: string = process.platform): string[] {
-  return platform === 'win32' ? [] : ['/opt/homebrew/bin', '/usr/local/bin', `${home}/.local/bin`, `${home}/.claude/local`, `${home}/.opencode/bin`]
+  if (platform === 'win32') return WINDOWS_INSTALLER_DIRS.map((dir) => `${home}\\${dir}`)
+  return ['/opt/homebrew/bin', '/usr/local/bin', `${home}/.local/bin`, `${home}/.claude/local`, `${home}/.opencode/bin`]
 }

@@ -133,6 +133,15 @@ layout.
   runner; `TestW3TerminalCopyPasteOnWindows` runs on the runner (Ctrl+C copies
   or interrupts; Ctrl+V and Shift+Insert paste Chinese intact).
 
+## Install lines
+
+A pane runs PowerShell, so the Setup card's lines there are PowerShell's
+(`src/shared/windows-lines.ts`): each vendor's own `install.ps1`, in a PowerShell of its
+own, since those scripts end a failure with `exit`. A tool is found as `.exe` or `.cmd`
+(`src/main/program-files.ts`), on the PATH Windows holds now and not the one Cookrew
+started with (`src/main/preflight.ts · readLoginShellDirs`). A changed line is tried for
+real, on a machine to spare, with `scripts/windows-install-lines.ts`.
+
 ## The clipboard on Windows
 
 - The daemon's electron (`src/main/daemon/electron-shim.ts`) read and wrote the

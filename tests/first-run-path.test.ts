@@ -16,35 +16,39 @@ afterEach(() => resetPaneDirs())
 
 describe('the PATH panes get', () => {
   it('is the app’s PATH to the character, then the dirs added to it', () => {
-    addPaneDirs(['/Users/new/.nvm/bin'])
-    expect(panePath('/usr/bin::/bin')).toBe('/usr/bin::/bin:/Users/new/.nvm/bin')
+    addPaneDirs(['/Users/new/.nvm/bin'], 'darwin')
+    expect(panePath('/usr/bin::/bin', 'darwin')).toBe('/usr/bin::/bin:/Users/new/.nvm/bin')
   })
 
   it('adds nothing twice', () => {
-    addPaneDirs(['/a', '/a', '/usr/bin'])
-    addPaneDirs(['/a'])
-    expect(panePath('/usr/bin')).toBe('/usr/bin:/a')
+    addPaneDirs(['/a', '/a', '/usr/bin'], 'darwin')
+    addPaneDirs(['/a'], 'darwin')
+    expect(panePath('/usr/bin', 'darwin')).toBe('/usr/bin:/a')
   })
 
   it('leaves process.env.PATH alone: the host is chosen from that', () => {
     const before = process.env.PATH
-    addPaneDirs(['/somewhere/new'])
+    addPaneDirs(['/somewhere/new'], 'darwin')
     expect(process.env.PATH).toBe(before)
     expect(panePath()).toContain('/somewhere/new')
   })
 
   it('refuses a dir that could break out of the quoted export it lands in', () => {
-    addPaneDirs(["/a'; rm -rf ~; '", '/b\nc', 'relative/bin', '/c:/d', ''])
+    addPaneDirs(["/a'; rm -rf ~; '", '/b\nc', 'relative/bin', '/c:/d', ''], 'darwin')
     expect(paneDirs()).toEqual([])
   })
 
   it('names the places installers use, for a Mac and for Linux', () => {
     expect(installerDirs('/home/new', 'linux')).toEqual(expect.arrayContaining(['/home/new/.local/bin', '/home/new/.claude/local', '/usr/local/bin']))
-    expect(installerDirs('C:\\Users\\new', 'win32')).toEqual([])
+    expect(installerDirs('C:\\Users\\new', 'win32')).toEqual(expect.arrayContaining(['C:\\Users\\new\\.local\\bin', 'C:\\Users\\new\\AppData\\Roaming\\npm']))
   })
 
-  // Skipped on Windows: a learned dir is a POSIX dir from a POSIX login shell,
-  // joined onto PATH with ':'; Windows learns none (addPaneDirs, pane-path.ts).
+  it('on Windows takes its folders, joins them its way, and knows one from another as Windows does', () => {
+    addPaneDirs(['C:\\Users\\张 三\\.local\\bin', 'c:\\windows\\System32\\', '/usr/bin', 'relative', 'C:\\a;b', 'C:\\%x%'], 'win32')
+    expect(panePath('C:\\Windows\\system32;D:\\tools', 'win32')).toBe('C:\\Windows\\system32;D:\\tools;C:\\Users\\张 三\\.local\\bin')
+  })
+
+  // Skipped on Windows: these are a POSIX login shell's folders.
   it.skipIf(process.platform === 'win32')('is what a pane’s environment carries', () => {
     addPaneDirs(['/home/new/.local/bin'])
     const env = paneEnv({ terminalId: 't', socketPath: '/s', cliDir: '/cli', ownerEnv: { PATH: panePath('/usr/bin') } })
@@ -67,8 +71,7 @@ describe('what the check reads', () => {
     ...over
   })
 
-  // Skipped on Windows: pane dirs are learned from a POSIX login shell and
-  // joined onto PATH as POSIX dirs; Windows has no login shell to learn from.
+  // Skipped on Windows: these are a POSIX login shell's folders.
   it.skipIf(process.platform === 'win32')('finds a tool only where a pane would: what the login shell knows is adopted first', async () => {
     const facts = await probeTools(deps({ shellDirs: async () => ['/home/new/.nvm/bin'], exists: (p) => p === '/home/new/.nvm/bin/npm' }))
     expect(facts.npm).toBe('found')
