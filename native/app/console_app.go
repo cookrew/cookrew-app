@@ -384,7 +384,7 @@ func (a *ConsoleApp) enter(id string) {
 	if route := a.C.Router.Get(); route.Kind == "machine" && route.Machine == id && (route.Agent != "" || route.Item != "") {
 		door.FirstFleet = nil
 	}
-	st := a.standMachine(door)
+	st := a.host().Stand(door)
 	_ = a.C.Kept.Set(phoneLastMachineKey, id)
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
@@ -418,16 +418,7 @@ func (a *ConsoleApp) enter(id string) {
 // screen for an artifact's; the phone app has its web view and is the whole screen already.
 // Neither has a prefs file. The tests of what a person sees draw this store for those two ways
 // in (artifact_sources_test.go).
-func (a *ConsoleApp) machineStore(id string) *Store { return a.standMachine(a.machineDoor(id)) }
-
-// standMachine stands the app of the machine behind d.
-func (a *ConsoleApp) standMachine(d Door) *Store {
-	// Its connect code and unlock key are kept beside the relay's, under its id (unlock_kept.go).
-	st := a.host().Stand(d)
-	st.KeepPanesIn(a.C.Kept, d.MachineID)     // its artifact panes as the person left them (pane_kept.go)
-	st.WinFull = pageWindowFull(a.Fullscreen) // an artifact's full screen takes the page's (art_full.go)
-	return st
-}
+func (a *ConsoleApp) machineStore(id string) *Store { return a.host().Stand(a.machineDoor(id)) }
 
 // machineDoor is the way into a machine of the account from this console. Its path badge
 // names it as the Devices list does (a machine here is reached through the relay, path-link.ts ·

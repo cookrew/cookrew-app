@@ -129,7 +129,7 @@ const (
 var ledgerOwnerOnly = map[string][]string{
 	ownerMachine: {
 		"AccountCall", "DeviceBrowserSignIn", "DeviceJoinCode", "PhonePairAnswer", "PhonePairClear", "PhonePairInvite",
-		"PhonePairRemove", "PhonePairWaiting", "ProveMachine", "RemoteHost", "SealPeerAnswer", "SealPeersWaiting",
+		"PhonePairRemove", "PhonePairWaiting", "ProveMachine", "RemoteHost", "SealPeerAnswer", "SealPeerCompare", "SealPeersWaiting",
 		"StopRemote", "TrustState", "WatchSealConfirm", "WatchSealForget", "WatchSealPending",
 	},
 	ownerHands: {

@@ -118,8 +118,8 @@ type Door struct {
 	// desktop's guest and its member room): that window keeps the bar, the dock,
 	// the account and the ways to other machines.
 	Inside *Store
-	// Scope is the name the window keeps a machine drawn inside it under (its panes as the
-	// person left them, its web views): a room's sandbox, by its device; "" is MachineID.
+	// Scope is the name this device keeps the machine's things under (its panes as the person
+	// left them; inside a window, its web views too): a room's sandbox, by its device; "" is MachineID.
 	Scope string
 	// Member makes it a room member's app (DoorRoom).
 	Member *roomMember
@@ -131,6 +131,14 @@ type Door struct {
 	FirstCanvas json.RawMessage
 	// LeaveRoom: a member's room opened from a machine's Room panel goes back there.
 	LeaveRoom func()
+}
+
+// scope is the name this device keeps the machine behind d under.
+func (d Door) scope() string {
+	if d.Scope != "" {
+		return d.Scope
+	}
+	return d.MachineID
 }
 
 // Stand makes the app of the machine behind d: every hook it has comes from here.
@@ -182,6 +190,11 @@ func (h *Host) Wire(st *Store, d Door) {
 			return
 		}
 		st.Native, st.PhoneEar = h.Native, h.Ear
+		// It has no prefs file and no window of its own: its artifact panes are kept with what
+		// this page or this phone keeps, under its name (pane_kept.go), and an artifact's full
+		// screen takes the page's (art_full.go · pageWindowFull; none on a phone, the whole screen already).
+		st.KeepPanesIn(h.Kept, d.scope())
+		st.WinFull = pageWindowFull(h.Fullscreen)
 		if d.Kind == DoorRoom {
 			return // sessionGaps: room-account
 		}
@@ -212,10 +225,7 @@ func (h *Host) wireAccount(st *Store) {
 func (h *Host) wireInside(st *Store, d Door) {
 	st.dockHost = d.Inside
 	st.p6.guestIn = true
-	scope := d.Scope
-	if scope == "" {
-		scope = d.MachineID
-	}
+	scope := d.scope()
 	st.pane.scope = scope                  // its panes are kept in the window's prefs, under the machine (artifact_pane.go)
 	st.Native = d.Inside.awayNative(scope) // its file artifacts show their page in the window's web views (native_away.go)
 	st.PhoneEar = lentEar{d.Inside}        // its box hears with the window's ear: the microphone of this desk (prompt_voice.go)

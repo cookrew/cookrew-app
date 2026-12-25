@@ -245,6 +245,18 @@ func TestSessionDoorFacts(t *testing.T) {
 	if !in.p6.guestIn || in.dockHost != window || in.MachineID != "m1" || in.PathDesktop != "Studio" {
 		t.Fatalf("a machine inside the window: guestIn %v, dock host %v, id %q", in.p6.guestIn, in.dockHost == window, in.MachineID)
 	}
+	// With no window and no prefs file of its own, a machine keeps its panes with what the page
+	// or the phone keeps, under its name, and an artifact's full screen takes the page's; drawn
+	// inside a window, both are the window's.
+	if st.pane.kept == nil || st.pane.keptKey != paneKeptKey("m1") || st.WinFull == nil {
+		t.Fatalf("a machine away: panes kept %v under %q, the page's full screen %v", st.pane.kept != nil, st.pane.keptKey, st.WinFull != nil)
+	}
+	if in.pane.kept != nil || in.WinFull != nil || in.pane.scope != "m1" {
+		t.Fatalf("a machine inside the window: panes kept apart %v, a full screen of its own %v, scope %q", in.pane.kept != nil, in.WinFull != nil, in.pane.scope)
+	}
+	if away := fullHost().Stand(Door{Kind: DoorRoom, Name: "@ada’s sandbox", Scope: "sbx-1", Member: &roomMember{owner: "ada"}}); away.pane.keptKey != paneKeptKey("sbx-1") || away.WinFull == nil {
+		t.Fatalf("a member's room: panes kept under %q, the page's full screen %v", away.pane.keptKey, away.WinFull != nil)
+	}
 	member := &roomMember{owner: "ada"}
 	canvas := json.RawMessage(`{"nodes":[]}`)
 	leave := func() {}

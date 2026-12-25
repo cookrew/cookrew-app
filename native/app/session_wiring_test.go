@@ -28,8 +28,9 @@ const (
 	setByWire = "Host.Wire"
 	// A shell's own, set where it stands its top store (package main; the console's Devices
 	// level in console_app.go): the desktop window's chrome, its full screen, its updates, its
-	// quit and its crash reports, and what a shell does when the skin changes. A machine away
-	// is drawn inside that window or in a page and has none of them: it asks the window (dockOwner).
+	// quit and its crash reports, and what a shell does when the skin changes. A machine drawn
+	// inside that window has none of them: it asks the window (dockOwner). The one a page has
+	// too, its full screen for an artifact's, Host.Wire hands to a console's machines.
 	setByShell = "the shell"
 	// The app's own state: it changes as the app runs.
 	setByApp = "the app"
@@ -183,7 +184,7 @@ func TestSessionAStoreIsHandedItsPartsInOnePlace(t *testing.T) {
 						problems = append(problems, fmt.Sprintf("%s sets Store.%s: a store is handed its parts by Host.Wire (session.go), so every way into a machine gets it or the table of ways in says why not. Put it on Host, or on Door", where, field))
 					}
 				case setByShell:
-					if !shell && base != "console_app.go" {
+					if !shell && !inSession && base != "console_app.go" {
 						problems = append(problems, fmt.Sprintf("%s sets Store.%s: it is a shell's own, set where a shell stands its top store", where, field))
 					}
 				}

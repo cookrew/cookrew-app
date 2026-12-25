@@ -12,8 +12,11 @@ import (
 // screen is the browser's, which an artifact's full screen takes (app/art_full.go),
 // and its artifact panes are kept in the page's own storage (app/pane_kept.go).
 func attachDeskWindow(w *mygo.Window, store *app.Store) {
-	w.Update(func() { store.KeepPanesIn(browserStorage("localStorage"), "") })
-	app.PageFullscreenTo(store, func(fn func()) { w.Update(fn) })
+	full := app.PageOwnWindowFull(store, func(fn func()) { w.Update(fn) })
+	w.Update(func() {
+		store.KeepPanesIn(browserStorage("localStorage"), "")
+		store.WinFull = full
+	})
 }
 func attachDeskGlobal(*app.Store) {}
 

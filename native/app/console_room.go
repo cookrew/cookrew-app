@@ -113,7 +113,7 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 // The one place it is wired: a check of what a member sees in a console or on a phone runs on
 // the store they get (artifact_sources_test.go).
 func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
-	door := Door{Kind: DoorRoom, Name: "@" + r.room.Account + "’s sandbox", Stop: StopAgents}
+	door := Door{Kind: DoorRoom, Name: "@" + r.room.Account + "’s sandbox", Scope: r.room.DeviceID, Stop: StopAgents}
 	door.Member = &roomMember{owner: r.room.Account, reads: newMemberReads(a.keptStore(), r.room.Account, r.room.DeviceID), me: a.signedInAs, say: func(words string, done func(string)) {
 		go func() {
 			ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
@@ -125,10 +125,7 @@ func (a *ConsoleApp) roomStore(r *consoleRoom, client *api.Client) *Store {
 	if r.fromMachine {
 		door.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
 	}
-	st := a.host().Stand(door)
-	st.WinFull = pageWindowFull(a.Fullscreen)      // an artifact's full screen takes the page's (art_full.go)
-	st.KeepPanesIn(a.keptStore(), r.room.DeviceID) // its artifact panes as the member left them (pane_kept.go)
-	return st
+	return a.host().Stand(door)
 }
 
 // keptStore is where this page or phone keeps its own things (localStorage, the app's file); nil in tests.
