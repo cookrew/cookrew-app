@@ -209,10 +209,15 @@ describe('check-mygo-linux', () => {
 })
 
 describe('node-runtime: the Linux node', () => {
-  it('pins our own build for the Macs and Linux x64, and nodejs.org\'s for Linux arm64', () => {
-    for (const id of ['arm64', 'x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
-    expect(runtime.SHA256['linux-arm64']).toMatch(/^[0-9a-f]{64}$/)
+  it('pins our own build for the Intel Mac and Linux x64, and nodejs.org\'s for the Apple silicon Mac and Linux arm64', () => {
+    for (const id of ['x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+    for (const id of ['arm64', 'linux-arm64']) expect(runtime.SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
     expect(() => runtime.nodeFor('x64', 'win32')).toThrow(/no pinned Node for win32-x64/)
+  })
+
+  // See postmortem/2026-12-25-daemon-killed-half-a-minute-after-its-first-start.md.
+  it('does not pin the Apple silicon build that closed a worker\'s descriptors twice', () => {
+    expect(Object.values(runtime.OWN_SHA256)).not.toContain('3b01dea2116688fd0cccf093785fe08e9d629aaa6ad2b13a68ea7cea07f54aa3')
   })
 })
 
