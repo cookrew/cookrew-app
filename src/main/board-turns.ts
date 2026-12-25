@@ -38,7 +38,7 @@ export const SETTLE_MS = 8_000
 const MAX_LINE = 120
 /** How often, and how many times, a start looks for the end of a turn the last run left open. */
 export const RECOVER_MS = 30_000
-export const RECOVER_LOOKS = 20
+export const RECOVER_LOOKS = 40
 /** The result of a line whose turn ended with nobody to hear its reply. */
 export const ENDED_AWAY = 'its turn ended while Cookrew was away'
 

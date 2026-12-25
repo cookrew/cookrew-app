@@ -9,7 +9,9 @@
 // in flight is written down, by its card's id alone, until its lines are closed.
 
 import { readFileSync } from 'node:fs'
+import type { TurnPhase, TurnRecord } from '../shared/turn'
 import { writeFileAtomic } from './atomic-file'
+import type { HerdrStatus } from './herdr-agent-status'
 
 export interface CarriedTurn {
   /** The card's id. */
@@ -48,4 +50,34 @@ export function carryFile(file: string): TurnCarry {
       }
     }
   }
+}
+
+/** How long the last line of an open turn must have stood before herdr's word that its agent rests is believed: as long as an ask waits (turn-tracker.ts). */
+export const OPEN_TURN_QUIET_MS = 15 * 60_000
+
+export interface AwayFacts {
+  readonly phase: TurnPhase | undefined
+  readonly status: HerdrStatus | null
+  readonly paneAlive: boolean
+  /** Its harness keeps a file that says when a turn is over. */
+  readonly keepsFile: boolean
+  /** The newest turn read in that file. */
+  readonly last: Pick<TurnRecord, 'final' | 'endedAt' | 'reply'> | undefined
+}
+
+/**
+ * Has a turn the last run left open at `since` ended? Its reply when it has, null while that is not certain.
+ * The agent's own file comes first: herdr can say "idle" of an agent at work, so its word closes a turn only
+ * where no file tells, or over an open one whose last line is old (Claude writes no end for some it was cut off in).
+ */
+export function endedAway(facts: AwayFacts, since: number, now: number): { reply: string | null } | null {
+  const { phase, status, last } = facts
+  if (phase === 'thinking' || phase === 'waiting' || status === 'working' || status === 'blocked') return null
+  if (last?.final === true && last.endedAt >= since) return { reply: last.reply || null }
+  if (!facts.paneAlive) return { reply: null }
+  if (status === null) return null
+  if (!facts.keepsFile) return { reply: null }
+  // Not read as far as that turn yet, or open and moving a moment ago.
+  if (last === undefined || last.final === true || now - last.endedAt < OPEN_TURN_QUIET_MS) return null
+  return { reply: null }
 }

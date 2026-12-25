@@ -304,7 +304,7 @@ import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
-import { carryFile } from './board-carry'
+import { carryFile, endedAway } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
 import { APP_ID as APP_TABLE_ID, createAppTables, roomGuests, type AppTables } from './app-table-remote'
@@ -6706,18 +6706,19 @@ const awayRead = new Set<string>()
 
 /** A turn the last run of this daemon left open at `since`: its reply when it has ended, null while that is not certain (board-turns.ts). */
 function turnEndedAway(agentId: string, since: number): { reply: string | null } | null {
-  const phase = turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId)
-  const status = agentStatus(sessionNameFor(agentId))
-  if (phase === 'thinking' || phase === 'waiting' || status === 'working' || status === 'blocked') return null
   if (!awayRead.has(agentId)) {
     awayRead.add(agentId)
     if (watchSessionTurns(agentId, { deferInitial: true })) sessionSync.release(agentId)
     return null
   }
-  const last = turns.history(agentId).at(-1)
-  if (last?.final === true && last.endedAt >= since) return { reply: last.reply || null }
-  // Its file does not say. herdr's word for an agent at rest does, and so does a pane that is gone.
-  return status !== null || !paneAlive(agentId) ? { reply: null } : null
+  const spec = traces.watchSpec(agentId)
+  return endedAway({
+    phase: turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId),
+    status: agentStatus(sessionNameFor(agentId)),
+    paneAlive: paneAlive(agentId),
+    keepsFile: spec !== null && settlesFromFile(spec.finality),
+    last: turns.history(agentId).at(-1)
+  }, since, Date.now())
 }
 
 /** The live Claude process holding this card's session; undefined for a card that is no Claude's. */
