@@ -225,6 +225,24 @@ describe('the block cache', () => {
     expect(stats.wholeReadBytes).toBeGreaterThan(1_000_000)
   })
 
+  it('lets go of the file that is cheapest to read again, not the one asked for longest ago', async () => {
+    // One file large on disk and small in blocks, asked for first; then three that hold 400 KB each.
+    const { reader: traces, dir } = reader({ maxBytes: 1_000_000, keepNewest: 1, minResidencyMs: 0 })
+    const large = heavy(dir, 'large')
+    await traces.documentOf(large)
+    const words = Array.from({ length: 3 }, (_, i) => wordy(dir, `v${i}`))
+    for (const file of words) await traces.documentOf(file)
+    // The oldest is the large one; what went is the oldest of the three that free the budget.
+    expect(traces.memoStats()).toMatchObject({ files: 3, wholeReads: 4, rereads: 0, evictions: 1 })
+    await traces.documentOf(large)
+    expect(traces.memoStats()).toMatchObject({ wholeReads: 4, rereads: 0 })
+    await traces.documentOf(words[0])
+    expect(traces.memoStats()).toMatchObject({ wholeReads: 5, rereads: 1 })
+    // And the large one is still there after that, with the two newest.
+    await traces.documentOf(large)
+    expect(traces.memoStats()).toMatchObject({ files: 3, wholeReads: 5, rereads: 1 })
+  })
+
   it('counts an entry by what it holds after an append too', async () => {
     const { reader: traces, dir } = reader({ maxBytes: 1_000_000, keepNewest: 1, minResidencyMs: 0 })
     const grows = heavy(dir, 'grows')
