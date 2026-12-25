@@ -207,3 +207,42 @@ describe('a closing reply that reads like a menu', () => {
     expect(turns.phaseOf('t1')).toBe('waiting')
   })
 })
+
+// Claude 2.1.358 at its usage limit: the file closes the turn as failed, and the notice under the box
+// says when it goes on by itself, "· esc to cancel". The card said NEEDS YOU until then, with nothing
+// to answer (the real Claude against a made-up service, 2026-12-25, at 140 columns and at a card's 43).
+describe("Claude's notice that it goes on by itself after a usage limit", () => {
+  const SAID = "You've hit your 5-hour limit · resets 10:34pm (Asia/Singapore)"
+  const WIDE = `  ⎿  ${SAID}\n\n∷ Usage limit reached · set to continue automatically at 10:34pm\n${RULE}\n❯ \n${RULE}\n  ⚠ Usage limit reached · limit resets 10:34pm\n    Continuing automatically at 10:34pm · esc to cancel\n${FOOT}`
+  const NARROW = `  ⎿  You've hit your 5-hour limit · resets\n     10:34pm (Asia/Singapore)\n\n∷ Usage limit reached · set to\n  continue automatically at 10:34pm\n${RULE}\n❯ \n${RULE}\n  ⚠ Usage limit reached · limit resets\n  10:34pm\n    Continuing automatically at 10:34pm ·\n    esc to cancel`
+  const SHORTLY = `  ⎿  ${SAID}\n${RULE}\n❯ \n${RULE}\n  ⚠ Usage limit reached · limit resets\n  10:34pm\n    Continuing shortly · esc to cancel`
+
+  it.each([['wide', WIDE], ['narrow', NARROW], ['once the reset has passed', SHORTLY]])('is no question: %s', (_name, shown) => {
+    const { turns, s } = card()
+    const phases: string[] = []
+    turns.on('activity', (activity) => phases.push(activity.phase))
+    const askedAt = Date.now()
+    s.type(`${PROMPT}\r`)
+    s.paint(`❯ ${PROMPT}\n${SPINNER}\n${RULE}\n❯ \n${RULE}\n${FOOT}`, `❯ ${PROMPT}\n${SPINNER}`)
+    vi.advanceTimersByTime(5_000)
+    herdr.set(s.sessionName, 'working')
+    vi.advanceTimersByTime(5_000)
+    s.paint(`❯ ${PROMPT}\n${shown}`, shown)
+    s.full = `${HEAD}\n❯ ${PROMPT}\n${shown}` // the spinner is painted over
+    herdr.set(s.sessionName, 'done')
+    turns.replaceHistory('t1', [record(), record({ index: 2, uuid: 'u2', prompt: PROMPT, reply: SAID, outcome: 'failed', startedAt: askedAt, endedAt: Date.now(), seenAt: undefined })])
+    vi.advanceTimersByTime(15_000)
+    expect(turns.phaseOf('t1')).toBe('replied')
+    expect(phases).not.toContain('waiting')
+  })
+
+  it("leaves a menu's own footer a question", () => {
+    const { turns, s } = card()
+    s.type(`${PROMPT}\r`)
+    s.paint(`❯ ${PROMPT}\n${SPINNER}`, SPINNER)
+    vi.advanceTimersByTime(5_000)
+    s.paint(`❯ ${PROMPT}\n${MENU}`, MENU)
+    vi.advanceTimersByTime(5_000)
+    expect(turns.phaseOf('t1')).toBe('waiting')
+  })
+})
