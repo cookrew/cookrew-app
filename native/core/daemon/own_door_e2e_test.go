@@ -909,4 +909,20 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		errB = owner.TeamFork(ctx, source.TeamForkSpec{NodeIDs: []string{}, Choices: []source.TeamForkChoice{}, Dirs: []string{}})
 		same("a fork of nobody", nil, nil, errA, errB)
 	}
+	// What only the machine's own window had: the board's search in agents' turns, and the
+	// terminals' login with its restart.
+	{
+		want, errA := viaChannel[[]source.BoardTurn](t, ctx, owner, "turn:search", "door", 100)
+		got, errB := owner.SearchTurns(ctx, "door")
+		same("a search in agents' turns", want, got, errA, errB)
+		wantLogin, errA := viaChannel[*source.TerminalSession](t, ctx, owner, "terminals:session")
+		gotLogin, errB := owner.TerminalSession(ctx)
+		same("the terminals' login", wantLogin, gotLogin, errA, errB)
+		if gotLogin == nil {
+			t.Error("the door says nothing of the terminals' login")
+		}
+		if st, err := owner.TerminalRestart(ctx); err != nil || st == nil {
+			t.Errorf("a restart of the terminals through the door: %+v %v", st, err)
+		}
+	}
 }

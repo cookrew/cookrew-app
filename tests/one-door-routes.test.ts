@@ -116,3 +116,62 @@ describe('the machine’s voice for spoken replies', () => {
     expect((await fetch(`${at}/api/speak`, { method: 'POST', headers: paired.headers, body: '{}' })).status).toBe(503)
   })
 })
+
+describe('the board’s search in agents’ turns', () => {
+  it('is asked of the machine by every door of the owner’s, with its limit bounded', async () => {
+    const asked: Array<{ query: string; limit: number }> = []
+    const hits = [{ terminalId: 't1', turnIndex: 3, title: 'Fix the door', snippet: '…the door was left open…' }]
+    const server = machine({
+      searchTurns: (query: string, limit: number) => {
+        asked.push({ query, limit })
+        return hits
+      }
+    } as Partial<MobileServerDeps>)
+    const byDoor = await createOwnerDoor(server).handle(new Request(`${AT}/api/turns/search?q=the%20door&limit=100`))
+    expect(await byDoor.json()).toEqual({ turns: hits })
+    const at = await listening(server)
+    expect(await (await fetch(`${at}/api/turns/search?q=door`, paired)).json()).toEqual({ turns: hits })
+    await fetch(`${at}/api/turns/search?q=door&limit=100000`, paired)
+    expect(asked).toEqual([
+      { query: 'the door', limit: 100 },
+      { query: 'door', limit: 50 },
+      { query: 'door', limit: 200 }
+    ])
+  })
+
+  it('is the owner’s: the read-only wall reads no agent’s words', async () => {
+    const at = await listening(machine({ searchTurns: () => [{ terminalId: 't1' }] } as Partial<MobileServerDeps>))
+    const wall = await fetch(`${at}/api/turns/search?q=door`, { headers: { authorization: 'Bearer the-read-only-wall-token-abcdefg' } })
+    expect(wall.status).toBe(403)
+    expect(await wall.text()).not.toContain('t1')
+  })
+})
+
+describe('the terminals’ login', () => {
+  const session = { stale: true, serverPid: 41, serverStartedAt: 1, loginAt: 2, recovery: 'waiting', busy: 1 }
+
+  it('is said to every device, and its restart is every door’s of the owner', async () => {
+    let restarts = 0
+    const server = machine({
+      terminalSession: async () => session,
+      terminalRestart: async () => {
+        restarts += 1
+        return { ...session, recovery: 'restarting' }
+      }
+    } as Partial<MobileServerDeps>)
+    const at = await listening(server)
+    expect(await (await fetch(`${at}/api/terminal-session`, paired)).json()).toEqual(session)
+    const byPhone = await fetch(`${at}/api/terminal-session/restart`, { method: 'POST', headers: paired.headers })
+    expect(await byPhone.json()).toMatchObject({ recovery: 'restarting' })
+    const byDoor = await createOwnerDoor(server).handle(new Request(`${AT}/api/terminal-session/restart`, { method: 'POST' }))
+    expect(await byDoor.json()).toMatchObject({ recovery: 'restarting' })
+    expect(restarts).toBe(2)
+  })
+
+  it('no token restarts nothing', async () => {
+    let restarts = 0
+    const at = await listening(machine({ terminalRestart: async () => { restarts += 1; return session } } as Partial<MobileServerDeps>))
+    expect((await fetch(`${at}/api/terminal-session/restart`, { method: 'POST' })).status).toBe(401)
+    expect(restarts).toBe(0)
+  })
+})

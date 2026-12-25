@@ -591,6 +591,18 @@ export interface MobileApiDeps {
   /** Whether the terminals' herdr server predates this macOS login (terminal-session.ts). */
   terminalSession?: () => Promise<TerminalSession>;
   /**
+   * RESTART TERMINALS: a terminal host in this login now, mid-turn agents or not (the window's
+   * terminals:restart). The notice was said to every device and its one button worked at the
+   * machine alone. The owner's devices only.
+   */
+  terminalRestart?: () => Promise<TerminalSession>;
+  /**
+   * Checkpoint search (turn-search.ts): the ledger and every agent's stream heads, scanned on the
+   * machine, matches back with a capped snippet. The window's turn:search; no route asked it, so
+   * the board's search found words in agents' turns at the machine and names alone elsewhere.
+   */
+  searchTurns?: (query: string, limit: number) => unknown[];
+  /**
    * Importing a served team FROM THE PHONE — the desktop's own operations,
    * reached over this API. Absent = the six /api/serve routes answer 503
    * rather than pretending; the phone bridge then reports the refusal.
@@ -1529,6 +1541,27 @@ export async function handleMobileApi(
       return true;
     }
     respondJson(response, 200, await deps.terminalSession());
+    return true;
+  }
+  if (method === "POST" && p === "/api/terminal-session/restart") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (!deps.terminalRestart) {
+      respondJson(response, 503, { error: "terminal session not wired" });
+      return true;
+    }
+    respondJson(response, 200, await deps.terminalRestart());
+    return true;
+  }
+  // The board's search in agents' turns (turn-search.ts): the owner's devices read what agents said.
+  if (method === "GET" && p === "/api/turns/search") {
+    if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
+    if (!deps.searchTurns) {
+      respondJson(response, 503, { error: "turn search not wired" });
+      return true;
+    }
+    const asked = Number(url.searchParams.get("limit"));
+    const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 200) : 50;
+    respondJson(response, 200, { turns: deps.searchTurns(url.searchParams.get("q") ?? "", limit) });
     return true;
   }
   if (method === "POST" && p === "/api/workspaces") {

@@ -348,6 +348,9 @@ export interface MobileServerDeps {
   workspaceShots?: MobileApiDeps['workspaceShots']
   /** Whether the terminals' herdr server predates this macOS login — see MobileApiDeps; passed through as-is. */
   terminalSession?: MobileApiDeps['terminalSession']
+  /** RESTART TERMINALS and the board's search in turns — see MobileApiDeps; passed through as-is. */
+  terminalRestart?: MobileApiDeps['terminalRestart']
+  searchTurns?: MobileApiDeps['searchTurns']
   /**
    * Where the reach publisher stands with the registry (reach.ts · state).
    * Absent reads as "never accepted", which withholds the trusted names —

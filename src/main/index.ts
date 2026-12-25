@@ -7023,6 +7023,18 @@ function seedConductorIfEmpty(workspaceId: string = store.focusedId): void {
 // Switching changes focus. Resident mirrors survive; cold terminals stay
 // detached until a transcript viewer asks for them.
 
+/**
+ * Checkpoint search: the whole ledger AND every agent's stream heads, scanned in main, matches
+ * back with a capped snippet. Turn bodies never cross the wire. The ledger alone is frozen
+ * history (one-stream T4 stopped writing it for file/door cards), so heads carry every turn
+ * since: see turn-search.ts. One search, for the window's channel and every device's route.
+ */
+function searchAllTurns(query: string, cap: number): ReturnType<typeof searchTurns> {
+  return [...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }), ...searchHeads(streamHeads(), query, cap)]
+    .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
+    .slice(0, cap)
+}
+
 /** The teams this machine serves, for the window's channel and every device's route. */
 function servingList(): unknown[] {
   return serving.served.list().map((t) => ({
@@ -11084,6 +11096,8 @@ app.whenReady().then(async () => {
     workspaceShots: currentWorkspaceShots,
     // Terminals from an earlier login, for the phone (GET /api/terminal-session).
     terminalSession: () => staleTerminals.check(),
+    terminalRestart: () => staleTerminals.restartNow(),
+    searchTurns: searchAllTurns,
     // Attach-free dispatch (v4 §3): the two /api routes answer 503 without it.
     dispatch: dispatchService,
     // While a dispatch is armed, the HTTP input/ask producers refuse 409 —
@@ -12208,15 +12222,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   // MAIN, and return matches with a capped snippet. Turn bodies never cross the
   // wire. The ledger alone is frozen history (one-stream T4 stopped writing it
   // for file/door cards), so heads carry every turn since — see turn-search.ts.
-  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => {
-    const cap = limit ?? 50
-    return [
-      ...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }),
-      ...searchHeads(streamHeads(), query, cap)
-    ]
-      .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
-      .slice(0, cap)
-  })
+  ipcMain.handle('turn:search', (_e, query: string, limit?: number) => searchAllTurns(query, limit ?? 50))
   ipcMain.handle('trace:lineage', (_e, terminalId: string) => lineageSegmentsFor(terminalId))
   // T4 push: a card subscribes while it shows a checkpoint; the file watch then
   // nudges it (`trace:latest-changed`) on every append, no poll wait.

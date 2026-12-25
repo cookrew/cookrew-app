@@ -42,8 +42,10 @@ type Shared interface {
 	SkinPicker
 	Strays
 	Teams
+	TerminalSessions
 	Translator
 	Tuning
+	TurnSearch
 	Watch
 	Wiring
 	Workdirs

@@ -132,14 +132,14 @@ var ledgerOwnerOnly = map[string][]string{
 		"SandboxEnd", "SandboxOrder", "SandboxOrders", "SandboxProviders", "SetCloudModels", "UseModelDesktop",
 	},
 	ownerTodoClient: {
-		"RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList", "TerminalSession",
+		"RestoreSegment", "SandboxCreate", "SandboxDestroy", "SandboxList",
 	},
 	ownerTodoRoute: {
 		"AccessClear", "AccessSave", "AccessState", "ClearMovedDoor", "DoorsMoved", "LaunchStatus", "LineageSegments",
 		"MagpieLive", "NotificationsOn", "RemoteHost", "RoutingAgentsPage", "SandboxShareApply", "SandboxShareList",
-		"SandboxSharePatch", "SandboxShareStart", "SaveLaunch", "SearchTurns", "SetMagpieLive", "SetNotifications",
+		"SandboxSharePatch", "SandboxShareStart", "SaveLaunch", "SetMagpieLive", "SetNotifications",
 		"SetTelemetry", "ShareAct", "ShareIssue", "ShareList", "SimpleOffer", "StopRemote", "TakeBackDoor",
-		"TelemetryStatus", "TerminalRestart", "UseSimple",
+		"TelemetryStatus", "UseSimple",
 	},
 }
 
