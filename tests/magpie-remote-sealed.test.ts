@@ -4,7 +4,7 @@
 // checks the device, its switches and the key, and hands the request to its
 // Magpie on loopback with that key. Every gate is asked on every request.
 import http from 'node:http'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loopbackDialer } from '../src/main/canvas-bridge'
 import type { SealPeer } from '../src/main/canvas-seal-terminus'
 import { createBoundKeys, keyHash, memoryStorage, type BoundKeys } from '../src/main/magpie-remote/bound-keys'
@@ -23,6 +23,11 @@ const KEY = `sk-magpie-key-${'r'.repeat(30)}tail42`
 const ON: LiveValues = { magpie: true, magpieRemote: true }
 /** How long the fake Magpie streams an answer; a test that must catch one mid-stream holds it longer. */
 let streamMs = 20
+/** How long the fake Magpie takes over its model list, and the ids in it. */
+let listMs = 0
+let listIds = ['claude/claude-opus-5-5']
+/** What the forwarder said of each list: `<peer> <own>`. */
+let listed: string[] = []
 /** How often both ends look at the switches again; a test of the immediate cut sets it long, so the poll cannot do it. */
 let pollMs = 25
 /** A world whose switch poll is too slow to cut anything within a test: only switchesChanged() can. */
@@ -53,7 +58,7 @@ async function fakeMagpie(): Promise<{ port: number; seen: Seen[]; close(): Prom
         return
       }
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ data: [{ id: 'claude/claude-opus-5-5' }] }))
+      setTimeout(() => res.end(JSON.stringify({ data: listIds.map((id) => ({ id })) })), listMs)
     })
   })
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
@@ -119,6 +124,8 @@ async function build(): Promise<World> {
     // Not async: a check that throws before it returns a promise is met as setup.ts would meet it.
     callerAllowed: () => (a.check ? a.check() : Promise.resolve(a.caller)),
     open: async () => a.gate,
+    computers: async () => ['Laptop A', 'Solis-Core'],
+    listed: (peer, own) => void listed.push(`${peer} ${own}`),
     log: () => undefined,
     switchPollMs: pollMs
   })
@@ -155,6 +162,9 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   streamMs = 20
+  listMs = 0
+  listIds = ['claude/claude-opus-5-5']
+  listed = []
   pollMs = 25
   await world.close()
 })
@@ -218,6 +228,36 @@ describe('a model request from A answered by B’s Magpie, sealed', () => {
     world.b.peer = { mode: 'code' }
     expect((await call('/v1/messages')).status).toBe(502)
     expect(world.magpie.seen).toEqual([])
+  })
+})
+
+describe('B’s model list on its way to A’s Magpie', () => {
+  it('comes without the models B got from another computer, and says how many are B’s own', async () => {
+    listIds = ['claude/claude-opus-5-5', 'laptop-a/claude/claude-opus-5-5', 'laptop-a/solis-core/group/smart']
+    const answer = await call('/v1/models', { method: 'GET' })
+    expect(answer.status).toBe(200)
+    expect(JSON.parse(answer.body)).toEqual({ data: [{ id: 'claude/claude-opus-5-5' }] })
+    expect(listed).toEqual([`${B_PEER} 1`])
+  })
+
+  it('is read to its end after the caller gave up, and answers the next ask at once', async () => {
+    listMs = 400
+    listIds = ['laptop-a/claude/claude-opus-5-5']
+    const url = `http://127.0.0.1:${world.forwardPort}/peer/${B_PEER}/v1/models`
+    await expect(fetch(url, { signal: AbortSignal.timeout(100) })).rejects.toThrow()
+    await vi.waitFor(() => expect(listed).toEqual([`${B_PEER} 0`]), { timeout: 3000 })
+    const again = await fetch(url, { signal: AbortSignal.timeout(300) })
+    expect(await again.json()).toEqual({ data: [] })
+    expect(world.a.opened).toBe(1)
+  })
+
+  it('is asked of B once for callers that ask together, and refused while the switch is off', async () => {
+    listMs = 100
+    const both = await Promise.all([call('/v1/models', { method: 'GET' }), call('/v1/models', { method: 'GET' })])
+    expect(both.map((r) => r.status)).toEqual([200, 200])
+    expect(world.a.opened).toBe(1)
+    world.a.switches = { magpie: true, magpieRemote: false }
+    expect((await call('/v1/models', { method: 'GET' })).status).toBe(403)
   })
 })
 

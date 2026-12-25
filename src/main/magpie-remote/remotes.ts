@@ -69,6 +69,11 @@ export interface RemotesStore {
   /** Its models were hidden here, having none of its own, or are shown again. */
   markQuiet(peer: string, quiet: boolean): void
   remove(peer: string): void
+  /**
+   * Is a key kept for that computer that can still be opened? False for one sealed with a keychain key this
+   * app no longer has (a reinstall, a new shell): it opens nothing, and another has to be asked for.
+   */
+  usable(peer: string): boolean
   /** Are keys sealed with the keychain here? */
   sealed(): boolean
 }
@@ -171,6 +176,17 @@ export function createRemotesStore(file: string, sealer: SecretSealer | null): R
       // Connected again over the same provider: that its models are hidden here is still so.
       const quiet = all.some((r) => r.peer === remote.peer && r.quiet === true)
       write([...all.filter((r) => r.peer !== remote.peer), quiet ? { ...box, quiet: true } : box])
+    },
+    usable: (peer) => {
+      const found = read().find((r) => r.peer === peer)
+      if (found === undefined) return false
+      // A keychain that is shut for now says nothing about the key.
+      if (found.sealed !== undefined && !canSeal()) return true
+      try {
+        return keyOf(found) !== null
+      } catch {
+        return false
+      }
     },
     remove: (peer) => write(read().filter((r) => r.peer !== peer)),
     sealed: canSeal

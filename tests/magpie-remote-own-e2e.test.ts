@@ -70,7 +70,7 @@ run('two computers that use each other', () => {
       switches: () => ({ magpie: true, magpieRemote: true }),
       shareKeys: () => keys,
       gatewayPort: () => port,
-      openStream: (_peer, kind, fields) => pair.a.openStream(kind, fields),
+      openStream: async (_peer, kind, fields) => pair.a.openStream(kind, fields),
       desktops: async () => (['mac', 'linux'] as const).map((w) => ({ id: IDS[w], name: NAMES[w], online: false, os: null, arch: null })),
       selfId: () => IDS[who],
       sealer: null,

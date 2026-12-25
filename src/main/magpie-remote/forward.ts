@@ -52,11 +52,24 @@ export interface ForwardDeps {
   log(line: string): void
   /** Tests shorten it; defaults to SWITCH_POLL_MS (serve.ts). */
   readonly switchPollMs?: number
+  /** Tests shorten it; defaults to LIST_MS. */
+  readonly listMs?: number
+}
+
+interface ListAnswer {
+  readonly status: number
+  readonly headers: http.OutgoingHttpHeaders
+  readonly body: Buffer
+  readonly at: number
 }
 
 const PEER_PATH = /^\/peer\/([A-Za-z0-9_-]{8,128})(\/.*)$/
 /** How long a whole answer waits for its stream to close by itself before it is let go. */
 const SETTLE_MS = 1_000
+/** How long a model list may take to arrive. */
+const LIST_MS = 180_000
+/** How long a list that came too late waits for the next ask: Magpie asks every 10 minutes. */
+const LIST_KEEP_MS = 15 * 60_000
 
 function refuse(response: http.ServerResponse, status: number, message: string): void {
   if (response.headersSent) return void response.destroy()
@@ -158,6 +171,7 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     } catch {
       return refuse(response, 400, 'Not a request the seal carries.')
     }
+    if (request.method === 'GET' && path.split('?')[0] === '/v1/models') return answerList(peer, path, fields, response)
     // Listened for before the handshake: a caller that leaves while the session is opening is seen.
     let stream: Seal2Stream | null = null
     let gone = false
@@ -187,7 +201,7 @@ export function createMagpieForwarder(deps: ForwardDeps): {
       return refuse(response, 403, 'Magpie remote is switched off in Launch settings on this computer.')
     }
     try {
-      await carry(request, response, open, request.method === 'GET' && path.split('?')[0] === '/v1/models' ? peer : null)
+      await carry(request, response, open)
       // The answer is whole; a request body the far end never read (a refusal) would hold the stream open
       // on both ends for good, each of them a slot of the session's few. Let it go.
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -200,29 +214,69 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     }
   }
 
-  /** A model list, whole, without the models that computer got from another one. */
-  const answerList = async (peer: string, status: number, headers: http.OutgoingHttpHeaders, stream: Seal2Stream, response: http.ServerResponse): Promise<void> => {
-    let raw: Uint8Array
+  /**
+   * That computer's model list, whole, without the models it got from another one. It is read to its
+   * end whether or not the caller waits: Magpie gives up on a list after some seconds, and a long one
+   * over a slow line would then never arrive, however often it was asked for.
+   */
+  const readList = async (peer: string, fields: Fields, response: http.ServerResponse): Promise<ListAnswer> => {
+    const stream = await deps.openStream(peer, MAGPIE_REMOTE_KIND, fields)
+    const live = { stream, response }
+    inFlight.add(live)
+    watchSwitches()
+    const timer = setTimeout(() => stream.abort(ABORT.timeout, 'the list took too long'), deps.listMs ?? LIST_MS)
     try {
-      raw = await readBody(stream.readable)
-    } catch {
-      return refuse(response, 502, 'The other computer stopped answering.')
+      if (!switchedOn()) throw new Error('Magpie remote switched off')
+      await stream.writable.getWriter().close()
+      const head = await stream.head
+      const headers = plainHeaders(head.fields, true)
+      if (headers === null) throw new Error('unreadable headers')
+      const raw = await readBody(stream.readable)
+      const names = (await deps.computers?.().catch(() => [])) ?? []
+      let list: ReturnType<typeof ownModels> = null
+      try {
+        list = head.status === 200 ? ownModels(JSON.parse(new TextDecoder().decode(raw)), names) : null
+      } catch {
+        // Not JSON: handed on as it came, for Magpie to say what it makes of it.
+      }
+      if (list !== null) deps.listed?.(peer, list.own)
+      const body = list === null || list.dropped === 0 ? Buffer.from(raw) : Buffer.from(JSON.stringify(list.body))
+      return { status: head.status, headers: answerHeaders(headers), body, at: Date.now() }
+    } finally {
+      clearTimeout(timer)
+      inFlight.delete(live)
+      stream.abort(ABORT.cancel, 'answered')
     }
-    const names = (await deps.computers?.().catch(() => [])) ?? []
-    let list: ReturnType<typeof ownModels> = null
-    try {
-      list = ownModels(JSON.parse(new TextDecoder().decode(raw)), names)
-    } catch {
-      // Not JSON: handed on as it came, for Magpie to say what it makes of it.
+  }
+  /** Lists being read now, and those that came after their caller had gone, for its next ask; by computer and path. */
+  const reading = new Map<string, Promise<ListAnswer>>()
+  const late = new Map<string, ListAnswer>()
+
+  const answerList = async (peer: string, path: string, fields: Fields, response: http.ServerResponse): Promise<void> => {
+    const id = `${peer} ${path}`
+    const kept = late.get(id)
+    late.delete(id)
+    let answer = kept !== undefined && Date.now() - kept.at < LIST_KEEP_MS ? kept : null
+    if (answer === null) {
+      const asked = reading.get(id) ?? readList(peer, fields, response).finally(() => reading.delete(id))
+      reading.set(id, asked)
+      try {
+        answer = await asked
+      } catch (error) {
+        deps.log(`magpie remote: no model list from ${peer.slice(0, 8)}…: ${error instanceof Error ? error.message : 'unknown'}`)
+        return refuse(response, 502, 'The other computer did not give its list of models.')
+      }
     }
-    const body = list === null || list.dropped === 0 ? Buffer.from(raw) : Buffer.from(JSON.stringify(list.body))
-    response.writeHead(status, { ...headers, 'content-length': body.length })
-    response.end(body)
-    if (list !== null) deps.listed?.(peer, list.own)
+    if (response.destroyed) {
+      if (answer.status === 200) late.set(id, answer)
+      return
+    }
+    response.writeHead(answer.status, { ...answer.headers, 'content-length': answer.body.length })
+    response.end(answer.body)
   }
 
-  /** The request body up, the answer down. `listOf`: the computer whose model list this asks for. */
-  const carry = async (request: http.IncomingMessage, response: http.ServerResponse, stream: Seal2Stream, listOf: string | null): Promise<void> => {
+  /** The request body up, the answer down. */
+  const carry = async (request: http.IncomingMessage, response: http.ServerResponse, stream: Seal2Stream): Promise<void> => {
     void pumpBody(request, stream).catch(() => stream.abort(ABORT.cancel, 'the request body stopped'))
     let head: Awaited<Seal2Stream['head']>
     try {
@@ -232,7 +286,6 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     }
     const headers = plainHeaders(head.fields, true)
     if (headers === null) return refuse(response, 502, 'The other computer answered with headers that cannot be read.')
-    if (listOf !== null && head.status === 200) return answerList(listOf, head.status, answerHeaders(headers), stream, response)
     response.writeHead(head.status, answerHeaders(headers))
     await pumpAnswer(stream, response)
   }

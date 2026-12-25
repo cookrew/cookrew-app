@@ -285,7 +285,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
   }
   const heldHere = (peer: string): boolean => {
     try {
-      return remotes.list().some((r) => r.peer === peer)
+      return remotes.usable(peer)
     } catch {
       // Unreadable: nothing is asked for that could take a second key.
       return true

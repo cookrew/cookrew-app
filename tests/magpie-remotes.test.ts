@@ -375,6 +375,17 @@ describe('relay ruling (b): a key kept but not yet acknowledged is acknowledged 
     expect(store.keyFor(PEER)).toBe(KEY)
   })
 
+  it('does not count a key it can no longer open as held, but waits for a keychain that is only shut', () => {
+    const sealer = { available: () => true, seal: (v: string) => Buffer.from(v), open: (b: Buffer) => b.toString() }
+    const file = path.join(dir, 'reseal.json')
+    createRemotesStore(file, sealer).put({ peer: PEER, name: 'Solis', providerId: 'solis', at: 'x', keyId: 'id1', acked: true }, KEY)
+    expect(createRemotesStore(file, sealer).usable(PEER)).toBe(true)
+    expect(createRemotesStore(file, sealer).usable('deviceZ0000000000000000000000009')).toBe(false)
+    const otherKey = () => { throw new Error('decrypt failed') }
+    expect(createRemotesStore(file, { ...sealer, open: otherKey }).usable(PEER)).toBe(false)
+    expect(createRemotesStore(file, { ...sealer, available: () => false, open: otherKey }).usable(PEER)).toBe(true)
+  })
+
   it('refuses an acked field that is not a boolean instead of guessing', () => {
     const store = createRemotesStore(path.join(dir, 'magpie-remotes.json'), null)
     writeFileSync(path.join(dir, 'magpie-remotes.json'), JSON.stringify({ v: 1, remotes: [{ peer: PEER, name: 'Solis', providerId: 'solis', at: 'x', plain: KEY, keyId: 'id1', acked: 'no' }] }))
