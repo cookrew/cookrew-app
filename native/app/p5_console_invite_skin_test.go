@@ -112,9 +112,6 @@ func TestP5ConsolePagesKeepTheirLinesInEveryFace(t *testing.T) {
 			app.Skin = skin
 			tt := ui.NewTester(app.PairView, 1180, 760)
 			tt.Frame()
-			if c.in {
-				app.C.Session.Joined("tok", 1e15, "fixture", "dev")
-			}
 			app.p5Pair = p5PairPage{code: c.code, stage: c.stage}
 			tt.Frame()
 			noTextCrosses(t, skin+" pair "+c.name, tt)
