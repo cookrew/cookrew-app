@@ -24,6 +24,20 @@ export function claudeComposerDrawn(screen: string): boolean {
   return lines.some((line) => /^\s*[─━]{10,}\s*$/.test(line)) && lines.some((line) => /^\s*(?:│\s*)?[❯>]\s?/.test(line))
 }
 
+/**
+ * CLAUDE'S INPUT BOX, DRAWN AND EMPTY: its prompt mark alone between the last two
+ * rules. Anything else in it (a draft, a suggestion, a pasted block, a second row)
+ * and any screen it cannot find the box on is not empty: this answer ends a process.
+ */
+export function claudeBoxEmpty(screen: string): boolean {
+  if (!claudeComposerDrawn(screen)) return false
+  const lines = screen.split('\n')
+  const rules = lines.flatMap((line, at) => (/^\s*[─━]{10,}/.test(line) ? [at] : []))
+  if (rules.length < 2) return false
+  const inside = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1])
+  return inside.length === 1 && /^\s*[❯>]\s*$/.test(inside[0])
+}
+
 /** How far up from the foot of the screen a page's "Press Enter" line is looked for. */
 const ENTER_PAGE_TAIL = 6
 

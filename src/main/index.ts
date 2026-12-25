@@ -332,7 +332,7 @@ import { createRemoteTray } from './remote-tray'
 import { claudeSettingsGateway, launchPick, newAgentPlan, withGatewayModel } from './claude-model-route'
 import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry, type PidHeldBind, type SessionField } from './harness'
 import { harnessHas } from './harness-features'
-import { inputFor } from './harness-input'
+import { claudeBoxEmpty, inputFor } from './harness-input'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
 import { ROUTABLE } from '../shared/harness-route'
 import { MAGPIE_AGENT } from '../shared/agents-page'
@@ -5781,11 +5781,34 @@ async function readMachinePressure(): Promise<void> {
   machinePressure = level
 }
 
+/**
+ * "THERE MAY BE A DRAFT IN ITS BOX" IS WRITTEN DOWN AND NEVER RUNS OUT
+ * (input-provenance.ts · owner-dirty), restarts included. For an ask that is
+ * right; for sleep it kept 13 idle agents awake for up to 17 days while the Mac
+ * paged (owner 12-25), and 8 of the 9 boxes read were empty. So a mark older
+ * than this sweep's window does not count as typing, and confirmSleep reads the
+ * box itself before anything ends.
+ */
+function oldDraftMark(id: string): boolean {
+  const lease = defaultProducerLease()
+  if (lease.holderOf(id) !== null) return false
+  const mark = lease.provenanceDetail(id)
+  return mark?.kind === 'owner-dirty' && Date.now() - mark.markedAt >= sleepWindowMs(machinePressure, IDLE_SLEEP_MS)
+}
+
+/** Its box, read off the pane, is drawn and empty. No pane, or no box in it: not empty. */
+async function boxReadsEmpty(id: string): Promise<boolean> {
+  const mux = multiplexer()
+  const name = sessionNameFor(id)
+  const screen = (mux?.captureAsync ? await mux.captureAsync(name) : mux?.capture(name)) ?? null
+  return screen !== null && claudeBoxEmpty(screen)
+}
+
 /** Anything that means a person or a turn is using this agent right now. */
 function agentBusyWhy(id: string): string | null {
   if (lazyTerminals.viewerCount(id) > 0) return 'viewer'
   if (turns.inTurn(id)) return 'in a turn'
-  if (turns.ownerComposing(id)) return 'owner composing'
+  if (turns.ownerComposing(id) && !oldDraftMark(id)) return 'owner composing'
   return agentStatus(sessionNameFor(id)) === 'working' ? 'herdr says working' : null
 }
 
@@ -5883,6 +5906,11 @@ async function confirmSleep(due: readonly string[], windowMs: number): Promise<v
       }
       if (await cronArmedIn(transcript, now)) {
         sleepHolds.set(id, 'a recurring cron is armed')
+        idleSleep.restart(id, now)
+        continue
+      }
+      if (turns.ownerComposing(id) && !(await boxReadsEmpty(id))) {
+        sleepHolds.set(id, 'a draft in its box')
         idleSleep.restart(id, now)
         continue
       }
