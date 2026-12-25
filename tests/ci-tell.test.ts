@@ -10,8 +10,10 @@ const NOW = Date.parse('2026-12-25T00:00:00Z')
 
 /** A repository on GitHub, as far as the pass reads it: linear commits, dev runs of one test file. */
 class Hub {
-  commits: { sha: string; subject: string; files: string[]; bot?: boolean; merge?: boolean }[] = [{ sha: 'c0', subject: 'start', files: [] }]
+  commits: { sha: string; subject: string; files: string[]; bot?: boolean; merge?: boolean; patch?: string }[] = [{ sha: 'c0', subject: 'start', files: [] }]
   runs: { id: number; sha: string; red: boolean; at: string }[] = []
+  /** What a red run's log says. */
+  redLog = ' ❯ tests/a.test.ts (2 tests | 1 failed) 1ms\n FAIL  tests/a.test.ts > works'
   source = "import { x } from '../src/main/store'"
   told: { card: string; key: string; text: string }[] = []
   notes: string[] = []
@@ -20,7 +22,7 @@ class Hub {
   owners: Record<string, string | null> = {}
   book: CiTellBook = emptyCiBook()
 
-  push(subject: string, owner: string | null, files = ['src/main/store.ts'], extra: { bot?: boolean; merge?: boolean } = {}): string {
+  push(subject: string, owner: string | null, files = ['src/main/store.ts'], extra: { bot?: boolean; merge?: boolean; patch?: string } = {}): string {
     const sha = `c${this.commits.length}`
     this.commits.push({ sha, subject, files, ...extra })
     this.owners[subject] = owner
@@ -37,12 +39,12 @@ class Hub {
       return JSON.stringify({ total_commits: between.length, commits: between.map((c) => ({ sha: c.sha, parents: c.merge ? [1, 2] : [1], commit: { message: c.subject, author: { name: c.bot ? 'github-actions[bot]' : 'dev' }, committer: { date: '2026-12-24T23:40:00Z' } } })) })
     }
     const commit = /commits\/(c\d+)$/.exec(where)
-    if (commit) return JSON.stringify({ files: this.commits.find((c) => c.sha === commit[1])!.files.map((filename) => ({ filename })) })
+    if (commit) return JSON.stringify({ files: this.commits.find((c) => c.sha === commit[1])!.files.map((filename) => ({ filename, patch: this.commits.find((c) => c.sha === commit[1])!.patch })) })
     if (where.includes('/contents/')) return JSON.stringify({ content: Buffer.from(this.source).toString('base64') })
     const jobs = /runs\/(\d+)\/jobs/.exec(where)
-    if (jobs) return JSON.stringify({ jobs: [{ id: Number(jobs[1]), name: 'related', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success', steps: [{ name: 'The tests', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success' }] }] })
+    if (jobs) return JSON.stringify({ jobs: [{ id: Number(jobs[1]), name: 'related', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success', steps: [{ name: 'Run npm run typecheck', conclusion: this.runs[Number(jobs[1]) - 1].red && this.redLog.includes('error TS') ? 'failure' : 'success' }, { name: 'The tests', conclusion: this.runs[Number(jobs[1]) - 1].red ? 'failure' : 'success' }] }] })
     const logs = /jobs\/(\d+)\/logs/.exec(where)
-    if (logs) return this.runs[Number(logs[1]) - 1].red ? ' ❯ tests/a.test.ts (2 tests | 1 failed) 1ms\n FAIL  tests/a.test.ts > works' : ' ✓ tests/a.test.ts (2 tests) 1ms'
+    if (logs) return this.runs[Number(logs[1]) - 1].red ? this.redLog : ' ✓ tests/a.test.ts (2 tests) 1ms'
     if (where.includes('native-race.yml')) return JSON.stringify({ workflow_runs: this.nights })
     return JSON.stringify({ workflow_runs: this.runs.map((r) => ({ id: r.id, head_sha: r.sha, created_at: r.at, html_url: `https://ci/${r.id}`, status: 'completed', conclusion: r.red ? 'failure' : 'success' })) })
   }
@@ -102,6 +104,17 @@ describe('ciTellPass', () => {
     await hub.sweep()
     expect(hub.told.map((t) => t.card)).toEqual(['card-a'])
     expect(hub.told[0].text).not.toContain('docs: words')
+  })
+
+  // 12-25: two agents had touched src/main/index.ts; the error named what one of them had added.
+  it('of two that touch the file of a type error, the one that added the name it quotes', async () => {
+    const hub = await started()
+    hub.redLog = "##[error]src/main/index.ts(10371,5): error TS2353: Object literal may only specify known properties, and 'gitGlance' does not exist in type 'SocketServerDeps'."
+    hub.push('perf: chips', 'card-a', ['src/main/index.ts'], { patch: '@@ -1 +1 @@\n+    gitGlance: () => null,' })
+    hub.push('fix: board', 'card-b', ['src/main/index.ts'], { patch: '@@ -9 +9 @@\n+    // not gitGlances\n-  gitGlance' })
+    hub.run(true)
+    await hub.sweep()
+    expect(hub.told.map((t) => t.card)).toEqual(['card-a'])
   })
 
   it('guesses nobody when two agents could be, or one is unknown: the person gets one note', async () => {
@@ -194,8 +207,8 @@ describe('whose commit it is', () => {
       a: [call('ls'), call('git add x && git commit -q -m "fix(cli): a \\"quoted\\" word"')].join('\n'),
       b: [call('git log -3'), answer('abc fix(cli): a "quoted" word')].join('\n')
     }
-    expect(commitsWith(files.a, 'fix(cli): a \\"quoted\\" word')).toEqual({ committed: true, pushed: false })
-    const read = (file: string): string => files[file]
+    expect(commitsWith(Buffer.from(files.a), 'fix(cli): a \\"quoted\\" word')).toEqual({ committed: true, pushed: false })
+    const read = (file: string): Buffer => Buffer.from(files[file])
     expect(sessionOf('fix(cli): a \\"quoted\\" word', [{ session: 'a', file: 'a' }, { session: 'b', file: 'b' }], read)).toBe('a')
     expect(sessionOf('fix: nobody’s', [{ session: 'a', file: 'a' }], read)).toBeNull()
   })
@@ -203,7 +216,7 @@ describe('whose commit it is', () => {
   it('of two, the one that pushed it; else nobody', () => {
     const one = call('git commit -m "fix: x"')
     const two = call('git commit -m "fix: x" && git push origin HEAD:dev')
-    const at = (texts: string[]): string | null => sessionOf('fix: x', texts.map((_, i) => ({ session: String(i), file: String(i) })), (file) => texts[Number(file)])
+    const at = (texts: string[]): string | null => sessionOf('fix: x', texts.map((_, i) => ({ session: String(i), file: String(i) })), (file) => Buffer.from(texts[Number(file)]))
     expect(at([one, two])).toBe('1')
     expect(at([one, one])).toBeNull()
   })

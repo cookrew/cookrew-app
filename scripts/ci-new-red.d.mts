@@ -1,4 +1,4 @@
-export interface Red { key: string; unit: string; file: string | null }
+export interface Red { key: string; unit: string; file: string | null; names?: string[] }
 export interface CiJob { id?: number; name: string; conclusion: string | null; steps?: readonly { name: string; conclusion?: string | null }[] }
 export interface CiRun { id: number; sha: string; at: string; url: string }
 export interface PlatformRead { ran: Set<string>; failed: Map<string, Red>; whole: boolean; judged: number }

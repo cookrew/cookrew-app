@@ -79,6 +79,12 @@ func newScreen(conn *termConn, theme *termTheme, _ func()) (screen, error) {
 			}
 			return (*liveTerm)(conn).p4Wheel(rows)
 		},
+		// ⌘K: the pane's own program clears, as for its ⌃L. Cleared here alone, the pane's next
+		// output, addressed to the rows of a screen still full there, landed in the wrong places.
+		OnClear: func(terminal.Clear) bool {
+			conn.Write([]byte("\x0c"))
+			return true
+		},
 	})
 	if err != nil {
 		return nil, err

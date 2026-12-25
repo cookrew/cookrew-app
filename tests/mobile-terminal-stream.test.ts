@@ -46,7 +46,7 @@ function deps(
 ): MobileApiDeps {
   return {
     store: {},
-    ptys: { get },
+    ptys: { get, onSpawn: () => () => {} },
     turns: {},
     ops: {},
     presets: [],
@@ -96,6 +96,38 @@ describe('mobile terminal stream lazy attachment', () => {
     expect(session.listenerCount('data')).toBe(0)
     expect(unsubscribe).toHaveBeenCalledWith('t1')
     expect(release).toHaveBeenCalledWith('t1')
+  })
+
+  it('goes on with the new pane of a terminal that ended and started again', async () => {
+    const first = new FakeSession()
+    const next = Object.assign(new FakeSession(), { replayFrame: () => 'born again' })
+    const spawned = new EventEmitter()
+    const req = request()
+    const res = response()
+    await handleMobileApi(
+      req,
+      res,
+      new URL('http://localhost/api/terminal/t1/stream'),
+      deps(() => first, {
+        ptys: {
+          get: () => first,
+          onSpawn: (id: string, listener: (session: unknown) => void) => {
+            spawned.on(id, listener)
+            return () => void spawned.removeListener(id, listener)
+          }
+        } as unknown as MobileApiDeps['ptys']
+      })
+    )
+    first.emit('exit')
+    spawned.emit('t1', next)
+    next.emit('data', 'typed')
+    const written = vi.mocked(res.write).mock.calls.map(([chunk]) => String(chunk)).join('')
+    expect(written).toMatch(/transcript[\s\S]*event: exit[\s\S]*event: hello[\s\S]*born again[\s\S]*typed/)
+    expect(first.listenerCount('data')).toBe(0)
+    req.emit('close')
+    res.emit('close')
+    expect(next.listenerCount('data')).toBe(0)
+    expect(spawned.listenerCount('t1')).toBe(0)
   })
 
   it('releases a successful acquisition when no PTY materializes', async () => {

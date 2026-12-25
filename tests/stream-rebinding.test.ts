@@ -98,6 +98,7 @@ function deps(): { value: MobileServerDeps; ptyReads: string[] } {
     multiInstance: () => false,
     store: { focusedId: 'w1' },
     ptys: {
+      onSpawn: () => () => {},
       get: (id: string) => {
         ptyReads.push(id)
         return new FakePty()

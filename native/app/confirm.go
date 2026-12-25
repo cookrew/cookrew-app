@@ -36,6 +36,13 @@ func itemClosePrompt(n Card) closePrompt {
 
 // closePromptOf is closePrompt for an agent (a terminal card).
 func (s *Store) closePromptOf(a FleetAgent) closePrompt {
+	if isShell(a) {
+		subject := a.Name
+		if dir := s.shellFolder(a.ID); dir != "" {
+			subject += " · " + dir
+		}
+		return closePrompt{"Remove this shell?", subject, "Whatever still runs in it stops. Its output is not kept.", "Remove shell"}
+	}
 	preset, role, orch := harnessNames[a.Harness], "", a.Orch
 	if preset == "" {
 		preset = a.Harness

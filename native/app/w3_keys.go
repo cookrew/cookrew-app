@@ -40,6 +40,8 @@ const (
 	// ShortcutFullScreen is the window's full screen (MyGo's role, heard
 	// after the content: a focused terminal gets F11 first).
 	ShortcutFullScreen
+	// ShortcutNewShell opens a new shell (shell_card.go), as terminal apps open a tab.
+	ShortcutNewShell
 	shortcutCount
 )
 
@@ -65,6 +67,7 @@ var shortcutKeys = map[string][shortcutCount]shortcutKey{
 		ShortcutQuit:         {"", "⌘Q", ui.Super, ui.KeyQ, true},
 		ShortcutPastePicture: {"", "⌘V", ui.Super, ui.KeyV, false},
 		ShortcutFullScreen:   {"", "⌃⌘F", ui.Ctrl | ui.Super, ui.KeyF, true},
+		ShortcutNewShell:     {"CmdOrCtrl+T", "⌘T", ui.Super, ui.KeyT, true},
 	},
 	"windows": {
 		// Ctrl+W is a shell's and an agent's (delete the word before): Windows
@@ -73,6 +76,7 @@ var shortcutKeys = map[string][shortcutCount]shortcutKey{
 		ShortcutQuit:         {"", "Alt+F4", 0, 0, true},
 		ShortcutPastePicture: {"", "Ctrl+V", ui.Ctrl, ui.KeyV, false},
 		ShortcutFullScreen:   {"", "F11", 0, ui.KeyF11, false},
+		ShortcutNewShell:     {"Ctrl+Shift+T", "Ctrl+Shift+T", ui.Ctrl | ui.Shift, ui.KeyT, true},
 	},
 	// THE CONSOLE IN A BROWSER: the browser hears its own keys first and never hands
 	// them on — Ctrl+Shift+W (⌘⇧W on a Mac) closes the browser's window, ⌘Q quits it,
@@ -183,5 +187,8 @@ func (s *Store) w3Keys(c *ui.Context) {
 	}
 	if mods, key, ok := ShortcutCloseTopmost.keys(keysGOOS); ok && c.Shortcut(mods, key) {
 		s.CmdW()
+	}
+	if mods, key, ok := ShortcutNewShell.keys(keysGOOS); ok && c.Shortcut(mods, key) {
+		s.NewShell()
 	}
 }

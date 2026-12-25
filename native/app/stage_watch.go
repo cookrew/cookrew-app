@@ -246,6 +246,11 @@ func (s *Store) stateWord(c *ui.Context, k Ink, a *FleetAgent, status string) {
 
 // stateWordSized is stateWord at size (a phone's head sets it at the caption's 10).
 func (s *Store) stateWordSized(c *ui.Context, k Ink, a *FleetAgent, status string, size float32) {
+	if dir := s.shellFolder(a.ID); dir != "" {
+		// A shell neither works nor rests: where it is says more.
+		ui.Text(c, dir).Font(Mono).FontSize(size).LineHeight(1.2).TextColor(k.InkSoft).SingleLine().Shrink(1).MinWidth(0)
+		return
+	}
 	word, tone := s.shownWord(a.ID, status, StatusWord(status))
 	col := k.InkSoft
 	switch tone {

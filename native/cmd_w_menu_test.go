@@ -12,7 +12,8 @@ import (
 // card goes, the window stays (App.tsx · cmdWRef, shell_desktop.go · cookrewMenu).
 func TestCmdWMenu(t *testing.T) {
 	ran := 0
-	menu := cookrewMenu(func() { ran++ })
+	shells := 0
+	menu := cookrewMenu(func() { ran++ }, func() { shells++ })
 	if menu == nil {
 		t.Fatal("no menu")
 	}
@@ -24,10 +25,17 @@ func TestCmdWMenu(t *testing.T) {
 			file = it
 		}
 	}
-	if file == nil || len(file.Submenu) != 1 {
+	if file == nil || len(file.Submenu) != 3 {
 		t.Fatalf("file menu: %+v", file)
 	}
-	closeItem := file.Submenu[0]
+	shellItem, closeItem := file.Submenu[0], file.Submenu[2]
+	if shellItem.Label != "New Shell" || shellItem.Accelerator != "CmdOrCtrl+T" {
+		t.Fatalf("New Shell: %+v", shellItem)
+	}
+	shellItem.Click(shellItem, nil)
+	if shells != 1 {
+		t.Fatalf("New Shell ran %d times", shells)
+	}
 	if closeItem.Label != "Close" || closeItem.Accelerator != "CmdOrCtrl+W" || closeItem.Role != "" {
 		t.Fatalf("Close: %+v", closeItem)
 	}

@@ -28,14 +28,14 @@ func (s *Store) saidAt(a FleetAgent) float64 {
 }
 
 // benchOf is every agent of the room once, the last to speak first; those that never spoke stand
-// at the end.
+// at the end. A shell says nothing and is no agent: it stands on the Shelf (shell_card.go).
 func (s *Store) benchOf(lanes chatStations) []FleetAgent {
 	var all []FleetAgent
 	at := map[string]float64{}
 	// One waiting also stands in the timeline, and must not be listed twice.
 	for _, group := range [][]FleetAgent{lanes.waiting, lanes.feed, lanes.bench} {
 		for _, a := range group {
-			if _, seen := at[a.ID]; !seen {
+			if _, seen := at[a.ID]; !seen && !isShell(a) {
 				at[a.ID] = s.saidAt(a)
 				all = append(all, a)
 			}

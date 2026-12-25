@@ -31,12 +31,12 @@ func TestW3KeyTable(t *testing.T) {
 		t.Fatalf("F1…F12 are not one range: %d", ui.KeyF12-ui.KeyF1) // w3TextKeyWindows reads them as one
 	}
 	labels := map[string][shortcutCount]string{
-		"darwin":  {"⌘W", "⌘Q", "⌘V", "⌃⌘F"},
-		"windows": {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11"},
-		"linux":   {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11"},
+		"darwin":  {"⌘W", "⌘Q", "⌘V", "⌃⌘F", "⌘T"},
+		"windows": {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11", "Ctrl+Shift+T"},
+		"linux":   {"Ctrl+Shift+W", "Alt+F4", "Ctrl+V", "F11", "Ctrl+Shift+T"},
 		// A browser keeps Ctrl+Shift+W / ⌘⇧W (closes its window), ⌘Q and F11 for itself.
-		"web":    {"", "", "Ctrl+V", ""},
-		"webmac": {"", "", "⌘V", ""},
+		"web":    {"", "", "Ctrl+V", "", ""},
+		"webmac": {"", "", "⌘V", "", ""},
 	}
 	for goos, want := range labels {
 		for k := Shortcut(0); k < shortcutCount; k++ {
@@ -51,9 +51,9 @@ func TestW3KeyTable(t *testing.T) {
 			t.Errorf("%s: Close's accelerator %q, want %q", goos, got, want)
 		}
 	}
-	// Only Close is a custom menu item; the others are MyGo's roles or no item.
+	// Only Close and New Shell are custom menu items; the others are MyGo's roles or no item.
 	for _, goos := range []string{"darwin", "windows"} {
-		for k := ShortcutCloseTopmost + 1; k < shortcutCount; k++ {
+		for k := ShortcutCloseTopmost + 1; k < ShortcutNewShell; k++ {
 			if got := k.Accelerator(goos); got != "" {
 				t.Errorf("%s: shortcut %d gives a custom menu item %q", goos, k, got)
 			}

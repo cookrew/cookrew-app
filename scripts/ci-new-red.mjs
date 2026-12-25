@@ -31,12 +31,12 @@ const plain = (log) => log.replace(/\x1b\[[0-9;]*m/g, '').split('\n').map((line)
 /**
  * What one job's log shows: `ran`, the units that came to an answer (a test file,
  * a Go package, the typecheck), and `failed`, each red with its unit and, where the
- * log names one, the file to look in.
+ * log names them, the file to look in and, of a type error, the names it quotes.
  */
 export function readLog(log) {
   const ran = new Set()
   const failed = new Map()
-  const red = (key, unit, file = null) => failed.has(key) || failed.set(key, { key, unit, file })
+  const red = (key, unit, file = null, names = []) => failed.has(key) || failed.set(key, { key, unit, file, ...(names.length ? { names } : {}) })
   let goTests = []
   for (const line of plain(log)) {
     let m
@@ -44,7 +44,7 @@ export function readLog(log) {
     else if ((m = /^\s*FAIL\s+(\S+\.test\.tsx?)(?:\s+>\s+(.+))?$/.exec(line))) {
       ran.add(m[1])
       red(m[2] ? `${m[1]} > ${m[2]}` : m[1], m[1], m[1])
-    } else if ((m = /(?:##\[error\]|^)(\S+\.[cm]?tsx?)\(\d+,\d+\): error (TS\d+)/.exec(line))) red(`typecheck: ${m[1]} ${m[2]}`, 'typecheck', m[1])
+    } else if ((m = /(?:##\[error\]|^)(\S+\.[cm]?tsx?)\(\d+,\d+\): error (TS\d+)(.*)/.exec(line))) red(`typecheck: ${m[1]} ${m[2]}`, 'typecheck', m[1], [...m[3].matchAll(/'([A-Za-z_$][\w$]{3,})'/g)].map((q) => q[1]))
     else if ((m = /^--- FAIL: (Test\w+)/.exec(line))) goTests.push({ name: m[1], file: null })
     else if (goTests.length > 0 && (m = /^\s+(\w+_test\.go):\d+:/.exec(line))) goTests.at(-1).file ??= m[1]
     else if ((m = /^(ok|FAIL)\s+\S+?\/(native\S*|phone\S*)\s/.exec(line))) {
@@ -129,7 +129,7 @@ export function foldRun(book, run) {
       const unit = `${platform} ${one.unit}`
       const [own, all] = [green[unit], green[`${platform} *`]]
       const after = (own && all ? (all.run > own.run ? all : own) : (own ?? all)) ?? null
-      red[id] = { id, platform, key: one.key, unit: one.unit, file: one.file, after, sha: run.sha, at: run.at, failing, seen: after === null || after.run !== book.judged ? 'first seen' : 'new' }
+      red[id] = { id, platform, key: one.key, unit: one.unit, file: one.file, ...(one.names ? { names: one.names } : {}), after, sha: run.sha, at: run.at, failing, seen: after === null || after.run !== book.judged ? 'first seen' : 'new' }
       fresh.push(red[id])
     }
     // A unit with a red in it was still green for its other tests: the range of the next red starts here.

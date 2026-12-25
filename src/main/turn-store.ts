@@ -41,6 +41,7 @@ import { existsSync, readFileSync, readdirSync, statSync, unlinkSync } from 'nod
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { readFileLines } from './file-lines'
 import { mergeAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore } from './turn-annotations'
 import { readMarks } from './marks'
@@ -243,7 +244,8 @@ export class TurnStore {
   private readLines(file: string): TurnRecord[] {
     const records: TurnRecord[] = []
     const at = new Map<number, number>() // checkpoint index → position
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
+    // A span at a time: an uncapped ledger past Node's string limit (about 512 MB) is never one string.
+    for (const line of readFileLines(file)) {
       if (line.trim() === '') continue
       const overlay = parseOverlay(line)
       try {

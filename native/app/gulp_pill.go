@@ -341,7 +341,7 @@ func (s *Store) gulpBadge(c *ui.Context, k Ink, t time.Duration) {
 	ui.Row(c.Key("gulp-badge")).Absolute().Left(x-h.X).Top(y-h.Y).Size(bw, bh).Padding(0, 5, 0, 6).Gap(7).
 		AlignItems(ui.Center).Radius(k.R(bh/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).
 		Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Opacity(alpha).IgnoreInput(true).Children(func() {
-		s.barAgentFace(c, a, faceD)
+		s.barAgentFace(c, k, a, faceD)
 		ui.Text(c, a.Name).Font(k.Face).FontSize(12.5).FontWeight(800).TextColor(k.Ink).SingleLine().Shrink(1)
 	})
 }

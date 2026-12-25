@@ -48,16 +48,16 @@ function commandsIn(line: string): string[] {
 }
 
 /** Does this transcript commit with this subject? `pushed`: in a command that also pushes. */
-export function commitsWith(text: string, subject: string): { committed: boolean; pushed: boolean } {
-  const said = JSON.stringify(subject).slice(1, -1)
+export function commitsWith(text: Buffer, subject: string): { committed: boolean; pushed: boolean } {
+  const said = Buffer.from(JSON.stringify(subject).slice(1, -1))
   let committed = false
   let pushed = false
-  // Only the lines that hold the subject are parsed: a transcript can be a hundred megabytes.
+  // Bytes, and only the lines that hold the subject parsed: a transcript can be larger than a string may be (512 MB).
   for (let at = text.indexOf(said); at >= 0; ) {
-    const from = text.lastIndexOf('\n', at) + 1
-    const end = text.indexOf('\n', at)
+    const from = text.lastIndexOf(0x0a, at) + 1
+    const end = text.indexOf(0x0a, at)
     const to = end < 0 ? text.length : end
-    for (const command of commandsIn(text.slice(from, to))) {
+    for (const command of commandsIn(text.toString('utf8', from, to))) {
       if (!command.includes(subject) || !/\bgit\b[^\n]*\bcommit\b/.test(command)) continue
       committed = true
       if (/\bpush\b/.test(command)) pushed = true
@@ -68,7 +68,7 @@ export function commitsWith(text: string, subject: string): { committed: boolean
 }
 
 /** The one session that made the commit; null when none did, or it cannot be told which. */
-export function sessionOf(subject: string, transcripts: readonly Transcript[], read = (file: string): string => readFileSync(file, 'utf8')): string | null {
+export function sessionOf(subject: string, transcripts: readonly Transcript[], read = (file: string): Buffer => readFileSync(file)): string | null {
   const made = transcripts.map((t) => ({ session: t.session, ...commitsWith(read(t.file), subject) })).filter((t) => t.committed)
   if (made.length === 1) return made[0].session
   const pushed = made.filter((t) => t.pushed)

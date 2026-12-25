@@ -17,6 +17,8 @@ import (
 //	away                   first run's "Look around first"
 //	workspace <name> <folder>  a workspace made as the sheet's Create makes it
 //	shell <name>           a Shell card made (as the Setup line makes one), opened live
+//	newshell               a shell made and opened, as SHELF's + and ⌘T make one
+//	open <name>            an agent or a shell of the room, its full view opened
 //	agent <name>           a Claude Code card made, its full view opened live
 //	look <chat|log|live>   the full view's look
 //	draft <words>          the box's words for the agent it carries, as typed
@@ -62,6 +64,18 @@ func (s *Store) Drive(line string) string {
 				}
 			})
 		}()
+	case "newshell":
+		s.NewShell()
+	case "open":
+		if ws := s.openWorkspace(); ws != nil {
+			for _, a := range ws.Agents {
+				if a.Name == strings.TrimSpace(arg) {
+					s.openFull(a.ID)
+					return ""
+				}
+			}
+		}
+		return "nobody called " + arg
 	case "shell", "agent":
 		makers, ok := s.src.(source.Makers)
 		if !ok {

@@ -50,12 +50,13 @@ func (s *Store) chatPageOn() bool { return s.agentsChatOn() || s.inActive() }
 // 不一致): the box always there, the capsule's icons at its head, on the chat page and in an agent's
 // full view alike (a phone's pushed page, the Active column, the whole stage). Only the chip after
 // the icons differs: the agent the words go to, if any. An artifact in full has no box (owner 12-17,
-// L267: 输入框在artifact视图下还存在，该退役): in the Active column the dock is the capsule.
+// L267: 输入框在artifact视图下还存在，该退役): in the Active column the dock is the capsule. Nor has a
+// shell on a desk: its terminal takes the keyboard (shell_card.go).
 func (s *Store) oneBarOn() bool {
 	if !s.linkedFull() || s.stop != StopAgents || s.openWorkspace() == nil {
 		return false
 	}
-	return s.item == ""
+	return s.item == "" && !s.shellAlone()
 }
 
 // chatFullColumn draws the agent or the artifact in full in the Active column, w by h.
@@ -112,7 +113,7 @@ func (s *Store) fullBoxSync() {
 		return
 	}
 	s.pr.fullOpened = id
-	s.pr.open = s.full != ""
+	s.pr.open = s.full != "" && !s.shellAlone()
 }
 
 // maxKey is the head's ⤢, where the view can stand in the Active column; nil elsewhere. It says

@@ -32,6 +32,10 @@ func (s *Store) inkFace(c *ui.Context, f *Face, size float32, status string) ui.
 // agentFace is AgentFace: the face of agent id in its given state, with its beads,
 // seal and watch over it (face_watch.go); size DIPs across, inked at weight.
 func (s *Store) agentFace(c *ui.Context, k Ink, id, harness, given string, orch bool, size float32, weight string) ui.Element {
+	if harness == "shell" && k.sorbet != nil {
+		// Sorbet's faces are its agents': a shell is no one (shell_card.go). Elsewhere its face is a prompt already.
+		return ui.Box(c).Size(size, size).AlignItems(ui.Center).Justify(ui.Center).Children(func() { shellMark(c, k, size*0.82) })
+	}
 	status := s.faceStatus(id, given)
 	return ui.Box(c).Size(size, size).Children(func() {
 		s.inkFace(c, FaceOf(id, harness, status, orch, weight), size, status)

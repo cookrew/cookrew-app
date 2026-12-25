@@ -32,6 +32,7 @@ menu shows, `Shortcut.Accelerator(goos)` for a custom menu item's key. Tests:
 | Action | macOS | Windows | Heard on Windows |
 |---|---|---|---|
 | Close the topmost card or page (`Store.CmdW`) | ⌘W | **Ctrl+Shift+W** | Anywhere, a focused terminal included. Plain Ctrl+W: no app binding |
+| New shell (`Store.NewShell`) | ⌘T | **Ctrl+Shift+T** | Anywhere, a focused terminal included |
 | Quit | ⌘Q | Alt+F4 (Windows closes the window and the app quits) | Anywhere; the app registers nothing |
 | Paste a picture into the folded prompt | ⌘V | Ctrl+V | Only when no terminal or field has the focus (`p1_prompt_opens.go`). Win+V is Windows' clipboard history |
 | Page the deck | ⌥] ⌥[ | Alt+] Alt+[ | Only when no terminal or field has the focus (`p1_deck_preview.go`) |
@@ -83,7 +84,7 @@ layout.
   (`menuShortcut(wp, false)`). Then the content gets it. A role item's key (Edit,
   View, Window) runs only if the content **did not** take it
   (`menuShortcut(wp, true)`). So a custom item may carry only a key from table A
-  marked "Anywhere"; today that is only Ctrl+Shift+W.
+  marked "Anywhere"; today those are Ctrl+Shift+W and Ctrl+Shift+T.
   `Shortcut.Accelerator("windows")` is "" for everything else.
 - **One command per key, and the last item wins** (`internal/windows/menu.go ·
   buildMenu`, `accels[key] = cmd` in item order). Today's `cookrewMenu` has

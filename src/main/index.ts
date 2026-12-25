@@ -476,6 +476,7 @@ import { installTscGate } from './tsc-gate'
 import { pressureOf, readMachineMemory, sleepColdLookups, sleepWindowMs, type PressureLevel } from './machine-pressure'
 import { staleAgentIds } from './agent-reconcile'
 import { IdleSleep, idleSleepMsFrom, type SleepFacts } from './agent-sleep'
+import { PtyViewers } from './pty-viewers'
 import { reasonAwake, sleepReport, writeSleepReport } from './sleep-report'
 import { AgentWaker } from './agent-wake'
 import { cronArmedIn, gatherSleepEvidence, paneHolder, quietSince, readProcTable, sessionMoved } from './agent-sleep-evidence'
@@ -10368,7 +10369,6 @@ app.whenReady().then(async () => {
     setPrimaryDir,
     setTerminalCwd,
     gitInfo: (dir: string) => gitCache.info(dir),
-    gitGlance: (dir: string) => gitCache.glance(dir),
     teamFork,
     teamSave: teamSaveTracked,
     teamList: () => teams.list(),
@@ -10678,6 +10678,7 @@ app.whenReady().then(async () => {
       setPrimaryDir,
       setTerminalCwd,
       gitInfo: (dir: string) => gitCache.info(dir),
+      gitGlance: (dir: string) => gitCache.glance(dir),
       laneList,
       laneOpen,
       laneLand,
@@ -12358,99 +12359,17 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.on('pty:resize', (_e, terminalId: string, cols: number, rows: number) => {
     ptys.get(terminalId)?.resize(cols, rows)
   })
-  // One forwarder per terminal: React StrictMode double-mounts (and HMR
-  // remounts) call attach repeatedly, and stacked listeners would duplicate
-  // every byte of output in the renderer. The binding owns the viewer lease so
-  // a renderer reload/crash releases it even when React cannot send pty:detach.
-  interface PtyForwarder {
-    session: PtySession
-    sender: Electron.WebContents
-    onData: (data: string) => void
-    onReplay: (frame: string) => void
-    onDestroyed: () => void
-  }
-  const forwarders = new Map<string, PtyForwarder>()
-  const dropForwarder = (
-    terminalId: string,
-    expected?: PtyForwarder,
-    releaseViewer = true
-  ): void => {
-    const binding = forwarders.get(terminalId)
-    if (!binding || (expected && binding !== expected)) return
-    binding.session.removeListener('data', binding.onData)
-    binding.session.removeListener('replay', binding.onReplay)
-    binding.sender.removeListener('destroyed', binding.onDestroyed)
-    forwarders.delete(terminalId)
-    if (releaseViewer) {
-      sessionSync.unsubscribe(terminalId)
-      lazyTerminals.release(terminalId)
-    }
-  }
-  ipcMain.handle('pty:attach', (event, terminalId: string) => {
-    const previous = forwarders.get(terminalId)
-    try {
-      const ready = previous
-        ? lazyTerminals.ensure(terminalId)
-        : lazyTerminals.acquire(terminalId)
-      if (!ready) return false
-    } catch (error) {
-      console.error(`Lazy terminal attach failed for '${terminalId}':`, error)
-      return false
-    }
-    const session = ptys.get(terminalId)
-    if (!session) {
-      if (!previous) lazyTerminals.release(terminalId)
-      return false
-    }
-    // Replacement keeps the existing viewer + transcript subscription while
-    // dropping both listeners and the old sender's destruction hook.
-    if (previous) dropForwarder(terminalId, previous, false)
-    let binding: PtyForwarder
-    const onData = (data: string): void => {
-      // The window can be closed or reloaded while the PTY keeps emitting;
-      // sending to a destroyed webContents throws "Object has been destroyed".
-      if (event.sender.isDestroyed()) {
-        dropForwarder(terminalId, binding)
-        return
-      }
-      event.sender.send(`pty:data:${terminalId}`, data)
-    }
-    // A geometry change re-serializes the mirror; forward that frame to the
-    // popout so it never keeps applying herdr's absolute-addressed deltas onto
-    // a screen laid out at the previous size. Same listener lifetime as the
-    // data forwarder — pty:detach drops both.
-    const onReplay = (frame: string): void => {
-      if (event.sender.isDestroyed()) {
-        dropForwarder(terminalId, binding)
-        return
-      }
-      // The NEW size first, as an attach sends it: a viewer that kept its old
-      // grid applied herdr's deltas for another size to it — the phone's
-      // garbled screen and doubled lines when the desktop resized the pane.
-      event.sender.send(`pty:hello:${terminalId}`, { ...session.geometry(), resized: true })
-      event.sender.send(`pty:data:${terminalId}`, frame)
-    }
-    const onDestroyed = (): void => dropForwarder(terminalId, binding)
-    binding = { session, sender: event.sender, onData, onReplay, onDestroyed }
-    forwarders.set(terminalId, binding)
-    session.on('data', onData)
-    session.on('replay', onReplay)
-    event.sender.once('destroyed', onDestroyed)
-    if (!previous) sessionSync.subscribe(terminalId)
-    // Geometry BEFORE bytes: the frame's wrapping is baked in at the mirror's
-    // columns, so a popout that paints it at its own width re-wraps every long
-    // line. The renderer sizes its xterm from this, then sends the resize kick.
-    try {
-      event.sender.send(`pty:hello:${terminalId}`, session.geometry())
-      // A faithful ANSI frame, not plain text — see PtySession.replayFrame.
-      event.sender.send(`pty:data:${terminalId}`, session.replayFrame())
-    } catch (error) {
-      dropForwarder(terminalId, binding)
-      console.error(`Terminal replay failed for '${terminalId}':`, error)
-      return false
-    }
-    return true
+  // One viewer per terminal, following the terminal across its panes (pty-viewers.ts).
+  const viewers = new PtyViewers<PtySession>({
+    session: (terminalId) => ptys.get(terminalId),
+    onSpawn: (terminalId, listener) => ptys.onSpawn(terminalId, listener),
+    acquire: (terminalId) => lazyTerminals.acquire(terminalId),
+    ensure: (terminalId) => lazyTerminals.ensure(terminalId),
+    release: (terminalId) => lazyTerminals.release(terminalId),
+    subscribe: (terminalId) => sessionSync.subscribe(terminalId),
+    unsubscribe: (terminalId) => sessionSync.unsubscribe(terminalId)
   })
+  ipcMain.handle('pty:attach', (event, terminalId: string) => viewers.attach(terminalId, event.sender))
   // The popout detaches on close; without this the forwarder would keep
   // serializing every output chunk to a channel nobody listens on.
   // History for this window's live terminal (PtySession.seedFrame): sent down
@@ -12465,10 +12384,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     return true
   })
   ipcMain.on('pty:detach', (event, terminalId: string) => {
-    const binding = forwarders.get(terminalId)
     // A stale/destroyed renderer must not release a replacement window's view.
-    if (!binding || binding.sender !== event.sender) return
-    dropForwarder(terminalId, binding)
+    viewers.detach(terminalId, event.sender)
   })
 
 

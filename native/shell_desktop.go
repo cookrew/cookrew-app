@@ -231,7 +231,7 @@ func attachDeskGlobal(store *app.Store) {
 	// Windows has no menu bar (docs/menus.md), and a native menu there would take Ctrl+W and
 	// Ctrl+R from the terminals: its menu is the popup under the Co (win_window_windows.go).
 	if runtime.GOOS != "windows" {
-		setMenuHook(cookrewMenu(func() { current(func() { store.CmdW() }) }))
+		setMenuHook(cookrewMenu(func() { current(func() { store.CmdW() }) }, func() { current(store.NewShell) }))
 	}
 	// And the daemon going while the app runs: said in the current window (B2).
 	if deskDaemon != nil {
@@ -342,13 +342,16 @@ func (n *nShell) Seal(plain string) (string, error) { return appSealer.Seal(plai
 
 func (n *nShell) Unseal(sealed string) (string, error) { return appSealer.Unseal(sealed) }
 
-// cookrewMenu is the app menu, with ONE change from MyGo's default: Close (⌘W)
-// closes the frontmost card instead of the window (App.tsx · cmdWRef). ⌘Q, Edit,
+// cookrewMenu is the app menu, with two changes from MyGo's default: Close (⌘W)
+// closes the frontmost card instead of the window (App.tsx · cmdWRef), and New
+// Shell (⌘T) opens a shell. ⌘Q, Edit,
 // View and Window are the default roles.
-func cookrewMenu(closeTopmost func()) *mygo.Menu {
+func cookrewMenu(closeTopmost, newShell func()) *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Role: mygo.RoleFileMenu, Submenu: []*mygo.MenuItem{
+			{Label: "New Shell", Accelerator: app.ShortcutNewShell.Accelerator("darwin"), Click: func(*mygo.MenuItem, *mygo.Window) { newShell() }},
+			mygo.Separator(),
 			{Label: "Close", Accelerator: "CmdOrCtrl+W", Click: func(*mygo.MenuItem, *mygo.Window) { closeTopmost() }},
 		}},
 		{Role: mygo.RoleEditMenu},

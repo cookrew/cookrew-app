@@ -126,6 +126,9 @@ type liveTerm struct {
 
 	ctx  context.Context
 	seed p4Seed // the live view's own history (p4_live_scroll.go)
+
+	ran    bool   // a shell seen running in this view (shell_card.go · shellEnded)
+	keysAt string // where a shell's view last took the keyboard (shell_card.go · takesKeys)
 }
 
 // openTerm starts showing agent id's terminal. lastInput is when this window
