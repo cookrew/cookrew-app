@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BootLatency, shouldTimeBoot, type BootSample } from '../src/main/boot-latency'
+import { BootLatency, type BootSample } from '../src/main/boot-latency'
 import {
   HerdrStatusFeed,
   type FeedPane,
@@ -107,28 +107,137 @@ describe('a COLD spawn is timed from spawn to the agent being there', () => {
   })
 })
 
-describe('shouldTimeBoot — cold spawns only, herdr only', () => {
-  it('times a cold spawn on a backend that has a ready signal', () => {
-    expect(shouldTimeBoot({ hasReadySignal: true, sessionExists: false })).toBe(true)
+describe('a spawn nobody can judge yet — the backend says whether its pane is new', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('times a spawn whose pane the backend calls new, from the spawn and not from its word', () => {
+    let clock = 5_000
+    const latency = new BootLatency({ now: () => clock })
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    clock += 700
+    latency.paneFound('cookrew_abc', false)
+    clock += 1_300
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([{ terminalId: 'term-1', durationMs: 2_000 }])
+    expect(latency.pendingCount).toBe(0)
   })
 
-  it('refuses a REATTACH: the pane exists, so its agent booted long ago', () => {
-    expect(shouldTimeBoot({ hasReadySignal: true, sessionExists: true })).toBe(false)
+  it('refuses a REATTACH: the pane existed, so its agent booted long ago', () => {
+    const latency = new BootLatency()
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    latency.paneFound('cookrew_abc', true)
+    expect(latency.pendingCount).toBe(0)
+    // Every status the feed then pushes for that pane must land nowhere.
+    latency.ready('cookrew_abc')
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([])
   })
 
-  it('refuses a backend with no ready signal, cold or not', () => {
-    // tmux and the direct backend can say a pane exists; neither can say the
-    // agent inside it came up. terminal.booted is herdr-only by construction.
-    expect(shouldTimeBoot({ hasReadySignal: false, sessionExists: false })).toBe(false)
-    expect(shouldTimeBoot({ hasReadySignal: false, sessionExists: true })).toBe(false)
+  it('drops the sample for a state reported before the backend\'s word: that pane was there already', () => {
+    // The feed is re-subscribed at every spawn and announces what each pane it
+    // covers is doing. For a pane that existed, that lands BEFORE the boot says
+    // so; closing the sample on it would call an attach a boot of a few ms.
+    let clock = 0
+    const latency = new BootLatency({ now: () => clock })
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    clock += 40
+    latency.ready('cookrew_abc')
+    expect(samples).toEqual([])
+    expect(latency.pendingCount).toBe(0)
+
+    // Whatever the backend says afterwards, and whatever the pane does next.
+    latency.paneFound('cookrew_abc', false)
+    clock += 9_000
+    latency.ready('cookrew_abc')
+    expect(samples).toEqual([])
+    expect(latency.pendingCount).toBe(0)
+  })
+
+  it('drops a held sample when the backend never says, as any other timeout', () => {
+    vi.useFakeTimers()
+    const latency = new BootLatency({ timeoutMs: 15_000 })
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    vi.advanceTimersByTime(15_001)
+    expect(latency.pendingCount).toBe(0)
+    latency.paneFound('cookrew_abc', false)
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([])
+  })
+
+  it('keeps the window where it was: a pane found late is timed only inside it', () => {
+    vi.useFakeTimers()
+    const latency = new BootLatency({ timeoutMs: 15_000 })
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    vi.advanceTimersByTime(14_000)
+    latency.paneFound('cookrew_abc', false)
+    // The window opened at the spawn, not at the backend's word.
+    vi.advanceTimersByTime(1_001)
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([])
+  })
+
+  it('leaves a sample dropped by an exit dropped, whatever the backend says after', () => {
+    const latency = new BootLatency()
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    latency.cancel('cookrew_abc')
+    latency.paneFound('cookrew_abc', false)
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([])
+    expect(latency.pendingCount).toBe(0)
+  })
+
+  it('drops a sample its caller called cold when the backend says the pane existed', () => {
+    const latency = new BootLatency()
+    const samples = SAMPLES(latency)
+
+    latency.begin('cookrew_abc', 'term-1')
+    latency.paneFound('cookrew_abc', true)
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([])
+  })
+
+  it('times the second spawn of a session killed and respawned in one breath', () => {
+    let clock = 0
+    const latency = new BootLatency({ now: () => clock })
+    const samples = SAMPLES(latency)
+
+    latency.spawned('cookrew_abc', 'term-1')
+    latency.paneFound('cookrew_abc', false)
+    clock += 9_000
+    latency.spawned('cookrew_abc', 'term-1')
+    // The earlier spawn's word is not this one's: the new sample is still held.
+    clock += 100
+    latency.paneFound('cookrew_abc', false)
+    clock += 300
+    latency.ready('cookrew_abc')
+
+    expect(samples).toEqual([{ terminalId: 'term-1', durationMs: 400 }])
   })
 })
 
 describe('a REATTACH emits nothing', () => {
   it('ignores a ready signal for a session that was never begun', () => {
-    // The caller discriminates cold from reattach (sessionExists) and simply
-    // does not open a sample for a pane that already existed. Every status the
-    // feed then pushes for that pane — and it pushes many — must land nowhere.
+    // No sample stands for a pane that already existed (never opened, or
+    // dropped at the backend's word). Every status the feed then pushes for
+    // that pane — and it pushes many — must land nowhere.
     const latency = new BootLatency()
     const samples = SAMPLES(latency)
     latency.ready('cookrew_reattached')
@@ -381,6 +490,44 @@ describe('feed → boot timer, wired as index.ts wires them', () => {
     for (const s of ['working', 'idle', 'working', 'idle']) socket.emit(EVENT('w1:p1', s) + '\n')
 
     expect(samples).toEqual([])
+    feed.stop()
+  })
+
+  it('a spawn onto a pane that was there produces none either, state first or word first', () => {
+    for (const order of ['state first', 'word first'] as const) {
+      const latency = new BootLatency()
+      const samples = SAMPLES(latency)
+      const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_live' }])
+      feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
+
+      latency.spawned('cookrew_live', 'term-1')
+      if (order === 'word first') latency.paneFound('cookrew_live', true)
+      socket.emit(EVENT('w1:p1', 'idle') + '\n')
+      if (order === 'state first') latency.paneFound('cookrew_live', true)
+      for (const s of ['working', 'idle']) socket.emit(EVENT('w1:p1', s) + '\n')
+
+      expect(samples, order).toEqual([])
+      expect(latency.pendingCount, order).toBe(0)
+      feed.stop()
+    }
+  })
+
+  it('a spawn that made its pane is closed by that pane\'s first known state', () => {
+    vi.useFakeTimers()
+    const latency = new BootLatency()
+    const samples = SAMPLES(latency)
+    const { socket, feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
+    feed.on('status', ({ sessionName }: StatusObservation) => latency.ready(sessionName))
+
+    latency.spawned('cookrew_abc', 'term-1')
+    vi.advanceTimersByTime(300)
+    latency.paneFound('cookrew_abc', false)
+    vi.advanceTimersByTime(900)
+    socket.emit(EVENT('w1:p1', 'idle') + '\n')
+
+    expect(samples).toHaveLength(1)
+    expect(samples[0]).toMatchObject({ terminalId: 'term-1' })
+    expect(samples[0].durationMs).toBeGreaterThanOrEqual(1_200)
     feed.stop()
   })
 })
