@@ -1160,7 +1160,7 @@ const OWNER_TOOK_THE_BOX = 'interrupted: owner took the input box'
 const AT_A_HIDDEN_PROMPT = 'interrupted: the pane is at a hidden prompt'
 
 /** Ended before a byte of it was typed: the same words may be sent again. Any other interruption may have landed. */
-export const neverTyped = (record: Pick<DispatchRecord, 'state' | 'error'>): boolean =>
+export const neverTyped = (record: { readonly state: string; readonly error?: string }): boolean =>
   record.state === 'interrupted' && (record.error === OWNER_TOOK_THE_BOX || record.error === AT_A_HIDDEN_PROMPT)
 
 const TERMINAL_STATES: ReadonlySet<DispatchState> = new Set(['done', 'failed', 'interrupted'])
