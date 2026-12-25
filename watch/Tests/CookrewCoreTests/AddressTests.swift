@@ -87,11 +87,11 @@ struct AddressTests {
     Moved.seen = []
   }
 
-  private func api(_ kept: Kept, guarded: Bool = false) -> HTTPWatchAPI {
+  private func api(_ kept: Kept) -> HTTPWatchAPI {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [Moved.self]
     return HTTPWatchAPI(
-      bases: kept.bases.compactMap { URL(string: $0.url) }, token: "t", session: URLSession(configuration: config), guarded: guarded,
+      bases: kept.bases.compactMap { URL(string: $0.url) }, token: "t", session: URLSession(configuration: config),
       addressKey: { kept.key },
       onAddresses: { named in
         kept.bases = basesAfterRefresh(held: kept.bases, named: named)
@@ -123,11 +123,12 @@ struct AddressTests {
     #expect(!Moved.seen.contains { $0.hasPrefix("192.168.2.40") })
   }
 
-  /** Whatever another machine answers at the Mac's old address, with the true proof got from the Mac: nothing kept changes. */
+  /** Whatever a machine between the watch and the Mac's own address answers, with the Mac's true proof: nothing kept changes. */
   @Test("an answer the Mac did not make names no address", arguments: ["plain", "under the token it was sent", "under a wrong key", "for another nonce", "none"])
   func forged(_ kind: String) async throws {
     let elsewhere = [Base(kind: "name", url: "https://elsewhere.example"), Base(kind: "lan", url: "http://192.168.2.66:8639")]
     let kept = Kept([old])
+    Moved.here = ["192.168.2.40"]
     Moved.strangers["192.168.2.40"] = { nonce in
       let list =
         switch kind {
@@ -137,7 +138,7 @@ struct AddressTests {
         case "for another nonce": #","addresses":"\#(sealed(elsewhere, key: theKey, nonce: "an-older-nonce-0123"))""#
         default: ""
         }
-      return #"{"proof":"\#(oldProof(nonce))","desktop":"Mac","bases":\#(json(elsewhere))\#(list)}"#
+      return #"{"proof":"\#(oldProof(nonce))","proofAt":"\#(macProof(nonce, at: "192.168.2.40")!)","desktop":"Mac","bases":\#(json(elsewhere))\#(list)}"#
     }
     let api = api(kept)
     _ = try await api.cards(tag: nil)
@@ -171,10 +172,10 @@ struct AddressTests {
       default: #"{"proofAt":"\#(macProof(nonce, at: "192.168.2.77")!)"}"#
       }
     }
-    await #expect(throws: WatchError.unreachable) { try await api(Kept([old]), guarded: true).cards(tag: nil) }
+    await #expect(throws: WatchError.unreachable) { try await api(Kept([old])).cards(tag: nil) }
     #expect(Moved.trusted.isEmpty)
     // The Mac itself, at the address it has, is.
-    _ = try await api(Kept([old, new]), guarded: true).cards(tag: nil)
+    _ = try await api(Kept([old, new])).cards(tag: nil)
     #expect(Moved.trusted.allSatisfy { $0 == "http://192.168.2.77" } && !Moved.trusted.isEmpty)
   }
 
@@ -191,7 +192,22 @@ struct AddressTests {
     #expect(kept.told == 0)
   }
 
-  @Test("a watch paired by digits asks for proof from the moment it keeps a list")
+  @Test("a watch paired by digits a moment ago asks for proof at once, with a list or none", arguments: [theKey, nil])
+  func fromThePairing(_ key: String?) async throws {
+    let kept = Kept([old])
+    kept.key = key
+    Moved.strangers["192.168.2.40"] = { _ in #"{"proofAt":"no"}"# }
+    let api = api(kept)
+    await #expect(throws: WatchError.unreachable) { try await api.cards(tag: nil) }
+    #expect(Moved.trusted.isEmpty)
+    // Home again, in the same run.
+    Moved.strangers = [:]
+    Moved.here = ["192.168.2.40"]
+    _ = try await api.cards(tag: nil)
+    #expect(Moved.trusted == ["http://192.168.2.40"])
+  }
+
+  @Test("a list kept in this run is asked for its proof in this run")
   func sameRun() async throws {
     let kept = Kept([old])
     Moved.here = ["192.168.2.40"]
@@ -216,7 +232,7 @@ struct AddressTests {
     Moved.here = ["192.168.2.77"]
     let kept = Kept([name, new])
     Moved.says = [new]
-    _ = try await api(kept, guarded: true).cards(tag: nil)
+    _ = try await api(kept).cards(tag: nil)
     try await wait { kept.told > 0 }
     #expect(Moved.trusted == ["http://192.168.2.77"])
   }
@@ -301,7 +317,6 @@ struct AddressTests {
     fresh.put(WatchSession(desktop: "Mac", bases: [old, relay], token: "t"))
     fresh.dropUnproven(relayWorks: true)
     #expect(fresh.entries.first?.bases == [old, relay])
-    #expect(fresh.entries.first?.proves == false)
   }
 
   @Test("the shelf keeps the machine's key, seal and token mark when its addresses change")

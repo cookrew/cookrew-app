@@ -551,7 +551,7 @@ private final class Pass: RelayPass, @unchecked Sendable {
     Scripted.answers = [("192.168.2.40", 401, #"{"error":"Unauthorized"}"#)]
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [Scripted.self]
-    let api = HTTPWatchAPI(bases: [URL(string: "http://192.168.2.40:8639")!], token: "mac-token", session: URLSession(configuration: config), guarded: true)
+    let api = HTTPWatchAPI(bases: [URL(string: "http://192.168.2.40:8639")!], token: "mac-token", session: URLSession(configuration: config))
     do {
       _ = try await api.cards(tag: nil)
       Issue.record("answered")

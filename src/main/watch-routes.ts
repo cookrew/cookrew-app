@@ -25,6 +25,8 @@ import { sendTagged, validatorOf } from './http-compress'
 import type { TerminalActivity } from '../shared/turn'
 import type { LatestCheckpoint } from '../shared/turn-view-model'
 import { crewRows, itemOf, itemsOfAgent, MAX_CREW, rowsOfWorkspace, watchCards, watchWorkspaces, type WatchCard, type WatchItem, type WatchWorkspace } from './watch-cards'
+import { addressFromTrustedName, parseAddress } from '../shared/reach-names'
+import { unmapIpv4 } from './tls-port-gate'
 import { hostKey } from './host-gate'
 import type { WatchPairing } from './watch-pairing'
 import type { ViewerWho } from '../shared/remote-access'
@@ -325,13 +327,24 @@ const WATCH_HELLO_PATH = '/api/watch/hello'
 const HELLO_NONCE = /^[A-Za-z0-9_-]{16,64}$/
 
 /**
+ * Did a question asked at `at` come in on that very address of this Mac's (`arrivedAt`, the socket's own)? A Mac on
+ * two networks does not prove its address on one to whoever asks from the other. A name that holds an address is
+ * that address (reach-names.ts); one that holds none has its certificate to answer for it.
+ */
+function cameInOn(at: string, arrivedAt: string | undefined): boolean {
+  const asked = hostKey(at)
+  const address = parseAddress(asked) ? asked : addressFromTrustedName(asked)
+  return address === null || (arrivedAt !== undefined && hostKey(address) === hostKey(unmapIpv4(arrivedAt)))
+}
+
+/**
  * Open, like the claim: a watch asks this before its token goes anywhere near an
  * address it keeps. It answers only with a signature, so it gives away nothing
  * but that a watch is paired here. Asked for the addresses too, it adds them in a
  * form only that watch can read (watch-pairing.ts · sealAddresses); a watch from
  * before them reads no more than the signature's few bytes, so they are not sent unasked.
  */
-export function handleWatchHello(response: http.ServerResponse, url: URL, method: string, path: string): boolean {
+export function handleWatchHello(response: http.ServerResponse, url: URL, method: string, path: string, arrivedAt?: string): boolean {
   if (method !== 'GET' || path !== WATCH_HELLO_PATH || !host) return false
   const nonce = url.searchParams.get('n') ?? ''
   if (!HELLO_NONCE.test(nonce)) {
@@ -340,7 +353,7 @@ export function handleWatchHello(response: http.ServerResponse, url: URL, method
   }
   // The address the watch asked at, by its own word: whoever passed this on may have written the Host header anew.
   const at = url.searchParams.get('at')
-  if (at !== null && !host.hosts().some((own) => hostKey(own) === hostKey(at))) {
+  if (at !== null && !(host.hosts().some((own) => hostKey(own) === hostKey(at)) && cameInOn(at, arrivedAt))) {
     respondJson(response, 404, { error: 'That is no address of this computer.' })
     return true
   }

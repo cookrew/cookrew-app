@@ -303,6 +303,14 @@ private final class Roads: URLProtocol, @unchecked Sendable {
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
   override func stopLoading() {}
   override func startLoading() {
+    // Both are the Mac, and prove it; only what comes after the proof is a hit.
+    if request.url?.path().hasSuffix("watch/hello") == true {
+      let nonce = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "n" }?.value ?? ""
+      client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data(#"{"proofAt":"\#(helloProof(token: "t", nonce: nonce, host: request.url?.host() ?? ""))"}"#.utf8))
+      client?.urlProtocolDidFinishLoading(self)
+      return
+    }
     Self.hits.append(request.url?.host() ?? "")
     if request.url?.host() == "10.0.0.1" {
       client?.urlProtocol(self, didFailWithError: URLError(Self.failure))

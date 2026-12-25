@@ -81,7 +81,7 @@ public enum StatusAlerts {
         }
       }
       let api = HTTPWatchAPI(
-        bases: urls, token: session.token, relay: pass, guarded: session.proves || session.bases.contains { $0.kind == "relay" }, sealer: sealer,
+        bases: urls, token: session.token, relay: pass, sealer: sealer,
         rekeyed: session.sealRekeyed, onToken: { vault.traded(key, token: $0, addressKey: $1) },
       latest: { vault.session(key).map { ($0.token, $0.sealRekeyed) } }
       )

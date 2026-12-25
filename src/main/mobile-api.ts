@@ -892,7 +892,7 @@ export async function handleMobileApi(
   if (await handleWatchClaim(request, response, method, p, deps.bridgedDeviceId ?? null)) return true;
   // A phone's claim on the code this Mac showed: open, as the watch's is, and answered only to the device the relay named.
   if (await handlePhonePairRoutes({ request, response, method, path: p, deviceId: deps.bridgedDeviceId ?? null, deviceName: deps.bridgedDeviceName ?? null, ...phonePairHost() })) return true;
-  if (handleWatchHello(response, url, method, p)) return true;
+  if (handleWatchHello(response, url, method, p, request.socket?.localAddress)) return true;
   if (handleWatchRekey(response, method, p, sealedPeerOf(request), presentedToken(request, url))) return true;
   const watchRefusal = watchCleared ? watchWriteRefusal(p) : null;
   if (watchRefusal) {
