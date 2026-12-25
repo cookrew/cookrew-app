@@ -185,7 +185,7 @@ func peerShortID(id string) string {
 
 // peerIntro is the sheet's first sentence.
 func peerIntro(id string) string {
-	return "This computer just connected to another one on your account (" + peerShortID(id) + "). The other computer shows this same sheet. Check across the two screens:"
+	return "Signing in already paired them. To check for yourself that " + peerShortID(id) + " is your computer, open Account → Devices → Compare words on it too, and check across the two screens:"
 }
 
 // ---- share into a sandbox

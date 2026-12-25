@@ -1791,7 +1791,16 @@ const machineTrust = createMachineTrust({
     return account?.session ? `${account.username}|${account.deviceId}|${account.session.exp}` : null
   }
 })
-machineTrustLearn = () => machineTrust.learn()
+/** The sign-in whose first key round was started: once each, not at every change of the account. */
+let pairedAtSignIn: string | null = null
+/** A sign-in that proved this machine takes its keys for the others at once, not at the next ten minutes' round. */
+machineTrustLearn = async () => {
+  const who = machineTrust.who()
+  const standing = await machineTrust.learn()
+  if (standing !== 'trusted' || who === null || who === pairedAtSignIn || who !== machineTrust.who()) return
+  pairedAtSignIn = who
+  await collectMachineKeys().catch(() => undefined)
+}
 
 let collectingMachineKeys: Promise<void> | null = null
 
@@ -2409,14 +2418,14 @@ const sealTerminus = createSealTerminus({
   currentCodeId: async () => connectCodes.currentId(),
   device: sealDevice.device,
   // A phone or console on v2 sends everything sealed from now on; its plain requests on the relay line are refused.
-  // Desktops use sealPeers for machine calls. First contact still offers the words for comparison.
+  // Desktops use sealPeers for machine calls.
   onSealed: ({ peer, outer }) => {
     if (peer.mode === 'code' && outer.device !== undefined) sealMarks.mark(outer.device)
     if (peer.mode !== 'device') return
     // A watch the owner confirmed by its words speaks sealed from now on: its plain relay requests are refused,
     // as a v2 phone's are (seal-marks.ts). Its words were its own; it is not a desktop met for the first time.
     if (sealWatchKeys.keyOf(peer.deviceId) !== null) return sealMarks.mark(peer.deviceId)
-    // Another desktop met for the first time: its words wait for the owner on both screens (seal-pins.ts).
+    // Another desktop met: under the "pinned" policy its words wait for the owner on both screens (seal-pins.ts).
     sealPins.contact(peer.deviceId)
   },
   deviceHttp: (deviceId, method, route, headers) => {
@@ -12649,7 +12658,7 @@ function registerIpc(handlers: RestoreHandlers): void {
       claims: watchPairing.claims
     }))
   )
-  // Another desktop of the account, met for the first time: the six words both screens show (seal-pins.ts).
+  // Another desktop of the account whose words the owner asked to compare: the six words both screens show (seal-pins.ts).
   ipcMain.handle(
     'seal:peers-waiting',
     ownerOnly(async () => {
@@ -12659,7 +12668,20 @@ function registerIpc(handlers: RestoreHandlers): void {
       return Promise.all(sealPins.waiting().map(async (deviceId) => ({ deviceId, mine, theirs: (await deviceWords(deviceId)).words })))
     })
   )
-  // Same pins, Later asks again next launch, Not the same refuses it on every lane and ends every way it is in.
+  // Account → Devices → Compare words. This computer itself, or anything that is no device id: false.
+  ipcMain.handle(
+    'seal:peer-compare',
+    ownerOnly((deviceId: unknown) => {
+      if (typeof deviceId !== 'string' || deviceId.toLowerCase() === accounts.account()?.deviceId.toLowerCase()) return false
+      try {
+        sealPins.compare(deviceId)
+        return true
+      } catch {
+        return false
+      }
+    })
+  )
+  // Same pins, Later closes the question, Not the same refuses it on every lane and ends every way it is in.
   ipcMain.handle(
     'seal:peer-answer',
     ownerOnly((deviceId: unknown, answer: unknown) =>

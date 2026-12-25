@@ -693,3 +693,55 @@ func TestM17RemoteSendAsThePagesCome(t *testing.T) {
 		t.Fatalf("the press on Send was lost: %v", src.seen())
 	}
 }
+
+// A computer signed in without the proof is told so on the page it opens on: the
+// devices stop, where the row once stood alone, is not reached any more
+// (postmortem/2026-12-25-new-computer-signed-in-sees-no-other-computer.md).
+func TestM17ProofIsAskedOnTheCrewsPage(t *testing.T) {
+	was := agentsDockOn
+	agentsDockOn = true
+	defer func() { agentsDockOn = was }()
+	src := newM17Fake(t)
+	no := false
+	src.trusted = &no
+	s, tt, updates, cancel := runM17(t, src, StopAgents)
+	defer cancel()
+	turn := func(until func() bool) bool {
+		for i := 0; i < 100 && !until(); i++ {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(20 * time.Millisecond):
+			}
+			tt.Frame()
+		}
+		return until()
+	}
+	row := func() bool { return tt.HasText(m17TrustButton) }
+	if !turn(row) {
+		t.Fatalf("no proof row on the crew's page: %q", tt.Texts())
+	}
+	if err := tt.Click("Not now: connect to your other machines later"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if row() {
+		t.Fatal("Not now left the row")
+	}
+	// Opening the dock is looking for the other computers: asked again.
+	s.dockOpen()
+	if !turn(row) {
+		t.Fatal("the opened dock did not bring the row back")
+	}
+	s.adock.open = false
+	tt.Frame()
+	if err := tt.Click(m17TrustButton); err != nil {
+		t.Fatal(err)
+	}
+	if !turn(func() bool { return strings.Contains(strings.Join(src.seen(), " "), "prove") }) {
+		t.Fatalf("proof not asked: %v", src.seen())
+	}
+	if !turn(func() bool { return !row() && !s.m17.proof.busy }) {
+		t.Fatal("the row stayed after the proof")
+	}
+}

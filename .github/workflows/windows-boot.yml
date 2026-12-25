@@ -171,3 +171,19 @@ jobs:
             release/*-windows-preview-x64.exe
           if-no-files-found: ignore
           retention-days: 7
+
+  # SIGNING IN PAIRS A COMPUTER (owner 2026-12-25): two real cookrewds of one account, on
+  # Windows, signed in with the password and touched by nobody after, each let into the other.
+  pair:
+    name: Two computers of one account, paired by signing in
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.19.0
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run daemon:build
+      - run: npx vite-node scripts/pair-at-sign-in-e2e.ts

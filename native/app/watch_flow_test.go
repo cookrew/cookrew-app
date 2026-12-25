@@ -98,6 +98,10 @@ func (f *watchFake) WatchSealForget(_ context.Context, id string) (json.RawMessa
 	f.set(func() { f.pending = `[]` })
 	return json.RawMessage(`true`), nil
 }
+func (f *watchFake) SealPeerCompare(_ context.Context, id string) (json.RawMessage, error) {
+	f.note("compare " + id)
+	return json.RawMessage(`true`), nil
+}
 func (f *watchFake) SealPeersWaiting(context.Context) (json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
