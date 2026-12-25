@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BoardTurns, CLAIM_DELAY_MS, SETTLE_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { carryFile, type CarriedTurn, type TurnCarry } from '../src/main/board-carry'
+import { BoardTurns, CLAIM_DELAY_MS, ENDED_AWAY, RECOVER_LOOKS, RECOVER_MS, SETTLE_MS, boardLine, turnStep, type BoardLineView } from '../src/main/board-turns'
 import { applyOp, emptyDoc, renameAgent } from '../note-site/board.mjs'
 import type { TerminalActivity, TurnPhase } from '../src/shared/turn'
 
@@ -141,6 +145,13 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines).toHaveLength(2)
   })
 
+  it('puts what a removed agent was given and never began up for review too', async () => {
+    board.seed('new', 'Remy: given to it at rest')
+    turns.forget('t1')
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ claim: 'Remy', status: 'review' })
+  })
+
   it('leaves a short turn off the board', async () => {
     turns.onActivity(act('thinking'))
     await settle(5_000)
@@ -273,5 +284,116 @@ describe('Cookrew keeps a line per turn', () => {
     down.onActivity(act('replied'))
     await settle()
     expect(log).toHaveBeenCalledWith(expect.stringContaining('board unreachable'))
+  })
+})
+
+// The app is replaced several times a day while the agents work on: a turn that ended in between
+// was closed by nobody, and its line stayed in progress (measured 12-21 to 12-25, 4 of 47 updates).
+describe('a turn that ends while the app is down', () => {
+  let board: ReturnType<typeof fakeBoard>
+  let kept: readonly CarriedTurn[]
+  const carry: TurnCarry = { load: () => kept, save: (turns) => void (kept = turns) }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    board = fakeBoard()
+    kept = []
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const settle = async (ms = 0): Promise<void> => {
+    await vi.advanceTimersByTimeAsync(ms)
+  }
+  type Ended = (id: string, since: number) => { reply: string | null } | null
+  const run = (ended: Ended = () => null, wired: { id: string; kind: 'note'; name: string; url: null }[] = []): BoardTurns =>
+    new BoardTurns({
+      cardOf: (id) => (id === 't1' ? { url: 'http://b/d/w', name: 'Remy' } : null),
+      post: board.post,
+      lines: board.lines,
+      artifactsOf: () => wired,
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+      carry,
+      ended
+    })
+
+  it('puts its line up for review at the next start, with the reply nobody heard', async () => {
+    const before = run()
+    before.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    before.stop()
+    before.onActivity(act('idle')) // the teardown's word, not the turn's
+    await settle()
+    expect(board.doc.lines[0].status).toBe('doing')
+    const ended = vi.fn<Ended>(() => ({ reply: 'Sorted.' }))
+    run(ended).onActivity(act('replied')) // at rest from the first word on
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0]).toMatchObject({ claim: 'Remy', status: 'review', result: 'Sorted.' })
+    expect(ended).toHaveBeenCalledWith('t1', expect.any(Number))
+    expect(kept).toEqual([])
+  })
+
+  it('says so when no reply can be read, and waits while the end is not certain', async () => {
+    const before = run()
+    before.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    before.stop()
+    let sure = false
+    run(() => (sure ? { reply: null } : null))
+    await settle(RECOVER_MS * 3)
+    expect(board.doc.lines[0].status).toBe('doing')
+    sure = true
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: ENDED_AWAY })
+  })
+
+  it('a detected end that had not settled when the app went down is closed by the next start', async () => {
+    const before = run()
+    before.onActivity(act('thinking', { mirrorless: true }))
+    await settle(CLAIM_DELAY_MS)
+    before.onActivity(act('idle', { mirrorless: true }))
+    before.stop()
+    vi.clearAllTimers() // the process is gone before SETTLE_MS
+    run(() => ({ reply: 'Sorted.' }))
+    await settle(RECOVER_MS)
+    expect(board.doc.lines[0].status).toBe('review')
+  })
+
+  it('leaves a turn that goes on alone, and counts the cards it made on both sides of the restart', async () => {
+    const wired: { id: string; kind: 'note'; name: string; url: null }[] = []
+    const before = run(undefined, wired)
+    before.onActivity(act('thinking'))
+    await settle(CLAIM_DELAY_MS)
+    wired.push({ id: 'n1', kind: 'note', name: 'Plan', url: null })
+    before.stop()
+    const ended = vi.fn<Ended>(() => ({ reply: 'wrong' }))
+    const after = run(ended, wired)
+    after.onActivity(act('thinking', { mirrorless: true }))
+    await settle(RECOVER_MS * 2)
+    expect(ended).not.toHaveBeenCalled()
+    expect(board.doc.lines[0].status).toBe('doing')
+    after.onActivity(act('replied', { reply: 'Sorted.' }))
+    await settle()
+    expect(board.doc.lines[0]).toMatchObject({ status: 'review', result: 'Sorted.', artifacts: [{ id: 'n1' }] })
+    expect(kept).toEqual([])
+  })
+
+  it('stops looking after a while, and touches no line of an agent it did not see at work', async () => {
+    board.seed('new', 'Remy: given to it, not begun')
+    const ended = vi.fn<Ended>(() => null)
+    run(ended)
+    await settle(RECOVER_MS * 3)
+    expect(ended).not.toHaveBeenCalled()
+    kept = [{ id: 't1', since: 1, had: [] }]
+    run(ended)
+    await settle(RECOVER_MS * (RECOVER_LOOKS + 5))
+    expect(ended).toHaveBeenCalledTimes(RECOVER_LOOKS)
+    expect(board.doc.lines[0].status).toBe('doing')
+  })
+
+  it('is written to a file and read back; what is no turn in it is left out', () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'board-carry-')), 'board-turns.json')
+    expect(carryFile(file).load()).toEqual([])
+    carryFile(file).save([{ id: 't1', since: 5, had: ['n1'] }, { id: 7 } as never])
+    expect(carryFile(file).load()).toEqual([{ id: 't1', since: 5, had: ['n1'] }])
   })
 })

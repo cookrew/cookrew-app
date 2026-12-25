@@ -301,6 +301,7 @@ import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
 import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
+import { carryFile } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
 import { appResourceFor } from '../shared/app-access'
@@ -6646,6 +6647,25 @@ function beginDispatchWork(agentId: string): 'native-file' | 'scrape' | false {
   return grade
 }
 
+/** The agents whose file was asked for by turnEndedAway: read by its next look. */
+const awayRead = new Set<string>()
+
+/** A turn the last run of this daemon left open at `since`: its reply when it has ended, null while that is not certain (board-turns.ts). */
+function turnEndedAway(agentId: string, since: number): { reply: string | null } | null {
+  const phase = turns.phaseOf(agentId) ?? turns.backendPhaseFor(agentId)
+  const status = agentStatus(sessionNameFor(agentId))
+  if (phase === 'thinking' || phase === 'waiting' || status === 'working' || status === 'blocked') return null
+  if (!awayRead.has(agentId)) {
+    awayRead.add(agentId)
+    if (watchSessionTurns(agentId, { deferInitial: true })) sessionSync.release(agentId)
+    return null
+  }
+  const last = turns.history(agentId).at(-1)
+  if (last?.final === true && last.endedAt >= since) return { reply: last.reply || null }
+  // Its file does not say. herdr's word for an agent at rest does, and so does a pane that is gone.
+  return status !== null || !paneAlive(agentId) ? { reply: null } : null
+}
+
 /** The live Claude process holding this card's session; undefined for a card that is no Claude's. */
 function claudeHolderOf(agentId: string): SessionHolder | null | undefined {
   const node = store.nodeAcrossWorkspaces(agentId)?.node
@@ -11292,6 +11312,7 @@ app.on('before-quit', (event) => {
   // (Sol r11) — then interrupt commissioned work and retire the lease
   // generations, firing the abort seam into everything still in flight.
   beginShutdown()
+  boardTurnsNow?.stop()
   browserHandoffs.shutdown()
   dispatchService.interruptAll('app quit')
   // Panes stay alive across a quit, but no herdr CLI child may survive it:
@@ -11975,7 +11996,9 @@ function registerIpc(handlers: RestoreHandlers): void {
     }),
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-    log: (message) => console.error(message)
+    log: (message) => console.error(message),
+    carry: carryFile(path.join(cookrewHome(), 'board-turns.json')),
+    ended: turnEndedAway
   })
 
   // Turn/summary activity for the canvas cards.
