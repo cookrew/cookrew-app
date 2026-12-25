@@ -19,8 +19,9 @@ import { emptyBook, fetchRun, finishedRuns, foldRun, type RedBook, type Standing
 
 export const TELLS_MOST = 3
 export const OLD_MS = 24 * 60 * 60 * 1000
-/** Runs looked at the first time, to learn what is already red. Nobody is told of those. */
 const LOOK_BACK = 20
+/** Runs read the first time, to learn what is already red. Nobody is told of those. */
+const FIRST_LOOK = 5
 /** More commits than this between green and red, and no one agent can be named. */
 const COMMITS_MOST = 40
 
@@ -112,7 +113,7 @@ export async function ciTellPass(repo: string, branches: readonly string[], book
   const next: { branches: Record<string, RedBook>; told: Record<string, Told> } = { branches: { ...book.branches }, told: { ...book.told } }
   for (const { name: branch, branch: ref, of } of watched(branches)) {
     const had = next.branches[branch]
-    const runs = finishedRuns(repo, ref, LOOK_BACK, had?.last ?? 0, deps.api, of)
+    const runs = finishedRuns(repo, ref, LOOK_BACK, had?.last ?? 0, deps.api, of).slice(had === undefined ? -FIRST_LOOK : 0)
     let at: RedBook = had ?? emptyBook()
     for (const run of runs) {
       const seen = fetchRun(repo, run, deps.api)
