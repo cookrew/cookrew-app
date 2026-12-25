@@ -1,0 +1,18 @@
+> Call your built-in tool that asks the user a multiple-choice question (ask_user /
+  question / request_user_input or similar) right now: "Which color do you want?", header
+  Color, options Red and Blue with one-line descriptions. Do not run anything else. After
+  my answer say only the answer. If you have no such tool, say NO TOOL.
+
+? Which color do you want?
+
+Question
+──────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which color do you want?
+
+> 1. Red: a warm, bold color
+  2. Blue: a cool, calm color
+  3. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                            m

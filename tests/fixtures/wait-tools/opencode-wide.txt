@@ -1,0 +1,34 @@
+  ┃
+  ┃  Which color do you want?
+  ┃  Blue
+  ┃
+  ┃  Which parts should be included?
+  ┃  Summary, Extra
+  ┃
+
+     ok
+
+     Build · m · 1m 30s · 168.1 tok/s
+
+  ┃
+  ┃  Use that tool once more with ONE question, multi-select on: header Parts, "Which parts should be included?"
+  ┃  options Summary, Timeline. Then say only ok.
+  ┃
+
+     → Asked 1 question
+
+  ┃
+  ┃  Questions
+  ┃
+  ┃  Parts  Submit
+  ┃
+  ┃  Which parts should be included?
+  ┃
+  ┃  1. [ ] Summary
+  ┃         A short overview of the key points.
+  ┃  2. [ ] Timeline
+  ┃         A dated sequence of events.
+  ┃  3. [ ] Type your own answer
+  ┃
+  ┃  ⇆ tab  ↑↓ select  enter toggle  esc dismiss
+  ┃                                                                                                                          /private/tmp/probe

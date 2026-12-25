@@ -1,0 +1,25 @@
+❭ Call your built-in tool that asks the user a multiple-choice question (ask_user /
+  question / request_user_input or similar) right now: "Which color do you want?", header
+  Color, options Red and Blue with one-line descriptions. Do not run anything else. After
+  my answer say only the answer. If you have no such tool, say NO TOOL.
+
+ ⏺ Asked user Which color do you want?
+ └ Blue
+
+ Blue
+
+❭ Again use that tool, once, with TWO questions: 1) header Color: "Which color do you
+  want?" options Red, Blue. 2) header Parts, multi-select on: "Which parts should be
+  included?" options Summary, Timeline. One-line descriptions each. Then say only ok.
+
+── Color ✓ · Parts 2 ─────────────────────────────────────────────────────────────────────
+  Which parts should be included? (multi-select)
+
+  ■ · Summary
+      A brief overview of results
+  □ · Timeline
+      A chronological breakdown
+  ■ · Other
+      └ Extra
+──────────────────────────────────────────────────────────────────────────────────────────
+↑↓ select · ␣ toggle · ↵ confirm · ←→ switch question · ? help me out · esc clear

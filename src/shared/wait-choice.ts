@@ -31,6 +31,7 @@
 
 import { cleanTurnLines, stripTermNoise } from './turn'
 import { aboutOfScreen, clipped, joined, type WaitAbout } from './wait-about'
+import { toolChoiceOfScreen, toolRowKeys, toolStepKeys, toolWordsKeys, type WaitTool } from './wait-tools'
 
 /** What a row does beyond picking: a tick, words typed in it, the multi-select's Submit, leaving to chat. */
 export type WaitRole = 'toggle' | 'type' | 'submit' | 'chat'
@@ -69,6 +70,10 @@ export interface WaitChoice {
   readonly review?: readonly WaitReview[]
   /** What a permission asks to do, off the whole box (shared/wait-about.ts). Never part of the menu's identity. */
   readonly about?: WaitAbout
+  /** Whose question box it is, when its keys are its own (shared/wait-tools.ts). */
+  readonly tool?: WaitTool
+  /** That box's words row is open: digits are words there. */
+  readonly typing?: boolean
 }
 
 const OPTION_RE = /^(\s*)([❯›>▶►]\s*)?(\d{1,2})[.)]\s+(\S.*)$/
@@ -479,6 +484,8 @@ function frameWidth(lines: readonly string[]): number | null {
  * last lines, cut to the TUI's frame. Null when it shows none.
  */
 export function waitChoiceOfScreen(screen: string): WaitChoice | null {
+  const asked = toolChoiceOfScreen(screen)
+  if (asked) return asked
   const choice = parseWaitChoice(screenLines(screen))
   return choice && withAbout(choice, screen)
 }
@@ -513,6 +520,7 @@ const PLAN_FOOTER_RE = /ctrl\+g to edit/i
  * tabs, its review. Rows without them leave the answer to the box's guards.
  */
 export function menuHeldOnScreen(screen: string): boolean {
+  if (toolChoiceOfScreen(screen)) return true
   const lines = screenLines(screen)
   const held = cursorBlockOf(lines)
   if (held && !lines.slice(held.footer + 1).some((line) => PAST_RE.test(line))) return true
@@ -545,6 +553,7 @@ export function menuAsksOnScreen(screen: string): boolean {
   if (!menuHeldOnScreen(screen)) return false
   const choice = waitChoiceOfScreen(screen)
   if (!choice) return false
+  if (choice.tool) return true
   return /[?？]/.test(choice.question) || choice.steps !== undefined || choice.review !== undefined || choice.options.some((o) => o.role === 'chat' || o.role === 'type')
 }
 
@@ -585,6 +594,7 @@ const ticks = (choice: WaitChoice): boolean => choice.options.some((o) => o.role
 function rowKeys(choice: WaitChoice, index: number): string[] | null {
   const option = choice.options[index]
   if (!option) return null
+  if (choice.tool) return toolRowKeys(choice, index)
   if (choice.kind === 'yn') return [`${option.key}\r`]
   const moved = (): string | null => {
     if (choice.cursor === null) return null
@@ -609,6 +619,7 @@ function rowKeys(choice: WaitChoice, index: number): string[] | null {
 
 /** Row words typed from the box go to: move there, clear what it holds, type them, Enter where that takes it. */
 function wordsKeys(choice: WaitChoice, text: string): string[] | null {
+  if (choice.tool) return toolWordsKeys(choice, text)
   const index = choice.options.findIndex((o) => o.role === 'type')
   const move = index < 0 ? null : rowKeys(choice, index)
   if (move === null) return null
@@ -624,6 +635,7 @@ export function answerKeys(choice: WaitChoice, act: MenuAct): string[] | null {
   if (act.kind === 'row') return rowKeys(choice, act.index)
   if (act.kind === 'words') return wordsKeys(choice, act.text)
   if (act.kind === 'key') return MENU_KEYS.includes(act.seq) ? [act.seq] : null
+  if (choice.tool) return toolStepKeys(choice, act.dir)
   // On the words row ← → are the caret's: step off it first.
   const arrow = act.dir < 0 ? LEFT : RIGHT
   return onWordsRow(choice) ? [UP, arrow] : [arrow]

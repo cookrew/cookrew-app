@@ -1,0 +1,34 @@
+    → Asked 1 question
+
+    Build · m · 56.1s
+    · 192.1 tok/s · interrupted
+
+ ┃
+ ┃  Call your built-in tool that asks
+ ┃  the user a multiple-choice question
+ ┃  (ask_user / question /
+ ┃  request_user_input or similar) right
+ ┃  now: "Which color do you want?",
+ ┃  header Color, options Red and Blue
+ ┃  with one-line descriptions. Do not
+ ┃  run anything else. After my answer
+ ┃  say only the answer. If you have no
+ ┃  such tool, say NO TOOL.
+ ┃
+
+    → Asked 1 question
+
+ ┃
+ ┃  Questions
+ ┃
+ ┃  Which color do you want?
+ ┃
+ ┃  1. Red
+ ┃     A warm, bold color.
+ ┃  2. Blue
+ ┃     A cool, calm color.
+ ┃  3. Type your own answer
+ ┃
+ ┃  ↑↓ select  enter        esc dismiss
+ ┃             submit
+ ┃
