@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-boot
+  group: windows-boot-${{ github.ref_type == 'tag' && 'release' || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,9 +61,12 @@ jobs:
           reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowDevelopmentWithoutDevLicense /t REG_DWORD /d 0 /f | Out-Null
           $env:COOKREW_TEST_HOOKS = $out
           foreach ($n in 1, 2) {
-            # runas' "basic user": an ordinary account's rights, on this same desktop.
-            [IO.File]::WriteAllText("$out\run$n.cmd", "@echo off`r`nwhoami /priv > `"$out\rights.txt`"`r`n`"$root\Cookrew.exe`" --remote-debugging-port=9339 > `"$out\app$n.stdout.txt`" 2> `"$out\app$n.stderr.txt`"`r`n")
-            runas /trustlevel:0x20000 "cmd /c $out\run$n.cmd"
+            # runas' "basic user": an ordinary account's rights, on this same desktop. The app is
+            # started as its icon starts it, with no output to write to: sent to a file, as here
+            # until 0.8.298, it had working handles that no person's start has.
+            [IO.File]::WriteAllText("$out\rights.cmd", "@whoami /priv > `"$out\rights.txt`"`r`n")
+            runas /trustlevel:0x20000 "cmd /c $out\rights.cmd"
+            runas /trustlevel:0x20000 "$root\Cookrew.exe --remote-debugging-port=9339"
             $state = $null
             for ($i = 0; $i -lt 60; $i++) {
               Start-Sleep -Seconds 1
@@ -75,7 +78,12 @@ jobs:
             $lock = Get-Content -Raw "$env:APPDATA\Cookrew\SingletonLock" -ErrorAction SilentlyContinue
             "start ${n}: $($state | ConvertTo-Json -Compress); :8639 $daemon; lock '$lock', cookrewd $((Get-Process cookrewd -ErrorAction SilentlyContinue).Id)" | Tee-Object -Append "$out\facts.txt"
             Shoot "$out\start$n.png"
-            Get-Content "$out\app$n.stderr.txt" -Tail 40
+            # What its background process said last, when it died (core/crash).
+            $reports = Join-Path $env:USERPROFILE '.cookrew\crash-reports'
+            if (Test-Path $reports) {
+              Get-ChildItem $reports -Recurse -File | ForEach-Object { "--- $($_.Name)"; Get-Content -Raw $_.FullName }
+              Copy-Item -Recurse -Force $reports "$out\crash-reports$n"
+            }
             if ((Get-Content -Raw "$out\rights.txt") -match 'SeCreateSymbolicLinkPrivilege') { throw 'this account may make links: not an ordinary one' }
             if ($state.screen -notin @('first-run', 'app') -or $daemon -ne 200) { throw "start ${n}: the app did not open" }
             if ($n -eq 1) {
