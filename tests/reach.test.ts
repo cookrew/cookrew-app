@@ -323,9 +323,10 @@ describe('when reach is published', () => {
   })
 
   it('publishes no card when there is no address and no relay, and is listed all the same', async () => {
-    const { sent, publisher: p } = publisher({ endpoints: () => [], relay: () => false })
+    const cards: unknown[] = []
+    const { publisher: p } = publisher({ endpoints: () => [], relay: () => false, register: async (_workspaces, card) => (cards.push(card), { ok: true }) })
     expect(await p.publish('boot')).toBe('listed')
-    expect(sent.map((one) => one.reach)).toEqual([undefined])
+    expect(cards).toEqual([undefined])
   })
 
   it('publishes a relay-only card when the relay is up with no addresses', async () => {

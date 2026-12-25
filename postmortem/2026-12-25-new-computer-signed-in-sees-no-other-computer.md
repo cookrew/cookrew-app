@@ -2,8 +2,8 @@
 
 ## Seen
 
-A Windows PC was signed in to the account. No pairing prompt came up on it, it stayed unread on
-the account's other computers, and it read none of them. The account listed it all the while.
+A Windows PC was signed in to the account. No pairing prompt came up on it, and neither it nor the
+account's other computers read each other.
 
 ## Cause
 
