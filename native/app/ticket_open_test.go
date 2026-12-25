@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 const ticketTable = "https://cookrew.dev/app/table#0a1b2c3d-1111-4222-8333-444455556666/" + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -73,5 +75,66 @@ func TestOnlyAnArtifactIsATicket(t *testing.T) {
 	}
 	if got := ticketOf(art, "text", head); got != "" {
 		t.Fatalf("a text file was a ticket: %q", got)
+	}
+}
+
+// The console in a browser shows no page in a card: a ticket there is a card with one press that
+// opens the table in a tab of its own, and any other page keeps its file face.
+func TestWhereNoPageIsShownATicketOpensItsTableInATab(t *testing.T) {
+	var opened []string
+	prev := externalOpener
+	externalOpener = func(href string) { opened = append(opened, href) }
+	t.Cleanup(func() { externalOpener = prev })
+	draw := func(s *Store) *ui.Tester {
+		v := s.openCast("f1", "", nil)
+		return ui.NewTester(func(c *ui.Context) { v.pageView(c, InkOf(s.Skin, false), "page", 390, 600) }, 390, 600)
+	}
+	artifact := func(s *Store) {
+		for i := range s.Workspace.Nodes {
+			if s.Workspace.Nodes[i].File != nil {
+				s.Workspace.Nodes[i].Artifact = &CardArtifact{ID: "a_1", Version: 1, From: "member"}
+			}
+		}
+	}
+
+	// Its own bytes: what a page names is remembered by its hash.
+	page := []byte(ticketPage(ticketTable) + "<!-- console -->")
+	s, _, _, updates := phoneFileStore(t, "ticket.html", page, page)
+	s.Native = nil
+	artifact(s)
+	if _, ok := draw(s).Find("Open the table"); ok {
+		t.Fatal("the table was offered before the ticket's bytes came")
+	}
+	(<-updates)()
+	tt := draw(s)
+	must(t, tt.Click("Open the table"))
+	if len(opened) != 1 || opened[0] != ticketTable {
+		t.Fatalf("the ticket opened %q", opened)
+	}
+
+	// A page that names no table, and a ticket that is no artifact: the file's face, as before.
+	plain := []byte("<!doctype html><title>notes</title><p>notes</p>")
+	s, _, _, updates = phoneFileStore(t, "notes.html", plain, plain)
+	s.Native = nil
+	artifact(s)
+	draw(s)
+	select {
+	case fn := <-updates:
+		fn()
+	default:
+		t.Fatal("a small artifact page was not looked at")
+	}
+	if _, ok := draw(s).Find("Open the table"); ok {
+		t.Fatal("a page that names no table offers one")
+	}
+	s, _, _, updates = phoneFileStore(t, "ticket.html", page, page)
+	s.Native = nil
+	if _, ok := draw(s).Find("Open the table"); ok {
+		t.Fatal("a plain file offers a table")
+	}
+	select {
+	case <-updates:
+		t.Fatal("a plain file was fetched to look for a ticket")
+	default:
 	}
 }

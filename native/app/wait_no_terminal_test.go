@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -123,5 +124,42 @@ func saveChatShot(t *testing.T, tt *ui.Tester, name string) {
 	defer f.Close()
 	if err := png.Encode(f, tt.Image()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A reader at the foot of the chat page has a new question whole in sight, its rows over the box:
+// the feed stayed where its end had been, and the rows stood under it (owner 12-25, seen on 0.8.317).
+func TestQuestionAtTheFootIsInSight(t *testing.T) {
+	for name, w := range map[string]int{"desk": 1280, "phone": 390} {
+		t.Run(name, func(t *testing.T) {
+			onEverySource(t, w, func(t *testing.T, sw *sourceWorld) {
+				s, tt := sw.s, sw.tt
+				ws := s.openWorkspace()
+				feed := s.chatStations(ws).feed
+				last := feed[len(feed)-1]
+				s.chatJumpFoot()
+				for range 60 {
+					tt.Advance(20 * time.Millisecond)
+					tt.Frame()
+				}
+				if s.chatScroll.Y < s.chatScroll.MaxY-1 {
+					t.Fatalf("not at the foot: %v of %v", s.chatScroll.Y, s.chatScroll.MaxY)
+				}
+				at := s.chatScroll.MaxY
+				act := s.Activity[last.ID]
+				act.TerminalID, act.Phase, act.WaitChoice = last.ID, "waiting", json.RawMessage(askedMenu)
+				if row := s.aheadRow(last.ID); row != nil {
+					row.Phase = "waiting"
+				}
+				s.putActivity(act)
+				sw.settle()
+				if s.chatScroll.MaxY <= at {
+					t.Fatalf("the question added nothing: %v, was %v", s.chatScroll.MaxY, at)
+				}
+				if s.chatScroll.Y < s.chatScroll.MaxY-1 {
+					t.Errorf("the feed stays at %v, its end is %v", s.chatScroll.Y, s.chatScroll.MaxY)
+				}
+			})
+		})
 	}
 }

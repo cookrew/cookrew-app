@@ -35,14 +35,15 @@ fix of 12-04 brought such a test for the full view. The feed, written after it, 
 | `12479a51c` | feed: when its height changes, what stood at the foot stays there (`keepFootY`) | 0.8.145 |
 | `cc9b2a412` | full view: the same, with the same helper | 0.8.146 |
 
-Today the feed goes to its end only when something new was said while the reader was there.
+Today the feed goes to its end when something new was said, or a block grew, while the reader
+stood on it (`chatFootGrew`): never because the end is only near.
 
 ## What holds it now
 
 `TestTranscriptScrollsUpFromTheFoot` and `TestTranscriptKeyboardKeepsTheFoot`
 (`native/app/chat_scroll_test.go`), `TestPhoneKeyboardLiftsTheFeedOffTheEnd` and
-`TestKeepFootY` (`native/app/prompt_caret_test.go`). The feed has no test of small steps up
-from its foot: the one from `d09465d27` left with the view it tested.
+`TestKeepFootY` (`native/app/prompt_caret_test.go`). Small steps up from the feed's
+foot: `TestChatFeedSmallStepsLeaveTheFoot` (`native/app/agents_chat_bounce_test.go`).
 
 ## If you see it again
 

@@ -103,6 +103,10 @@ func (s *Store) fileView(c *ui.Context, k Ink, card *Card, w, h float32) {
 	f := card.File
 	kind := fileViewKind(f.Name)
 	if kind == "" || s.Native == nil || f.Size > fileViewMax || s.fileFaceOn[card.ID] {
+		// Where no page is shown in a card (the console in a browser), a game's ticket still opens its table: in a tab of its own.
+		if s.Native == nil && !s.fileFaceOn[card.ID] && s.ticketFace(c, k, card, kind, w, h) {
+			return
+		}
 		s.fileFace(c, k, card, w, h)
 		return
 	}

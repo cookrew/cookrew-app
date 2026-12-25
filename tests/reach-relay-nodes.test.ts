@@ -33,7 +33,7 @@ const publisher = (over: Partial<ReachPublisherDeps> = {}) => {
     certFp: () => FP,
     relay: () => false,
     workspaces: () => [],
-    register: async (_workspaces, reach) => void sent.push(reach),
+    register: async (_workspaces, reach) => void (reach && sent.push(reach)),
     now: () => AT,
     ...over
   }

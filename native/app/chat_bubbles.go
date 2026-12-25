@@ -57,6 +57,7 @@ func (s *Store) chatBubble(c *ui.Context, agentID string, id chatBubbleKey) chat
 	}
 	open := s.chatBubbleOpen[agentID][id]
 	return chatBubbleState{open: open, toggle: func() {
+		s.chatLetFoot = true
 		if open {
 			delete(s.chatBubbleOpen[agentID], id)
 			c.Invalidate()

@@ -275,7 +275,7 @@ describe('when reach is published', () => {
       certFp: () => FP,
       relay: () => false,
       workspaces: () => [{ id: 'w1', name: 'Cookrew Dev' }],
-      register: async (_workspaces, reach) => void sent.push(reach),
+      register: async (_workspaces, reach) => void (reach && sent.push(reach)),
       now: () => AT,
       ...over
     }

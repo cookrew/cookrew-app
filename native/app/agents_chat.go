@@ -618,6 +618,28 @@ func (s *Store) chatKeepFoot(pinned bool) {
 	s.chatAnchorH = h
 }
 
+// chatFootGrew is whether the feed grew under a reader who stands where its end was: a question came
+// up in the last block, a cleared block came back, a block out of sight was taller than it was last
+// drawn. Their place is the new end, or what they are asked stands under the box (owner 12-25).
+func (s *Store) chatFootGrew() bool {
+	sc := &s.chatScroll
+	return !s.chatLetFoot && s.chatFootAt >= 0 && !sc.Scrolling() && sc.Y >= s.chatFootAt-2 && sc.Y < sc.MaxY-0.5 && sc.MaxY > s.chatFootAt+0.5
+}
+
+// chatFootMark notes the end the reader stands on. One on its way there keeps the end it set out for.
+func (s *Store) chatFootMark(atFoot, pinned bool) {
+	s.chatJumped = s.slips.jump != "" || s.chatJumped && atFoot && !pinned
+	switch {
+	case s.chatLetFoot || s.chatJumped:
+		s.chatFootAt, s.chatLetFoot = -1, false
+	case s.chatScroll.Scrolling():
+	case atFoot:
+		s.chatFootAt = s.chatScroll.MaxY
+	default:
+		s.chatFootAt = -1
+	}
+}
+
 // keepFootY is where a feed scrolled to y, shown was high and now h, keeps its foot.
 func keepFootY(y float32, was, h float64) float32 {
 	return max(0, y+float32(was-h))
@@ -656,12 +678,14 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 		if s.chatAway {
 			atFoot = s.chatScroll.Y >= s.chatScroll.MaxY-2
 		}
-		pinned := tail != s.chatTail && atFoot
+		pinned := tail != s.chatTail && atFoot || s.chatFootGrew()
 		if pinned {
 			s.chatScroll.Y = math.MaxFloat32
 		}
 		s.chatKeepFoot(pinned)
 		s.chatTail = tail
+		atFoot = atFoot || pinned
+		s.chatFootMark(atFoot, pinned)
 		following := atFoot || s.chatScroll.Scrolling()
 		if !following {
 			s.chatAway = true
@@ -675,6 +699,8 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				s.chatViewH = float64(r.H)
 				if s.chatAnchorH > 0 && s.chatViewH != s.chatAnchorH {
 					s.update(func() {}) // the next frame keeps the foot (chatKeepFoot)
+				} else if s.chatFootGrew() {
+					s.update(func() {}) // laid out taller than it was read: the next frame follows it
 				}
 			})
 		s.chatTourMark("feed", turns)
@@ -714,7 +740,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						last = said
 					}
 					h := float64(s.chatRowH[a.ID])
-					if h > 0 && (y+h < top || y > bottom) {
+					if h > 0 && !s.chatRowNew[a.ID] && (y+h < top || y > bottom) {
 						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
 						y += h + 10
 						continue
@@ -725,8 +751,15 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 							s.chatRowH = map[string]float32{}
 						}
 						s.chatRowH[a.ID] = b.H
+						delete(s.chatRowNew, a.ID)
 						y += float64(b.H) + 10
 					} else {
+						// Measured on the next frame, so it is built then too, in sight or not: left out, it
+						// kept the height of long ago, and the feed's end stood at one place with it, at another without.
+						if s.chatRowNew == nil {
+							s.chatRowNew = map[string]bool{}
+						}
+						s.chatRowNew[a.ID] = true
 						y += 200
 					}
 				}
@@ -777,6 +810,8 @@ func (s *Store) chatNewWatch(wsID string, feed []FleetAgent, atFoot bool) {
 // chatJumpFoot returns the feed to its newest message; pressed on the new-message pill.
 func (s *Store) chatJumpFoot() {
 	s.chatNewIds = nil
+	s.chatJumped = false
+	s.chatFootAt = s.chatScroll.MaxY // the end it glides to; grown on the way, the feed goes on to the new one
 	s.chatScroll.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 }
 

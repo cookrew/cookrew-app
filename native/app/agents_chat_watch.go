@@ -10,6 +10,7 @@ import "github.com/egoist/mygo/ui"
 
 // chatWatchToggle opens id's panel, or closes it when it is the open one.
 func (s *Store) chatWatchToggle(id string) {
+	s.chatLetFoot = true
 	if s.chatWatchOpen == id {
 		s.chatWatchOpen = ""
 		return
