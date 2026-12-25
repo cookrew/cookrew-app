@@ -127,8 +127,12 @@ type liveTerm struct {
 	ctx  context.Context
 	seed p4Seed // the live view's own history (p4_live_scroll.go)
 
-	ran    bool   // a shell seen running in this view (shell_card.go · shellEnded)
-	keysAt string // where a shell's view last took the keyboard (shell_card.go · takesKeys)
+	said     func(string) // what the view did, said under its head ("Copied"); nil: not said
+	shell    bool         // a shell's: a press in it is a use of it (pressed)
+	ran      bool         // a shell seen running in this view (shell_card.go · shellEnded)
+	hasKeys  bool         // the view had the keyboard when last built; wantKeys: it takes it at the next
+	wantKeys bool
+	keysAt   string // where a shell's view last took the keyboard (shell_card.go · takesKeys)
 }
 
 // openTerm starts showing agent id's terminal. lastInput is when this window
@@ -260,6 +264,14 @@ func (t *liveTerm) touch() {
 	t.mu.Unlock()
 	if claim {
 		go t.claim()
+	}
+}
+
+// pressed is a press in a view that may be a phone's: a shell's takes the size, as opening it does;
+// an agent's pane keeps the desk's, which a finger scrolling through it must not narrow.
+func (t *liveTerm) pressed() {
+	if t.shell {
+		t.touch()
 	}
 }
 

@@ -114,6 +114,7 @@ func (s *Store) openMadeCard() {
 		if _, ok := s.agentInFleet(id); ok {
 			st.openingAgent = ""
 			s.openFull(id)
+			s.shellFresh = id // a shell just made is typed in at once, on a phone too (shell_card.go)
 			return
 		}
 	} else if _, things, _ := s.itemDeck(); things != nil {

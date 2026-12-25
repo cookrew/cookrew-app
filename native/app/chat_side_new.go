@@ -83,12 +83,13 @@ func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) 
 			ui.Text(c, label).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine()
 		})
 	}
+	mark := func(sign func()) func() {
+		return func() {
+			ui.Box(c).Size(22, 22).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(sign)
+		}
+	}
 	row := func(id, icon, label string, act func()) {
-		rowWith(id, label, func() {
-			ui.Box(c).Size(22, 22).Radius(k.R(6)).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-				k.Glyph(c, icon, k.Ink, 13)
-			})
-		}, act)
+		rowWith(id, label, mark(func() { k.Glyph(c, icon, k.Ink, 13) }), act)
 	}
 	row("note", "fv-note", "New note", func() { s.makeRoomItem("note") })
 	row("browser", "fv-browser", "New browser", func() { s.makeRoomItem("browser") })
@@ -100,7 +101,9 @@ func (s *Store) makerArtifactRows(c *ui.Context, k Ink, w float32, done func()) 
 		row("desk", "fv-desk", tsw("zoom/ViewTools.tsx", "Remote desktop"), func() { s.openSourcePicker("", true) })
 	}
 	if s.canMakeShell() {
-		rowWith("shell", "New shell", func() { shellMark(c, k, 22) }, s.NewShell)
+		rowWith("shell", "New shell", mark(func() {
+			ui.Text(c, "›_").Font(Mono).FontSize(10).FontWeight(700).LineHeight(1).TextColor(k.Ink).NoWrap()
+		}), s.NewShell)
 	}
 	if st.roomErr != "" {
 		ui.Text(c, st.roomErr).Font(Mono).FontSize(10.5).LineHeight(1.3).TextColor(k.Wait).Wrap().Width(w).Key("shelf-error").Label(st.roomErr)

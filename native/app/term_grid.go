@@ -27,6 +27,9 @@ const (
 	gridLine = 1.2
 	gridPadX = 10.0
 	gridPadY = 8.0
+	// gridKeyboardMin is the least a phone's keyboard takes of the view.
+	gridKeyboardMin = 100
+	gridAskAgain    = 60 * time.Millisecond
 )
 
 type grid struct {
@@ -45,15 +48,31 @@ type grid struct {
 	cells   sync.RWMutex
 	closing atomic.Bool
 
+	mouse    liveMouse    // the stream's mouse modes, kept from the emulator (live_mouse.go)
+	histRows atomic.Int64 // the history's rows, read without the cells (HistoryRows)
+
 	mu     sync.Mutex
-	scroll int // rows scrolled back from the bottom
+	scroll int     // rows scrolled back from the bottom
+	rest   float32 // the part of a row scrolled and not yet moved
 	fit    gridSize
-	done   chan struct{}
+	cw, rh float32 // a cell, as last drawn
+	// high is the view's height as last drawn, tall the most it had at this width: a phone's
+	// keyboard is up while it is well under it.
+	high, tall float32
+	sel        gridSel
+	// preedit is an input method's words not settled on yet; given, those of them already sent.
+	preedit, given string
+	ctrl           bool // Control held for the next letter (shell_keys.go)
+	held           bool // a finger went down at touchX, touchY: its menu is for the word there
+	touchX, touchY float32
+
+	askAgain  time.Time // until then the view takes no text (tapped)
+	selecting bool      // a mouse drags a selection; the window's goroutine alone
 }
 
 func newGrid(conn *termConn, theme *termTheme, wake func()) *grid {
 	g := &grid{emu: vt.NewSafeEmulator(80, 24), conn: conn, theme: theme, wake: wake, font: gridFont, base: gridFont,
-		padL: gridPadX, padR: gridPadX, padY: gridPadY, done: make(chan struct{})}
+		padL: gridPadX, padR: gridPadX, padY: gridPadY}
 	// The Setup line's screen is SetupScreen.tsx's: 12px type in its own padding.
 	if conn.skin == m17SetupScreen {
 		g.font, g.base = m17SetupBase, m17SetupBase
@@ -67,7 +86,9 @@ func newGrid(conn *termConn, theme *termTheme, wake func()) *grid {
 			n, err := conn.Read(buf)
 			if n > 0 && !g.closing.Load() {
 				g.cells.Lock()
+				was := g.hist()
 				g.emu.Write(buf[:n])
+				g.grown(was)
 				g.cells.Unlock()
 				if wake != nil {
 					wake()
@@ -102,7 +123,20 @@ func newGrid(conn *termConn, theme *termTheme, wake func()) *grid {
 func (g *grid) Resize(cols, rows int) {
 	g.cells.Lock()
 	defer g.cells.Unlock()
+	was := g.hist()
 	g.emu.Resize(cols, rows)
+	g.grown(was)
+}
+
+// grown keeps a reader of the history on the rows they read as output adds more under them. cells held.
+func (g *grid) grown(was int) {
+	now := g.hist()
+	g.histRows.Store(int64(now))
+	g.mu.Lock()
+	if g.scroll > 0 {
+		g.scroll = min(max(g.scroll+now-was, 0), now)
+	}
+	g.mu.Unlock()
 }
 
 func (g *grid) Size() (int, int) {
@@ -173,7 +207,10 @@ func (g *grid) colorOf(c color.Color, fallback ui.Color) ui.Color {
 	}
 }
 
+// loose is a run of one character whose glyph may not be a cell wide in the font that has it (a wide
+// character, a symbol): it is set at its own cell, or the words after it would drift off theirs.
 type gridRun struct {
+	loose  bool
 	text   string
 	x, w   int // in cells
 	fg, bg ui.Color
@@ -187,11 +224,9 @@ type gridRun struct {
 // runs reads row y (negative: the scrollback's, -1 its newest) as runs of one style.
 func (g *grid) runs(y, cols int) []gridRun {
 	var out []gridRun
+	hist := g.hist()
 	cellAt := func(x int) *uv.Cell {
-		if y >= 0 {
-			return g.emu.CellAt(x, y)
-		}
-		return g.emu.ScrollbackCellAt(x, g.emu.ScrollbackLen()+y)
+		return g.cellAbs(x, hist+y)
 	}
 	for x := 0; x < cols; x++ {
 		c := cellAt(x)
@@ -219,18 +254,48 @@ func (g *grid) runs(y, cols int) []gridRun {
 		if st.Attrs&uv.AttrConceal != 0 {
 			text = strings.Repeat(" ", width)
 		}
-		r := gridRun{text: text, x: x, w: width, fg: fg, bg: bg, hasBG: hasBG,
+		r := gridRun{loose: width > 1 || gridLoose(text), text: text, x: x, w: width, fg: fg, bg: bg, hasBG: hasBG,
 			bold: st.Attrs&uv.AttrBold != 0, italic: st.Attrs&uv.AttrItalic != 0,
 			under: st.Underline != 0, strike: st.Attrs&uv.AttrStrikethrough != 0}
 		if n := len(out); n > 0 {
 			p := &out[n-1]
-			if p.fg == r.fg && p.bg == r.bg && p.hasBG == r.hasBG && p.bold == r.bold && p.italic == r.italic && p.under == r.under && p.strike == r.strike && width == 1 && !strings.ContainsAny(p.text, "\u3000") {
+			if p.fg == r.fg && p.bg == r.bg && p.hasBG == r.hasBG && p.bold == r.bold && p.italic == r.italic && p.under == r.under && p.strike == r.strike && !p.loose && !r.loose {
 				p.text += text
 				p.w += width
 				continue
 			}
 		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// gridLoose is whether a character may come from another font than the terminal's own, which has the
+// Latin letters and the line and block drawing.
+func gridLoose(text string) bool {
+	for _, r := range text {
+		if r > 0x24F && (r < 0x2500 || r > 0x259F) {
+			return true
+		}
+	}
+	return false
+}
+
+// gridWords are runs set as one text from a cell on.
+type gridWords struct {
+	x    int
+	runs []gridRun
+}
+
+// gridSets splits a row's runs where a character stands at its own cell.
+func gridSets(runs []gridRun) []gridWords {
+	var out []gridWords
+	for i, r := range runs {
+		if i == 0 || r.loose || runs[i-1].loose {
+			out = append(out, gridWords{x: r.x})
+		}
+		last := &out[len(out)-1]
+		last.runs = append(last.runs, r)
 	}
 	return out
 }
@@ -246,10 +311,11 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 	cols, rows := g.Size()
 	// One read of the screen for the frame: its rows' runs and the cursor.
 	g.cells.RLock()
-	sb := g.emu.ScrollbackLen()
+	hist := g.hist()
 	g.mu.Lock()
-	g.scroll = min(max(g.scroll, 0), sb)
-	scroll := g.scroll
+	g.cw, g.rh = cw, rh
+	g.scroll = min(max(g.scroll, 0), hist)
+	scroll, sel, preedit := g.scroll, g.sel, g.preedit
 	g.mu.Unlock()
 	cur := g.emu.CursorPosition()
 	hidden := g.emu.CursorHidden()
@@ -258,53 +324,73 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 		screen[row] = g.runs(row-scroll, cols)
 	}
 	g.cells.RUnlock()
-	el := ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().Label(label).
+	svc := c.Services()
+	el := ui.Box(c).Fill().Background(g.theme.Background).Clip().Focusable().FocusRing(false).Label(label).Cursor(ui.CursorText)
+	focused := el.Focused()
+	recaret := fingerFirst(c) && g.tapped(c, el, focused)
+	// It takes text as a field does: a phone shows its keyboard, plain (a command is no sentence), an
+	// input method composes at the cursor, and the app's single keys (⏎, /) are the shell's.
+	if !recaret {
+		el.TextCaret(ui.Rect{X: g.padL + float32(cur.X)*cw, Y: g.padY + float32(cur.Y)*rh, W: cw, H: rh})
+	}
+	el.Capitalize(ui.CapitalizeNone).Autocorrect(false).
 		Draw(func(p *ui.Painter, r ui.Rect) {
 			// The size this view fits, for the pane (it takes it while this viewer owns it).
 			fit := gridSize{max(2, int((r.W-g.padL-g.padR)/cw)), max(1, int((r.H-2*g.padY)/rh))}
 			g.mu.Lock()
 			changed := fit != g.fit
-			g.fit = fit
+			if fit.cols != g.fit.cols {
+				g.tall = 0 // turned
+			}
+			g.fit, g.high, g.tall = fit, r.H, max(g.tall, r.H)
 			g.mu.Unlock()
 			if changed {
 				g.conn.Resize(fit.cols, fit.rows)
 			}
 		}).
-		HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputCommand && ev.Text == "paste" {
-				return g.paste(c.Services())
-			}
-			return g.input(ev, rh)
-		}).
+		HandleInput(func(ev ui.InputEvent) bool { return g.input(ev, svc) }).
+		ContextMenu(g.menu(svc)).
 		Children(func() {
 			for row := 0; row < rows; row++ {
-				y := row - scroll
 				runs := screen[row]
 				top := g.padY + float32(row)*rh
-				showCursor := scroll == 0 && y == cur.Y && !hidden
-				ui.Box(c).Absolute().Left(g.padL).Top(top).Size(float32(cols)*cw, rh).Draw(func(p *ui.Painter, r ui.Rect) {
+				showCursor := scroll == 0 && row == cur.Y && !hidden
+				solid := showCursor && focused
+				from, to, picked := sel.row(hist-scroll+row, cols)
+				ui.Box(c).Absolute().Left(g.padL).Top(top).Size(float32(cols)*cw, rh).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 					for _, run := range runs {
 						if run.hasBG {
 							p.Fill(ui.Rect{X: r.X + float32(run.x)*cw, Y: r.Y, W: float32(run.w) * cw, H: rh}, run.bg, 0)
 						}
 					}
+					if picked {
+						p.Fill(ui.Rect{X: r.X + float32(from)*cw, Y: r.Y, W: float32(to-from) * cw, H: rh}, g.theme.Selection, 0)
+					}
 					if showCursor {
-						p.Fill(ui.Rect{X: r.X + float32(cur.X)*cw, Y: r.Y, W: cw, H: rh}, g.theme.Cursor, 0)
+						cell := ui.Rect{X: r.X + float32(cur.X)*cw, Y: r.Y, W: cw, H: rh}
+						if solid {
+							p.Fill(cell, g.theme.Cursor, 0)
+						} else {
+							p.Stroke(cell, g.theme.Cursor, 0, 1) // what is typed goes elsewhere
+						}
 					}
 				}).Children(func() {
-					spans := make([]ui.Span, 0, len(runs))
-					for _, run := range runs {
-						fg := run.fg
-						if showCursor && run.x <= cur.X && cur.X < run.x+run.w && run.w == 1 && len(run.text) == 1 {
-							fg = g.theme.CursorText
+					for _, set := range gridSets(runs) {
+						words := func() ui.Element {
+							return ui.RichText(c, g.spans(set.runs, size, solid, cur.X)...).NoWrap().LineHeight(gridLine)
 						}
-						weight := 400
-						if run.bold {
-							weight = 700
+						if set.x == 0 {
+							words()
+							continue
 						}
-						spans = append(spans, ui.Span{Text: run.text, Font: Mono, Size: size, Weight: weight, Italic: run.italic, Color: fg, Underline: run.under, Strikethrough: run.strike})
+						ui.Box(c).Absolute().Left(float32(set.x) * cw).Top(0).PassThrough().Children(func() { words() })
 					}
-					ui.RichText(c, spans...).NoWrap().LineHeight(gridLine)
+				})
+			}
+			if preedit != "" {
+				ui.Box(c.Key("preedit")).Absolute().Left(g.padL + float32(cur.X)*cw).Top(g.padY + float32(cur.Y)*rh).Height(rh).
+					Background(g.theme.Background).PassThrough().Children(func() {
+					ui.RichText(c, ui.Span{Text: preedit, Font: Mono, Size: size, Color: g.theme.Foreground, Underline: true}).NoWrap().LineHeight(gridLine)
 				})
 			}
 		})
@@ -314,6 +400,52 @@ func (g *grid) View(c *ui.Context, label string) ui.Element {
 		g.conn.dropFiles(files)
 	}
 	return el
+}
+
+// tapped gives the keyboard to a view a finger tapped: on the tap, not as the finger lands, or a
+// drag through the history would bring the phone's keyboard up over it. A tap where the view has the
+// focus and the keyboard was put away brings it back: the view stops taking text for a moment
+// (reported here), which is how the system is asked again.
+func (g *grid) tapped(c *ui.Context, el ui.Element, focused bool) bool {
+	el.KeepFocus()
+	if left := time.Until(g.askAgain); left > 0 {
+		c.After(left)
+		return true
+	}
+	if !el.Clicked() {
+		return false
+	}
+	g.unselect()
+	if !focused {
+		el.Focus()
+		c.Invalidate() // the system hears of the focus with the next frame
+		return false
+	}
+	g.mu.Lock()
+	shown := g.high < g.tall-gridKeyboardMin
+	g.mu.Unlock()
+	if !shown {
+		g.askAgain = time.Now().Add(gridAskAgain)
+		c.After(gridAskAgain)
+	}
+	return !shown
+}
+
+// spans are runs as text; the one character under a solid cursor is drawn in the cursor's ink.
+func (g *grid) spans(runs []gridRun, size float32, solid bool, at int) []ui.Span {
+	out := make([]ui.Span, 0, len(runs))
+	for _, run := range runs {
+		fg := run.fg
+		if solid && run.x <= at && at < run.x+run.w && run.w == 1 && len(run.text) == 1 {
+			fg = g.theme.CursorText
+		}
+		weight := 400
+		if run.bold {
+			weight = 700
+		}
+		out = append(out, ui.Span{Text: run.text, Font: Mono, Size: size, Weight: weight, Italic: run.italic, Color: fg, Underline: run.under, Strikethrough: run.strike})
+	}
+	return out
 }
 
 // SetFont is the size this pane draws at (a setup screen's fitted one).
@@ -357,57 +489,10 @@ func (g *grid) paste(svc ui.Services) bool {
 		return true
 	}
 	if text := svc.ReadClipboard(); text != "" {
-		g.toBottom()
+		g.typing()
 		g.emu.Paste(text)
 	}
 	return true
-}
-
-// input types keys and text into the pane, and scrolls the scrollback.
-func (g *grid) input(ev ui.InputEvent, rh float32) bool {
-	switch ev.Kind {
-	case ui.InputText:
-		g.toBottom()
-		g.emu.SendText(ev.Text)
-		return true
-	case ui.InputScroll:
-		g.mu.Lock()
-		g.scroll -= int(ev.DY / rh)
-		g.mu.Unlock()
-		return true
-	case ui.InputKeyDown:
-		if ev.Mods&ui.Super != 0 {
-			return false // the app's and the browser's shortcuts
-		}
-		k, ok := uvKey(ev.Key)
-		if !ok {
-			return false
-		}
-		var mod uv.KeyMod
-		if ev.Mods&ui.Ctrl != 0 {
-			mod |= uv.ModCtrl
-		}
-		if ev.Mods&ui.Alt != 0 {
-			mod |= uv.ModAlt
-		}
-		if ev.Mods&ui.Shift != 0 {
-			mod |= uv.ModShift
-		}
-		// A letter without Ctrl or Alt comes as text.
-		if k >= 'a' && k <= 'z' && mod&(uv.ModCtrl|uv.ModAlt) == 0 {
-			return false
-		}
-		g.toBottom()
-		g.emu.SendKey(uv.KeyPressEvent{Code: k, Mod: mod})
-		return true
-	}
-	return false
-}
-
-func (g *grid) toBottom() {
-	g.mu.Lock()
-	g.scroll = 0
-	g.mu.Unlock()
 }
 
 // uvKey names a key as the emulator does.

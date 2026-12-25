@@ -63,6 +63,9 @@ func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
 		last = time.Now() // a shell is opened to be used: it takes this view's size, not the last one's
 	}
 	s.term = openTerm(s.ctx, s.src, a.ID, k, skin, last, s.keys, func() { s.update(func() {}) })
+	id := a.ID
+	s.term.wantKeys, s.shellFresh = s.shellFresh == id, ""
+	s.term.shell, s.term.said = s.recordless(a), func(words string) { s.p2NoteClip(id, words) }
 	return s.term
 }
 
@@ -88,6 +91,9 @@ func (s *Store) stageFull(c *ui.Context, k Ink, w, h float64) {
 	}
 	if s.shellAlone() {
 		foot = fullColFoot // no box under it, in the whole stage either
+	}
+	if g.phone && s.shellTyping() {
+		foot -= shellPagerH // no dots under it: the rows are worth more beside a keyboard
 	}
 	foot += s.pr.grow // the box's words run to lines: the sheet ends over them
 	s.deep.phone = g.phone
@@ -211,12 +217,6 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 		bw, bh := f(sw-14), f(sh)-g.rule-1-g.bodyFoot
 		// A served session's line over the body (p2_served.go): the body starts under it.
 		bodyY := float64(g.rule) + 1
-		// The paste key's note, in the live look (p2_clip_note.go): over everything else in the body.
-		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
-			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
-			bodyY += p2ClipH
-			bh -= p2ClipH
-		}
 		if sv := s.p2ServedOf(a.ID); sv != nil {
 			At(s.p2ServedLine(c, k, sv, bw), 7, bodyY)
 			bodyY += p2ServedH
@@ -292,9 +292,12 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 			}
 			pane.Children(func() {
 				view := t.Scr.View(c.Key("term-"+a.ID), a.Name+"'s terminal")
-				if s.shellAlone() && t.takesKeys(s.fullMax) {
+				if s.shellAlone() && t.takesKeys(s.fullMax) || t.wantKeys {
+					t.wantKeys = false
 					view.Focus() // opened to be typed in
+					c.Invalidate()
 				}
+				t.hasKeys = view.Focused()
 			})
 			if s.recordless(a) && t.shellEnded(a.Phase) {
 				At(s.shellEndedLine(c, k, a, bw), 0, 0) // over the ended pane's empty screen, where its prompt was
@@ -302,6 +305,14 @@ func (s *Store) agentSheet(c *ui.Context, k Ink, a *FleetAgent, status string, s
 				steadyGap(c)
 			}
 		}), 7, bodyY)
+		// The paste key's note, in the live look (p2_clip_note.go): over the body's top, which stays as it
+		// is. It used to push the body down for its 1.6 s: the pane took another size and back, and the
+		// terminal, built anew under it, lost the keyboard and what was selected.
+		if note := s.p2ClipOf(a.ID); note != "" && look == LookLive {
+			At(s.p2ClipLine(c, k, note, bw).Radius(k.R(12)), 7, bodyY)
+		} else {
+			steadyGap(c)
+		}
 		s.monitorsPanel(c, k, a, f(sw), activityBelowTools)
 	}), g.inset, g.inset).Key("full-sheet")
 }
@@ -332,7 +343,7 @@ func (s *Store) fullWhere(c *ui.Context, k Ink, crew []FleetAgent, w, h, sheetFo
 	// The pager: a pip for each agent, the one in front a pill. On a phone the box's tray stands
 	// where the dots would (owner 12-17 L260: the dots showed through Esc and the arrows); a phone
 	// pages with its thumb, so they stand down while the tray is up.
-	if w <= p6NarrowW && s.pr.trayUp {
+	if w <= p6NarrowW && (s.pr.trayUp || s.shellTyping()) {
 		steadyGap(c)
 	} else {
 		s.fullPager(c, k, crew, w, sheetFoot+6)
@@ -595,6 +606,7 @@ func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCar
 // an agent's full view holds it open.
 func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	s.pr.pinned = true
+	shell := a != nil && s.deep.phone && s.recordless(a)
 	if s.oneBarOn() {
 		// The bar's icons open their lists here as on the chat page (dock_merged.go · dockPendingOver).
 		s.p6.narrow = w <= p6NarrowW
@@ -602,6 +614,10 @@ func (s *Store) prompt(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	} else {
 		steadyGap(c)
 		steadyGap(c)
+	}
+	if shell {
+		s.shellFoot(c, k, a, w, h) // typed into, not sent to
+		return
 	}
 	s.globalPrompt(c, k, w, h, h-48-promptFoot)
 }
