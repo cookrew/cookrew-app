@@ -15,6 +15,12 @@ import type { TurnRecord } from './turn'
 const MAX_REPLY_CHARS = 4000
 
 export const INTERRUPTED = '[Request interrupted'
+/**
+ * Claude's row for a stopped turn is these words and no more (69 of 69 in this machine's sessions, 2026-12-25);
+ * a person who pastes the line and asks about it has said something.
+ */
+const INTERRUPTED_ROW = /^\s*\[Request interrupted by user[^\]\n]*\]\s*$/i
+export const isInterruptRow = (text: string): boolean => INTERRUPTED_ROW.test(text)
 
 /** A slash command as Claude Code writes it into its session file. */
 export interface SlashCommand {
@@ -68,7 +74,7 @@ export function isNoisePrompt(text: string): boolean {
   if (slashCommandOf(text)?.prompts === true) return false
   return (
     /^\s*<(?:command-name|command-message|command-args|local-command-stdout)/.test(text) ||
-    text.startsWith(INTERRUPTED) ||
+    isInterruptRow(text) ||
     text.startsWith('Caveat: ')
   )
 }
@@ -203,7 +209,7 @@ export function stoppedByOwner(entry: PromptEntryLike): boolean {
   if (entry.type !== 'user' || entry.isMeta === true) return false
   const content = entry.message?.content
   const words = Array.isArray(content) ? (content as ContentBlock[]).find((b) => b?.type === 'text')?.text : content
-  return typeof words === 'string' && words.startsWith(INTERRUPTED)
+  return typeof words === 'string' && isInterruptRow(words)
 }
 
 /**
