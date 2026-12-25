@@ -38,14 +38,25 @@ export function median(xs) {
 /** A smaller difference than this is the runner's, whatever multiple it makes (ms). */
 export const FLOOR_MS = 0.5
 
+/** The measurements that can be compared: tonight's that every earlier file holds too. */
+export const compared = (today, earlier) =>
+  [...today.keys()].filter((n) => earlier.length > 0 && earlier.every((e) => e.has(n)) && median(earlier.map((e) => e.get(n).p50)) > 0)
+
+/** The first line of the report: how many were compared is part of what it says. */
+export function headline(today, earlier) {
+  const count = compared(today, earlier).length
+  const of = `${count} of ${today.size} measurement(s) compared with the ${earlier.length} night(s) before`
+  if (count === 0) return `perf-compare: NOTHING COMPARED, ${of}`
+  const moved = compare(today, earlier).length
+  return `perf-compare: ${moved === 0 ? 'in line' : `${moved} above`}, ${of}`
+}
+
 /** What moved tonight, worst first: [{ name, ratio, base, now }]. Empty when in line. */
 export function compare(today, earlier, over = 1.5) {
-  const names = [...today.keys()].filter((n) => earlier.length > 0 && earlier.every((e) => e.has(n)))
   const base = new Map()
   const raw = []
-  for (const n of names) {
+  for (const n of compared(today, earlier)) {
     const b = median(earlier.map((e) => e.get(n).p50))
-    if (b === null || b <= 0) continue
     base.set(n, b)
     raw.push([n, today.get(n).p50 / b])
   }
@@ -66,8 +77,7 @@ if (process.argv[1]?.endsWith('perf-compare.mjs')) {
   const [today, ...earlier] = files.map(read)
   if (!today || earlier.length === 0) console.log('perf-compare: tonight alone, nothing to compare with yet')
   else {
-    const moved = compare(today, earlier)
-    console.log(`perf-compare: ${moved.length === 0 ? 'in line with' : `${moved.length} above`} the ${earlier.length} night(s) before`)
-    for (const m of moved) console.log(`  ${m.name}: p50 ${m.now.toFixed(2)}ms, ${m.ratio.toFixed(2)}x its median ${m.base.toFixed(2)}ms`)
+    console.log(headline(today, earlier))
+    for (const m of compare(today, earlier)) console.log(`  ${m.name}: p50 ${m.now.toFixed(2)}ms, ${m.ratio.toFixed(2)}x its median ${m.base.toFixed(2)}ms`)
   }
 }

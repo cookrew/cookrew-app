@@ -1,6 +1,6 @@
 // A NUMBER THAT MOVED AGAINST THE NIGHTS BEFORE, AFTER THE RUNNER'S OWN SPEED IS OUT.
 import { describe, expect, it } from 'vitest'
-import { compare, FLOOR_MS, median, readReport } from '../scripts/perf-compare.mjs'
+import { compare, FLOOR_MS, headline, median, readReport } from '../scripts/perf-compare.mjs'
 
 const night = (p: Record<string, number>) => readReport(Object.entries(p).map(([name, p50]) => JSON.stringify({ name, p50 })).join('\n'))
 const nights = (o: Record<string, number>) => [night(o), night(o), night(o)]
@@ -38,5 +38,15 @@ describe('perf-compare', () => {
     expect(median([3, 1, 2])).toBe(2)
     expect(median([4, 1, 2, 3])).toBe(2.5)
     expect(median([])).toBeNull()
+  })
+
+  it('says how many it compared, and never "in line" of nothing', () => {
+    const before = nights({ a: 100, b: 200 })
+    expect(headline(night({ a: 100, b: 200 }), before)).toBe('perf-compare: in line, 2 of 2 measurement(s) compared with the 3 night(s) before')
+    expect(headline(night({ a: 100, b: 200, renamed: 5 }), before)).toContain('in line, 2 of 3 ')
+    for (const none of [night({ renamed: 5 }), night({})]) {
+      expect(headline(none, before)).toContain('NOTHING COMPARED')
+      expect(headline(none, before)).not.toContain('in line')
+    }
   })
 })
