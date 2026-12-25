@@ -152,7 +152,8 @@ export function loadSettings(home: string): CliSettings {
     if (!branch.test(base) || branches.some((b) => !branch.test(b))) throw new CliError(`${file}: copilot.base and copilot.branches are branch names`)
     const workflow = text(c.workflow, COPILOT_DEFAULTS.workflow)
     if (!/^[A-Za-z0-9._-]{1,100}\.ya?ml$/.test(workflow)) throw new CliError(`${file}: copilot.workflow is a workflow file name`)
-    copilot = { perDay: count('perDay'), perMonth: count('perMonth'), base, branches, workflow }
+    if (c.ci !== undefined && typeof c.ci !== 'boolean') throw new CliError(`${file}: copilot.ci is true or false`)
+    copilot = { perDay: count('perDay'), perMonth: count('perMonth'), base, branches, workflow, ci: c.ci === true }
   }
   let ci: CliSettings['ci']
   if (raw.ci !== undefined) {

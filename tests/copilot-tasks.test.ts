@@ -17,7 +17,7 @@ import {
  * task, paid from the account's Copilot quota, within a daily and a monthly cap.
  */
 
-const S: CopilotSettings = { perDay: 5, perMonth: 300, base: 'dev', branches: ['dev', 'main'], workflow: 'ci.yml' }
+const S: CopilotSettings = { perDay: 5, perMonth: 300, base: 'dev', branches: ['dev', 'main'], workflow: 'ci.yml', ci: true }
 const REPO = 'cookrew/cookrew-app'
 const DAY = Date.parse('2026-12-06T10:00:00Z')
 
@@ -141,7 +141,7 @@ describe('ciWants: a red dev or main becomes one issue and one task', () => {
     }
     return { gh, calls }
   }
-  const go = (w: ReturnType<typeof world>, book = emptyBook()) => ciWants({ gh: w.gh, repo: REPO, s: S, book, say: () => {} })
+  const go = (w: ReturnType<typeof world>, book = emptyBook(), s = S) => ciWants({ gh: w.gh, repo: REPO, s, book, say: () => {} })
 
   it('dev red: one issue labelled ci-failure with the failing job and step, and one want', async () => {
     const w = world({ dev: { id: 77, conclusion: 'failure', sha: 'abcdef1234' }, main: { id: 78, conclusion: 'success', sha: 'x' } })
@@ -161,6 +161,17 @@ describe('ciWants: a red dev or main becomes one issue and one task', () => {
     const again = await go(w, book)
     expect(again.wants).toEqual([])
     expect(w.calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  })
+
+  it('without ci: the issue all the same, promising no task, and no want', async () => {
+    const w = world({ dev: { id: 77, conclusion: 'failure', sha: 'abcdef1234' } })
+    const { wants, book } = await go(w, emptyBook(), { ...S, ci: false })
+    const made = w.calls.filter((c) => c.method === 'POST' && c.path === '/issues').map((c) => (c.body as { body: string }).body)
+    expect(made).toHaveLength(1)
+    expect(made[0]).not.toContain('Copilot')
+    expect(made[0]).toContain('This issue closes itself')
+    expect(wants).toEqual([])
+    expect(book.ci.dev).toBe(77)
   })
 
   it('still red at a newer run, issue open: a comment, no second issue, no second task', async () => {

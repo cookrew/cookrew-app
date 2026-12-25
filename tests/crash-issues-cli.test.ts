@@ -381,8 +381,22 @@ describe('sweep and Copilot: crash issues and a red CI become Copilot agent task
     expect([...fake.gh.values()].map((i) => i.labels)).toEqual([['crash']])
   })
 
-  it('a new crash and a red dev: one ci-failure issue, two tasks as the bridge gh account, against dev; booked', async () => {
+  // 12-07 to 12-25: 62 tasks for red CI, none merged. The agent that pushed is told instead (ci-tell.ts).
+  it('a red CI starts no task by itself, nor does one that waited from when it did; a crash still does', async () => {
     withCopilot()
+    fake.gtIssue(5)
+    fake.ciRuns.dev = { id: 77, conclusion: 'failure' }
+    const waited = { key: 'ci:dev:70', kind: 'ci', number: 300, title: '[ci] CI fails on dev', url: 'https://x/300' }
+    writeFileSync(path.join(home, 'copilot.json'), JSON.stringify({ started: [], waiting: [waited], ci: {} }))
+    expect(await cli('sweep')).toBe(0)
+    expect(fake.gh.get(2)).toMatchObject({ title: '[ci] CI fails on dev', labels: ['ci-failure'] })
+    const book = JSON.parse(readFileSync(path.join(home, 'copilot.json'), 'utf8')) as { started: { key: string }[]; waiting: unknown[] }
+    expect(book.started.map((t) => t.key)).toEqual(['crash:#1'])
+    expect(book.waiting).toEqual([])
+  })
+
+  it('a new crash and a red dev: one ci-failure issue, two tasks as the bridge gh account, against dev; booked', async () => {
+    withCopilot({ ci: true })
     fake.gtIssue(5)
     fake.ciRuns.dev = { id: 77, conclusion: 'failure' }
     fake.ciRuns.main = { id: 78, conclusion: 'success' }
