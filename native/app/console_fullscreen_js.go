@@ -50,6 +50,16 @@ func (f pageFullscreen) Toggle() {
 	swallow(doc.Get("documentElement").Call("requestFullscreen", opts))
 }
 
+// Watch tells changed whenever the page enters or leaves its own full screen (art_full.go ·
+// PageFullWatch), off the browser's own callback.
+func (f pageFullscreen) Watch(changed func(on bool)) {
+	js.Global().Get("document").Call("addEventListener", "fullscreenchange", js.FuncOf(func(js.Value, []js.Value) any {
+		on := f.On()
+		go changed(on)
+		return nil
+	}))
+}
+
 // swallow: a refusal leaves the page as it is, and the row says so from the browser's state.
 func swallow(p js.Value) {
 	if p.Truthy() && p.Get("catch").Type() == js.TypeFunction {

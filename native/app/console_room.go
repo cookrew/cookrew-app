@@ -118,6 +118,7 @@ func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *ap
 	if r.fromMachine {
 		st.LeaveRoom = a.leaveRoom // the room's panel leads back to this account's machines (dock_shared.go)
 	}
+	st.WinFull = pageWindowFull(a.Fullscreen) // an artifact's full screen takes the page's (art_full.go)
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
 	st.Run(ctx, &source.Remote{API: client, RoomLoose: true}, a.update)

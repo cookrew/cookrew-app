@@ -151,6 +151,21 @@ func (a *ConsoleApp) Run(ctx context.Context, update Updater) {
 	a.phoneNotesTapLine() // a tap that started the app
 	// A notification pressed: where it goes (console-wiring.ts · land).
 	a.watchLanding()
+	// The page left its own full screen (Esc in the browser's): an artifact's ends with it.
+	if w, ok := a.Fullscreen.(PageFullWatch); ok {
+		w.Watch(func(on bool) { update(func() { a.pageFullChanged(on) }) })
+	}
+}
+
+// pageFullChanged tells the machine or the room shown that the page entered or left its own
+// full screen (art_full.go · WindowFullChanged).
+func (a *ConsoleApp) pageFullChanged(on bool) {
+	if a.machine != nil {
+		a.machine.WindowFullChanged(on)
+	}
+	if r := a.room; r != nil && r.st != nil {
+		r.st.WindowFullChanged(on)
+	}
 }
 
 // sync lays what the console knows over the Devices level's canvas.
@@ -335,24 +350,7 @@ func (a *ConsoleApp) enter(id string) {
 	client := api.NewConsole(func() string { return a.C.MachineToken(id) })
 	client.HTTP = &http.Client{Transport: keyWatch{a.C.Relay, func() { a.C.Runtime.KeyRefused(id) }}}
 	client.Enter(api.Scope{Base: a.C.Relay.Base(id)})
-	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
-	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
-	st.PathRelayed, st.PathMachines = true, true
-	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
-	st.Clouds = a.C.Sandboxes()
-	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
-	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
-	st.RunKept = a.runKept()
-	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
-	st.Rooms = a.phoneRooms()
-	// A room shared with this account opens as its member's view, over this machine (console_room.go).
-	st.OpenRoom = a.openSharedRoom
-	a.wirePhone(st, id)
-	for _, m := range a.C.Devices.Get().Machines {
-		if row := a.machineOf(m); row.ID == id {
-			st.PathDesktop = row.Name
-		}
-	}
+	st := a.machineStore(id)
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.machine, a.stopIn = st, cancel
 	remote := &source.Remote{API: client, Account: a.C.ReachFrom(id)}
@@ -377,6 +375,35 @@ func (a *ConsoleApp) enter(id string) {
 		a.liveStart()
 	}
 	a.liveAskOnce()
+}
+
+// machineStore is the app a console shows of machine id, before it reads anything: a store of
+// its own, the whole page's, wired with what this page or this phone has. A browser's page has
+// no web view (its cards' pages are the cast's, a file keeps its face) and takes its own full
+// screen for an artifact's; the phone app has its web view and is the whole screen already.
+// Neither has a prefs file. The tests of what a person sees draw this store for those two ways
+// in (artifact_sources_test.go).
+func (a *ConsoleApp) machineStore(id string) *Store {
+	st := &Store{SchemeAuto: true, Native: a.Native, PickToSend: a.PickToSend, PhoneEar: a.PhoneEar, OpenMachine: func(other string) { a.C.Runtime.Open(other, "", "", "") }}
+	// Its path badge: a machine here is reached through the relay (path-link.ts · relayed), and named.
+	st.PathRelayed, st.PathMachines = true, true
+	// Its ＋ Room orders cloud sandboxes for this account, as the Devices level did (the phone opens into a machine).
+	st.Clouds = a.C.Sandboxes()
+	st.Kept = a.C.Kept // a failed sandbox's Dismiss lasts past this store (sandbox_dismiss.go)
+	st.MachineID = id  // its connect code and unlock key, kept beside the relay's (unlock_kept.go)
+	st.RunKept = a.runKept()
+	st.pane.prefs = keptPanes(a.C.Kept, id) // its artifact panes as the person left them (pane_kept.go)
+	// Its Share sheet and rooms: the owner's own sandboxes', over the phone's own lines (phone_rooms.go).
+	st.Rooms = a.phoneRooms()
+	// A room shared with this account opens as its member's view, over this machine (console_room.go).
+	st.OpenRoom = a.openSharedRoom
+	a.wirePhone(st, id)
+	for _, m := range a.C.Devices.Get().Machines {
+		if row := a.machineOf(m); row.ID == id {
+			st.PathDesktop = row.Name
+		}
+	}
+	return st
 }
 
 // phoneRooms is the owner's room calls on the phone: the registry with this session, each
