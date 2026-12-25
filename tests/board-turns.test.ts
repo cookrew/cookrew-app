@@ -126,6 +126,21 @@ describe('Cookrew keeps a line per turn', () => {
     expect(board.doc.lines.map((l) => [l.claimId, l.status, l.result])).toEqual([['gone', 'review', 'done'], ['t1', 'review', 'Sorted.']])
   })
 
+  it('puts what a removed agent held up for review, where anyone can accept it', async () => {
+    turns.onActivity(act('thinking', { title: 'Sort the board' }))
+    await settle(CLAIM_DELAY_MS)
+    board.seed('new', 'Remy: and the footer')
+    board.seed('new', 'Remy: a second line of its own')
+    turns.forget('t1')
+    await settle()
+    expect(board.doc.lines.map((l) => [l.claim, l.status])).toEqual([['Remy', 'review'], ['Remy', 'review']])
+    board.seed('L1', 'Pike: accept')
+    expect(board.doc.lines[0]).toMatchObject({ status: 'done', doneBy: 'Remy', note: 'accepted by Pike' })
+    // The removal says no more, and no line is made of it.
+    await settle(CLAIM_DELAY_MS)
+    expect(board.doc.lines).toHaveLength(2)
+  })
+
   it('leaves a short turn off the board', async () => {
     turns.onActivity(act('thinking'))
     await settle(5_000)

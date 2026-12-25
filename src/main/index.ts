@@ -7778,6 +7778,8 @@ async function removeNode(id: string, opContext: { actor?: EventActor; via?: str
   if (node?.kind === 'terminal') {
     const [survivor] = await endTerminals([id], 'terminal removed')
     if (survivor) return { ok: false, error: survivor.error }
+    // Its turn ends on the TODO board: what it held goes for review, or nobody could ever take it up.
+    boardTurnsNow?.forget(id)
     // Its roles were installed for this card alone (role-session.ts): they go with it.
     roleService.removed(id)
   }
