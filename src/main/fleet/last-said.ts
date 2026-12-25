@@ -7,7 +7,7 @@
 // is first seen, when its phase moves, once more shortly after (the harness may write its last line
 // after the pane has gone quiet), and now and then while its turn runs.
 
-import { stat } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { endedOnModelError, modelFailureOf, type ModelErrorEntry, type TurnFailure } from '../../shared/claude-failure'
 import type { AgentPhase } from '../../shared/fleet'
 import type { TerminalNodeData } from '../../shared/model'
@@ -37,6 +37,9 @@ export const SAID_REFRESH_MS = 30_000
 export const SAID_SETTLE_MS = 2_500
 /** How far from the end a transcript is read for a message, widened while none is found. */
 const WINDOWS = [256 * 1024, 2 * 1024 * 1024, 8 * 1024 * 1024] as const
+/** Past the widest window the rest is read back in pieces of this size: a turn of tools alone runs for hours and tens of MB. */
+const PIECE = 8 * 1024 * 1024
+const NEWLINE = 0x0a
 /** Kept per message: a line is cut far shorter. */
 const TEXT_MAX = 2_000
 
@@ -96,7 +99,45 @@ export async function claudeFileLastSaid(file: string): Promise<LastSaid | null>
     const said = claudeLastSaid(tail.text)
     if (said !== null || tail.fromStart) return said
   }
-  return null
+  return await saidFurtherBack(file)
+}
+
+/** The last message of a long transcript, read back from its end a piece at a time, each row whole. */
+async function saidFurtherBack(file: string): Promise<LastSaid | null> {
+  try {
+    const handle = await open(file, 'r')
+    try {
+      let end = (await handle.stat()).size
+      let torn = Buffer.alloc(0) // the end of the row the piece before opened inside
+      while (end > 0) {
+        const start = Math.max(0, end - PIECE)
+        const piece = Buffer.alloc(end - start)
+        await handle.read(piece, 0, piece.length, start)
+        const rows = Buffer.concat([piece, torn])
+        const cut = start === 0 ? 0 : rows.indexOf(NEWLINE) + 1
+        const whole = start === 0 || cut > 0
+        const said = whole ? claudeLastSaid(rows.toString('utf8', cut)) : null
+        if (said !== null) return said
+        torn = whole ? rows.subarray(0, cut) : rows
+        end = start
+        await new Promise((resolve) => setImmediate(resolve)) // the main thread's other work goes between two pieces
+      }
+      return null
+    } finally {
+      await handle.close()
+    }
+  } catch (error) {
+    console.error("A long transcript's last message was not read:", error)
+    return null
+  }
+}
+
+/** Whether nothing was said in what a transcript grew by since it was `from` bytes long. */
+async function silentSince(file: string, from: number, size: number): Promise<boolean> {
+  if (from <= 0 || size <= from) return false
+  const grown = await readFileTail(file, size - from + 1, size)
+  // One byte early: without the line's end there, the last read stopped inside a row.
+  return grown !== null && grown.text.startsWith('\n') && claudeLastSaid(grown.text) === null
 }
 
 /** A joined reply's last paragraph: the harnesses read through the stream do not part a turn's messages. */
@@ -104,7 +145,7 @@ const lastParagraph = (reply: string): string => reply.split(/\n{2,}/).findLast(
 
 /** Reads one card's last message; the same transcript, unmoved, is not read again. */
 export function lastSaidReader(stream: Pick<StreamService, 'tailState'> | undefined): (node: TerminalNodeData) => Promise<LastSaid | null> {
-  const read = new Map<string, { stamp: string; said: LastSaid | null }>()
+  const read = new Map<string, { stamp: string; file: string; size: number; said: LastSaid | null }>()
   return async (node) => {
     if (isClaudeCommand(node.command)) {
       const file = claudeWatchFile(node)
@@ -114,8 +155,10 @@ export function lastSaidReader(stream: Pick<StreamService, 'tailState'> | undefi
       const stamp = `${file}:${found.size}:${found.mtimeMs}`
       const held = read.get(node.id)
       if (held?.stamp === stamp) return held.said
-      const said = await claudeFileLastSaid(file)
-      read.set(node.id, { stamp, said })
+      // A turn of tools alone keeps its last message without the long way back. A failure is read whole: what follows it says when the agent goes on.
+      const keeps = held?.file === file && held.said !== null && held.said.failure === undefined && (await silentSince(file, held.size, found.size))
+      const said = keeps ? held.said : await claudeFileLastSaid(file)
+      read.set(node.id, { stamp, file, size: found.size, said })
       return said
     }
     const block = (await stream?.tailState(node.id))?.block

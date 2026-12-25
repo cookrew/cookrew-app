@@ -1,9 +1,10 @@
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { buildFleet, type FleetInput } from '../src/main/fleet/build'
 import { claudeFileLastSaid, claudeLastSaid, createLastSaidBook, lastSaidReader, type LastSaid } from '../src/main/fleet/last-said'
+import { claudeWatchFile } from '../src/main/claude-fork'
 import type { TerminalNodeData } from '../src/shared/model'
 import type { StreamService } from '../src/main/stream-service'
 import { terminal } from './fleet-fixture'
@@ -35,6 +36,39 @@ describe('the last message of a Claude transcript', () => {
     expect(await claudeFileLastSaid(file)).toEqual({ at: ms(1), text: 'Far back.' })
     appendFileSync(file, `${said(3, 'Now.')}\n`)
     expect(await claudeFileLastSaid(file)).toEqual({ at: ms(3), text: 'Now.' })
+  })
+  it('is found however far back a turn of tools alone has left it', async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-said-')), 's.jsonl')
+    // Rows that straddle the pieces, one of them longer than a piece.
+    const tools = [tool(3, 5_000_000), tool(4, 9_000_000), tool(5, 5_000_000)]
+    writeFileSync(file, [asked(1, 'go'), said(2, 'Very far back.'), ...tools, ''].join('\n'))
+    expect(await claudeFileLastSaid(file)).toEqual({ at: ms(2), text: 'Very far back.' })
+    // The message's own row lies across two pieces.
+    const across = said(2, 'Across. '.repeat(200))
+    writeFileSync(file, [across, tool(3, 8 * 1024 * 1024 - 1_000), ''].join('\n'))
+    expect((await claudeFileLastSaid(file))?.at).toBe(ms(2))
+  })
+  it('is kept while the transcript grows by tools, and moves with the next words, torn or whole', async () => {
+    const projects = mkdtempSync(path.join(tmpdir(), 'cookrew-said-'))
+    vi.stubEnv('HOME', projects)
+    try {
+      const card = { ...node('grow'), cwd: '/w', claudeSessionId: '7a0a3652-dd19-4c9c-aa8f-825b767734de' } as TerminalNodeData
+      const file = claudeWatchFile(card)!
+      expect(file.startsWith(projects)).toBe(true)
+      mkdirSync(path.dirname(file), { recursive: true })
+      writeFileSync(file, `${said(1, 'Before.')}\n`)
+      const read = lastSaidReader(undefined)
+      expect(await read(card)).toEqual({ at: ms(1), text: 'Before.' })
+      appendFileSync(file, `${tool(2, 5_000)}\n`)
+      expect(await read(card)).toEqual({ at: ms(1), text: 'Before.' })
+      const next = said(3, 'After.')
+      appendFileSync(file, next.slice(0, 40))
+      expect(await read(card)).toEqual({ at: ms(1), text: 'Before.' })
+      appendFileSync(file, `${next.slice(40)}\n`)
+      expect(await read(card)).toEqual({ at: ms(3), text: 'After.' })
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
   it('comes from the stream for another harness: its last paragraph', async () => {
     const tailState = async () => ({ block: { prompt: 'go', reply: 'First.\n\nLast one.', startedAt: 1, endedAt: 9 } })
