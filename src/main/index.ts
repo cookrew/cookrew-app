@@ -3587,7 +3587,7 @@ const paneNow = async (terminalId: string): Promise<string | null> => (await pty
 const stopTurn = createTurnStopper({
   running: (id) => {
     const phase = turns.phaseOf(id) ?? turns.backendPhaseFor(id)
-    return phase === 'thinking' || phase === 'waiting'
+    return phase === undefined ? null : phase === 'thinking' || phase === 'waiting'
   },
   // Running with no mirror (after a restart) it gets one, as an answer to its menu does; asleep it stays asleep.
   ready: async (id) => ptys.get(id) !== undefined || (turns.runningWithoutMirror().includes(id) && (await wakeAgent(id)) !== undefined),

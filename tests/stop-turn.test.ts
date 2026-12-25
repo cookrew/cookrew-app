@@ -77,6 +77,13 @@ describe('a Stop is what the pane and the file say, not the key sent', () => {
     expect(await asleep.stop()).toBe('not_running')
     expect(rest.presses() + asleep.presses()).toBe(0)
   })
+  it('nobody knows whether it runs: the pane and the file say, never a refusal over a running turn', async () => {
+    const live = pane([CLAUDE_LIVE, REST], { running: () => null, turnBegan: () => 0 })
+    expect(await live.stop()).toBe('stopped')
+    const rest = pane([REST], { running: () => null, lastTurn: () => ({ ...open, final: true }) })
+    expect(await rest.stop()).toBe('not_running')
+    expect(rest.presses()).toBe(0)
+  })
   it('two presses on Stop are one stop', async () => {
     const p = pane([CLAUDE_LIVE, REST])
     expect(await Promise.all([p.stop(), p.stop()])).toEqual(['stopped', 'stopped'])

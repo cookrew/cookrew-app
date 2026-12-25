@@ -20,8 +20,8 @@ import { menuHeldOnScreen } from '../shared/wait-choice'
 export type StopAnswer = 'stopped' | 'still_running' | 'unknown' | 'not_running'
 
 export interface StopDeps {
-  /** A turn is running or waits on a person, by the tracker's word or herdr's. */
-  running(terminalId: string): boolean
+  /** A turn is running or waits on a person, by the tracker's word or herdr's; null when neither has one. */
+  running(terminalId: string): boolean | null
   /** Ready to be typed into; an agent running with no mirror gets one, a sleeping one is never started. */
   ready(terminalId: string): Promise<boolean>
   /** The screen as it stands; null when it cannot be read. */
@@ -48,12 +48,15 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
   const inHand = new Map<string, Promise<StopAnswer>>()
 
   const stop = async (id: string): Promise<StopAnswer> => {
-    if (!deps.running(id) || !(await deps.ready(id))) return 'not_running'
+    const said = deps.running(id)
+    if (said === false || !(await deps.ready(id))) return 'not_running'
     const turn = deps.lastTurn(id)
     const began = deps.turnBegan(id)
     const pressedAt = now()
     const first = await deps.screen(id)
     const wasLive = first !== null && detectLiveWork(first)
+    // Nobody watches it (no herdr, and its mirror's tracking let go): the pane and the file say whether a turn runs.
+    if (said === null && !wasLive && (turn === undefined || turn.final === true)) return 'not_running'
     const fileClosed = (): boolean => {
       const last = deps.lastTurn(id)
       if (last?.final !== true) return false
