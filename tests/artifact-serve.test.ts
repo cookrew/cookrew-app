@@ -28,7 +28,7 @@ afterEach(async () => {
 })
 
 /** A workspace dir with one file of `size` bytes, as a page card shows it. */
-async function start(size: number) {
+async function start(size: number, ifRange?: string[]) {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'artifact-serve-')))
   dirs.push(dir)
   mkdirSync(path.join(dir, 'out'))
@@ -52,6 +52,7 @@ async function start(size: number) {
     ops: { listWorkspaces: () => ({ workspaces: [], activeId: 'w' }) }
   } as unknown as MobileApiDeps
   const server = http.createServer((request, response) => {
+    if (ifRange !== undefined) request.headers['if-range'] = ifRange
     const at = new URL(request.url ?? '/', `http://${request.headers.host}`)
     void handleMobileApi(request, response, at, deps).then((served) => {
       if (!served) response.writeHead(404).end()
@@ -102,6 +103,22 @@ describe('a file artifact over GET /api/artifact/<id>', () => {
     const stale = await fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, range: 'bytes=500-', 'if-range': '"another"' } })
     expect(stale.status).toBe(200)
     expect((await stale.arrayBuffer()).byteLength).toBe(bytes.length)
+  })
+
+  it('serves a range when If-Range matches the ETag', async () => {
+    const { origin, bytes, sha } = await start(1000)
+    const response = await fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, range: 'bytes=500-', 'if-range': `"${sha}"` } })
+    expect(response.status).toBe(206)
+    expect(response.headers.get('content-range')).toBe('bytes 500-999/1000')
+    expect(Buffer.from(await response.arrayBuffer()).equals(bytes.subarray(500))).toBe(true)
+  })
+
+  it('ignores a non-string If-Range rather than calling trim on it', async () => {
+    const { origin, bytes } = await start(1000, ['"another"'])
+    const response = await fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, range: 'bytes=500-' } })
+    expect(response.status).toBe(206)
+    expect(response.headers.get('content-range')).toBe('bytes 500-999/1000')
+    expect(Buffer.from(await response.arrayBuffer()).equals(bytes.subarray(500))).toBe(true)
   })
 
   it('keeps the one-piece cap for a device that reads the answer whole, and lifts it for one that streams', async () => {
