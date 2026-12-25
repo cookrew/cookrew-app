@@ -52,6 +52,8 @@ paths are known and which test holds each one.
   the page) and keep what you saw.
 - A report says what you changed, what you ran and what it showed, and what you did not
   check. Leave none of the three out.
+- A message from "Cookrew's CI watch" says that a test went red with your push. Fix it and
+  push; "not mine, because …" with no push is a full answer too.
 
 ## Traps
 
