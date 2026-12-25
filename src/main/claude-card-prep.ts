@@ -34,6 +34,7 @@ import {
 } from './claude-consent'
 import { entryTrusted, isBroadFolder, trustDirectory, trustOf, type TrustOutcome } from './claude-trust'
 import { untrustedFolderFailure } from './launch-check'
+import { oncePerStretch } from './one-stretch'
 
 export interface ClaudeCardPrepDeps {
   home: string
@@ -56,14 +57,22 @@ export function claudeConfigPaths(home: string, env: Readonly<Record<string, str
   return { claudeJson: path.join(home, '.claude.json'), settingsJson: path.join(home, '.claude', 'settings.json') }
 }
 
-/** A folder as the OS resolves it; as given when it cannot be read. */
-export function realDir(dir: string): string {
-  try {
-    return realpathSync(dir)
-  } catch {
-    return path.resolve(dir)
-  }
-}
+/**
+ * A folder as the OS resolves it; as given when it cannot be read. Inside a
+ * stretch (one-stretch.ts) a folder is resolved once: a sweep over many cards
+ * asked for each card's folder and every workspace's again, a walk of the path
+ * each time.
+ */
+export const realDir = oncePerStretch(
+  (dir: string): string => {
+    try {
+      return realpathSync(dir)
+    } catch {
+      return path.resolve(dir)
+    }
+  },
+  (dir) => dir
+)
 
 function within(dir: string, parent: string): boolean {
   return dir === parent || dir.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep)
@@ -89,7 +98,8 @@ export class ClaudeCardPrep {
    */
   private trustable(dir: string, workspaceDirs: readonly string[]): boolean {
     if (isBroadFolder(dir, this.home)) return false
-    return workspaceDirs.map(realDir).some((w) => !isBroadFolder(w, this.home) && within(dir, w))
+    // The cheap half first: whether a workspace is broad is asked of the one the folder is in.
+    return workspaceDirs.map(realDir).some((w) => within(dir, w) && !isBroadFolder(w, this.home))
   }
 
   /**

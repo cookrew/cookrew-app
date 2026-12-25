@@ -610,6 +610,7 @@ import { cutVersionPin } from '../shared/version-pin'
 import { TeamClipboard } from './team-clip'
 import { TerminalCloser, type CloseOutcome, type Survivor } from './terminal-close'
 import { attachFailure, blockStands, cleanTail, commandWord, exitFailure, launchBlock } from './launch-check'
+import { inOneStretch } from './one-stretch'
 import { takePaneExit } from './pane-exit'
 import { PaneFollower } from './pane-follow'
 import type { LaunchFailure } from '../shared/launch-failure'
@@ -4842,7 +4843,10 @@ function checkLaunch(terminalId: string, announce = true, live?: ReadonlySet<str
 async function refreshLaunchBlocks(workspaceId: string): Promise<void> {
   try {
     const live = await liveNow()
-    for (const id of store.terminalIdsOf(workspaceId)) checkLaunch(id, false, live)
+    // One stretch for all the cards: a folder or a program many of them share is asked about once.
+    inOneStretch(() => {
+      for (const id of store.terminalIdsOf(workspaceId)) checkLaunch(id, false, live)
+    })
   } catch (error) {
     console.error('Checking which cards can start failed:', error)
   }
