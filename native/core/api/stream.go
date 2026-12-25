@@ -48,7 +48,7 @@ func (c *Client) PostStream(ctx context.Context, path string, in any, emit func(
 	}()
 	if res.StatusCode/100 != 2 {
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(msg)), Plain: c.PlainRefusals}
+		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(msg))}
 	}
 	if err := readEvents(res.Body, emit, nil); err != nil && ctx.Err() == nil {
 		return err

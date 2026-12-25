@@ -52,10 +52,6 @@ type Client struct {
 	// guest routes take no such query (room-guest-routes.ts · MEMBER_VIEW_ROUTES), and
 	// who has no use for the owner's route frames.
 	NoRouteSchema bool
-	// PlainRefusals: a refusal that carries the machine's own words reads as those words and
-	// nothing after them (HTTPError.Plain). The desktop's own window, whose channels said a
-	// refusal so before its operations were asked through the machine's routes.
-	PlainRefusals bool
 
 	mu    sync.RWMutex
 	scope Scope
@@ -176,19 +172,19 @@ func (c *Client) request(ctx context.Context, method, path string, body io.Reade
 type HTTPError struct {
 	Status int
 	Body   string
-	// Plain: where the machine said why in its own words, Error is those words alone
-	// (Client.PlainRefusals).
-	Plain bool
 }
 
 // Error is what a person can read, since the app shows it as it is ("Could not load the
-// roster: …"): the server's own words ({"error": …} or {"message": …}), a short plain body,
-// or the status in words, with the status after it. Never the JSON or an HTML page.
+// roster: …"). Where the machine said why ({"error": …}, {"message": …} or a short plain
+// body), its words and nothing after them: a refusal reads the same at the machine's own
+// window, on a phone and in the console. Where it said nothing a person can read, the status
+// in words with its number. Never the JSON or an HTML page.
 func (e *HTTPError) Error() string {
-	if words, own := e.words(); e.Plain && own {
+	words, own := e.words()
+	if own {
 		return words
 	}
-	return fmt.Sprintf("%s (%d)", e.Message(), e.Status)
+	return fmt.Sprintf("%s (%d)", words, e.Status)
 }
 
 // Message is the answer's words without the status.
@@ -254,7 +250,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), Plain: c.PlainRefusals}
+		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	if out == nil {
 		io.Copy(io.Discard, res.Body)
@@ -276,7 +272,7 @@ func (c *Client) Bytes(ctx context.Context, path string) ([]byte, error) {
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b)), Plain: c.PlainRefusals}
+		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	return io.ReadAll(io.LimitReader(res.Body, 16<<20))
 }
