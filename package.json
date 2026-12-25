@@ -1,6 +1,6 @@
 {
   "name": "cookrew",
-  "version": "0.8.334",
+  "version": "0.8.335",
   "description": "Cookrew — a desktop app for running a crew of AI coding agents. One zoom from your devices down to a single agent, with artifacts, a phone companion and a CLI agents use to reach each other.",
   "main": "out/daemon/index.js",
   "type": "module",
