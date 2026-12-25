@@ -34,6 +34,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { PLAY_FILES, playbook } from '../note-site/play/presets.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const env = process.env
@@ -178,6 +179,19 @@ function ours(out, mark) {
   return existsSync(headers) && readFileSync(headers, 'utf8').startsWith(mark)
 }
 
+/**
+ * cookrew.dev/play: the preset games an agent hosts, as the files they are in note-site, and the
+ * host's playbook. Read from disk here because three.js travels in them: too heavy for a module.
+ */
+function playFiles() {
+  const files = new Map([['play/agents.txt', playbook()]])
+  for (const [name, at] of PLAY_FILES) {
+    if (!/^[a-z0-9.-]+$/.test(name)) throw new Error(`not a file name of /play: ${name}`)
+    files.set(`play/${name}`, readFileSync(path.join(root, 'note-site', at)))
+  }
+  return files
+}
+
 function write(dir, files) {
   let bytes = 0
   for (const [name, body] of files) {
@@ -227,6 +241,7 @@ async function main() {
     api: env.COOKREW_API_ORIGIN || 'https://api.cookrew.dev',
     fonts: site.siteFonts()
   })
+  for (const [name, body] of playFiles()) files.set(name, body)
   const missing = missingAt(ref, mediaNamed(files, site.SITE_FRAMES))
   if (missing.length > 0) throw new Error(`the pages name pictures the commit ${ref.slice(0, 12)} does not hold in registry/assets/site: ${missing.join(', ')}`)
   const bytes = publish(out, files, site.STATIC_SITE_MARK)

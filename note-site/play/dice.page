@@ -1,0 +1,161 @@
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;background:#10231b;color:#f1f5ee;display:flex;flex-direction:column}
+#top{padding:10px 14px 0;display:flex;align-items:baseline;gap:8px}#stage{font-weight:700}#clock{margin-left:auto;font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+#ps{display:flex;gap:6px;padding:8px 14px 0;overflow-x:auto;scrollbar-width:none}#ps::-webkit-scrollbar{display:none}
+.pl{flex:0 0 auto;background:#17332a;border:1px solid #2a4a3e;border-radius:10px;padding:4px 9px;font-size:12px;white-space:nowrap}.pl b{font-size:13px;margin-right:6px}.pl.me{border-color:#f0b84a}.pl.turn{background:#f0b84a;color:#10231b;border-color:#f0b84a}.pl.out{opacity:.4}
+.pl i{font-style:normal;color:#ff7b6b;letter-spacing:1px}.pl.turn i{color:#a3261b}
+#glw{position:relative;height:min(46vh,420px);margin-top:8px;touch-action:none;background:radial-gradient(ellipse at 50% 55%,#1e4a39,#10231b 72%)}#gl{width:100%;height:100%;display:block;cursor:grab}
+#call{position:absolute;top:8px;left:0;right:0;text-align:center;pointer-events:none;font-weight:800;font-size:20px;text-shadow:0 2px 6px #000}#call small{display:block;font-size:12px;font-weight:600;opacity:.85}
+#main{flex:1;min-height:0;overflow:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.card{background:#17332a;border:1px solid #2a4a3e;border-radius:14px;padding:12px 14px}.lead{font-size:18px;font-weight:700;margin:0 0 2px}.mute{opacity:.7;font-size:13px}
+.warn{color:#ffb4a6;font-weight:600;margin-top:6px}.mine{font-size:34px;letter-spacing:4px;line-height:1.1}.mine span{font-size:13px;letter-spacing:0;opacity:.7;margin-right:8px;vertical-align:middle}
+.all{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:22px;align-items:center}.all b{font-size:13px}.all em{font-style:normal;color:#f0b84a}
+.rank{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #2a4a3e}.rank:first-child{border:0}.rank i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#2a4a3e;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}.rank.first i{background:#f0b84a;color:#10231b}
+#bar{background:#17332a;border-top:1px solid #2a4a3e;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pick{display:flex;gap:6px;align-items:center;flex:1 1 100%}.pick b{min-width:64px;text-align:center;font-size:20px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 12px;cursor:pointer;white-space:nowrap}
+.k{flex:1;background:#f0b84a;color:#10231b}.k2{background:none;border:1px solid #3a5e50;color:#f1f5ee;font-weight:600}.kr{flex:1;background:#e2553f;color:#fff}
+.f{background:#fff;color:#10231b;font-size:22px;padding:5px 0;flex:1;line-height:1.2}.f.on{background:#f0b84a;box-shadow:0 0 0 2px #fff inset}.st{background:#2a4a3e;color:#fff;width:42px;font-size:20px;padding:6px 0}
+button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}#log{white-space:pre-line}
+</style>
+<div id="top"><span id="stage"></span><span id="clock"></span></div>
+<div id="ps"></div>
+<div id="glw" hidden><canvas id="gl"></canvas><div id="call"></div></div>
+<div id="main"></div>
+<div id="bar"></div>
+<!--three-->
+<script>
+window.onerror=function(m,f,l){window.__e=(window.__e||'')+m+'@'+l+';'}
+var $=function(i){return document.getElementById(i)}
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var V=null,asked=false,seq=-1,t0=0,bn=1,bf=2,turnKey='',counted=true,countN=0
+var PIP='⚀⚁⚂⚃⚄⚅'
+var send=function(a){cookrew.act(a)}
+var key=function(label,js,cls,off){return '<button class="'+(cls||'k')+'" '+(off?'disabled ':'')+'onclick="'+js+'">'+label+'</button>'}
+var hearts=function(n,of){var s='';for(var i=0;i<of;i++)s+=i<n?'♥':'♡';return s}
+var pips=function(list,face){return (list||[]).map(function(d){return face&&(d===face||d===1)?'<em>'+PIP[d-1]+'</em>':PIP[d-1]}).join('')}
+var says=function(b){return b.count+' 个 '+b.face+' 点'}
+function mine(){var ps=V.pub.players||[];for(var i=0;i<ps.length;i++)if(ps[i].name===V.me)return ps[i];return null}
+function beats(n,f){var b=V.pub.bid;return !b||n>b.count||(n===b.count&&f>b.face)}
+window.adj=function(d){bn=Math.max(1,Math.min(V.pub.out||30,bn+d));draw()}
+window.face=function(f){bf=f;draw()}
+window.bid=function(){send({t:'bid',count:bn,face:bf})}
+
+function draw(){var v=V,p=v.pub||{},me=v.me,ps=p.players||[],I=mine(),own=v.mine||{},dice=own.dice||[],playing=p.phase==='bid'||p.phase==='reveal',rv=p.reveal
+  // Opening the table is taking a seat: once, in the lobby, and never against someone who chose to watch.
+  if(me&&!I&&!asked&&p.phase==='lobby'&&!v.closed&&(p.watchers||[]).indexOf(me)<0){asked=true;send({t:'join'})}
+  $('stage').textContent=v.closed||p.phase==='closed'?'吹牛骰子 · 已结束':!v.hostLive?'主持人暂时离开':p.phase==='lobby'?'吹牛骰子 · 等待开始':p.phase==='over'?'第 '+p.n+' 局结束':'第 '+p.n+' 局 · 第 '+p.round+' 轮'
+  $('ps').hidden=!playing&&p.phase!=='over'
+  $('ps').innerHTML=ps.filter(function(x){return x.lives!=null}).map(function(x){var shown=rv&&!counted&&x.name===rv.loser?x.lives+1:x.lives
+    return '<div class="pl'+(x.name===me?' me':'')+(x.alive?'':' out')+(p.turn===x.name?' turn':'')+'"><b>'+esc(x.name)+'</b>'+(x.alive?'<i>'+hearts(shown,p.lives)+'</i>':'出局')+(x.ai?' AI':x.auto?' 托管':'')+'</div>'}).join('')
+  // My turn began, or the call to beat changed: the smallest call that beats it is offered.
+  var tk=p.seq+'/'+p.turn;if(tk!==turnKey){turnKey=tk;var b=p.bid
+    if(b){if(b.face<6){bn=b.count;bf=b.face+1}else{bn=b.count+1;bf=2}}
+    else{var best=2,top=-1;for(var f=2;f<=6;f++){var c=dice.filter(function(d){return d===f||d===1}).length;if(c>=top){top=c;best=f}}bf=best;bn=Math.max(1,Math.floor((p.out||5)/3))}}
+  var m='',bar='',call=''
+  var myDice=dice.length&&playing?'<div class="card"><div class="mine"><span>你的骰子<br>只有你看得到</span>'+pips(dice,rv?rv.bid.face:p.bid?p.bid.face:0)+'</div></div>':''
+  if(v.closed||p.phase==='closed'){m='<div class="card"><p class="lead">牌桌结束了，谢谢来玩</p><div class="mute">名次已经发回房间。可以关掉这张卡片了。</div></div>'}
+  else if(p.phase==='lobby'){
+    m='<div class="card"><p class="lead">'+(!me?'你在旁观':I?'你已入座':'你在旁观')+'</p><div class="mute">'+(!me?'用 Cookrew 账号登录就直接入座，不用填任何东西。':I?(ps.length<3?'人不够的位置由 AI 补上，现在就能开始；也可以先把这张卡片转给朋友。':'人齐了，谁按「开始」都行。'):'想玩就入座。')+'</div>'+(ps.length?'<div class="mute" style="margin-top:6px">已入座：'+ps.map(function(x){return esc(x.name)}).join('、')+'</div>':'')+'</div>'
+    m+='<div class="card"><div class="mute">怎么玩</div><div style="font-size:14px;margin-top:4px">每人摇 5 颗骰子，只看得到自己的。轮流叫「一共至少有几个几」（⚀ 是万能的，算任何点数），必须比上家叫得大；不信上家就「开」。开出来不够，叫的人丢一条命；够了，开的人丢。每人 3 条命，剩到最后的人赢。</div></div>'
+    bar=!me?key('用 Cookrew 账号登录入座','send({t:\'join\'})'):I?key('开始','send({t:\'start\'})')+key('离座观战','send({t:\'leave\'})','k2')+key('结束牌桌','send({t:\'end\'})','k2'):key('入座','send({t:\'join\'})')}
+  else if(p.phase==='bid'){var b2=p.bid,mineTurn=p.turn===me&&I&&!I.auto
+    if(b2)call=esc(b2.by)+'：'+says(b2)+'<small>至少 '+b2.count+' 个 '+b2.face+' 点（⚀ 算万能）· 桌上共 '+p.out+' 颗</small>';else call='<small>'+esc(p.turn)+' 先叫 · 桌上共 '+p.out+' 颗</small>'
+    m='<div class="card"><p class="lead">'+(mineTurn?'轮到你了':'等 '+esc(p.turn)+(I&&I.auto&&p.turn===me?'（AI 替你）':''))+'</p><div class="mute">'+(mineTurn?(b2?esc(b2.by)+' 叫了 '+says(b2)+'。叫个更大的，或者不信就开。':'你先叫：猜所有杯子下面一共有几个几。'):(I&&!I.alive?'你已出局，可以继续看。':!I?'你在旁观。':b2?'上一个叫的是 '+says(b2)+'。':'这一轮刚开始。'))+'</div>'+(own.note?'<div class="warn">'+esc(own.note)+'</div>':'')+'</div>'+myDice
+    if(mineTurn)bar='<div class="pick">'+key('−','adj(-1)','st')+'<b>'+bn+' 个</b>'+key('+','adj(1)','st')+[2,3,4,5,6].map(function(f){return key(PIP[f-1],'face('+f+')','f'+(bf===f?' on':''))}).join('')+'</div>'+key('叫 '+bn+' 个 '+PIP[bf-1],'bid()','k',!beats(bn,bf))+(b2?key('开！','send({t:\'call\'})','kr'):'')+key('托管','send({t:\'auto\'})','k2')
+    else bar=I&&I.alive?key(I.auto?'我自己来':'托管','send({t:\'auto\'})','k2'):''}
+  else if(p.phase==='reveal'&&rv){var lied=rv.loser===rv.bidder
+    call=counted?'实际 '+rv.total+' 个 '+rv.bid.face+' 点<small>'+esc(rv.bidder)+' 叫的是 '+says(rv.bid)+'</small>':'数一数：'+countN+' 个 '+rv.bid.face+' 点<small>'+esc(rv.by)+' 开了 '+esc(rv.bidder)+' 的「'+says(rv.bid)+'」</small>'
+    m='<div class="card"><p class="lead">'+(counted?(lied?esc(rv.bidder)+' 吹牛被抓':esc(rv.by)+' 开错了')+' · '+esc(rv.loser)+(rv.loser===me?'（你）':'')+' 丢一条命':esc(rv.by)+' 开了！')+'</p><div class="mute">'+(counted?'叫的是至少 '+rv.bid.count+' 个，实际 '+rv.total+' 个。':'所有杯子掀开，数 '+rv.bid.face+' 点和万能的 ⚀。')+'</div></div>'
+    if(!glOn||counted)m+='<div class="card"><div class="all">'+Object.keys(rv.dice).map(function(n){return '<b>'+esc(n)+'</b><span>'+pips(rv.dice[n],rv.bid.face)+'</span>'}).join('')+'</div></div>'
+    bar=I&&I.alive?key(I.auto?'我自己来':'托管','send({t:\'auto\'})','k2'):''}
+  else if(p.phase==='over'){var rank=ps.filter(function(x){return x.place}).sort(function(a,b){return a.place-b.place})
+    m='<div class="card"><p class="lead">'+esc(p.winner)+' 赢了'+(p.winner===me?' · 就是你':'')+'</p><div class="mute">打了 '+p.round+' 轮。</div></div><div class="card">'+rank.map(function(x){return '<div class="rank'+(x.place===1?' first':'')+'"><i>'+x.place+'</i><b>'+esc(x.name)+'</b><span class="mute">'+(x.ai?'AI':x.auto?'托管':'')+'</span></div>'}).join('')+'</div>'
+    bar=!me?'':key('再来一局','send({t:\'again\'})')+key('结束牌桌','send({t:\'end\'})','k2')}
+  // Signed out, whatever is going on: one key to come in as the Cookrew account.
+  if(!me&&!bar&&!v.closed&&p.phase!=='closed')bar=key('用 Cookrew 账号登录','send({t:\'join\'})','k2')
+  m+='<div class="mute" id="log">'+esc((p.log||[]).slice(0,2).join('\n'))+'</div>'
+  $('main').innerHTML=m;$('bar').innerHTML=bar;$('bar').hidden=!bar;$('call').innerHTML=call;tick();stage3d()}
+function tick(){if(!V)return;var p=V.pub||{},left=Math.max(0,Math.ceil((p.dur-(Date.now()-t0))/1000))
+  $('clock').textContent=p.phase==='bid'&&p.turn===V.me&&p.dur>5000?'还有 '+left+' 秒，超时 AI 替你叫':''}
+setInterval(tick,500)
+cookrew.onView(function(v){V=v;var p=v.pub||{}
+  if(p.seq!==seq){seq=p.seq;t0=Date.now();if(p.phase==='reveal'){counted=!glOn;countN=0}else counted=true}
+  draw()})
+
+// THE TABLE IN 3D (three.js, packed into the page by play-kit.mjs). Everything above works without
+// it: where three.js cannot run, the dice are written as ⚀–⚅ in the cards.
+var T=null,R=null,S=null,C=null,root=null,look=null,glOn=false,tw=[],seats={},seatKey='',roundKey='',revealKey='',geo={},tex={},dieMat=null,dieHot=null,ring=null,yaw=0,drag=null
+var CUP=[0xe2553f,0x3d7fd6,0xd9a531,0x8a55dd,0x2fa36b,0xd6628f]
+var ROT={1:[0,0,0],6:[Math.PI,0,0],2:[-Math.PI/2,0,0],5:[Math.PI/2,0,0],3:[0,0,Math.PI/2],4:[0,0,-Math.PI/2]}
+function G(name,make){return geo[name]||(geo[name]=make())}
+function M(color,o){o=o||{};o.color=color;if(o.roughness==null)o.roughness=.55;return new T.MeshStandardMaterial(o)}
+function tween(ms,f,end){tw.push({t:performance.now(),d:ms,f:f,end:end})}
+function later(ms,k,fn){setTimeout(function(){if(revealKey===k)fn()},ms)}
+function text(words,color){var k=words+color;if(tex[k])return tex[k];var c=document.createElement('canvas');c.width=512;c.height=128;var x=c.getContext('2d')
+  x.font='bold 64px -apple-system,"PingFang SC","Segoe UI",sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=12;x.strokeStyle='rgba(0,0,0,.8)';x.strokeText(words,256,68);x.fillStyle=color;x.fillText(words,256,68)
+  var t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return tex[k]=t}
+function words(y,scale){var s=new T.Sprite(new T.SpriteMaterial({transparent:true,depthTest:false}));s.scale.set(2*scale,.5*scale,1);s.position.y=y;s.visible=false;s.userData.t='';return s}
+function write(s,t,color){if(s.userData.t===t+color)return;s.userData.t=t+color;s.visible=!!t;if(t){s.material.map=text(t,color);s.material.needsUpdate=true}}
+function faceMat(n,hot){var c=document.createElement('canvas');c.width=c.height=96;var x=c.getContext('2d');x.fillStyle=hot?'#ffd76a':'#fbfaf5';x.fillRect(0,0,96,96);x.strokeStyle=hot?'#c98a1b':'#cfcabd';x.lineWidth=6;x.strokeRect(3,3,90,90)
+  var at={1:[[48,48]],2:[[26,26],[70,70]],3:[[24,24],[48,48],[72,72]],4:[[26,26],[70,26],[26,70],[70,70]],5:[[24,24],[72,24],[48,48],[24,72],[72,72]],6:[[26,22],[70,22],[26,48],[70,48],[26,74],[70,74]]}[n]
+  x.fillStyle=n===1?'#d2362a':'#1c1c1c';at.forEach(function(q){x.beginPath();x.arc(q[0],q[1],n===1?15:9,0,7);x.fill()})
+  var t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return new T.MeshStandardMaterial({map:t,roughness:.35,emissive:hot?0x8a5a00:0,emissiveIntensity:hot?.6:0})}
+function die(v,k){var h=new T.Group(),m=new T.Mesh(G('die',function(){return new T.BoxGeometry(.27,.27,.27)}),dieMat);m.castShadow=true;m.rotation.set(ROT[v][0],ROT[v][1],ROT[v][2]);h.add(m)
+  var a=k*Math.PI*2/5;h.position.set(Math.sin(a)*.33,.14,Math.cos(a)*.33);h.rotation.y=Math.random()*6;h.userData={v:v,m:m};return h}
+function setDice(s,list){s.dice.forEach(function(d){s.g.remove(d)});s.dice=(list||[]).map(function(v,k){var d=die(v,k);s.g.add(d);return d});s.diceKey=(list||[]).join('')}
+function cupTo(s,how,ms){var c=s.cup,p0=c.position.clone(),r0=c.rotation.z,to=how==='down'?[0,.5,0,0]:how==='aside'?[1.08,.44,.1,-1.45]:[0,2.1,-.5,.5]
+  s.how=how;tween(ms||420,function(k){var e=k*(2-k);c.position.set(p0.x+(to[0]-p0.x)*e,p0.y+(to[1]-p0.y)*e+Math.sin(k*Math.PI)*.35,p0.z+(to[2]-p0.z)*e);c.rotation.z=r0+(to[3]-r0)*e})}
+function seatsFor(names){for(var n in seats)root.remove(seats[n].g);seats={}
+  var me=names.indexOf(V.me),n=names.length;names.forEach(function(name,i){var k=(i-(me<0?0:me)+n)%n,a=k*Math.PI*2/n,g=new T.Group();g.position.set(Math.sin(a)*2.75,0,Math.cos(a)*2.75);g.rotation.y=a
+    var cup=new T.Group(),col=M(CUP[i%CUP.length],{roughness:.4,side:T.DoubleSide});var wall=new T.Mesh(G('cup',function(){return new T.CylinderGeometry(.5,.64,.96,32,1,true)}),col);wall.castShadow=true;cup.add(wall)
+    var cap=new T.Mesh(G('cap',function(){return new T.CircleGeometry(.5,32)}),col);cap.rotation.x=-Math.PI/2;cap.position.y=.48;cup.add(cap);cup.position.y=.5;g.add(cup)
+    var s={g:g,cup:cup,col:col,name:words(2.05,.9),life:words(1.62,.8),say:words(2.6,1.15),dice:[],diceKey:'',how:'down',mine:name===V.me};g.add(s.name);g.add(s.life);g.add(s.say);root.add(g);seats[name]=s})}
+function stage3d(){if(!glOn||!V)return;var p=V.pub||{},ps=p.players||[],names=ps.map(function(x){return x.name}),rv=p.reveal,own=(V.mine||{}).dice||[]
+  if(!names.length)names=['', ' ','  ']
+  var sk=names.join('|')+'/'+V.me;if(sk!==seatKey){seatKey=sk;roundKey='';revealKey='';seatsFor(names)}
+  ps.forEach(function(x){var s=seats[x.name];if(!s)return
+    write(s.name,x.name+(x.name===V.me?'（你）':''),'#ffffff')
+    var shown=rv&&!counted&&x.name===rv.loser?x.lives+1:x.lives
+    write(s.life,x.lives==null?'':x.alive||shown>0?hearts(shown,p.lives):'出局','#ff8a7a')
+    write(s.say,p.phase==='bid'&&p.bid&&p.bid.by===x.name?p.bid.count+' 个 '+p.bid.face+' 点':rv&&rv.by===x.name?'开！':'',rv?'#ff8a7a':'#ffe08a')
+    s.col.color.setHex(x.lives!=null&&!x.alive&&!(rv&&rv.dice[x.name])?0x4a5a54:CUP[names.indexOf(x.name)%CUP.length])})
+  var turn=seats[p.turn];ring.visible=!!turn&&p.phase==='bid';if(turn)ring.position.set(turn.g.position.x,.03,turn.g.position.z)
+  if(p.phase==='bid'){var rk=p.n+'/'+p.round
+    if(rk!==roundKey){roundKey=rk;revealKey='';ps.forEach(function(x,i){var s=seats[x.name];if(!s)return;setDice(s,[]);if(!x.alive){return}
+      cupTo(s,'down',200);var c=s.cup;tween(850,function(k){c.position.x=Math.sin(k*40+i)*.12*(1-k);c.position.z=Math.cos(k*33+i)*.12*(1-k);c.rotation.y=k*9},function(){c.position.x=0;c.position.z=0
+        if(s.mine&&roundKey===rk){var d=((V.mine||{}).dice)||[];setDice(s,d);if(d.length)cupTo(s,'aside')}})})}
+    // My dice came after the shake (or I came back to the page): they are set out when they are known.
+    var ms=seats[V.me];if(ms&&own.length&&ms.diceKey!==own.join('')&&ms.how!=='down'){setDice(ms,own)}
+    else if(ms&&own.length&&ms.how==='down'&&!tw.length){setDice(ms,own);cupTo(ms,'aside')}}
+  if(p.phase==='reveal'&&rv&&revealKey!==String(p.seq)){var key=revealKey=String(p.seq),hot=[];countN=0
+    Object.keys(rv.dice).forEach(function(n){var s=seats[n];if(!s)return;setDice(s,rv.dice[n]);if(s.how!=='aside')cupTo(s,'aside',520);s.dice.forEach(function(d){if(d.userData.v===rv.bid.face||d.userData.v===1)hot.push(d)})})
+    hot.forEach(function(d,i){later(750+i*210,key,function(){d.userData.m.material=dieHot;countN=i+1;tween(260,function(k){d.position.y=.14+Math.sin(k*Math.PI)*.45});draw()})})
+    later(900+hot.length*210+350,key,function(){counted=true;var s=seats[rv.loser];if(s){var c=s.cup;tween(600,function(k){c.rotation.x=Math.sin(k*30)*.25*(1-k)},function(){c.rotation.x=0})}draw()})}
+  if(p.phase!=='bid'&&p.phase!=='reveal'){roundKey='';for(var n in seats){var s2=seats[n];if(s2.dice.length)setDice(s2,[]);if(s2.how!=='down')cupTo(s2,'down')}}}
+function size(){var w=$('glw').clientWidth,h=$('glw').clientHeight;if(!w||!h)return;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}
+function loop(){requestAnimationFrame(loop);if($('glw').hidden)return;var now=performance.now()
+  for(var i=tw.length-1;i>=0;i--){var o=tw[i],k=Math.min(1,(now-o.t)/o.d);o.f(k);if(k>=1){tw.splice(i,1);if(o.end)o.end()}}
+  ring.scale.setScalar(1+Math.sin(now/260)*.06)
+  root.rotation.y+=((drag?yaw:yaw+Math.sin(now/4200)*.07)-root.rotation.y)*.12
+  var d=Math.max(9.2,4.9/(.3443*C.aspect));C.position.lerp(new T.Vector3(0,d*.7,.9+d*.71),.08);C.lookAt(look)
+  R.render(S,C)}
+function init3d(t){if(!t)return;T=t;try{var cv=$('gl');R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R.setPixelRatio(Math.min(2,window.devicePixelRatio||1));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap
+  S=new T.Scene();C=new T.PerspectiveCamera(38,1,.1,80);C.position.set(0,8,10);look=new T.Vector3(0,.4,.5)
+  S.add(new T.HemisphereLight(0xfff3d6,0x12241c,1.5));var sun=new T.DirectionalLight(0xffffff,2.1);sun.position.set(3,9,4);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+  var sc=sun.shadow.camera;sc.left=-5;sc.right=5;sc.top=5;sc.bottom=-5;sc.near=1;sc.far=24;S.add(sun)
+  root=new T.Group();S.add(root)
+  var felt=new T.Mesh(new T.CylinderGeometry(4.3,4.3,.3,64),M(0x1f7a52,{roughness:.95}));felt.position.y=-.15;felt.receiveShadow=true;root.add(felt)
+  var wood=new T.Mesh(new T.TorusGeometry(4.35,.22,12,72),M(0x6b4423,{roughness:.6}));wood.rotation.x=Math.PI/2;wood.position.y=-.02;wood.castShadow=true;root.add(wood)
+  var mid=new T.Mesh(new T.RingGeometry(1.05,1.12,48),new T.MeshBasicMaterial({color:0xf0d27a,transparent:true,opacity:.5,side:T.DoubleSide}));mid.rotation.x=-Math.PI/2;mid.position.y=.01;root.add(mid)
+  ring=new T.Mesh(new T.TorusGeometry(.95,.05,8,40),M(0xffd166,{emissive:0xffb300,emissiveIntensity:1.2}));ring.rotation.x=Math.PI/2;ring.visible=false;root.add(ring)
+  dieMat=[3,4,1,6,2,5].map(function(n){return faceMat(n,false)});dieHot=[3,4,1,6,2,5].map(function(n){return faceMat(n,true)})
+  glOn=true;$('glw').hidden=false;size();window.addEventListener('resize',size)
+  cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y0:yaw};try{cv.setPointerCapture(e.pointerId)}catch(_){}})
+  cv.addEventListener('pointermove',function(e){if(drag)yaw=drag.y0+(e.clientX-drag.x)*.008})
+  var up=function(){if(drag){drag=null;yaw=0}};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up)
+  loop();if(V)draw()}catch(e){glOn=false;$('glw').hidden=true;window.__e=(window.__e||'')+'3d:'+e.message+';'}}
+window.glState=function(){var d=0;for(var n in seats)d+=seats[n].dice.length;return {on:glOn,seats:Object.keys(seats).length,dice:d}}
+;(window.threeReady||Promise.resolve(null)).then(init3d)
+</script>

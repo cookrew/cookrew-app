@@ -6616,6 +6616,7 @@ const dispatchService = new DispatchService({
   // The input box belongs to a composing owner: admission refuses and both
   // delivery legs stand down rather than pasting under their typing.
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
+  ownerWordsLeft: (agentId, screen) => turns.ownerWordsLeft(agentId, screen),
   wake: async (agentId) => (await wakeAgent(agentId)) !== undefined,
   // Observer probation: a native-file acceptance must see its watch actually
   // reconcile; a path that never materializes interrupts at 60s, not 10min.

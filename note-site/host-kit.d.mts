@@ -17,3 +17,4 @@ export interface Host {
 }
 export function ticketHtml(url: string, title?: string): string
 export function openHost(options: { origin: string; file: string; title?: string; signal?: AbortSignal }): Promise<Host>
+export function seatAt(options: { origin: string; file: string; name: string }): Promise<{ name: string; key: string; rules: string }>

@@ -1,0 +1,216 @@
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",sans-serif;background:#141a2b;color:#eef1f8;display:flex;flex-direction:column}
+#top{padding:10px 14px 0;display:flex;align-items:baseline;gap:8px}#stage{font-weight:700}#clock{margin-left:auto;font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+#ps{display:flex;gap:6px;padding:8px 14px 0;overflow-x:auto;scrollbar-width:none}#ps::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+.pl{flex:0 0 auto;min-width:92px;background:#1d2540;border:1px solid #2b3550;border-radius:10px;padding:5px 8px;font-size:12px}
+.pl b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}.pl.me{border-color:#f0b84a}.pl.out{opacity:.4}
+.bar{height:4px;border-radius:2px;background:#33405f;margin:3px 0 2px;overflow:hidden}.bar i{display:block;height:100%;background:#5fd38a}
+.pl span{opacity:.75}
+#glw{position:relative;height:min(48vh,430px);margin-top:8px;touch-action:none;background:radial-gradient(ellipse at 50% 60%,#26335c,#141a2b 70%)}#gl{width:100%;height:100%;display:block;cursor:grab}#glcap{position:absolute;top:6px;bottom:6px;left:14px;right:14px;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;font-size:12px;font-weight:700;text-shadow:0 1px 3px #000}
+#main{flex:1;min-height:0;overflow:auto;padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}.fit{width:100%;max-width:560px;margin:0 auto}
+.card{background:#1d2540;border:1px solid #2b3550;border-radius:14px;padding:12px 14px}.lead{font-size:18px;font-weight:700;margin:0 0 2px}.mute{opacity:.65;font-size:13px}
+.warn{color:#ff9d8a;font-weight:600;margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.slot{position:relative;height:58px;border-radius:10px;background:#19203a;border:1px dashed #2f3a5c;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .12s,opacity .3s}
+.slot.u{border-style:solid;border-color:transparent;color:#fff;cursor:pointer}.slot b{font-size:20px;line-height:1}.slot small{font-size:9px;letter-spacing:1px;line-height:1.2;height:11px}
+.slot .hp{position:absolute;left:6px;right:6px;bottom:4px;height:3px;border-radius:2px;background:rgba(0,0,0,.35);overflow:hidden}.slot .hp i{display:block;height:100%;background:#7dffa9}
+.slot.sel{outline:3px solid #f0b84a}.slot.dead{opacity:.12}.slot.act{transform:scale(1.07);box-shadow:0 0 0 2px #fff;z-index:1}.slot.hurt{transform:translateX(3px)}
+.slot em{position:absolute;top:-4px;right:2px;font-style:normal;font-size:12px;font-weight:700;color:#ffd166;text-shadow:0 1px 2px #000}.slot em.heal{color:#7dffa9}
+.t-shield{background:#3d6fd6}.t-sword{background:#cf4b41}.t-bow{background:#2f9a5b}.t-rogue{background:#5a5f73}.t-priest{background:#c9962a}.t-mage{background:#8a55dd}
+.row{font-size:11px;opacity:.55;margin:6px 0 3px}.side{font-size:13px;font-weight:700;display:flex;gap:6px;align-items:center;margin:2px 0 4px}.side span{font-weight:400;opacity:.7}
+.mid{height:1px;background:#2f3a5c;margin:8px 0}
+.shop{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.offer{border-radius:10px;padding:8px 4px;text-align:center;color:#fff;cursor:pointer;border:0;font:inherit;min-height:74px}.offer b{font-size:20px;display:block;line-height:1.1}.offer small{display:block;font-size:11px;opacity:.9}
+.offer.gone{background:#19203a!important;color:transparent;cursor:default}.offer.poor{opacity:.45}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.mini .slot{height:30px;border-radius:6px}.mini .slot b{font-size:13px}.mini .slot small{display:none}.mini .grid{gap:3px}.mini .grid+.grid{margin-top:3px}
+.tabs{display:flex;gap:6px;overflow-x:auto}.tab{flex:0 0 auto;font:inherit;font-size:12px;border:1px solid #2f3a5c;background:none;color:#eef1f8;border-radius:999px;padding:3px 10px;cursor:pointer}.tab.on{background:#eef1f8;color:#141a2b;font-weight:700}
+.rank{display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #2b3550}.rank:first-child{border:0}.rank i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#33405f;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}.rank.first i{background:#f0b84a;color:#141a2b}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;font-size:12px}.legend span{display:inline-flex;width:20px;height:20px;border-radius:5px;align-items:center;justify-content:center;font-weight:700;color:#fff;margin-right:6px}
+#bar{background:#1d2540;border-top:1px solid #2b3550;padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap}
+button.k{flex:1;font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px 12px;cursor:pointer;background:#f0b84a;color:#141a2b;white-space:nowrap}
+button.k2{font:inherit;font-weight:600;border:1px solid #33405f;border-radius:10px;padding:11px 12px;cursor:pointer;background:none;color:#eef1f8;white-space:nowrap}
+button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}#log{white-space:pre-line}
+</style>
+<div id="top"><span id="stage"></span><span id="clock"></span></div>
+<div id="ps"></div>
+<div id="glw" hidden><canvas id="gl"></canvas><div id="glcap"><span id="capU"></span><span id="capL"></span></div></div>
+<div id="main"></div>
+<div id="bar"></div>
+<!--three-->
+<script>
+window.onerror=function(m,f,l){window.__e=(window.__e||'')+m+'@'+l+';'}
+var $=function(i){return document.getElementById(i)}
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var V=null,sel=-1,seq=-1,t0=0,watch=null,play=null,stepper=null
+var STAR=[1,2,4]
+var send=function(a){cookrew.act(a)}
+var key=function(label,js,cls,off){return '<button class="'+(cls||'k')+'" '+(off?'disabled ':'')+'onclick="'+js+'">'+label+'</button>'}
+var stars=function(n){return n>1?new Array(n+1).join('★'):''}
+// One piece: u = [type, star]; life = 0..1 when it is fighting.
+function piece(u,o){o=o||{}
+  if(!u)return '<div class="slot"'+(o.tap!=null?' onclick="tap('+o.tap+')"':'')+'></div>'
+  var d=V.pub.units[u[0]]
+  return '<div class="slot u t-'+u[0]+(o.sel?' sel':'')+(o.dead?' dead':'')+(o.act?' act':'')+(o.hurt?' hurt':'')+'"'+(o.tap!=null?' onclick="tap('+o.tap+')"':'')+' title="'+esc(d.name+' · '+d.does)+'"><b>'+d.n+'</b><small>'+stars(u[1])+'</small>'+(o.life!=null?'<div class="hp"><i style="width:'+Math.round(o.life*100)+'%"></i></div>':'')+(o.pop?'<em class="'+(o.pop>0?'heal':'')+'">'+(o.pop>0?'+':'')+o.pop+'</em>':'')+'</div>'}
+function line(board,from,fn){var out='';for(var i=from;i<from+4;i++)out+=fn(board[i],i);return '<div class="grid">'+out+'</div>'}
+function mini(p){return '<div class="card mini"><div class="side">'+esc(p.name)+(p.ai?' <span>AI</span>':p.auto?' <span>托管</span>':'')+'<span style="margin-left:auto">'+p.hp+' 血 · '+p.gold+' 金</span></div>'+line(p.board,0,function(u){return piece(u)})+line(p.board,4,function(u){return piece(u)})+'</div>'}
+function legend(){var u=V.pub.units;return '<div class="card"><div class="mute" style="margin-bottom:6px">棋子 · 三个一样的自动合成一个更强的</div><div class="legend">'+Object.keys(u).map(function(t){return '<div><span class="t-'+t+'">'+u[t].n+'</span>'+esc(u[t].name)+' '+u[t].cost+' 金 · '+esc(u[t].does)+'</div>'}).join('')+'</div></div>'}
+
+window.tap=function(i){var me=mine();if(!me||V.pub.phase!=='shop'||me.auto)return
+  if(sel<0){if(me.board[i])sel=i}else if(sel===i)sel=-1;else{send({t:'move',from:sel,to:i});sel=-1}
+  draw()}
+window.sell=function(){if(sel>=0){send({t:'sell',slot:sel});sel=-1;draw()}}
+window.pick=function(i){watch=i;startPlay();draw()}
+function mine(){var ps=V.pub.players||[];for(var i=0;i<ps.length;i++)if(ps[i].name===V.me)return ps[i];return null}
+
+// The fight plays here from what the host sent: nothing is asked of anyone while it runs.
+function startPlay(){var bs=V.pub.battles||[];if(stepper){clearInterval(stepper);stepper=null}
+  if(!bs.length){play=null;return}
+  var at=watch;if(at==null||!bs[at]){at=0;for(var i=0;i<bs.length;i++)if(bs[i].a===V.me||(bs[i].b===V.me&&!bs[i].ghost))at=i}
+  var b=bs[at],hp={},max={}
+  ;[['a',b.A],['b',b.B]].forEach(function(s){s[1].forEach(function(u,i){if(u){hp[s[0]+i]=max[s[0]+i]=V.pub.units[u[0]].hp*STAR[u[1]-1]}})})
+  play={id:++pid,at:at,b:b,hp:hp,max:max,k:0,from:null,hits:{},done:!b.ev.length}
+  var every=Math.max(20,Math.min(260,(V.pub.dur-2500)/Math.max(1,b.ev.length)))
+  stepper=setInterval(function(){if(!play||play.k>=play.b.ev.length){clearInterval(stepper);stepper=null;if(play){play.done=true;play.from=null;play.hits={}}draw();return}
+    var e=play.b.ev[play.k],from=e[0];play.from=from;play.hits={}
+    // One blow may land on several: they come as a run of events from the same piece.
+    while(play.k<play.b.ev.length&&play.b.ev[play.k][0]===from){e=play.b.ev[play.k];play.hp[e[1]]=e[3];play.hits[e[1]]=e[2];play.k++;if(e[2]>0)break}
+    fx3d(from,play.hits);draw()},every)}
+function arena(){var p=play,b=p.b,mineB=b.b===V.me&&!b.ghost
+  // The watcher's own side is drawn below; for anyone else, side a is below.
+  var low=mineB?'b':'a',up=mineB?'a':'b',L=low==='a'?b.A:b.B,U=low==='a'?b.B:b.A,ln=low==='a'?b.a:b.b,un=low==='a'?b.b:b.a
+  var cell=function(side){return function(u,i){var id=side+i;return piece(u,u?{life:p.hp[id]/p.max[id],dead:p.hp[id]<=0,act:p.from===id,hurt:p.hits[id]<0,pop:p.hits[id]}:null)}}
+  var name=function(n,side){return esc(n)+(b.ghost&&side==='b'?' <span>的镜像</span>':'')}
+  var res=''
+  if(p.done){var w=b.win==='a'?b.a:b.win==='b'?b.b:null,l=b.win==='a'?b.b:b.a
+    res='<div class="lead">'+(w?esc(w)+' 胜'+(b.ghost&&b.win==='a'?'（对手是镜像，没人掉血）':' · '+esc(l)+' -'+b.dmg+' 血'):b.dmg?'打平 · 双方各 -'+b.dmg+' 血':'两边都没有棋子')+'</div>'}
+  if(glOn)return res?'<div class="card fit">'+res+'</div>':''
+  return '<div class="card fit"><div class="side">'+name(un,up)+'</div>'+line(U,4,cell(up))+'<div style="height:6px"></div>'+line(U,0,cell(up))+'<div class="mid"></div>'+line(L,0,cell(low))+'<div style="height:6px"></div>'+line(L,4,cell(low))+'<div class="side" style="margin-top:6px">'+name(ln,low)+(ln===V.me?' <span>你</span>':'')+'</div>'+res+'</div>'}
+
+function draw(){var v=V,p=v.pub||{},me=v.me,ps=p.players||[],I=mine(),own=v.mine||{},shop=own.shop||[],playing=p.phase==='shop'||p.phase==='battle'
+  $('stage').textContent=v.closed||p.phase==='closed'?'棋子乱斗 · 已结束':!v.hostLive?'主持人暂时离开':p.phase==='lobby'?'棋子乱斗':p.phase==='over'?'第 '+p.n+' 局结束':'第 '+p.round+' 回合 · '+(p.phase==='shop'?'备战':'开打')
+  $('ps').hidden=!playing&&p.phase!=='over'
+  $('ps').innerHTML=ps.filter(function(x){return x.board}).map(function(x){return '<div class="pl'+(x.name===me?' me':'')+(x.alive?'':' out')+'"><b>'+esc(x.name)+'</b><div class="bar"><i style="width:'+Math.max(0,Math.round(x.hp/p.health*100))+'%"></i></div><span>'+(x.alive?x.hp+' 血 · '+x.gold+' 金':'第 '+x.place+' 名')+(x.ai?' · AI':x.auto?' · 托管':'')+'</span></div>'}).join('')
+  var m='',bar=''
+  if(v.closed||p.phase==='closed'){m='<div class="card"><p class="lead">牌桌结束了，谢谢来看</p><div class="mute">名次已经发回房间。可以关掉这张卡片了。</div></div>'}
+  else if(p.phase==='lobby'){var humans=ps.filter(function(x){return !x.ai})
+    m='<div class="card"><p class="lead">'+(I?'你已下场':'AI 自己打，你来看')+'</p><div class="mute">'+(I?'你和 AI 一起打。每回合买棋子、摆阵，然后棋子自己打；不想动手随时可以点「托管」。':'按「开始」，4 个 AI 自己买棋子、摆阵、对打，直到剩一个。想亲自玩就先「下场」。')+'</div>'+(humans.length?'<div class="mute" style="margin-top:6px">已下场：'+humans.map(function(x){return esc(x.name)}).join('、')+'，其余由 AI 补位。</div>':'')+'</div>'+legend()
+    bar=!me?key('用 Cookrew 账号登录','send({t:\'join\'})'):key(humans.length?'开始':'开始 · 看 AI 打','send({t:\'start\'})')+(I?key('离座','send({t:\'leave\'})','k2'):key('我也下场','send({t:\'join\'})','k2'))+key('结束牌桌','send({t:\'end\'})','k2')}
+  else if(p.phase==='shop'){
+    if(I&&I.alive&&!I.auto){
+      m='<div class="card"><p class="lead">'+(I.ready?'你准备好了':'备战：买棋子，摆阵')+'</p><div class="mute">'+I.gold+' 金 · 场上 '+I.board.filter(Boolean).length+' / '+p.cap+' 个。'+(sel>=0?'再点一个格子把它移过去，或卖掉。':'点棋子再点格子可以换位置。')+'</div>'+(own.note?'<div class="warn">'+esc(own.note)+'</div>':'')+'</div>'
+      if(!glOn)m+='<div class="card fit"><div class="row" style="margin-top:0">前排（先挨打）</div>'+line(I.board,0,function(u,i){return piece(u,{tap:i,sel:sel===i})})+'<div class="row">后排</div>'+line(I.board,4,function(u,i){return piece(u,{tap:i,sel:sel===i})})+'</div>'
+      m+='<div class="card fit"><div class="row" style="margin-top:0">商店 · 点一下就买</div><div class="shop">'+shop.map(function(t,i){if(!t)return '<button class="offer gone" disabled>·</button>';var d=p.units[t];return '<button class="offer t-'+t+(d.cost>I.gold?' poor':'')+'" onclick="send({t:\'buy\',i:'+i+'})"><b>'+d.n+'</b><small>'+esc(d.name)+'</small><small>'+d.cost+' 金</small></button>'}).join('')+'</div></div>'
+      bar=key('准备好了','send({t:\'ready\'})','k',I.ready)+key('刷新 1 金','send({t:\'roll\'})','k2',I.gold<1)+(sel>=0?key('卖掉','sell()','k2'):'')+key('托管','send({t:\'auto\'})','k2')
+    }else{
+      m='<div class="card"><p class="lead">AI 在备战</p><div class="mute">'+(I&&I.auto?'你在托管中，AI 替你买和摆。':I&&!I.alive?'你已出局，可以继续看。':'每个 AI 自己买棋子、合成、摆阵，马上开打。')+'</div></div><div class="minis">'+ps.filter(function(x){return x.alive}).map(mini).join('')+'</div>'
+      bar=I&&I.auto&&I.alive?key('我自己来','send({t:\'auto\'})','k2'):''}}
+  else if(p.phase==='battle'){var bs=p.battles||[]
+    if(play){m=(bs.length>1?'<div class="tabs fit">'+bs.map(function(b,i){return '<button class="tab'+(i===play.at?' on':'')+'" onclick="pick('+i+')">'+esc(b.a)+' vs '+esc(b.b)+(b.ghost?'′':'')+'</button>'}).join('')+'</div>':'')+arena()}
+    bar=I&&I.alive?key(I.auto?'我自己来':'托管','send({t:\'auto\'})','k2'):''}
+  else if(p.phase==='over'){var rank=ps.filter(function(x){return x.place}).sort(function(a,b){return a.place-b.place})
+    m='<div class="card"><p class="lead">'+esc(p.winner)+' 赢了'+(p.winner===me?' · 就是你':'')+'</p><div class="mute">用了 '+p.round+' 回合。</div></div><div class="card">'+rank.map(function(x){return '<div class="rank'+(x.place===1?' first':'')+'"><i>'+x.place+'</i><b>'+esc(x.name)+'</b><span class="mute">'+(x.ai?'AI':x.auto?'托管':'')+'</span></div>'}).join('')+'</div>'
+    bar=!me?'':key('再来一局','send({t:\'again\'})')+key('结束牌桌','send({t:\'end\'})','k2')}
+  // Signed out, whatever is going on: one key to come in as the Cookrew account.
+  if(!me&&!bar&&!v.closed&&p.phase!=='closed')bar=key('用 Cookrew 账号登录','send({t:\'join\'})','k2')
+  m+='<div class="mute" id="log">'+esc((p.log||[]).slice(0,2).join('\n'))+'</div>'
+  $('main').innerHTML=m;$('bar').innerHTML=bar;$('bar').hidden=!bar;tick();stage3d()}
+function tick(){if(!V)return;var p=V.pub||{},left=Math.max(0,Math.ceil((p.dur-(Date.now()-t0))/1000))
+  $('clock').textContent=p.phase==='shop'&&p.dur>4000?'还有 '+left+' 秒':p.phase==='shop'?'马上开打':''}
+setInterval(tick,500)
+cookrew.onView(function(v){V=v;var p=v.pub||{}
+  if(p.seq!==seq){seq=p.seq;t0=Date.now();sel=-1;watch=null;startPlay()}
+  draw()})
+
+// THE STAGE IN 3D (three.js, packed into the page by play-kit.mjs). Everything above works without
+// it: where three.js cannot run, the boards are drawn flat as before.
+var T=null,R=null,S=null,C=null,root=null,glOn=false,units={},tiles=[],tw=[],shown='',pid=0,geo={},labels={},cam={tz:1.45,span:2.75,min:6.4,h:.74,b:.67},yaw=0,drag=null
+var COL={shield:0x3d6fd6,sword:0xcf4b41,bow:0x2f9a5b,rogue:0x6a7088,priest:0xd9a531,mage:0x8a55dd}
+function G(name,make){return geo[name]||(geo[name]=make())}
+function M(color,o){o=o||{};o.color=color;if(o.roughness==null)o.roughness=.55;return new T.MeshStandardMaterial(o)}
+function at(side,i){return new T.Vector3((i%4-1.5)*1.22,0,side*(.85+(i<4?0:1)*1.22))}
+function label(text,color){var k=text+color;if(labels[k])return labels[k];var c=document.createElement('canvas');c.width=c.height=128;var x=c.getContext('2d')
+  x.font='bold 76px -apple-system,"PingFang SC","Segoe UI",sans-serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=12;x.strokeStyle='rgba(0,0,0,.8)';x.strokeText(text,64,68);x.fillStyle=color;x.fillText(text,64,68)
+  var t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return labels[k]=t}
+function sprite(text,color){return new T.Sprite(new T.SpriteMaterial({map:label(text,color),transparent:true,depthTest:false}))}
+function part(g,geom,mat,x,y,z){var m=new T.Mesh(geom,mat);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
+function mk(u){var g=new T.Group(),t=u[0],mat=M(COL[t]),steel=M(0xd5dbe6,{metalness:.7,roughness:.3}),skin=M(0xf3d9b8,{roughness:.75})
+  part(g,G('body',function(){return new T.CylinderGeometry(.24,.34,.62,20)}),mat,0,.36,0)
+  part(g,G('head',function(){return new T.SphereGeometry(.2,20,14)}),skin,0,.84,0)
+  if(t==='shield')part(g,G('plate',function(){return new T.BoxGeometry(.56,.6,.09)}),steel,0,.44,.33)
+  if(t==='sword'){var s=part(g,G('blade',function(){return new T.BoxGeometry(.08,.78,.05)}),steel,.36,.66,.12);s.rotation.z=-.35}
+  if(t==='bow'){var b=part(g,G('arc',function(){return new T.TorusGeometry(.27,.03,8,20,Math.PI)}),M(0x8b5a2b),.34,.52,.14);b.rotation.z=-Math.PI/2}
+  if(t==='rogue')part(g,G('hood',function(){return new T.ConeGeometry(.25,.38,16)}),M(0x2b2f3d),0,1.04,0)
+  if(t==='priest'){var h=part(g,G('halo',function(){return new T.TorusGeometry(.2,.028,8,24)}),M(0xffe08a,{emissive:0xffc93a,emissiveIntensity:.8}),0,1.14,0);h.rotation.x=Math.PI/2}
+  if(t==='mage'){part(g,G('hat',function(){return new T.ConeGeometry(.27,.52,16)}),M(0x5b2fb0),0,1.16,0);part(g,G('orb',function(){return new T.SphereGeometry(.09,12,10)}),M(0xc9a6ff,{emissive:0x9b6bff,emissiveIntensity:1.2}),.36,.72,.12)}
+  for(var k=0;k<u[1]&&u[1]>1;k++)part(g,G('star',function(){return new T.SphereGeometry(.06,10,8)}),M(0xffd166,{emissive:0xffb300,emissiveIntensity:.9}),(k-(u[1]-1)/2)*.17,1.5,0)
+  var name=sprite(V.pub.units[t].n,'#ffffff');name.scale.set(.42,.42,1);name.position.y=1.82;g.add(name)
+  var bg=new T.Sprite(new T.SpriteMaterial({color:0x10141f,depthTest:false}));bg.scale.set(.84,.1,1);bg.position.y=2.12;g.add(bg)
+  var bar=new T.Sprite(new T.SpriteMaterial({color:0x6dff9c,depthTest:false}));bar.scale.set(.8,.07,1);bar.position.y=2.12;g.add(bar)
+  g.scale.setScalar([1,1.16,1.34][u[1]-1]);g.userData={type:t,mat:mat,bar:bar,phase:Math.random()*6}
+  return g}
+function tween(ms,f,end){tw.push({t:performance.now(),d:ms,f:f,end:end})}
+function build(list){for(var id in units){root.remove(units[id]);units[id].userData.mat.dispose()}units={}
+  list.forEach(function(o){if(o.life<=0)return;var g=mk(o.u),h=at(o.side,o.i);g.position.copy(h);g.rotation.y=o.side>0&&!o.face?Math.PI:0;g.userData.home=h;g.userData.s=g.scale.x
+    g.userData.bar.scale.x=Math.max(.001,.8*o.life);root.add(g);units[o.id]=g
+    g.scale.setScalar(.01);tween(260,function(k){g.scale.setScalar(Math.max(.01,g.userData.s*(k<1?k*(2-k):1)))})})}
+function pop(where,text,color){var s=sprite(text,color);s.material=s.material.clone();s.scale.set(.6,.6,1);s.position.copy(where);s.position.y=2.3;root.add(s)
+  tween(700,function(k){s.position.y=2.3+k*.9;s.material.opacity=1-k*k},function(){root.remove(s);s.material.dispose()})}
+function burst(where,color){var n=16,p=new Float32Array(n*3),v=[];for(var i=0;i<n;i++){p[i*3]=where.x;p[i*3+1]=.6;p[i*3+2]=where.z;v.push([(Math.random()-.5)*3,1+Math.random()*2.4,(Math.random()-.5)*3])}
+  var g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));var m=new T.PointsMaterial({color:color,size:.14,transparent:true}),pts=new T.Points(g,m);root.add(pts)
+  tween(560,function(k){for(var i=0;i<n;i++){p[i*3]=where.x+v[i][0]*k*.5;p[i*3+1]=.6+v[i][1]*k*.5-k*k*1.2;p[i*3+2]=where.z+v[i][2]*k*.5}g.attributes.position.needsUpdate=true;m.opacity=1-k},function(){root.remove(pts);g.dispose();m.dispose()})}
+function land(B,amount,frac){B.userData.bar.scale.x=Math.max(.001,.8*frac);B.userData.bar.material.color.setHex(frac>.5?0x6dff9c:frac>.25?0xffd166:0xff6b5e)
+  pop(B.userData.home,(amount>0?'+':'')+amount,amount>0?'#7dffa9':'#ffd166')
+  if(amount<0){B.userData.mat.emissive.setHex(0xff3322);tween(170,function(k){B.position.x=B.userData.home.x+Math.sin(k*18)*.07*(1-k)},function(){B.userData.mat.emissive.setHex(0);B.position.x=B.userData.home.x})}
+  if(frac<=0){burst(B.userData.home,COL[B.userData.type]);tween(300,function(k){B.scale.setScalar(Math.max(.01,B.userData.s*(1-k)));B.position.y=-k*.4},function(){B.visible=false})}}
+function hit3d(from,to,amount,frac){var A=units[from],B=units[to];if(!A||!B)return
+  if(amount<0&&/shield|sword|rogue/.test(A.userData.type)){var a=A.userData.home,d=B.userData.home.clone().sub(a).multiplyScalar(.6),done=false
+    tween(230,function(k){var q=k<.5?k*2:2-k*2;A.position.set(a.x+d.x*q,Math.sin(k*Math.PI)*.25,a.z+d.z*q);if(k>=.5&&!done){done=true;land(B,amount,frac)}},function(){A.position.copy(a)})
+  }else{var ball=new T.Mesh(G('ball',function(){return new T.SphereGeometry(.1,10,8)}),new T.MeshBasicMaterial({color:amount>0?0x7dffa9:COL[A.userData.type]})),a2=A.userData.home,b2=B.userData.home;root.add(ball)
+    tween(200,function(k){ball.position.set(a2.x+(b2.x-a2.x)*k,.8+Math.sin(k*Math.PI)*.7,a2.z+(b2.z-a2.z)*k)},function(){root.remove(ball);ball.material.dispose();land(B,amount,frac)})}}
+function fx3d(from,hits){if(!glOn||!play)return;for(var to in hits)hit3d(from,to,hits[to],play.hp[to]/play.max[to])}
+function stage3d(){if(!glOn||!V)return;var p=V.pub||{},ps=p.players||[],I=mine(),list=[],k='show',cu='',cl='',solo=true
+  var add=function(side,board,idp,life){(board||[]).forEach(function(u,i){if(u)list.push({id:idp+i,side:side,i:i,u:u,life:life?life(idp+i):1})})}
+  if(p.phase==='battle'&&play){var b=play.b,mb=b.b===V.me&&!b.ghost,lo=mb?'b':'a',up=mb?'a':'b',lf=function(id){return play.hp[id]/play.max[id]}
+    k='b'+play.id;solo=false;add(1,lo==='a'?b.A:b.B,lo,lf);add(-1,lo==='a'?b.B:b.A,up,lf);cl=lo==='a'?b.a:b.b;cu=lo==='a'?b.b:b.a;if(b.ghost){if(up==='b')cu+=' 的镜像';else cl+=' 的镜像'}}
+  else if(p.phase==='shop'&&I&&I.alive&&!I.auto){k='s'+JSON.stringify(I.board);add(1,I.board,'m');cl='你的阵容'}
+  else if(p.phase==='shop'){var top=ps.filter(function(x){return x.alive}).sort(function(x,y){return y.hp-x.hp});k='w'+p.seq;solo=false
+    if(top[0]){add(1,top[0].board,'a');cl=top[0].name}if(top[1]){add(-1,top[1].board,'b');cu=top[1].name}}
+  else if(p.phase==='over'){var w=ps.filter(function(x){return x.name===p.winner})[0];k='o'+p.seq;if(w){add(1,w.board,'a');cl='冠军 · '+w.name}}
+  else if(p.units)Object.keys(p.units).forEach(function(t,i){list.push({id:'x'+i,side:1,i:[0,1,2,3,5,6][i],u:[t,i%3+1],life:1})})
+  if(solo)list.forEach(function(o){o.face=true})
+  if(k!==shown){shown=k;build(list)}
+  cam=solo?{tz:1.45,span:2.75,min:6.4,h:.74,b:.67}:{tz:0,span:3.3,min:10.6,h:.85,b:.53}
+  $('capU').textContent=cu;$('capL').textContent=cl
+  tiles.forEach(function(t){t.material.emissive.setHex(t.userData.slot===sel&&p.phase==='shop'?0x8a6a10:0)})}
+function size(){var w=$('glw').clientWidth,h=$('glw').clientHeight;if(!w||!h)return;R.setSize(w,h,false);C.aspect=w/h;C.updateProjectionMatrix()}
+function loop(){requestAnimationFrame(loop);if($('glw').hidden)return;var now=performance.now()
+  for(var i=tw.length-1;i>=0;i--){var o=tw[i],k=Math.min(1,(now-o.t)/o.d);o.f(k);if(k>=1){tw.splice(i,1);if(o.end)o.end()}}
+  for(var id in units){var g=units[id];g.rotation.z=Math.sin(now/600+g.userData.phase)*.05}
+  root.rotation.y+=((drag?yaw:yaw+Math.sin(now/3800)*.1)-root.rotation.y)*.12
+  var d=Math.max(cam.min,cam.span/(.3443*C.aspect)),goal=new T.Vector3(0,d*cam.h,cam.tz+d*cam.b);C.position.lerp(goal,.08);look.lerp(new T.Vector3(0,.3,cam.tz),.08);C.lookAt(look)
+  R.render(S,C)}
+var look=null
+function init3d(t){if(!t)return;T=t;try{var cv=$('gl');R=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R.setPixelRatio(Math.min(2,window.devicePixelRatio||1));R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap
+  S=new T.Scene();C=new T.PerspectiveCamera(38,1,.1,80);C.position.set(0,7,9);look=new T.Vector3(0,.3,1.4)
+  S.add(new T.HemisphereLight(0xcfe0ff,0x1a2033,1.5));var sun=new T.DirectionalLight(0xffffff,2);sun.position.set(3.5,9,4.5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+  var sc=sun.shadow.camera;sc.left=-5;sc.right=5;sc.top=5;sc.bottom=-5;sc.near=1;sc.far=24;S.add(sun)
+  root=new T.Group();S.add(root)
+  var ground=new T.Mesh(new T.CylinderGeometry(4.6,5,.5,56),M(0x1c2542,{roughness:.9}));ground.position.y=-.31;ground.receiveShadow=true;root.add(ground)
+  var rim=new T.Mesh(new T.TorusGeometry(4.6,.07,8,64),M(0xf0b84a,{emissive:0x7a5a10,emissiveIntensity:.6}));rim.rotation.x=Math.PI/2;rim.position.y=-.05;root.add(rim)
+  ;[1,-1].forEach(function(side){for(var i=0;i<8;i++){var tile=new T.Mesh(new T.BoxGeometry(1.1,.08,1.1),M(side>0?(i<4?0x35508f:0x2a3f73):(i<4?0x7a3f58:0x5f3046),{roughness:.8}));tile.position.copy(at(side,i));tile.position.y=-.04;tile.receiveShadow=true;tile.userData={slot:side>0?i:-1};root.add(tile);tiles.push(tile)}})
+  glOn=true;$('glw').hidden=false;size();window.addEventListener('resize',size)
+  var ray=new T.Raycaster()
+  cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y0:yaw,moved:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}})
+  cv.addEventListener('pointermove',function(e){if(!drag)return;var dx=e.clientX-drag.x;drag.moved=Math.max(drag.moved,Math.abs(dx));yaw=Math.max(-1.1,Math.min(1.1,drag.y0+dx*.008))})
+  var up=function(e){if(!drag)return;var tap=drag.moved<6;drag=null;if(!tap)return;yaw=0
+    var r=cv.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),C)
+    var hit=ray.intersectObjects(tiles.filter(function(t){return t.userData.slot>=0}).concat(Object.keys(units).filter(function(id){return id.charAt(0)==='m'}).map(function(id){return units[id]})),true)[0];if(!hit)return
+    var o=hit.object,slot=-1;while(o&&slot<0){if(o.userData&&o.userData.slot>=0)slot=o.userData.slot;else{for(var id in units)if(units[id]===o)slot=Number(id.slice(1));o=o.parent}}
+    if(slot>=0)window.tap(slot)}
+  cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',function(){drag=null})
+  loop();if(V)draw()}catch(e){glOn=false;$('glw').hidden=true}}
+window.slotAt=function(i){var v=at(1,i).applyMatrix4(root.matrixWorld).project(C),r=$('gl').getBoundingClientRect();return [r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]}
+window.glState=function(){return {on:glOn,units:Object.keys(units).length,shown:shown}}
+;(window.threeReady||Promise.resolve(null)).then(init3d)
+</script>

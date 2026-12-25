@@ -30,12 +30,24 @@ export function claudeComposerDrawn(screen: string): boolean {
  * and any screen it cannot find the box on is not empty: this answer ends a process.
  */
 export function claudeBoxEmpty(screen: string): boolean {
-  if (!claudeComposerDrawn(screen)) return false
+  const inside = claudeBoxRows(screen)
+  return inside !== null && inside.length === 1 && /^\s*[❯>]\s*$/.test(inside[0])
+}
+
+/** The rows between the last two rules on Claude's screen; null when its box is not drawn there. */
+function claudeBoxRows(screen: string): string[] | null {
+  if (!claudeComposerDrawn(screen)) return null
   const lines = screen.split('\n')
   const rules = lines.flatMap((line, at) => (/^\s*[─━]{10,}/.test(line) ? [at] : []))
-  if (rules.length < 2) return false
-  const inside = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1])
-  return inside.length === 1 && /^\s*[❯>]\s*$/.test(inside[0])
+  if (rules.length < 2) return null
+  return lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1])
+}
+
+/** What stands in Claude's box, its prompt mark left out; null when there is no box to read. */
+export function claudeBoxText(screen: string): string | null {
+  const inside = claudeBoxRows(screen)
+  if (inside === null || !/^\s*[❯>]/.test(inside[0] ?? '')) return null
+  return inside.join('\n').replace(/^\s*[❯>]/, '').trim()
 }
 
 /** How far up from the foot of the screen a page's "Press Enter" line is looked for. */
