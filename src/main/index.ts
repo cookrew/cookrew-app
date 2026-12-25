@@ -10204,23 +10204,21 @@ app.whenReady().then(async () => {
   // was cut at, so backfill it once per boot. Deferred like the storage sweep
   // above — a maintenance walk over ~/.cookrew must never sit between the
   // user and a window — and quiet unless a file actually changed.
+  // One card after another, the thread let go on the way (paced.ts): each
+  // card's history is read for the first time here, a whole ledger.
   setTimeout(() => {
-    try {
-      for (const terminalId of pinStore.listIds()) {
-        const { pins: rekeyed, changed } = rekeyPinsByUuid(
-          pinStore.list(terminalId),
-          turns.history(terminalId)
-        )
+    const rekeyAll = async (): Promise<void> => {
+      await pacedMap(pinStore.listIds(), (terminalId) => {
+        const { pins: rekeyed, changed } = rekeyPinsByUuid(pinStore.list(terminalId), turns.history(terminalId))
         if (changed > 0) {
           pinStore.replace(terminalId, rekeyed)
           console.error(`pin re-key: ${changed} pin(s) on ${terminalId} gained checkpoint uuids`)
         }
-      }
-    } catch (error) {
-      // A failed re-key leaves legacy pins on their index anchoring — worse
-      // than keyed, never worse than yesterday.
-      console.error('pin re-key failed:', error)
+      })
     }
+    // A failed re-key leaves legacy pins on their index anchoring — worse
+    // than keyed, never worse than yesterday.
+    void rekeyAll().catch((error) => console.error('pin re-key failed:', error))
   }, 30_000)
 
   // Endpoint restore handlers: rewind a live agent to a checkpoint + undo.
