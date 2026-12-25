@@ -100,6 +100,8 @@ type Owner struct {
 	// machine through its own door (own.go, shared.go).
 	Shared
 	own *Remote
+	// ownUp: main said its own door stands (ownReady).
+	ownUp atomic.Bool
 
 	mu        sync.Mutex
 	listeners []func(Change)

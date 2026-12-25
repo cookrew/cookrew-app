@@ -1,9 +1,14 @@
 package source
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/ownerlink"
 )
 
 // THIS MACHINE, THROUGH THE DOOR EVERY OTHER DEVICE USES (main/owner-door.ts; owner
@@ -18,7 +23,8 @@ import (
 // handed over the owner link with the very handler its listeners run, in process: no port and
 // no token, since the owner link is a pipe nothing else reaches.
 //
-//	owner -> daemon   send   machine-own:fetch [ask, nonce]   ask: {url, method, headers, body}
+//	owner -> daemon   invoke machine-own:ready []              -> true, once its handlers stand
+//	                  send   machine-own:fetch [ask, nonce]   ask: {url, method, headers, body}
 //	daemon -> owner   $port:open [id, "machine-own:port", {nonce}], then as the guest's door
 //
 // An operation is served through it by naming its interface in Shared (shared.go) and taking
@@ -35,7 +41,42 @@ const (
 type OwnTransport struct{ Owner *Owner }
 
 func (t OwnTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := t.Owner.ownReady(req.Context()); err != nil {
+		return nil, err
+	}
 	return t.Owner.doorTrip(req, OwnScheme, "machine-own:fetch")
+}
+
+// ErrNoLink is a call through the own door on an Owner with no link to a daemon.
+var ErrNoLink = errors.New("source: no owner link")
+
+// ownReady waits until main has the door. The window can open before cookrewd has registered
+// its handlers (Owner.Workspace waits the same way): a request sent before then would be
+// dropped without a word, where a channel says "no handler". So the door is asked first,
+// once, and what was asked early is answered as soon as the daemon is up.
+func (o *Owner) ownReady(ctx context.Context) error {
+	if o.Link == nil {
+		return ErrNoLink
+	}
+	if o.ownUp.Load() {
+		return nil
+	}
+	for {
+		_, err := o.Link.Invoke(ctx, "machine-own:ready")
+		if err == nil {
+			o.ownUp.Store(true)
+			return nil
+		}
+		var refused *ownerlink.RemoteError
+		if !errors.As(err, &refused) || !strings.HasPrefix(refused.Message, "no handler for ") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 // OwnDoor is the own door as a transport (the desktop's: main over the owner link).

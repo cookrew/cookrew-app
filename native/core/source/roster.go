@@ -33,18 +33,10 @@ type AgentRecovery struct {
 	Name, WorkspaceName, Blocked string
 }
 
-func (o *Owner) Roster(ctx context.Context) ([]RosterAgent, error) {
-	return ownerResult[[]RosterAgent](ctx, o, "agents:list")
-}
-
 func (r *Remote) Roster(ctx context.Context) ([]RosterAgent, error) {
 	var result struct{ Agents []RosterAgent }
 	err := r.API.Get(ctx, "/api/agents", &result)
 	return result.Agents, err
-}
-
-func (o *Owner) RecoverAgent(ctx context.Context, id string) (AgentRecovery, error) {
-	return ownerResult[AgentRecovery](ctx, o, "agent:recover", id)
 }
 
 func (r *Remote) RecoverAgent(ctx context.Context, id string) (AgentRecovery, error) {

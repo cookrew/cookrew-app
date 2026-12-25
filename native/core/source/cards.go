@@ -112,17 +112,8 @@ type Secrets interface {
 	SecretPut(ctx context.Context, name, value string, served bool) (SecretListing, error)
 }
 
-func (o *Owner) ListTuning(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "tuning:list")
-}
 func (r *Remote) ListTuning(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/tuning")
-}
-func (o *Owner) TerminalTuning(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "terminal:tuning", id)
-}
-func (o *Owner) TuneTerminal(ctx context.Context, id, knob, value string) (TuneAnswer, error) {
-	return ownerResult[TuneAnswer](ctx, o, "terminal:tune", id, knob, value)
 }
 func (o *Owner) TerminalRoute(ctx context.Context, id string) (json.RawMessage, error) {
 	return o.invoke(ctx, "terminal:route", id)

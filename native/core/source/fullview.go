@@ -74,14 +74,6 @@ func (o *Owner) StreamIndex(ctx context.Context, id string, c Cursor) (json.RawM
 	return o.invoke(ctx, "stream:index", id, c)
 }
 
-func (o *Owner) TranslateHost(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "sous:host")
-}
-
-func (o *Owner) Translate(ctx context.Context, text, language string) (json.RawMessage, error) {
-	return o.invoke(ctx, "sous:translate", text, language)
-}
-
 func (o *Owner) ReadImage(ctx context.Context, ref ImageRef) (string, []byte, error) {
 	var arg map[string]any
 	if ref.Path != "" {
@@ -100,11 +92,6 @@ func (o *Owner) ReadImage(ctx context.Context, ref ImageRef) (string, []byte, er
 	mime, _ := m["mime"].(string)
 	data, _ := m["bytes"].([]byte)
 	return mime, data, nil
-}
-
-func (o *Owner) ConnectNodes(ctx context.Context, a, b string) error {
-	_, err := o.Link.Invoke(ctx, "node:connect", a, b)
-	return err
 }
 
 func (o *Owner) Subagents(ctx context.Context) (json.RawMessage, error) {

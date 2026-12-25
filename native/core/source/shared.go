@@ -18,7 +18,15 @@ package source
 // ledger_test.go holds every operation of Owner and Remote against this list: one that
 // exists on both and is not here, or on one side only, is there with its reason, or the
 // test fails.
-type Shared interface{}
+type Shared interface {
+	GitReader
+	Lanes
+	Roster
+	Strays
+	Translator
+	Tuning
+	Wiring
+}
 
 // Own is this machine as every other device reads it (a Remote on the own door): what
 // Shared's operations run on, and where a caller asks a route Owner has no method for.

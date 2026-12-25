@@ -35,6 +35,8 @@ import type net from 'node:net'
 /** The owner link's channel for a request, and the port its answer comes back on (as the guest's door). */
 export const OWNER_DOOR_CHANNEL = 'machine-own:fetch'
 export const OWNER_DOOR_PORT = 'machine-own:port'
+/** Asked by the window before its first request: answered once the door's channel is heard. */
+export const OWNER_DOOR_READY = 'machine-own:ready'
 
 /** The door's scheme: `cookrew-own://this/api/…` is this machine's `/api/…`. */
 export const OWNER_DOOR_SCHEME = 'cookrew-own'

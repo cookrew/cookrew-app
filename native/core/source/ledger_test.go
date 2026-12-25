@@ -55,18 +55,18 @@ const (
 
 var ledgerBoth = map[string][]string{
 	bothSame: {
-		"Activities", "AddNode", "AddWorkspaceDir", "AnswerMenu", "AutoLand", "CheckWorkspace", "CloseLane",
-		"ConnectNodes", "CreateTerminal", "DeskAccess", "DeskAskRead", "DeskComment", "DeskDetail", "DeskReply",
-		"DeskResolve", "DeskRestart", "DeskSettings", "DeskView", "EndStrayPane", "FileMachines", "ForkTerminal", "Gauges",
-		"GitInfo", "HandBack", "Handoffs", "HitlCutoff", "HitlMarks", "LandLane", "LaunchCheck", "ListLanes", "ListTuning",
-		"LooseAdd", "LooseDrop", "LooseList", "LooseTake", "MetricEvents", "OpenLane", "OpenUseSource", "PickSkin",
-		"ReadHitlBook", "RecoverAgent", "RemoteCardControl", "RemoveNode", "RemoveWorkspace", "RemoveWorkspaceDir",
+		"Activities", "AddNode", "AddWorkspaceDir", "AnswerMenu", "CheckWorkspace",
+		"CreateTerminal", "DeskAccess", "DeskAskRead", "DeskComment", "DeskDetail", "DeskReply",
+		"DeskResolve", "DeskRestart", "DeskSettings", "DeskView", "FileMachines", "ForkTerminal", "Gauges",
+		"HandBack", "Handoffs", "HitlCutoff", "HitlMarks", "LaunchCheck",
+		"LooseAdd", "LooseDrop", "LooseList", "LooseTake", "MetricEvents", "OpenUseSource", "PickSkin",
+		"ReadHitlBook", "RemoteCardControl", "RemoveNode", "RemoveWorkspace", "RemoveWorkspaceDir",
 		"RenameNode", "RoleDelete", "RoleDistill", "RoleGive", "RoleList", "RoleSaveDraft", "RoleShow", "RoleTakeBack",
-		"Roles", "Roster", "RouteSetDefault", "RouteSetSharedMcp", "SaveAttachment", "SaveRole", "SendFile", "ServeBrowse",
+		"Roles", "RouteSetDefault", "RouteSetSharedMcp", "SaveAttachment", "SaveRole", "SendFile", "ServeBrowse",
 		"ServeCheckout", "ServeGate", "ServeImport", "ServeInspect", "ServeSettle", "SetPrimaryDir", "SetTerminalCwd",
-		"SetTerminalDir", "SetWorkspaceBrief", "SetWorkspaceIcon", "SetupLineNow", "SetupLineStart", "Skin", "StrayPanes",
-		"TeamList", "TeamSave", "TemplateImport", "TerminalRoute", "TerminalRouteSet", "TerminalTuning", "Translate",
-		"TranslateHost", "TrustFolder", "TuneTerminal", "TurnSeen", "UpdateNode", "UseSources", "WatchCode", "WatchInvite",
+		"SetTerminalDir", "SetWorkspaceBrief", "SetWorkspaceIcon", "SetupLineNow", "SetupLineStart", "Skin",
+		"TeamList", "TeamSave", "TemplateImport", "TerminalRoute", "TerminalRouteSet",
+		"TrustFolder", "TurnSeen", "UpdateNode", "UseSources", "WatchCode", "WatchInvite",
 		"WorkspaceRemovePlan", "WorkspaceShots", "WorkspaceTemplates", "Workspaces",
 	},
 	bothDrift: {

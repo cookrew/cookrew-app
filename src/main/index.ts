@@ -445,7 +445,7 @@ import { ROOM_DIR_NAME } from './room/room-log'
 import { roomAsk } from './room/room-ask'
 import { createGuestClient } from './room/guest-client'
 import { createRoomGuestDoor, roomGuestAddressOf } from './room/room-guest-door'
-import { OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, ownerDoorPathOf } from './owner-door'
+import { OWNER_DOOR_CHANNEL, OWNER_DOOR_PORT, OWNER_DOOR_READY, ownerDoorPathOf } from './owner-door'
 import { createRoomChat, registerRoomChatIpc } from './room/room-chat'
 import { createRoomCardsClient, registerRoomCardsIpc } from './room/room-cards-client'
 import { roomHostedVerdict } from './room/room-collab'
@@ -12414,6 +12414,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   // window's calls of this machine's own HTTP API, answered in process by the handler the listeners run,
   // each on a fresh port as the guest's are. The owner window's top frame only; it needs no token, and no
   // lock stands in its way (the window's own lock screen covers what the answers draw, as for the channels).
+  // The door stands once this is registered: the window asks before its first request, since a
+  // request sent to a channel nobody hears yet is dropped without a word (native/core/source/own.go).
+  ipcMain.handle(OWNER_DOOR_READY, ownerOnly(() => true))
   ipcMain.on(OWNER_DOOR_CHANNEL, (event, ask: unknown, nonce: unknown) => {
     if (!ownerFrame(event)) return
     if (typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
