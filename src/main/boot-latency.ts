@@ -14,14 +14,15 @@
 //
 // THE SIGNAL USED INSTEAD
 // -----------------------
-// herdr tracks agent lifecycle for the panes it hosts and PUSHES every
-// transition (see herdr-agent-status.ts). A freshly created pane has no agent
-// state at all — Cookrew's own report-agent writes `unknown`, then releases
-// authority so herdr's detector takes over. The detector cannot see an agent
-// until one is running and painting, so the FIRST known state herdr reports for
-// a new pane — idle, working, blocked or done, any of them — is the moment the
-// agent exists. That is the ready signal: pushed, not polled, and produced by
-// the thing being measured rather than inferred from silence.
+// herdr tracks agent lifecycle for the panes it hosts, and the status feed
+// says every state of it within a beat (see herdr-agent-status.ts). A freshly
+// created pane has no agent state at all — Cookrew's own report-agent writes
+// `unknown`, then releases authority so herdr's detector takes over. The
+// detector cannot see an agent until one is running and painting, so the FIRST
+// known state herdr reports for a new pane — idle, working, blocked or done,
+// any of them — is the moment the agent exists. That is the ready signal:
+// herdr's own word, a quarter of a second late at most, and produced by the
+// thing being measured rather than inferred from silence.
 //
 // WHAT IS DELIBERATELY NOT RECORDED
 // ---------------------------------

@@ -11,8 +11,8 @@
  * So a positive phase is applied only once the pane has been read and does not
  * show the agent's own UI for a slash command (uiCommandOpen). While that
  * refusal holds and herdr keeps saying the same thing, the pane is read again
- * every RECHECK_MS: herdr pushes only on a change, so a refusal taken in the
- * instant before a real prompt's echo landed would otherwise stick.
+ * every RECHECK_MS: herdr's word arrives only when it changes, so a refusal
+ * taken in the instant before a real prompt's echo landed would otherwise stick.
  *
  * A pane that cannot be read leaves herdr's word standing, and a null (idle,
  * done, gone) passes at once, unless the agent's own file has not closed the

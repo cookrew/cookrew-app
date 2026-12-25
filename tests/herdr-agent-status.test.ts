@@ -1,858 +1,671 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
-import { Worker } from 'node:worker_threads'
-import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  type FeedPane,
+  agentStatus,
+  agentsFrom,
+  BEAT_MS,
+  CHILD_BEAT_MS,
   HerdrStatusFeed,
-  isSubscriptionStarted,
-  panesFrom,
-  parseStatusEvent,
-  socketPathFor,
-  type StatusSocket
+  labelsFrom,
+  REST_MS,
+  RETRY_MS,
+  setStatusFeed,
+  statusFeed
 } from '../src/main/herdr-agent-status'
+import { FakeHerdr, feedOn } from './support/fake-herdr'
 
 /**
- * This feed replaces a scraped signal with a pushed one, so the tests that
+ * This feed replaces a scraped signal with herdr's own word, so the tests that
  * matter most are about what it says when it does NOT know. A wrong "idle"
  * ends a turn early and mints a checkpoint from a half-finished reply.
+ *
+ * It asks herdr on a beat and no longer subscribes (see the file's header for
+ * what the subscription cost herdr). The looks are run by hand here.
  */
 
-const EVENT = (paneId: string, status: string): string =>
-  JSON.stringify({ event: 'pane.agent_status_changed', data: { pane_id: paneId, agent_status: status } })
+const AGENTS = (agents: unknown): string => JSON.stringify({ id: 'x', result: { type: 'agent_list', agents } })
+const PANES = (panes: unknown): string => JSON.stringify({ id: 'x', result: { type: 'pane_list', panes } })
+const REFUSAL = '{"id":"x","error":{"code":"server_not_running","message":"no server"}}'
 
-/** A socket whose incoming data the test drives by hand. */
-function fakeSocket(): StatusSocket & {
-  emit: (s: string) => void
-  written: string[]
-  close: () => void
-  fail: () => void
-  ended: () => boolean
-} {
-  const handlers: Record<string, ((chunk: string) => void)[]> = {}
-  const written: string[] = []
-  let didEnd = false
-  return {
-    written,
-    on(event: string, cb: (chunk: string) => void) {
-      ;(handlers[event] ??= []).push(cb)
-    },
-    write(line: string) {
-      written.push(line)
-    },
-    end() { didEnd = true },
-    destroy() { didEnd = true },
-    emit(chunk: string) {
-      for (const cb of handlers.data ?? []) cb(chunk)
-    },
-    close() {
-      for (const cb of handlers.close ?? []) cb('')
-    },
-    fail() {
-      for (const cb of handlers.error ?? []) cb('')
-    },
-    ended() {
-      return didEnd
-    }
-  } as never
-}
-
-function feedWith(
-  panes: FeedPane[]
-): { feed: HerdrStatusFeed; socket: ReturnType<typeof fakeSocket> } {
-  const socket = fakeSocket()
-  const feed = new HerdrStatusFeed({
-    session: 'cookrew',
-    configPath: '/c',
-    listPanes: () => panes,
-    resolveSocketPath: () => '/tmp/h.sock',
-    connect: () => socket
-  })
-  feed.start()
-  return { feed, socket }
-}
-
-/**
- * A herdr on a thread of its own, listening on a unix socket: it can read
- * while the test's thread is held. It keeps every byte it was sent, and sets
- * `reached` when a whole subscription line has come.
- */
-async function herdrOnItsOwnThread(): Promise<{ file: string; reached: Int32Array; received: () => Promise<string>; stop: () => Promise<void> }> {
-  const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-feed-'))
-  const file = path.join(dir, 'herdr.sock')
-  const reached = new Int32Array(new SharedArrayBuffer(4))
-  const worker = new Worker(
-    `
-    const { workerData, parentPort } = require('node:worker_threads')
-    const reached = new Int32Array(workerData.reached)
-    let text = ''
-    parentPort.on('message', () => parentPort.postMessage({ text }))
-    require('node:net')
-      .createServer((socket) => {
-        socket.setEncoding('utf8')
-        socket.on('error', () => undefined)
-        socket.on('data', (chunk) => {
-          text += chunk
-          if (Atomics.load(reached, 0) === 1 || !text.includes('\\n')) return
-          if (JSON.parse(text.slice(0, text.indexOf('\\n'))).method !== 'events.subscribe') return
-          Atomics.store(reached, 0, 1)
-          Atomics.notify(reached, 0)
-        })
-      })
-      .listen(workerData.path, () => parentPort.postMessage({ listening: true }))
-    `,
-    { eval: true, workerData: { path: file, reached: reached.buffer } }
-  )
-  const said = (): Promise<{ text?: string }> =>
-    new Promise((heard, failed) => {
-      worker.once('message', heard)
-      worker.once('error', failed)
-    })
-  await said()
-  return {
-    file,
-    reached,
-    received: async () => {
-      const answer = said()
-      worker.postMessage('what came')
-      return (await answer).text ?? ''
-    },
-    stop: async () => {
-      await worker.terminate()
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-}
-
-describe('parseStatusEvent — and what counts as no answer', () => {
-  it('reads a real transition', () => {
-    expect(parseStatusEvent(EVENT('w1:p1', 'working'))).toEqual({
-      paneId: 'w1:p1',
-      status: 'working'
-    })
+describe('agentsFrom — and what counts as no answer', () => {
+  it('reads each agent: its pane, its state, herdr\'s count of the changes', () => {
+    expect(
+      agentsFrom(
+        AGENTS([
+          { pane_id: 'w1:p1', agent: 'claude', agent_status: 'working', state_change_seq: 41 },
+          { pane_id: 'w2:p3', agent: 'codex', agent_status: 'done', state_change_seq: 7 }
+        ])
+      )
+    ).toEqual([
+      { paneId: 'w1:p1', status: 'working', seq: 41 },
+      { paneId: 'w2:p3', status: 'done', seq: 7 }
+    ])
   })
 
-  it('treats `unknown` as a RETRACTION — parsed, never mapped to a state', () => {
+  it('reads `unknown` as itself — a RETRACTION, never mapped to a state', () => {
     // Two wrong readings of `unknown`, each caught live. Mapping it to idle
     // would end turns on herdr's uncertainty. But DISCARDING it (the first
     // design) left the previous status in the cache — a stale `working` that
-    // held every turn open for five hours (the frozen checkpoint rail). The
-    // event parses as itself; the feed ERASES the cached entry on it.
-    expect(parseStatusEvent(EVENT('w1:p1', 'unknown'))).toEqual({
-      paneId: 'w1:p1',
-      status: 'unknown'
-    })
+    // held every turn open for five hours (the frozen checkpoint rail).
+    expect(agentsFrom(AGENTS([{ pane_id: 'w1:p1', agent_status: 'unknown', state_change_seq: 2 }]))).toEqual([
+      { paneId: 'w1:p1', status: 'unknown', seq: 2 }
+    ])
   })
 
-  it('ignores other event types and malformed lines', () => {
-    expect(parseStatusEvent(JSON.stringify({ event: 'pane.scroll_changed', data: {} }))).toBeNull()
-    expect(parseStatusEvent('{"id":"sub","result":{"type":"subscription_started"}}')).toBeNull()
-    expect(parseStatusEvent('not json')).toBeNull()
-    expect(parseStatusEvent('')).toBeNull()
+  it('reads a state word it does not know as unknown, and a herdr that does not count as no count', () => {
+    expect(agentsFrom(AGENTS([{ pane_id: 'w1:p1', agent_status: 'compacting' }, { pane_id: 'w1:p2' }]))).toEqual([
+      { paneId: 'w1:p1', status: 'unknown', seq: null },
+      { paneId: 'w1:p2', status: 'unknown', seq: null }
+    ])
+  })
+
+  it('drops an entry with no pane, and keeps the rest', () => {
+    expect(agentsFrom(AGENTS([null, 'words', { agent_status: 'idle' }, { pane_id: 'w1:p1', agent_status: 'idle' }]))).toEqual([
+      { paneId: 'w1:p1', status: 'idle', seq: null }
+    ])
+  })
+
+  it('is null for what is not a listing, and [] for a listing of nobody', () => {
+    expect(agentsFrom(REFUSAL)).toBeNull()
+    expect(agentsFrom('not json')).toBeNull()
+    expect(agentsFrom('')).toBeNull()
+    expect(agentsFrom('null')).toBeNull()
+    expect(agentsFrom(JSON.stringify({ result: { type: 'pane_list', panes: [] } }))).toBeNull()
+    expect(agentsFrom(AGENTS([]))).toEqual([])
+  })
+})
+
+describe('labelsFrom', () => {
+  it('keeps only LABELLED panes — unlabelled ones are not Cookrew terminals', () => {
+    const labels = labelsFrom(
+      PANES([{ pane_id: 'w1:p1', label: 'cookrew_abc' }, { pane_id: 'w1:p2', label: null }, { pane_id: 'w1:p3' }, { pane_id: 'w1:p4', label: '' }, null])
+    )
+    expect(labels && [...labels]).toEqual([['w1:p1', 'cookrew_abc']])
+  })
+
+  it('is null when herdr is not running, and empty for a server with no panes', () => {
+    expect(labelsFrom(REFUSAL)).toBeNull()
+    expect(labelsFrom('garbage')).toBeNull()
+    expect(labelsFrom(PANES([]))?.size).toBe(0)
   })
 })
 
 describe('the feed reports by COOKREW session name, not pane id', () => {
-  it('translates pane id through the label', () => {
-    // Callers hold session names; pane ids are herdr's private addressing and
-    // must not leak into turn-tracker.
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    socket.emit(EVENT('w1:p1', 'working') + '\n')
-    expect(feed.statusFor('cookrew_abc')).toBe('working')
-  })
-
-  it('is null for a session herdr has never reported on', () => {
-    const { feed } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    expect(feed.statusFor('cookrew_other')).toBeNull()
-  })
-
-  it('ignores events for panes Cookrew does not own', () => {
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    socket.emit(EVENT('w1:p99', 'working') + '\n')
-    expect(feed.statusFor('cookrew_abc')).toBeNull()
-  })
-
-  it('keeps the LATEST status across transitions', () => {
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    for (const s of ['working', 'blocked', 'idle']) socket.emit(EVENT('w1:p1', s) + '\n')
+  it('knows every state at its first look, before anything changes', async () => {
+    // Found live: a freshly started Cookrew held no status for any of 17 panes
+    // that were all sitting at idle, since nothing had changed yet. Every one
+    // of them would have fallen back to scraping for the whole run.
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'idle').pane('w1:p2', 'cookrew_def').say('w1:p2', 'working')
+    const { feed } = await feedOn(herdr)
     expect(feed.statusFor('cookrew_abc')).toBe('idle')
+    expect(feed.statusFor('cookrew_def')).toBe('working')
+    expect(feed.connected).toBe(true)
+    feed.stop()
   })
-})
 
-describe('line framing', () => {
-  it('handles an event SPLIT across chunks', () => {
-    // A real socket splits wherever it likes; a half-parsed line must not be
-    // dropped or throw.
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-    const line = EVENT('w1:p1', 'blocked') + '\n'
-    socket.emit(line.slice(0, 20))
+  it('is null for a session herdr has never reported on', async () => {
+    const { feed } = await feedOn(new FakeHerdr().pane('w1:p1', 'cookrew_abc'))
     expect(feed.statusFor('cookrew_abc')).toBeNull()
-    socket.emit(line.slice(20))
-    expect(feed.statusFor('cookrew_abc')).toBe('blocked')
+    expect(feed.statusFor('cookrew_never')).toBeNull()
+    feed.stop()
   })
 
-  it('handles several events JOINED in one chunk', () => {
-    const { feed, socket } = feedWith([
-      { paneId: 'w1:p1', label: 'a' },
-      { paneId: 'w1:p2', label: 'b' }
-    ])
-    socket.emit(EVENT('w1:p1', 'working') + '\n' + EVENT('w1:p2', 'idle') + '\n')
-    expect(feed.statusFor('a')).toBe('working')
-    expect(feed.statusFor('b')).toBe('idle')
+  it('keeps the LATEST state across changes', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'idle')
+    const { feed, beat } = await feedOn(herdr)
+    for (const status of ['working', 'blocked', 'working', 'done'] as const) {
+      herdr.say('w1:p1', status)
+      await beat()
+      expect(feed.statusFor('cookrew_abc')).toBe(status)
+    }
+    feed.stop()
+  })
+
+  it('ignores an agent in a pane Cookrew does not own, and does not ask about it again', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'idle').pane('w9:p9').say('w9:p9', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    await beat()
+    await beat()
+    expect(said).toEqual(['cookrew_abc:idle'])
+    // The panes' names were read once, for the first answer.
+    expect(herdr.times('pane list')).toBe(1)
+    expect(herdr.times('agent list')).toBe(3)
+    feed.stop()
   })
 })
 
-describe('subscription', () => {
-  it('subscribes to EVERY pane on one connection', () => {
-    // pane.agent_status_changed requires a pane_id — there is no "all panes"
-    // form — but one connection carries many subscriptions (verified live
-    // with 17).
-    const { socket } = feedWith([
-      { paneId: 'w1:p1', label: 'a' },
-      { paneId: 'w1:p2', label: 'b' },
-      { paneId: 'w1:p3', label: 'c' }
-    ])
-    const sent = JSON.parse(socket.written[0]) as {
-      method: string
-      params: { subscriptions: { type: string; pane_id: string }[] }
+describe('what the feed announces', () => {
+  it('says a state when it first sees it and when it changes, and not again while it stands', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'idle')
+    const { feed, said, beat } = await feedOn(herdr)
+    await beat()
+    herdr.say('w1:p1', 'working')
+    await beat()
+    await beat()
+    expect(said).toEqual(['cookrew_abc:idle', 'cookrew_abc:working'])
+    feed.stop()
+  })
+
+  it('any of herdr\'s four known states is said', async () => {
+    // idle, working, blocked and done all mean the same thing to a boot timer:
+    // herdr's detector found an agent, which it cannot do before one is
+    // running. Narrowing to `idle` would miss every agent that boots straight
+    // into work (a --resume that replays a turn).
+    for (const status of ['idle', 'working', 'blocked', 'done'] as const) {
+      const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc')
+      const { feed, said, beat } = await feedOn(herdr)
+      herdr.say('w1:p1', status)
+      await beat()
+      expect(said).toEqual([`cookrew_abc:${status}`])
+      feed.stop()
     }
-    expect(sent.method).toBe('events.subscribe')
-    expect(sent.params.subscriptions.map((s) => s.pane_id)).toEqual(['w1:p1', 'w1:p2', 'w1:p3'])
-    expect(sent.params.subscriptions.every((s) => s.type === 'pane.agent_status_changed')).toBe(true)
   })
 
-  it('does not connect when there are no panes yet', () => {
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => {
-        throw new Error('should not connect')
-      }
-    })
-    expect(() => feed.start()).not.toThrow()
-    expect(feed.connected).toBe(false)
+  it('a refresh says every state once more, changed or not', async () => {
+    // The boot timer takes a state said of a pane that was there before a
+    // spawn as the sign of a reattach: it has to hear it at the spawn.
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle').pane('w1:p2', 'b').say('w1:p2', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    said.length = 0
+    feed.refresh()
+    await feed.whenLooked()
+    expect(said).toEqual(['a:idle', 'b:working'])
+    await beat()
+    expect(said).toEqual(['a:idle', 'b:working'])
     feed.stop()
   })
 
-  it('survives the socket dropping without throwing', () => {
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'a' }])
-    expect(() => socket.close()).not.toThrow()
-    expect(feed.connected).toBe(false)
-    feed.stop()
-  })
-
-  it('coalesces a terminal-spawn burst and keeps the socket when panes are unchanged', async () => {
-    let connects = 0
-    let lists = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => {
-        lists += 1
-        return [{ paneId: 'w1:p1', label: 'cookrew_abc' }]
-      },
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => {
-        connects += 1
-        return fakeSocket()
-      }
-    })
-    feed.start()
-    const initialLists = lists
-    const initialConnects = connects
-
-    // Long-run fixture: opening/closing the same transcript ten thousand times
-    // must still own one subscription, not ten thousand retired sockets.
-    for (let i = 0; i < 10_000; i += 1) feed.refreshSoon()
+  it('a burst of refreshSoon is one look', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said } = await feedOn(herdr)
+    const before = herdr.times('agent list')
+    said.length = 0
+    for (let i = 0; i < 20; i++) feed.refreshSoon()
     await Promise.resolve()
-
-    expect(lists - initialLists).toBe(1)
-    expect(connects - initialConnects).toBe(0)
+    await feed.whenLooked()
+    expect(herdr.times('agent list')).toBe(before + 1)
+    expect(said).toEqual(['a:idle'])
     feed.stop()
   })
 
-  it('replaces the subscription once when the pane set changes', () => {
-    const sockets = [fakeSocket(), fakeSocket()]
-    let panes: FeedPane[] = [{ paneId: 'w1:p1', label: 'a' }]
-    let connects = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => panes,
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => sockets[connects++]
-    })
-    feed.start()
-    panes = [...panes, { paneId: 'w1:p2', label: 'b' }]
-    feed.refresh()
-
-    expect(connects).toBe(2)
-    expect(sockets[0].ended()).toBe(true)
-    expect(feed.connected).toBe(true)
+  it('herdr\'s unknown ERASES the state and is announced as a retraction, not as a state', async () => {
+    // herdr reports `unknown` for a pane it cannot read: a shell, or an agent
+    // that has not painted yet. Treating it as ready would time the pane's
+    // creation rather than the agent's arrival; skipping it would leave the
+    // old state standing.
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.say('w1:p1', 'unknown')
+    await beat()
+    expect(feed.statusFor('cookrew_abc')).toBeNull()
+    expect(said).toEqual(['cookrew_abc:working', 'cookrew_abc:-'])
     feed.stop()
   })
 
-  it('an old socket closing cannot orphan the replacement or reconnect again', async () => {
-    const sockets = [fakeSocket(), fakeSocket(), fakeSocket()]
-    let panes: FeedPane[] = [{ paneId: 'w1:p1', label: 'a' }]
-    let connects = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => panes,
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => sockets[connects++],
-      reconnectMs: 1
-    })
-    feed.start()
-    panes = [...panes, { paneId: 'w1:p2', label: 'b' }]
-    feed.refresh()
-    expect(connects).toBe(2)
-
-    // Real net.Socket.end() closes asynchronously. This is the exact race:
-    // socket B is current before socket A reports close.
-    sockets[0].close()
-    expect(feed.connected).toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(connects).toBe(2)
-    expect(sockets[1].ended()).toBe(false)
+  it('withdraws nothing for a pane it held no state of', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'unknown')
+    const { feed, said, beat } = await feedOn(herdr)
+    await beat()
+    expect(said).toEqual([])
+    herdr.say('w1:p1', 'idle')
+    await beat()
+    expect(said).toEqual(['cookrew_abc:idle'])
     feed.stop()
   })
 
-  it('drops late data from the retired subscription inventory', () => {
-    const sockets = [fakeSocket(), fakeSocket()]
-    let panes: FeedPane[] = [{ paneId: 'w1:p1', label: 'a', status: 'idle' }]
-    let connects = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => panes,
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => sockets[connects++]
-    })
-    feed.start()
-    panes = [{ paneId: 'w1:p2', label: 'b', status: 'idle' }]
-    feed.refresh()
-
-    sockets[0].emit(EVENT('w1:p1', 'working') + '\n')
+  it('withdraws the state of an agent that left its pane, and of a pane that closed', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'working').pane('w1:p2', 'b').say('w1:p2', 'idle')
+    const { feed, said, beat } = await feedOn(herdr)
+    said.length = 0
+    herdr.release('w1:p1')
+    await beat()
+    expect(said).toEqual(['a:-'])
     expect(feed.statusFor('a')).toBeNull()
-    expect(feed.statusFor('b')).toBe('idle')
-    feed.stop()
-  })
-
-  it('keeps exactly one live socket across a long run of delayed closes', () => {
-    const sockets: ReturnType<typeof fakeSocket>[] = []
-    let panes: FeedPane[] = [{ paneId: 'w1:p1', label: 'a' }]
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => panes,
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => {
-        const socket = fakeSocket()
-        sockets.push(socket)
-        return socket
-      }
-    })
-    feed.start()
-
-    for (let i = 0; i < 500; i += 1) {
-      const retired = sockets[sockets.length - 1]
-      panes = [{ paneId: i % 2 === 0 ? 'w1:p2' : 'w1:p1', label: 'a' }]
-      feed.refresh()
-      // Model the old kernel close notification arriving only after the next
-      // subscription is installed.
-      retired.close()
-      expect(sockets.filter((socket) => !socket.ended())).toHaveLength(1)
-      expect(feed.connected).toBe(true)
-    }
-
-    feed.stop()
-    expect(sockets.filter((socket) => !socket.ended())).toHaveLength(0)
-  })
-
-  it('error followed by close schedules only one replacement', async () => {
-    const sockets = [fakeSocket(), fakeSocket()]
-    let connects = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [{ paneId: 'w1:p1', label: 'a' }],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => sockets[connects++],
-      reconnectMs: 1
-    })
-    feed.start()
-    sockets[0].fail()
-    sockets[0].close()
-    await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(connects).toBe(2)
-    feed.stop()
-  })
-})
-
-describe('socketPathFor', () => {
-  const LIST = JSON.stringify({
-    sessions: [
-      { name: 'default', socket_path: '/home/u/.config/herdr/herdr.sock' },
-      { name: 'cookrew', socket_path: '/home/u/.config/herdr/sessions/cookrew/herdr.sock' }
-    ]
-  })
-
-  it('reads socket_path — NOT `socket`', () => {
-    // The JSON field and the human-readable column header differ; reading
-    // `socket` yields undefined and the feed silently never connects.
-    expect(socketPathFor('cookrew', LIST)).toBe('/home/u/.config/herdr/sessions/cookrew/herdr.sock')
-  })
-
-  it('never falls back to the USER session when ours is absent', () => {
-    // Connecting to the default session would subscribe Cookrew to the user's
-    // own panes.
-    expect(socketPathFor('cookrew', JSON.stringify({ sessions: [{ name: 'default', socket_path: '/x' }] }))).toBeNull()
-  })
-
-  it('is null for junk rather than throwing into startup', () => {
-    expect(socketPathFor('cookrew', 'no server running')).toBeNull()
-  })
-})
-
-describe('panesFrom', () => {
-  it('keeps only LABELLED panes — unlabelled ones are not Cookrew terminals', () => {
-    const raw = JSON.stringify({
-      result: {
-        panes: [
-          { pane_id: 'w1:p1', label: 'cookrew_abc' },
-          { pane_id: 'w1:p2', label: null },
-          { pane_id: 'w1:p3' }
-        ]
-      }
-    })
-    expect(panesFrom(raw)).toEqual([{ paneId: 'w1:p1', label: 'cookrew_abc' }])
-  })
-
-  it('is [] when herdr is not running', () => {
-    expect(panesFrom('{"error":{"code":"server_not_running"}}')).toEqual([])
-    expect(panesFrom('garbage')).toEqual([])
-  })
-})
-
-describe('seeding — the blind spot events alone leave', () => {
-  it('knows a pane state BEFORE any event arrives', () => {
-    // Found live: events fire only on CHANGE, so a freshly started Cookrew
-    // held no status for any of 17 panes that were all sitting at idle. Every
-    // one of them would have fallen back to scraping for the whole run.
-    const socket = fakeSocket()
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [{ paneId: 'w1:p1', label: 'cookrew_abc', status: 'idle' }],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => socket
-    })
-    feed.start()
-    expect(feed.statusFor('cookrew_abc')).toBe('idle')
-    feed.stop()
-  })
-
-  it('seeds from a snapshot taken AFTER the subscription is written (herdr 0.9.0)', () => {
-    // herdr 0.9.0: "New lifecycle event subscriptions now start with live
-    // events rather than replaying retained history. API clients should
-    // subscribe before taking their initial snapshot to avoid missing
-    // changes." A pane that turned `working` between the list and the
-    // subscribe used to be covered by the replay; now only a second list,
-    // taken once the subscription is on the wire, can see it.
-    const socket = fakeSocket()
-    const order: string[] = []
-    let lists = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => {
-        lists += 1
-        order.push(`list${lists}`)
-        return [{ paneId: 'w1:p1', label: 'a', status: lists === 1 ? 'idle' : 'working' }]
-      },
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => ({
-        ...socket,
-        write(line: string) {
-          order.push('subscribe')
-          socket.write(line)
-        }
-      })
-    })
-    feed.start()
-    expect(order).toEqual(['list1', 'subscribe', 'list2'])
-    expect(feed.statusFor('a')).toBe('working')
-    feed.stop()
-  })
-
-  // A named pipe has no descriptor to write to before the loop says it is connected.
-  it.skipIf(process.platform === 'win32')('has the subscription with herdr, not in a queue of its own, when the snapshot is taken', async () => {
-    // A net.Socket keeps a write until the loop says the connection stands,
-    // and the snapshot is a synchronous child process: the loop does not turn
-    // before it. Measured against herdr 0.9.5 (2026-12-26): the subscription
-    // was taken some 95 ms AFTER the snapshot. Here a herdr on a thread of its
-    // own says when the subscription reached it, and the snapshot waits to see.
-    const herdr = await herdrOnItsOwnThread()
-    try {
-      let lists = 0
-      let reachedAtSnapshot = false
-      const feed = new HerdrStatusFeed({
-        session: 'cookrew',
-        configPath: '/c',
-        listPanes: () => {
-          lists += 1
-          if (lists === 2) {
-            // The snapshot: the thread is held, as it is for the child process, for as long as herdr needs to read.
-            Atomics.wait(herdr.reached, 0, 0, 2000)
-            reachedAtSnapshot = Atomics.load(herdr.reached, 0) === 1
-          }
-          return [{ paneId: 'w1:p1', label: 'a', status: 'idle' }]
-        },
-        resolveSocketPath: () => herdr.file
-      })
-      feed.start()
-      expect(lists).toBe(2)
-      expect(reachedAtSnapshot).toBe(true)
-      // And once the loop has turned, herdr has that one line and nothing after it.
-      await new Promise((turned) => setTimeout(turned, 40))
-      const got = await herdr.received()
-      feed.stop()
-      expect(got.endsWith('\n')).toBe(true)
-      expect(got.indexOf('\n')).toBe(got.length - 1)
-      expect(JSON.parse(got)).toEqual({
-        id: 'cookrew-status',
-        method: 'events.subscribe',
-        params: { subscriptions: [{ type: 'pane.agent_status_changed', pane_id: 'w1:p1' }] }
-      })
-    } finally {
-      await herdr.stop()
-    }
-  })
-
-  it.skipIf(process.platform === 'win32')('sends a subscription longer than the socket takes at once whole, and once', async () => {
-    const herdr = await herdrOnItsOwnThread()
-    try {
-      // Some 500 KB of subscriptions: more than a unix socket holds unread on macOS (8 KB) and on Linux (~200 KB).
-      const panes: FeedPane[] = Array.from({ length: 7000 }, (_, i) => ({ paneId: `w${i}:p${i}-a-long-pane-id`, label: `cookrew_${i}`, status: 'idle' }))
-      const feed = new HerdrStatusFeed({ session: 'cookrew', configPath: '/c', listPanes: () => panes, resolveSocketPath: () => herdr.file })
-      feed.start()
-      let got = ''
-      for (let i = 0; i < 100 && !got.endsWith('\n'); i++) {
-        await new Promise((turned) => setTimeout(turned, 20))
-        got = await herdr.received()
-      }
-      feed.stop()
-      expect(got.length).toBeGreaterThan(400_000)
-      expect(got.indexOf('\n')).toBe(got.length - 1)
-      const asked = JSON.parse(got) as { params: { subscriptions: Array<{ pane_id: string }> } }
-      expect(asked.params.subscriptions.map((sub) => sub.pane_id)).toEqual(panes.map((pane) => pane.paneId))
-    } finally {
-      await herdr.stop()
-    }
-  })
-
-  it('knows the pane labels before the subscription can deliver anything', () => {
-    // The labels have to be seeded BEFORE the subscribe write, or an event
-    // arriving in that window names a pane the feed has never heard of and is
-    // dropped as "not ours" — silently, with nothing announced to the boot
-    // timer that is waiting for exactly that first observation.
-    const socket = fakeSocket()
-    const seen: string[] = []
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [{ paneId: 'w1:p1', label: 'a', status: 'idle' }],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => ({
-        ...socket,
-        write(line: string) {
-          socket.write(line)
-          socket.emit(EVENT('w1:p1', 'blocked') + '\n')
-        }
-      })
-    })
-    feed.on('status', (o: { sessionName: string; status: string }) =>
-      seen.push(`${o.sessionName}:${o.status}`)
-    )
-    feed.start()
-    expect(seen).toContain('a:blocked')
-    feed.stop()
-  })
-
-  it('announces each pane ONCE across the split seed', () => {
-    // The seed runs on both sides of the subscribe — labels first, status
-    // after — and `record` announces every known-state observation. Announcing
-    // the same pane twice would fire terminal.booted's boot timer twice.
-    const socket = fakeSocket()
-    const seen: string[] = []
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [
-        { paneId: 'w1:p1', label: 'a', status: 'idle' },
-        { paneId: 'w1:p2', label: 'b', status: 'working' }
-      ],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => socket
-    })
-    feed.on('status', (o: { sessionName: string; status: string }) =>
-      seen.push(`${o.sessionName}:${o.status}`)
-    )
-    feed.start()
-    expect(seen).toEqual(['a:idle', 'b:working'])
-    feed.stop()
-  })
-
-  it('keeps the first list’s states when the post-subscribe snapshot comes back empty', () => {
-    // A listing that fails or races a server restart must not blank the cache:
-    // the pre-subscribe list is the older answer, but it is an answer.
-    const socket = fakeSocket()
-    let lists = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => {
-        lists += 1
-        return lists === 1 ? [{ paneId: 'w1:p1', label: 'a', status: 'working' }] : []
-      },
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => socket
-    })
-    feed.start()
-    expect(feed.statusFor('a')).toBe('working')
-    feed.stop()
-  })
-
-  it('lets a later event override the seed', () => {
-    const socket = fakeSocket()
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => [{ paneId: 'w1:p1', label: 'a', status: 'idle' }],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => socket
-    })
-    feed.start()
-    socket.emit(EVENT('w1:p1', 'working') + '\n')
-    expect(feed.statusFor('a')).toBe('working')
-    feed.stop()
-  })
-
-  it('does NOT seed from an unknown status', () => {
-    const raw = JSON.stringify({
-      result: { panes: [{ pane_id: 'w1:p1', label: 'a', agent_status: 'unknown' }] }
-    })
-    expect(panesFrom(raw)).toEqual([{ paneId: 'w1:p1', label: 'a' }])
-  })
-
-  it('carries a known status through panesFrom', () => {
-    const raw = JSON.stringify({
-      result: { panes: [{ pane_id: 'w1:p1', label: 'a', agent_status: 'blocked' }] }
-    })
-    expect(panesFrom(raw)).toEqual([{ paneId: 'w1:p1', label: 'a', status: 'blocked' }])
-  })
-})
-
-/** herdr's answer to the feed's subscription, as herdr 0.9.5 writes it. */
-const TAKEN = JSON.stringify({ id: 'cookrew-status', result: { type: 'subscription_started' } })
-
-describe('herdr says the subscription is taken', () => {
-  /** A feed that sees the next of `looks` each time it lists the panes (the last one from then on). */
-  function feedSeeing(looks: FeedPane[][]): {
-    feed: HerdrStatusFeed
-    socket: ReturnType<typeof fakeSocket>
-    listed: () => number
-    said: string[]
-    retracted: string[]
-  } {
-    const socket = fakeSocket()
-    let listed = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => looks[Math.min(listed++, looks.length - 1)],
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => socket
-    })
-    const said: string[] = []
-    const retracted: string[] = []
-    feed.on('status', ({ sessionName, status }: { sessionName: string; status: string }) => said.push(`${sessionName} ${status}`))
-    feed.on('retracted', ({ sessionName }: { sessionName: string }) => retracted.push(sessionName))
-    feed.start()
-    return { feed, socket, listed: () => listed, said, retracted }
-  }
-  const A = (status?: FeedPane['status']): FeedPane => ({ paneId: 'w1:p1', label: 'a', ...(status ? { status } : {}) })
-  const B = (status?: FeedPane['status']): FeedPane => ({ paneId: 'w1:p2', label: 'b', ...(status ? { status } : {}) })
-
-  it('knows the answer from a refusal, another id and an event', () => {
-    expect(isSubscriptionStarted(TAKEN)).toBe(true)
-    expect(isSubscriptionStarted(JSON.stringify({ id: 'cookrew-status', error: { code: 'invalid_params', message: 'no such pane' } }))).toBe(false)
-    expect(isSubscriptionStarted(JSON.stringify({ id: 'cookrew-status', result: { type: 'pong' } }))).toBe(false)
-    expect(isSubscriptionStarted(JSON.stringify({ id: 'cookrew:7', result: { type: 'subscription_started' } }))).toBe(false)
-    // Another client's subscription that only names this one.
-    expect(isSubscriptionStarted(JSON.stringify({ id: 'another', result: { type: 'subscription_started', beside: 'cookrew-status' } }))).toBe(false)
-    expect(isSubscriptionStarted(EVENT('w1:p1', 'working'))).toBe(false)
-    // An event that only carries the id's letters somewhere.
-    expect(isSubscriptionStarted(EVENT('cookrew-status', 'working'))).toBe(false)
-    expect(isSubscriptionStarted('cookrew-status, but not JSON')).toBe(false)
-    expect(isSubscriptionStarted('null')).toBe(false)
-  })
-
-  it('looks once more, and records only what changed unheard', () => {
-    // herdr took the subscription after the seed's snapshot: `a` finished in between, and no event said so.
-    const { feed, socket, listed, said } = feedSeeing([[A('working'), B('idle')], [A('working'), B('idle')], [A('idle'), B('idle')]])
-    expect(listed()).toBe(2)
-    expect(feed.statusFor('a')).toBe('working')
-    expect(said).toEqual(['a working', 'b idle'])
-    socket.emit(TAKEN + '\n')
-    expect(listed()).toBe(3)
-    expect(feed.statusFor('a')).toBe('idle')
-    expect(feed.statusFor('b')).toBe('idle')
-    // `b` stands as it was seeded: it is not announced again.
-    expect(said).toEqual(['a working', 'b idle', 'a idle'])
-    feed.stop()
-  })
-
-  it('looks once, whatever comes after', () => {
-    const { feed, socket, listed, said } = feedSeeing([[A('idle')], [A('idle')], [A('idle')]])
-    socket.emit(TAKEN + '\n')
-    socket.emit(EVENT('w1:p1', 'working') + '\n')
-    socket.emit(EVENT('w1:p1', 'idle') + '\n')
-    expect(listed()).toBe(3)
-    expect(said).toEqual(['a idle', 'a working', 'a idle'])
-    feed.stop()
-  })
-
-  it('looks after the events that came with the answer: they are older than what it sees', () => {
-    // `a` started working and finished again before the answer was read. The events say so in their order, and
-    // the look, taken after both, has the last word: idle. Looked at first, the events would have left `working`.
-    const { feed, socket, listed, said } = feedSeeing([[A('idle'), B('idle')], [A('idle'), B('idle')], [A('idle'), B('blocked')]])
-    socket.emit(TAKEN + '\n' + EVENT('w1:p1', 'working') + '\n' + EVENT('w1:p2', 'working') + '\n')
-    expect(listed()).toBe(3)
-    expect(feed.statusFor('a')).toBe('idle')
-    expect(feed.statusFor('b')).toBe('blocked')
-    expect(said).toEqual(['a idle', 'b idle', 'a working', 'b working', 'a idle', 'b blocked'])
-    feed.stop()
-  })
-
-  it('takes the answer in pieces', () => {
-    const { feed, socket, listed } = feedSeeing([[A('working')], [A('working')], [A('blocked')]])
-    socket.emit(TAKEN.slice(0, 20))
-    expect(listed()).toBe(2)
-    socket.emit(TAKEN.slice(20) + '\n')
-    expect(listed()).toBe(3)
-    expect(feed.statusFor('a')).toBe('blocked')
-    feed.stop()
-  })
-
-  it('withdraws a state herdr no longer stands behind', () => {
-    // The retraction was the change nobody heard: a `working` left behind holds a turn open for good.
-    const { feed, socket, said, retracted } = feedSeeing([[A('working'), B('idle')], [A('working'), B('idle')], [A(), B('idle')]])
-    socket.emit(TAKEN + '\n')
-    expect(feed.statusFor('a')).toBeNull()
-    expect(feed.statusFor('b')).toBe('idle')
-    expect(retracted).toEqual(['a'])
-    expect(said).toEqual(['a working', 'b idle'])
-    feed.stop()
-  })
-
-  it('withdraws nothing for a pane it held no state of', () => {
-    const { feed, socket, retracted, said } = feedSeeing([[A(), B('idle')], [A(), B('idle')], [A(), B('idle')]])
-    socket.emit(TAKEN + '\n')
-    expect(feed.statusFor('a')).toBeNull()
-    expect(retracted).toEqual([])
-    expect(said).toEqual(['b idle'])
-    feed.stop()
-  })
-
-  it('keeps what it holds when that look comes back empty', () => {
-    const { feed, socket, listed, said, retracted } = feedSeeing([[A('working')], [A('working')], []])
-    socket.emit(TAKEN + '\n')
-    expect(listed()).toBe(3)
-    expect(feed.statusFor('a')).toBe('working')
-    expect(said).toEqual(['a working'])
-    expect(retracted).toEqual([])
-    feed.stop()
-  })
-
-  it('leaves a pane the subscription does not name to the next refresh', () => {
-    const { feed, socket, said } = feedSeeing([[A('idle')], [A('idle')], [A('idle'), B('working')]])
-    socket.emit(TAKEN + '\n')
+    herdr.close('w1:p2')
+    await beat()
+    expect(said).toEqual(['a:-', 'b:-'])
     expect(feed.statusFor('b')).toBeNull()
-    expect(said).toEqual(['a idle'])
     feed.stop()
   })
 
-  it('does not look for a refusal, nor for the answer to a subscription it retired', () => {
-    const sockets = [fakeSocket(), fakeSocket()]
-    let panes: FeedPane[] = [A('idle')]
-    let listed = 0
-    let connects = 0
-    const feed = new HerdrStatusFeed({
-      session: 'cookrew',
-      configPath: '/c',
-      listPanes: () => {
-        listed += 1
-        return panes
-      },
-      resolveSocketPath: () => '/tmp/h.sock',
-      connect: () => sockets[connects++]
-    })
-    feed.start()
-    sockets[0].emit(JSON.stringify({ id: 'cookrew-status', error: { code: 'invalid_params', message: 'no such pane' } }) + '\n')
-    expect(listed).toBe(2)
-    panes = [A('idle'), B('idle')]
+  it('says that a state moved between two looks even when the same word stands at both', async () => {
+    // working, done, working again inside one beat: a turn ended and the next
+    // began. herdr counts the changes, so the look that finds `working` again
+    // knows it is not the same `working`.
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.say('w1:p1', 'done').say('w1:p1', 'working')
+    await beat()
+    expect(said).toEqual(['cookrew_abc:working', 'cookrew_abc:working'])
+    await beat()
+    expect(said).toHaveLength(2)
+    feed.stop()
+  })
+
+  it('from a herdr that does not count: says a change by its word, and nothing for the same word', async () => {
+    const herdr = new FakeHerdr().uncounted().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.say('w1:p1', 'done').say('w1:p1', 'working')
+    await beat()
+    expect(said).toEqual(['cookrew_abc:working'])
+    herdr.say('w1:p1', 'done')
+    await beat()
+    expect(said).toEqual(['cookrew_abc:working', 'cookrew_abc:done'])
+    expect(feed.statusFor('cookrew_abc')).toBe('done')
+    feed.stop()
+  })
+
+  it('a listener that throws does not stop the feed', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'working').pane('w1:p2', 'b').say('w1:p2', 'idle')
+      const feed = new HerdrStatusFeed({ ask: herdr.ask, schedule: () => () => undefined })
+      feed.on('status', () => {
+        throw new Error('a window torn down at quit')
+      })
+      feed.on('retracted', () => {
+        throw new Error('a window torn down at quit')
+      })
+      feed.start()
+      await feed.whenLooked()
+      expect(feed.statusFor('a')).toBe('working')
+      expect(feed.statusFor('b')).toBe('idle')
+      herdr.say('w1:p1', 'unknown')
+      feed.refresh()
+      await feed.whenLooked()
+      expect(feed.statusFor('a')).toBeNull()
+      expect(feed.connected).toBe(true)
+      expect(errors).toHaveBeenCalled()
+      feed.stop()
+    } finally {
+      errors.mockRestore()
+    }
+  })
+})
+
+describe('a pane made after the feed started', () => {
+  it('reads the panes\' names again when an agent shows up in a pane it has no agent for', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.pane('w2:p1', 'b')
+    await beat()
+    // A pane with no agent in it yet is nothing to ask about.
+    expect(herdr.times('pane list')).toBe(1)
+    herdr.say('w2:p1', 'idle')
+    await beat()
+    expect(herdr.times('pane list')).toBe(2)
+    expect(said).toEqual(['a:idle', 'b:idle'])
+    await beat()
+    expect(herdr.times('pane list')).toBe(2)
+    feed.stop()
+  })
+
+  it('reads the name after the answer that named the pane, never before', async () => {
+    // A name read first could be the name of the pane that had this id before.
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed } = await feedOn(herdr)
+    expect(herdr.asked).toEqual(['agent list', 'pane list'])
+    feed.stop()
+  })
+
+  it('asks for no names while herdr has no agent to name', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a')
+    const { feed, beat } = await feedOn(herdr)
+    await beat()
+    expect(herdr.asked).toEqual(['agent list', 'agent list'])
+    expect(feed.connected).toBe(true)
+    feed.stop()
+  })
+
+  it('gives a pane id herdr used again to the pane that has it now', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'old').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.close('w1:p1')
+    await beat()
+    herdr.pane('w1:p1', 'new').say('w1:p1', 'idle')
+    await beat()
+    expect(said).toEqual(['old:working', 'old:-', 'new:idle'])
+    expect(feed.statusFor('old')).toBeNull()
+    expect(feed.statusFor('new')).toBe('idle')
+    feed.stop()
+  })
+
+  it('follows a session whose agent is in another pane now', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.close('w1:p1').pane('w2:p5', 'a').say('w2:p5', 'working')
+    await beat()
+    expect(feed.statusFor('a')).toBe('working')
+    expect(said.filter((word) => word === 'a:-')).toEqual([])
+    feed.stop()
+  })
+
+  it('does not announce two panes under one name against each other at every look', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'twin').say('w1:p1', 'idle').pane('w1:p2', 'twin').say('w1:p2', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    await beat()
+    await beat()
+    expect(said).toEqual(['twin:working'])
+    feed.stop()
+  })
+})
+
+describe('how often it looks', () => {
+  it('on the short beat while an agent works or asks, on the long one while every agent rests', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle').pane('w1:p2', 'b').say('w1:p2', 'done')
+    const { feed, nextIn, beat } = await feedOn(herdr)
+    expect(nextIn()).toBe(REST_MS)
+    herdr.say('w1:p1', 'working')
+    await beat()
+    expect(nextIn()).toBe(BEAT_MS)
+    herdr.say('w1:p1', 'blocked')
+    await beat()
+    expect(nextIn()).toBe(BEAT_MS)
+    herdr.say('w1:p1', 'done')
+    await beat()
+    expect(nextIn()).toBe(REST_MS)
+    feed.stop()
+  })
+
+  it('on the short beat for a while after a refresh: an agent is starting in the terminal just made', async () => {
+    let now = 1_000
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, nextIn, beat } = await feedOn(herdr, { now: () => now, watchMs: 30_000 })
+    expect(nextIn()).toBe(REST_MS)
     feed.refresh()
-    const before = listed
-    sockets[0].emit(TAKEN + '\n')
-    expect(listed).toBe(before)
-    sockets[1].emit(TAKEN + '\n')
-    expect(listed).toBe(before + 1)
+    await feed.whenLooked()
+    expect(nextIn()).toBe(BEAT_MS)
+    now += 29_999
+    await beat()
+    expect(nextIn()).toBe(BEAT_MS)
+    now += 1
+    await beat()
+    expect(nextIn()).toBe(REST_MS)
+    feed.stop()
+  })
+
+  it('told to watch: looks at once and keeps the short beat, and announces nothing that did not change', async () => {
+    // A prompt on its way to a resting agent: its `working` is said within a
+    // beat, not within the pace of a server where nothing happens.
+    let now = 1_000
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said, nextIn, beat } = await feedOn(herdr, { now: () => now, watchMs: 30_000 })
+    const before = herdr.times('agent list')
+    feed.watch()
+    await feed.whenLooked()
+    expect(herdr.times('agent list')).toBe(before + 1)
+    expect(nextIn()).toBe(BEAT_MS)
+    expect(said).toEqual(['a:idle'])
+    herdr.say('w1:p1', 'working')
+    await beat()
+    expect(said).toEqual(['a:idle', 'a:working'])
+    now += 30_000
+    herdr.say('w1:p1', 'done')
+    await beat()
+    expect(nextIn()).toBe(REST_MS)
+    feed.stop()
+  })
+
+  it('is told to watch as a prompt is sent to an agent', () => {
+    const main = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
+    const stamp = main.slice(main.indexOf('  noteDispatch: ('), main.indexOf('  takesUpOpenRows: true'))
+    expect(stamp.indexOf('statusFeed()?.watch()')).toBeGreaterThan(0)
+    expect(stamp.indexOf('statusFeed()?.watch()')).toBeLessThan(stamp.indexOf('turns.noteDispatch('))
+  })
+
+  it('never on the short beat while each answer costs a child process', async () => {
+    const herdr = new FakeHerdr().byChild().pane('w1:p1', 'a').say('w1:p1', 'working')
+    const { feed, nextIn, beat } = await feedOn(herdr)
+    expect(nextIn()).toBe(CHILD_BEAT_MS)
+    herdr.byChild(false)
+    await beat()
+    expect(nextIn()).toBe(BEAT_MS)
+    feed.stop()
+  })
+
+  it('makes one look at a time, and one more for a refresh that came while a look was out', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said } = await feedOn(herdr)
+    said.length = 0
+    const before = herdr.times('agent list')
+    const free = herdr.hold()
+    feed.refresh()
+    // The answer on its way says idle; the state changes behind it.
+    herdr.say('w1:p1', 'working')
+    feed.refresh()
+    feed.refresh()
+    expect(herdr.times('agent list')).toBe(before + 1)
+    free()
+    await feed.whenLooked()
+    expect(herdr.times('agent list')).toBe(before + 2)
+    expect(feed.statusFor('a')).toBe('working')
+    expect(said).toEqual(['a:idle', 'a:working'])
     feed.stop()
   })
 })
 
 describe('staleness — the frozen checkpoint rail (2026-08-09)', () => {
   // The conductor's turn store stopped at the SECOND the herdr server died
-  // and stayed frozen for five hours: the feed cached `working`, the socket
-  // dropped, and nothing ever retracted it — so turn-tracker's poll returned
-  // early on every tick and no turn could finalize. Two invariants close it.
+  // and stayed frozen for five hours: the feed cached `working`, the server
+  // was gone, and nothing ever retracted it — so turn-tracker's poll returned
+  // early on every tick and no turn could finalize.
 
-  it('a dropped connection ERASES every cached status', () => {
-    const { feed, socket } = feedWith([
-      { paneId: 'w1:p1', label: 'cookrew_abc', status: 'working' }
-    ])
-    expect(feed.statusFor('cookrew_abc')).toBe('working')
-    socket.close()
+  it('one unanswered look keeps what it holds and asks again a beat later', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'idle')
+    const { feed, said, nextIn, beat } = await feedOn(herdr)
+    herdr.gone()
+    await beat()
+    expect(feed.statusFor('cookrew_abc')).toBe('idle')
+    expect(feed.connected).toBe(true)
+    expect(nextIn()).toBe(BEAT_MS)
+    herdr.back()
+    const names = herdr.times('pane list')
+    await beat()
+    expect(feed.statusFor('cookrew_abc')).toBe('idle')
+    expect(said).toEqual(['cookrew_abc:idle'])
+    expect(nextIn()).toBe(REST_MS)
+    // What answers after a silence may be another server: the panes' names are read again.
+    expect(herdr.times('pane list')).toBe(names + 1)
+    feed.stop()
+  })
+
+  it('a second unanswered look ERASES every cached status, and says nothing', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, nextIn, beat } = await feedOn(herdr)
+    herdr.gone()
+    await beat()
+    await beat()
     // Null means "no signal": callers fall back to inference, which is
     // strictly better than a fact about a world that has moved on.
     expect(feed.statusFor('cookrew_abc')).toBeNull()
+    expect(feed.connected).toBe(false)
+    expect(said).toEqual(['cookrew_abc:working'])
+    expect(nextIn()).toBe(RETRY_MS)
+    await beat()
+    expect(nextIn()).toBe(RETRY_MS)
+    feed.stop()
   })
 
-  it('an `unknown` event ERASES the entry rather than skipping the update', () => {
-    const { feed, socket } = feedWith([
-      { paneId: 'w1:p1', label: 'cookrew_abc', status: 'working' }
-    ])
+  it('says every state again when herdr is back, with the panes\' names read anew', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.gone()
+    await beat()
+    await beat()
+    // Another server: the pane that was w1:p1 is w3:p1 there, and w1:p1 is somebody else's.
+    herdr.back().close('w1:p1').pane('w3:p1', 'cookrew_abc').say('w3:p1', 'idle').pane('w1:p1', 'cookrew_other').say('w1:p1', 'done')
+    const names = herdr.times('pane list')
+    await beat()
+    expect(herdr.times('pane list')).toBe(names + 1)
+    expect(feed.connected).toBe(true)
+    expect(feed.statusFor('cookrew_abc')).toBe('idle')
+    expect(feed.statusFor('cookrew_other')).toBe('done')
+    expect(said.slice(1).sort()).toEqual(['cookrew_abc:idle', 'cookrew_other:done'])
+    feed.stop()
+  })
+
+  it('takes an answer that is not a listing as no answer, not as "no agents"', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.garble('agent list', REFUSAL)
+    await beat()
     expect(feed.statusFor('cookrew_abc')).toBe('working')
-    socket.emit(EVENT('w1:p1', 'unknown') + '\n')
+    expect(said).toEqual(['cookrew_abc:working'])
+    await beat()
     expect(feed.statusFor('cookrew_abc')).toBeNull()
+    expect(said).toEqual(['cookrew_abc:working'])
+    feed.stop()
+  })
+
+  it('takes a listing of nobody as the truth: every state is withdrawn', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'working')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.release('w1:p1')
+    await beat()
+    expect(feed.statusFor('cookrew_abc')).toBeNull()
+    expect(said).toEqual(['cookrew_abc:working', 'cookrew_abc:-'])
+    expect(feed.connected).toBe(true)
+    feed.stop()
+  })
+
+  it('takes no state from an answer whose pane names could not be read', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said, beat } = await feedOn(herdr)
+    herdr.pane('w1:p2', 'b').say('w1:p2', 'working').garble('pane list', 'garbage')
+    await beat()
+    expect(said).toEqual(['a:idle'])
+    expect(feed.statusFor('b')).toBeNull()
+    herdr.garble('pane list', null)
+    await beat()
+    expect(feed.statusFor('b')).toBe('working')
+    feed.stop()
+  })
+
+  it('a refresh made while herdr was away is kept by the first look that is answered', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said, beat } = await feedOn(herdr)
+    said.length = 0
+    herdr.gone()
+    feed.refresh()
+    await feed.whenLooked()
+    expect(said).toEqual([])
+    herdr.back()
+    await beat()
+    expect(said).toEqual(['a:idle'])
+    feed.stop()
   })
 })
 
-describe('a retraction is announced', () => {
-  it("herdr's unknown emits 'retracted' with the session name, and statusFor answers null", () => {
-    const { feed, socket } = feedWith([{ paneId: 'w1:p1', label: 'cookrew_a', status: 'working' }])
-    const retracted: string[] = []
-    feed.on('retracted', ({ sessionName }: { sessionName: string }) => retracted.push(sessionName))
-    expect(feed.statusFor('cookrew_a')).toBe('working')
-    socket.emit(EVENT('w1:p1', 'unknown') + '\n')
-    expect(feed.statusFor('cookrew_a')).toBeNull()
-    expect(retracted).toEqual(['cookrew_a'])
+describe('stopping', () => {
+  it('forgets every state and looks no more', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'working')
+    const { feed, nextIn } = await feedOn(herdr)
     feed.stop()
+    expect(feed.statusFor('a')).toBeNull()
+    expect(feed.connected).toBe(false)
+    expect(nextIn()).toBeNull()
+    const asked = herdr.asked.length
+    feed.refresh()
+    feed.refreshSoon()
+    await Promise.resolve()
+    await feed.whenLooked()
+    expect(herdr.asked.length).toBe(asked)
+  })
+
+  it('drops an answer that comes after it', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said, nextIn } = await feedOn(herdr)
+    said.length = 0
+    const free = herdr.hold()
+    herdr.say('w1:p1', 'working')
+    feed.refresh()
+    feed.stop()
+    free()
+    await feed.whenLooked()
+    expect(feed.statusFor('a')).toBeNull()
+    expect(said).toEqual([])
+    expect(nextIn()).toBeNull()
+  })
+
+  it('started again while an old answer is still out, takes a new one', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed, said } = await feedOn(herdr)
+    said.length = 0
+    const free = herdr.hold()
+    feed.refresh()
+    feed.stop()
+    herdr.say('w1:p1', 'blocked')
+    feed.start()
+    free()
+    await feed.whenLooked()
+    expect(feed.statusFor('a')).toBe('blocked')
+    expect(said).toEqual(['a:blocked'])
+    feed.stop()
+  })
+
+  it('started again, reads the panes\' names anew', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'old').say('w1:p1', 'idle')
+    const { feed } = await feedOn(herdr)
+    feed.stop()
+    herdr.close('w1:p1').pane('w1:p1', 'new').say('w1:p1', 'idle')
+    feed.start()
+    await feed.whenLooked()
+    expect(feed.statusFor('new')).toBe('idle')
+    expect(feed.statusFor('old')).toBeNull()
+    feed.stop()
+  })
+
+  it('owes a later start nothing: one look, not the one asked for before the stop as well', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const { feed } = await feedOn(herdr)
+    const free = herdr.hold()
+    feed.refresh()
+    feed.refresh()
+    feed.stop()
+    free()
+    await feed.whenLooked()
+    const before = herdr.times('agent list')
+    feed.start()
+    await feed.whenLooked()
+    expect(herdr.times('agent list')).toBe(before + 1)
+    feed.stop()
+  })
+
+  it('does not hold the process open between two looks', async () => {
+    const herdr = new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'idle')
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const feed = new HerdrStatusFeed({ ask: herdr.ask })
+      feed.start()
+      await feed.whenLooked()
+      const timer = timers.mock.results.at(-1)?.value as NodeJS.Timeout
+      expect(timers.mock.calls.at(-1)?.[1]).toBe(REST_MS)
+      expect(timer.hasRef()).toBe(false)
+      feed.stop()
+    } finally {
+      timers.mockRestore()
+    }
+  })
+})
+
+describe('the process-wide feed', () => {
+  afterEach(() => setStatusFeed(null))
+
+  it('answers null with no feed, and from the feed once there is one', async () => {
+    expect(statusFeed()).toBeNull()
+    expect(agentStatus('cookrew_abc')).toBeNull()
+    const { feed } = await feedOn(new FakeHerdr().pane('w1:p1', 'cookrew_abc').say('w1:p1', 'blocked'))
+    setStatusFeed(feed)
+    expect(statusFeed()).toBe(feed)
+    expect(agentStatus('cookrew_abc')).toBe('blocked')
+    expect(agentStatus('cookrew_never')).toBeNull()
+  })
+
+  it('stops the feed it replaces', async () => {
+    const first = await feedOn(new FakeHerdr().pane('w1:p1', 'a').say('w1:p1', 'working'))
+    setStatusFeed(first.feed)
+    setStatusFeed(null)
+    expect(first.feed.statusFor('a')).toBeNull()
+    expect(first.nextIn()).toBeNull()
   })
 })

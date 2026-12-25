@@ -543,12 +543,14 @@ export function createAsyncHerdrRunner(env: NodeJS.ProcessEnv): AsyncCliRunner {
  * goes over the server's socket (herdr-socket.ts) and everything else runs
  * the CLI, as does a question the socket left unanswered. Each is reported
  * to the health readout by the way it went. COOKREW_HERDR_SOCKET=0 keeps
- * every call with the CLI.
+ * every call with the CLI. `onChild` hears of every call that goes to a child
+ * process, as it starts.
  */
-export function createDefaultAsyncRunner(session: string, env: NodeJS.ProcessEnv): AsyncCliRunner {
+export function createDefaultAsyncRunner(session: string, env: NodeJS.ProcessEnv, onChild?: () => void): AsyncCliRunner {
   const child = createAsyncHerdrRunner(env)
   const cli: AsyncCliRunner = async (args, timeoutMs, signal) => {
     const started = performance.now()
+    onChild?.()
     try {
       return await child(args, timeoutMs, signal)
     } finally {

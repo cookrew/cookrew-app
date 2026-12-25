@@ -4,18 +4,14 @@ import {
   probeOnce,
   type ProbeDeps
 } from '../src/main/board-index'
-import {
-  HerdrStatusFeed,
-  setStatusFeed,
-  type FeedPane,
-  type StatusSocket
-} from '../src/main/herdr-agent-status'
+import { HerdrStatusFeed, setStatusFeed, type HerdrStatus } from '../src/main/herdr-agent-status'
 import { setMultiplexer, sessionNameFor } from '../src/main/pty'
 import type { Multiplexer } from '../src/main/multiplexer'
+import { FakeHerdr, feedOn } from './support/fake-herdr'
 
 // herdr as the STATUS SOURCE for the board's probe layer.
 //
-// The rule being pinned: a status that is ASKED (herdr's pushed agent state)
+// The rule being pinned: a status that is ASKED (herdr's own agent state)
 // beats a status that is INFERRED (regex over a captured pane) — but a status
 // that is INVENTED is worse than either. So herdr answers replace the scrape
 // where they exist, null falls back to the scrape exactly as before, and
@@ -173,24 +169,11 @@ describe('probeOnce — herdr answers beat the pane scrape', () => {
 // askedAgentStatus — the gate. Capability, never backend name.
 // ---------------------------------------------------------------------------
 
-function fakeSocket(): StatusSocket {
-  return {
-    on() {},
-    write() {},
-    end() {}
-  }
-}
-
-function liveFeed(panes: FeedPane[]): HerdrStatusFeed {
-  const feed = new HerdrStatusFeed({
-    session: 'cookrew',
-    configPath: '/tmp/none.toml',
-    listPanes: () => panes,
-    resolveSocketPath: () => '/tmp/h.sock',
-    connect: () => fakeSocket()
-  })
-  feed.start()
-  return feed
+/** A feed that has looked at a herdr with these panes, each with an agent in this state. */
+async function liveFeed(panes: { paneId: string; label: string; status: HerdrStatus }[]): Promise<HerdrStatusFeed> {
+  const herdr = new FakeHerdr()
+  for (const pane of panes) herdr.pane(pane.paneId, pane.label).say(pane.paneId, pane.status)
+  return (await feedOn(herdr)).feed
 }
 
 function fakeMux(agentLifecycle: boolean): Multiplexer {
@@ -220,21 +203,21 @@ describe('askedAgentStatus — gated on capabilities.agentLifecycle', () => {
 
   // Runs FIRST, before any setMultiplexer below: with no active backend at
   // all there is nobody to vouch for the feed, so the answer is no signal.
-  it('is null when no multiplexer is active, even with a live feed', () => {
-    setStatusFeed(liveFeed([{ paneId: 'p1', label: sessionNameFor('t1'), status: 'working' }]))
+  it('is null when no multiplexer is active, even with a live feed', async () => {
+    setStatusFeed(await liveFeed([{ paneId: 'p1', label: sessionNameFor('t1'), status: 'working' }]))
     expect(askedAgentStatus('t1')).toBeNull()
   })
 
-  it('is null when the backend lacks agentLifecycle, even with a live feed', () => {
+  it('is null when the backend lacks agentLifecycle, even with a live feed', async () => {
     setMultiplexer(fakeMux(false))
-    setStatusFeed(liveFeed([{ paneId: 'p1', label: sessionNameFor('t1'), status: 'working' }]))
+    setStatusFeed(await liveFeed([{ paneId: 'p1', label: sessionNameFor('t1'), status: 'working' }]))
     expect(askedAgentStatus('t1')).toBeNull()
   })
 
-  it('answers from the feed when the capability is present, keyed by session name', () => {
+  it('answers from the feed when the capability is present, keyed by session name', async () => {
     setMultiplexer(fakeMux(true))
     setStatusFeed(
-      liveFeed([
+      await liveFeed([
         { paneId: 'p1', label: sessionNameFor('t1'), status: 'working' },
         { paneId: 'p2', label: sessionNameFor('t2'), status: 'blocked' }
       ])

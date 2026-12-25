@@ -726,7 +726,7 @@ defaultProducerLease().seedLive(store.terminalsAcross().map((node) => node.id))
 /**
  * terminal.booted (p95-p98 spec, wave 3): spawn → the agent is reachable.
  *
- * The ready signal is herdr's PUSHED agent state — the first state it reports
+ * The ready signal is herdr's OWN agent state — the first state it reports
  * for a pane that had none, which its detector cannot produce before an agent
  * is actually running (see boot-latency.ts). Wired here rather than inside
  * PtyManager so the emission rides the store's choke-point like every other
@@ -3821,7 +3821,7 @@ statusFeed()?.on('status', ({ sessionName, status }: StatusObservation) => {
   idleSleep.touch(terminalId, Date.now())
   lazyTerminals.observeStatus(terminalId, status)
   herdrPhases.observe(terminalId, backendPhaseOf(status), isAgentTerminal(terminalId))
-  // herdr's push IS the board's phase for this pane: fold it in at once.
+  // herdr's word IS the board's phase for this pane: fold it in at once.
   void boardProbe.invalidate(terminalId)
 })
 // herdr withdrawing a state is a change too: the pane is pixels-only again,
@@ -3835,11 +3835,11 @@ statusFeed()?.on('retracted', ({ sessionName }: StatusRetraction) => {
  * Re-ask herdr about every terminal, INCLUDING the ones it has nothing to
  * say about.
  *
- * The status feed only ever pushes; three silences never arrive as events —
- * the feed disconnecting (it clears its map and emits nothing), a retraction
- * to `unknown` (deleted, not recorded), and a pane that simply went away. A
- * phase learned once and never retracted is the stuck `working` that
- * herdr-agent-status was hardened against, and here it would outlive the
+ * The status feed announces states; a state herdr no longer stands behind
+ * reaches nobody here as an event — herdr not answering (the feed clears its
+ * map and emits nothing), a retraction to `unknown`, and a pane that simply
+ * went away. A phase learned once and never retracted is the stuck `working`
+ * that herdr-agent-status was hardened against, and here it would outlive the
  * terminal: a ghost board row, a drain that never reaches zero. agentStatus
  * answers null for all three, so passing that null through is the whole
  * retraction channel.
@@ -6821,7 +6821,11 @@ const dispatchService = new DispatchService({
     if (!mux?.capabilities.agentLifecycle || !mux.submitAgent) return Promise.resolve('failed')
     return mux.submitAgent(name, prompt, timeoutMs, signal)
   },
-  noteDispatch: (agentId, dispatchId, prompt, armedAt) => turns.noteDispatch(agentId, dispatchId, prompt, armedAt),
+  noteDispatch: (agentId, dispatchId, prompt, armedAt) => {
+    // A prompt is on its way to an agent: herdr's word on it is looked for at the short beat.
+    statusFeed()?.watch()
+    return turns.noteDispatch(agentId, dispatchId, prompt, armedAt)
+  },
   takesUpOpenRows: true,
   // Confirmed delivery hands the tracker the EXACT prompt: scrape closure
   // then correlates on delivered text, never on a truncated screen echo.
