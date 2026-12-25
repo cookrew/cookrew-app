@@ -2,7 +2,8 @@ import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SessionTurnSync } from '../src/main/session-sync'
+import { constants as bufferLimits } from 'node:buffer'
+import { FEED_SPAN_BYTES, feedSpans, SessionTurnSync } from '../src/main/session-sync'
 import {
   createSessionTurnAccumulator,
   parseSessionTurns,
@@ -1106,4 +1107,87 @@ describe('SessionTurnSync history-source handover', () => {
     second.sync.dispose()
     expect(disposed).toEqual([['term-2', 'scrape']])
   })
+})
+
+describe('feedSpans: a session file reaches the parser a span at a time', () => {
+  /** A reader over bytes held in memory, noting how much each read asked for. */
+  function reader(bytes: Buffer): { read: (start: number, end: number) => Buffer; asked: number[] } {
+    const asked: number[] = []
+    return {
+      asked,
+      read: (start, end) => {
+        asked.push(end - start)
+        return bytes.subarray(start, end)
+      }
+    }
+  }
+
+  function fedBy(text: string, spanBytes: number, carry = Buffer.alloc(0)) {
+    const bytes = Buffer.from(text, 'utf8')
+    const { read, asked } = reader(bytes)
+    const lines: string[] = []
+    const out = feedSpans(read, 0, bytes.length, carry, (next) => lines.push(...next), spanBytes)
+    return { lines, asked, carry: out.carry.toString('utf8'), at: out.at, size: bytes.length }
+  }
+
+  const TEXT = ['first line', '第二行，带中文和 emoji 🙂', '', 'x'.repeat(200), 'last whole line'].join('\n') + '\nhalf a li'
+
+  it('gives the same lines and tail as one read of everything, whatever the span', () => {
+    const whole = fedBy(TEXT, 1 << 20)
+    expect(whole.lines).toEqual(['first line', '第二行，带中文和 emoji 🙂', '', 'x'.repeat(200), 'last whole line'])
+    expect(whole.carry).toBe('half a li')
+    for (const span of [1, 2, 3, 5, 7, 16, 64, 255]) {
+      const cut = fedBy(TEXT, span)
+      expect(cut.lines).toEqual(whole.lines)
+      expect(cut.carry).toBe(whole.carry)
+      expect(cut.at).toBe(cut.size)
+      expect(Math.max(...cut.asked)).toBeLessThanOrEqual(span)
+    }
+  })
+
+  it('finishes the line an earlier read left half written', () => {
+    const fed = fedBy('ne one\nline two\n', 4, Buffer.from('li'))
+    expect(fed.lines).toEqual(['line one', 'line two'])
+    expect(fed.carry).toBe('')
+  })
+
+  it('stops where the file ends under it and says how far it got', () => {
+    const bytes = Buffer.from('one\ntwo\n')
+    const lines: string[] = []
+    const out = feedSpans((start, end) => bytes.subarray(start, end), 0, bytes.length + 50, Buffer.alloc(0), (next) => lines.push(...next), 4)
+    expect(lines).toEqual(['one', 'two'])
+    expect(out.at).toBe(bytes.length)
+  })
+
+  it(
+    'feeds a transcript longer than any string Node can hold',
+    () => {
+      // 600 MB that are never in memory at once: each read is made up on the spot.
+      const line = Buffer.alloc(1 << 20, 0x61)
+      line[line.length - 1] = 0x0a
+      const size = 600 * (1 << 20)
+      expect(size).toBeGreaterThan(bufferLimits.MAX_STRING_LENGTH)
+      let lines = 0
+      let longest = 0
+      const out = feedSpans(
+        (start, end) => {
+          longest = Math.max(longest, end - start)
+          const span = Buffer.allocUnsafe(end - start)
+          for (let at = 0; at < span.length; at += line.length) line.copy(span, at)
+          return span
+        },
+        0,
+        size,
+        Buffer.alloc(0),
+        (next) => {
+          lines += next.length
+        }
+      )
+      expect(lines).toBe(600)
+      expect(out.at).toBe(size)
+      expect(out.carry.length).toBe(0)
+      expect(longest).toBe(FEED_SPAN_BYTES)
+    },
+    60_000
+  )
 })

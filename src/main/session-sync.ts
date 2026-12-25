@@ -145,6 +145,49 @@ export interface SessionWatchOptions {
 const EMPTY = Buffer.alloc(0)
 const NEWLINE = 0x0a
 
+/**
+ * Bytes read and decoded at a time. A session file reaches the parser in
+ * spans of this size, each cut at its last newline, so no read builds one
+ * string of the whole file. Node refuses a string past about 512 MB: a
+ * transcript that large made the whole read throw, and every poll read all
+ * of it again.
+ */
+export const FEED_SPAN_BYTES = 32 * 1024 * 1024
+
+/**
+ * Feed the bytes [start, end) to a parser as complete lines, a span at a
+ * time. The tail past the last newline is a line still being written: it is
+ * held as bytes (UTF-8 must not be decoded split) and returned as the carry.
+ * `at` is how far the reads really got, short of `end` when the file shrank
+ * under them.
+ */
+export function feedSpans(
+  read: (start: number, end: number) => Buffer,
+  start: number,
+  end: number,
+  carry: Buffer,
+  feed: (lines: string[]) => void,
+  spanBytes = FEED_SPAN_BYTES
+): { carry: Buffer; at: number } {
+  let held = carry
+  let at = start
+  while (at < end) {
+    const span = read(at, Math.min(at + spanBytes, end))
+    if (span.length === 0) break
+    at += span.length
+    const data = held.length === 0 ? span : Buffer.concat([held, span])
+    const boundary = data.lastIndexOf(NEWLINE)
+    if (boundary === -1) {
+      held = data
+      continue
+    }
+    feed(data.toString('utf8', 0, boundary).split('\n'))
+    // A copy: a view would keep the whole span alive behind a few bytes.
+    held = Buffer.from(data.subarray(boundary + 1))
+  }
+  return { carry: held, at }
+}
+
 interface WatchedFile {
   file: string
   mtimeMs: number
@@ -679,16 +722,16 @@ export class SessionTurnSync {
       // one allowed O(S) path.
       const grown = known && watched.acc !== null && stat.size > watched.size
       const acc = grown && watched.acc !== null ? watched.acc : accumulatorFor(watched.parse)
-      const span = grown
-        ? this.readSpan(watched.file, watched.size, stat.size)
-        : this.readSpan(watched.file, 0, stat.size)
-      const data = grown ? Buffer.concat([watched.carry, span]) : span
-      // Feed only newline-terminated lines; the tail past the last newline is
-      // a line mid-write and is held (as bytes — UTF-8 must not be decoded
-      // split) until its newline arrives.
-      const boundary = data.lastIndexOf(NEWLINE)
-      const carry = boundary === -1 ? data : data.subarray(boundary + 1)
-      if (boundary !== -1) acc.feed(data.toString('utf8', 0, boundary).split('\n'))
+      // Feed only newline-terminated lines, a span at a time (feedSpans): a
+      // whole re-parse costs O(S) in time, never one string of S bytes.
+      const fed = feedSpans(
+        (start, end) => this.readSpan(watched.file, start, end),
+        grown ? watched.size : 0,
+        stat.size,
+        grown ? watched.carry : EMPTY,
+        (lines) => acc.feed(lines)
+      )
+      const carry = fed.carry
       // GROWTH hands downstream the DELTA, not the whole history (Sol r4 P1:
       // an appended turn must cost O(appended) end to end — replaceHistory
       // re-maps, re-dedupes and re-schedules the complete array). Both sides
@@ -732,7 +775,8 @@ export class SessionTurnSync {
       this.watched.set(terminalId, {
         ...watched,
         mtimeMs: stat.mtimeMs,
-        size: stat.size,
+        // As far as the reads got: all of it, unless the file shrank under them.
+        size: fed.at,
         dev: stat.dev,
         ino: stat.ino,
         acc,
