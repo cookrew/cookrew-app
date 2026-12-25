@@ -321,6 +321,57 @@ func TestANarrowWindowGivesTheCardTheColumnOnEverySource(t *testing.T) {
 	})
 }
 
+// A phone's card is the same sheet on every source: over the agent in full, with its grabber
+// and the same keys in the same places under the window's bar, no box under it, and the agent
+// again as it closes. The bar itself is the window's and not the same yet: with something in
+// full on this phone it holds the round back key and stands 51 high, over a machine entered it
+// is the path, 49 high (p6_header_phone.go), so the sheet is measured from its own grabber.
+func TestAPhonesSheetIsTheSameOnEverySource(t *testing.T) {
+	asShipped(t)
+	labels := []string{"Pull down to close", "Pin release-checklist", "Full screen", "Remove release-checklist", "Note: release-checklist"}
+	var own map[string]ui.Rect
+	onEverySource(t, 390, func(t *testing.T, sw *sourceWorld) {
+		s, tt := sw.s, sw.tt
+		setFaceLook(mobileInk(InkOf("ink", false), 390))
+		a, _ := chatTwoAgents(t, s)
+		s.openFull(a.ID)
+		sw.settle()
+		s.openItem("rr-note")
+		sw.settle()
+		shelfShot(tt, "source-phone-"+fileWord(sw.kind)+".png")
+		if s.full != a.ID || !s.itemAlone() || s.oneBarOn() {
+			t.Fatalf("agent %q, alone %v, box %v: want the sheet over the agent, no box", s.full, s.itemAlone(), s.oneBarOn())
+		}
+		if sw.kind != sourceOwn && sw.win.item != "" {
+			t.Fatalf("the sheet opened %q on this phone's own page, behind the machine shown", sw.win.item)
+		}
+		got := keysOf(t, tt, labels...)
+		top := got[labels[0]].Y
+		for label, r := range got {
+			r.Y -= top
+			got[label] = r
+		}
+		// The sheet's body ends at the window's foot: it is as much taller as the bar is shorter.
+		body := got[labels[4]]
+		body.H += top
+		got[labels[4]] = body
+		if own == nil {
+			own = got
+		}
+		for _, label := range labels {
+			if got[label] != own[label] {
+				t.Errorf("%q stands at %v from the grabber, on this phone's own agents at %v", label, got[label], own[label])
+			}
+		}
+		back := keysOf(t, tt, "Back to "+a.Name)["Back to "+a.Name]
+		tt.ClickAt(back.X+back.W/2, back.Y+back.H/2)
+		sw.settle()
+		if s.full != a.ID || s.item != "" || !sw.inside() {
+			t.Fatalf("‹: agent %q, item %q, inside %v", s.full, s.item, sw.inside())
+		}
+	})
+}
+
 // ⌘W walks the same order on every source: the card the person opened, then the agent's page;
 // after that this Mac has nothing to close, another machine is left, and a room stays.
 func TestCmdWWalksTheSameOnEverySource(t *testing.T) {
