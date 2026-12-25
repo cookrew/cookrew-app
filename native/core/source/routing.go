@@ -16,18 +16,6 @@ type Routing interface {
 	RouteSetSharedMcp(ctx context.Context, on bool) (json.RawMessage, error)
 }
 
-func (o *Owner) RouteState(ctx context.Context) (json.RawMessage, error) {
-	return o.invoke(ctx, "route:state")
-}
-
-func (o *Owner) RouteSetDefault(ctx context.Context, model *string) (json.RawMessage, error) {
-	return o.invoke(ctx, "route:set-default", model)
-}
-
-func (o *Owner) RouteSetSharedMcp(ctx context.Context, on bool) (json.RawMessage, error) {
-	return o.invoke(ctx, "route:set-shared-mcp", on)
-}
-
 func (r *Remote) RouteState(ctx context.Context) (json.RawMessage, error) {
 	return r.get(ctx, "/api/route?route=2")
 }

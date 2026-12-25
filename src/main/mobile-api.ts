@@ -531,6 +531,8 @@ export interface MobileApiDeps {
    */
   route?: {
     state: () => RouteState;
+    /** One probe now: the owner's own window reads so (route/http.ts). */
+    refresh?: () => Promise<RouteState>;
     /** Private configured origins, read at each restricted route projection; null = unreadable. */
     endpointInventory?: () => string[] | null;
     setDefault: (model: string | null) => RouteState;

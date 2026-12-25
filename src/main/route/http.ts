@@ -1,13 +1,16 @@
 import type http from 'node:http'
-import { ROUTE_HTTP_SCHEMA_VERSION, ROUTE_ID_RE, routeSchemaQuery } from '../../shared/route'
+import { ROUTE_HTTP_SCHEMA_VERSION, ROUTE_ID_RE, routeSchemaQuery, type RouteState } from '../../shared/route'
 import { sendBody } from '../http-compress'
 import { readJson } from '../mobile-http'
+import { fromOwnerDoor } from '../owner-door'
 import { sealedV2Of } from '../seal-proof'
 import { routeHttpView } from './http-view'
 import type { RouteService } from './service'
 
 type RouteHttpService = Pick<RouteService, 'state' | 'setDefault' | 'setSharedMcp'> & {
   endpointInventory?: () => string[] | null
+  /** One probe now (service.ts · refresh): what the owner's own window reads, as its channel did. */
+  refresh?: RouteService['refresh']
 }
 
 /** A URL, or a host/address with a numeric port: never a model id written as `provider/model`. */
@@ -41,8 +44,12 @@ function endpointShaped(value: string): boolean {
   return ['http:', 'https:', 'ws:', 'wss:'].includes(new URL(value).protocol)
 }
 
+/**
+ * The whole state, endpoints and diagnostics with it: the owner inside a sealed session, or
+ * the owner's own window on this machine (owner-door.ts), which no road stands between.
+ */
 export function mayReadRouteDiagnostics(request: http.IncomingMessage, ownerPairingNow: () => boolean): boolean {
-  return sealedV2Of(request) && ownerPairingNow()
+  return fromOwnerDoor(request) || (sealedV2Of(request) && ownerPairingNow())
 }
 
 function respondRouteJson(response: http.ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -71,7 +78,9 @@ export async function handleRouteHttp(
     })
   }
   const fullView = () => mayReadRouteDiagnostics(request, ownerPairingNow)
-  let update = () => route.state()
+  // The window's read probes now, as its channel did; a device reads what the held monitor last saw.
+  const probes = fromOwnerDoor(request) && route.refresh !== undefined
+  let update: () => RouteState | Promise<RouteState> = () => (probes ? (route.refresh as RouteService['refresh'])() : route.state())
   if (action !== 'read') {
     const body = await readJson<{ model?: unknown; on?: unknown } | null>(request).catch(() => null)
     if (response.destroyed) return
@@ -94,7 +103,7 @@ export async function handleRouteHttp(
     }
   }
   try {
-    const state = update()
+    const state = await update()
     respondRouteJson(response, 200, routeHttpView(state, fullView(), route.endpointInventory))
   } catch (error) {
     const fallback = action === 'read' ? 'Route state could not be read.' : 'Route settings could not be saved.'

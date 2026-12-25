@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -789,6 +790,34 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			t.Logf("a seal by either road is told as made by %q", by["door-key-door"])
 		} else {
 			same("a seal where there is no keychain", nil, nil, errA, errors.New(strings.Replace(errWords(errB), "door-key-door", "door-key-channel", 1)))
+		}
+	}
+	// The route: the whole state as the window's channel read it (the door names its schema,
+	// and each read probes at its own moment), the default cleared and the shared MCP switched.
+	{
+		still := func(raw json.RawMessage) map[string]any {
+			var state map[string]any
+			_ = json.Unmarshal(raw, &state)
+			delete(state, "schemaVersion")
+			delete(state, "checkedAt")
+			return state
+		}
+		want, errA := raw("route:state")
+		got, errB := owner.RouteState(ctx)
+		same("the route's state", still(want), still(got), errA, errB)
+		if state := still(got); state["withheld"] != nil || state["harnesses"] == nil {
+			t.Errorf("the window's route state is not whole: withheld %v, harnesses %v", state["withheld"], state["harnesses"] != nil)
+		}
+		want, errA = raw("route:set-default", nil)
+		got, errB = owner.RouteSetDefault(ctx, nil)
+		same("the default route, cleared", still(want), still(got), errA, errB)
+		for _, on := range []bool{true, false} {
+			want, errA = raw("route:set-shared-mcp", on)
+			got, errB = owner.RouteSetSharedMcp(ctx, on)
+			same(fmt.Sprintf("the shared MCP switched %v", on), still(want), still(got), errA, errB)
+			if state := still(got); state["sharedMcp"] != on {
+				t.Errorf("the shared MCP through the door reads %v after %v", state["sharedMcp"], on)
+			}
 		}
 	}
 	// The event log, asked as the bar and the Activity panel ask it.

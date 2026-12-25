@@ -59,12 +59,11 @@ var ledgerBoth = map[string][]string{
 		"DeskRestart", "DeskSettings", "ForkTerminal",
 		"OpenUseSource",
 		"RemoteCardControl",
-		"RouteSetDefault", "RouteSetSharedMcp",
 		"SetupLineNow", "SetupLineStart",
 		"UseSources",
 	},
 	bothDrift: {
-		"AccountStatus", "ListTurns", "ReadImage", "RouteState",
+		"AccountStatus", "ListTurns", "ReadImage",
 		"StreamBlocks", "StreamIndex",
 		"StreamOpen", "StreamOpenWithWindow", "TurnHistory", "Workspace",
 	},
