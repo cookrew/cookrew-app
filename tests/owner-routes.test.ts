@@ -2,6 +2,7 @@
 // owner 2026-12-26: open them, with what the native phone app may do). Driven through the real
 // `handle`, as the listeners run it: who may ask each, what each asks of the machine, and that
 // the window's own door asks the same operations with no token.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 import http from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'

@@ -20,6 +20,7 @@ import (
 // What is not there yet is written here, each with the reason it differs. The test fails when
 // an operation appears on either side and is not accounted for: that is where a change made
 // for one door is caught before it is missed on the others.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 
 // Why an operation that exists on BOTH sides is not served through one implementation yet.
 // Each reason was read off the daemon: what its channel does, and what its route does.

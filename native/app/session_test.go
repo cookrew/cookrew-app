@@ -18,6 +18,7 @@ import (
 // handed out in Wire fails here; so does a gap that was closed and is still
 // listed. The owner's rule is that the same machine feels the same from every
 // device: this is where a difference has to be written down to exist.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 
 type sessionEar struct{}
 
