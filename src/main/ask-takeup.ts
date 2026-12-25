@@ -4,7 +4,7 @@ import type { TurnRecord } from '../shared/turn'
 /**
  * AN ASK LEFT OPEN BY THE LAST RUN, TAKEN UP AGAIN. The app updates itself
  * several times a day; the agents live on in herdr and answer, and their
- * askers were told "app quit" (27 of 283 asks in nine days, 17 of them
+ * askers were told "app quit" (28 of 283 asks in nine days, 17 of them
  * answered). The row keeps the time it was armed and the hash of its exact
  * bytes; the agent's own file keeps the turn. Same bytes, same bound as the
  * live closer (turn-tracker.ts · answersDispatch), read once at the start.
