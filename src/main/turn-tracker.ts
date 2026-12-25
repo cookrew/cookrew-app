@@ -55,6 +55,7 @@ import {
   scrollLineOf,
   tailLines
 } from '../shared/turn'
+import { sentWordsInBox } from './unsent-words'
 import { menuAsksOnScreen, menuHeldOnScreen, waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief, type WaitAbout } from '../shared/wait-about'
 
@@ -901,6 +902,8 @@ export class TurnTracker extends EventEmitter {
    * no file, and the scrape is that agent's only record again. Value = since when.
    */
   private awaitingFile = new Map<string, number>()
+  /** terminalId → the owner's last submitted words. Outlives untrack, as the pane and its box do. */
+  private ownerSent = new Map<string, string>()
   /** Terminals rested on a turn their file had not closed: the rest lands when it does (restOf). */
   private owedRest = new Set<string>()
 
@@ -2235,6 +2238,7 @@ export class TurnTracker extends EventEmitter {
     this.deliveredPrompt.delete(terminalId)
     this.scrapeEmitted.delete(terminalId)
     this.openTurnFacts.delete(terminalId)
+    this.ownerSent.delete(terminalId)
     // A recycled id must not inherit the old records' backfill cooldowns.
     for (const key of [...this.backfillAttempt.keys()]) {
       if (key.startsWith(`${terminalId}:`)) this.backfillAttempt.delete(key)
@@ -3006,6 +3010,9 @@ export class TurnTracker extends EventEmitter {
       // are watched from here, but pasted ones stay opaque (r10 P0-2).
       t.unprovenBox = pasteObserved && holdsBytes
       if (!holdsBytes) this.lease.clearOwnerEditing(terminalId)
+      // A bare Enter sends whatever is there: the words before it stay the last known.
+      const sent = fed.submitted.filter((words) => words.trim().length > 0).pop()
+      if (sent !== undefined) this.ownerSent.set(terminalId, sent)
       return
     }
     if (holdsBytes || fed.submitted.length > 0) return
@@ -3136,6 +3143,15 @@ export class TurnTracker extends EventEmitter {
   ownerComposing(terminalId: string): boolean {
     if (this.lease.isOwnerEditing(terminalId)) return true
     return this.lease.holderOf(terminalId)?.kind === 'owner'
+  }
+
+  /**
+   * Do the owner's last sent words still stand in the box on this screen? ownerComposing
+   * takes the Enter it saw written as the box emptied; this asks the screen whether it was.
+   */
+  ownerWordsLeft(terminalId: string, screen: string): boolean {
+    const sent = this.ownerSent.get(terminalId)
+    return sent !== undefined && sentWordsInBox(screen, sent)
   }
 
   /**

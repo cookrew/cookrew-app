@@ -355,6 +355,12 @@ export interface DispatchDeps {
    */
   ownerComposing?: (agentId: string) => boolean
   /**
+   * Do the words the owner last SENT still stand in the agent's box on this screen, their
+   * Enter taken for a line break (unsent-words.ts)? ownerComposing calls that box empty: it
+   * counts the Enter. Asked of the last capture before the native submission. Absent = no.
+   */
+  ownerWordsLeft?: (agentId: string, screen: string) => boolean
+  /**
    * Bring back an agent that is not running — slept by the idle sweep or
    * offline for any other reason (agent-wake.ts) — resolving true once its
    * session is running and ready for input. Asked only when the session is
@@ -1965,7 +1971,11 @@ export class DispatchService {
     // the attempted fact is retracted (nothing went out) and the record
     // closes 'interrupted', never 'failed': re-sending on top of a composing
     // owner is the exact combined-submit this guard exists to prevent.
-    if (this.deps.ownerComposing?.(agentId) === true) {
+    // The owner's words whose Enter never took are the same case, read off `before`.
+    const composing =
+      this.deps.ownerComposing?.(agentId) === true ||
+      (before !== null && this.deps.ownerWordsLeft?.(agentId, before) === true)
+    if (composing) {
       this.lease.release(agentId, holder)
       this.deps.retractDelivered?.(agentId, prompt, gen)
       this.update(dispatchId, {
