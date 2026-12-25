@@ -283,9 +283,12 @@ import {
   keepSessionScans,
   locateClaudeSessionFile,
   realCwd,
-  resolveClaudeSessionId
+  resolveClaudeSessionId,
+  resolveExistingClaudeSession
 } from './claude-fork'
+import type { LiveClaudeView } from './claude-session-adoption'
 import { pacedMap } from './paced'
+import { resumableCards } from './sleep-resumable'
 import { historyAsks } from './turn-history-asks'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
 import { codexRolloutToFollow } from './codex-lineage'
@@ -6024,11 +6027,11 @@ if (process.env.COOKREW_KEEP_SCANS !== '0') keepSessionScans(path.join(cookrewHo
  * another directory is resumable too: the spawn moves the card there first
  * (claudeCwdRepair), so it is not a lost one.
  */
-function sleepResumable(n: TerminalNodeData): boolean {
+function sleepResumable(n: TerminalNodeData, live?: LiveClaudeView): boolean {
   return (
     harnessHas('idleSleep', n.command) &&
     !!n.claudeSessionId &&
-    (canRestoreExact(n) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null)
+    (canRestoreExact(n, live) || claudeCwdRepair({ cwd: n.cwd, sessionId: n.claudeSessionId }) !== null)
   )
 }
 
@@ -6055,7 +6058,8 @@ async function sleepSweep(): Promise<void> {
     // (a restart, a new card): asked between turns of the loop, so that sweep is
     // many short holds of the thread and not one of seconds. Everything else is
     // asked after it, at one instant, of the cards there are then.
-    const resumable = new Map(await pacedMap(inPanes(), (n) => [n.id, sleepResumable(n)] as const))
+    // The live claude records are read once for the sweep (sleep-resumable.ts).
+    const resumable = await resumableCards(inPanes(), (): LiveClaudeView => ({ holders: liveSessionHolders() }), sleepResumable)
     const running = inPanes()
     const facts = running.map((n) => ({
       id: n.id,
@@ -7607,12 +7611,14 @@ async function autoNameTerminal(id: string, standIn: string, prompt: string): Pr
  * EXACT-CONTEXT gate (extracted + unit-tested in recover-gate.ts): can this
  * node's exact prior session be restored right now? Wired to live turn history.
  */
-function canRestoreExact(node: TerminalNodeData): boolean {
+function canRestoreExact(node: TerminalNodeData, live?: LiveClaudeView): boolean {
   return exactGate(node, {
     turnsHistory: (id) => turns.history(id),
     // Same question the launcher asks, so the two can never disagree about
     // whether this node's conversation is reachable.
-    piAdoptable: (id, cwd) => adoptablePiSession(id, cwd)
+    piAdoptable: (id, cwd) => adoptablePiSession(id, cwd),
+    // A caller that asks about many cards hands over the live records it read once.
+    ...(live ? { claudeResolver: (options) => resolveExistingClaudeSession({ ...options, live }) } : {})
   })
 }
 
