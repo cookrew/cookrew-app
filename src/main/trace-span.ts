@@ -2,8 +2,9 @@
 //
 // Split from trace.ts: the sums the reader carries beside the parser, and
 // their ceiling. A kept document carries the running sum and the count of
-// lines it runs on (kept-documents.ts): summing or counting another way raises
-// KEPT_DOCUMENTS_VERSION, or a daemon would go on from a sum made the old way.
+// lines it runs on (kept-documents.ts), so this file is in the digest a
+// document is trusted by (scripts/turn-parsers-digest.mjs): after a change
+// here no daemon goes on from a sum made the old way.
 
 /**
  * The finality read's ceiling. Past this the answer is "unknown", which reads

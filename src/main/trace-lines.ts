@@ -1,7 +1,10 @@
 // A TRANSCRIPT'S LINES, READ A CHUNK AT A TIME (trace.ts).
 //
 // Split from trace.ts: the one function that turns a span of a session file
-// into complete lines without ever holding the span whole.
+// into complete lines without ever holding the span whole. Which lines a file
+// has is what a kept document's count of them stands on (kept-documents.ts),
+// so this file is in the digest a document is trusted by
+// (scripts/turn-parsers-digest.mjs).
 
 import { open } from 'node:fs/promises'
 

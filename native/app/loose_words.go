@@ -178,7 +178,7 @@ func (s *Store) looseMayDrop(w source.LooseWord) bool {
 func (s *Store) looseRefusal(head string, err error) string {
 	var he *api.HTTPError
 	if s.member == nil || !errors.As(err, &he) {
-		return head + err.Error()
+		return refusedWith(head, err)
 	}
 	var said struct {
 		Error string `json:"error"`

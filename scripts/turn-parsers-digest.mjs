@@ -8,7 +8,8 @@
  * the daemon, and the digest of that code is built into the daemon
  * (daemon-build.mjs · __COOKREW_TURN_PARSERS__). It changes when the code
  * does, not with a comment or a blank line, and every kept answer is then
- * read from its transcripts again, once.
+ * read from its transcripts again, once. The document a daemon keeps of a
+ * transcript (src/main/kept-documents.ts) carries the same digest.
  *
  * What it cannot see is how an answer is put together and numbered
  * (src/main/stream-adapters.ts, stream.ts, stream-materialise.ts): a change
@@ -23,7 +24,10 @@ export const TURN_PARSERS = [
   'src/shared/trace-blocks.ts',
   'src/shared/session-turns.ts',
   'src/shared/stream-turns.ts',
-  'src/main/stream-finality.ts'
+  'src/main/stream-finality.ts',
+  // What a kept document counts beside the parser (src/main/kept-documents.ts): a file's lines, the last block's span.
+  'src/main/trace-lines.ts',
+  'src/main/trace-span.ts'
 ]
 
 /**

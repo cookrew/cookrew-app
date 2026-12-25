@@ -133,7 +133,7 @@ func (s *Store) sendWords(id, text string, back func()) {
 				delete(s.sent, id)
 				s.aheadOff(id, true)
 				back()
-				s.promptError("Not sent: " + err.Error())
+				s.promptError(notSent(err))
 			})
 		}
 	})
@@ -177,7 +177,7 @@ func (s *Store) unsent(id, text string) func(error) {
 			if d := s.draftOf(id); *d == "" {
 				*d = text
 			}
-			s.promptError("Not sent: " + err.Error())
+			s.promptError(notSent(err))
 		})
 	}
 }
