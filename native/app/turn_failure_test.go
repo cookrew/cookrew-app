@@ -126,4 +126,9 @@ func TestTryAgain(t *testing.T) {
 	if s.chatCanTryAgain(*s.slipAgent(id)) {
 		t.Error("offered again while the first goes")
 	}
+	// It failed again, or a message sent from here failed: offered, though the mark of the send still stands.
+	s.sent[id] = sentReply{text: tryAgainWords, at: time.Now().Add(-sentShown)}
+	if !s.chatCanTryAgain(fail(&source.TurnFailure{Kind: "service"}, nil, "API Error: made up")) {
+		t.Error("not offered after a send that failed")
+	}
 }
