@@ -3229,9 +3229,17 @@ const loopHealth = createLoopHealth({
   residency: () => {
     // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
     const memo = traces.memoStats()
+    // The process's own memory: resident pages, the JavaScript heap in use and reserved, and
+    // what lives outside it (buffers).
+    const memory = process.memoryUsage()
     return {
       store: store.resident().length,
       registry: sessions.residentCount(),
+      rssBytes: memory.rss,
+      heapUsedBytes: memory.heapUsed,
+      heapTotalBytes: memory.heapTotal,
+      externalBytes: memory.external,
+      arrayBufferBytes: memory.arrayBuffers,
       traceFiles: memo.files,
       traceHeldBytes: memo.heldBytes,
       traceFileBytes: memo.fileBytes,
