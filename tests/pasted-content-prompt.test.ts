@@ -33,6 +33,19 @@ describe('a pasted prompt is read as the text that was pasted', () => {
     expect(unwrapPastedContent(wrapped(forwarded, '2'))).toBe(forwarded)
   })
 
+  it('a prompt recorded behind the pane boot line is the prompt the boot carried in', () => {
+    // A prompt delivered while the pane was still booting shares one input line with the boot command
+    // `clear; exec sh …/boot-cookrew_<card>.sh`: Claude then records both, the prompt pasted. The
+    // dispatch stayed running for good (2026-12-25, a recruited trial agent).
+    const booted = `clear; exec sh /var/folders/x/T/cookrew-runtime/boot-cookrew_e811e8fc.sh\n\n${wrapped(brief, '59af')}`
+    expect(unwrapPastedContent(booted)).toBe(brief)
+    const prompt = promptText(userRecord(booted))
+    expect(prompt).toBe(brief)
+    expect(promptAnswersDispatch(prompt ?? '', brief)).toBe(true)
+    // A boot line in front of words that were not pasted: only the wrapper marks what Claude pasted.
+    expect(unwrapPastedContent('clear; exec sh /x/boot-cookrew_e811.sh\n\nlook at this: hi')).toBe('clear; exec sh /x/boot-cookrew_e811.sh\n\nlook at this: hi')
+  })
+
   it("a transcript's pasted user record closes the dispatch that sent it", () => {
     for (const content of [wrapped(brief), [{ type: 'text', text: wrapped(brief, '6ece') }]]) {
       const prompt = promptText(userRecord(content))

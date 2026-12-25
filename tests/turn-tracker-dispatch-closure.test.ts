@@ -122,6 +122,24 @@ describe('scrape closure demands prompt identity, not just timestamp order', () 
     ).toBe(false)
   })
 
+  it('the file closer closes a recruit brief recorded behind the pane boot line', () => {
+    // 2026-12-25: a brief delivered while the pane booted was recorded as
+    // `clear; exec sh …/boot-cookrew_x.sh` then the pasted brief. Exact bytes failed, the
+    // dispatch read "running" for good, and every later message to that agent waited behind it.
+    const brief = 'Reply with exactly: ready'
+    const { tracker, seen } = fixture()
+    tracker.setHistorySource('term-1', 'file')
+    tracker.noteDispatch('term-1', 'dsp-2', brief)
+    tracker.replaceHistory('term-1', [
+      record({ prompt: `clear; exec sh /var/folders/x/T/cookrew-runtime/boot-cookrew_e811.sh\n\n<pasted_content id="59af">\n${brief}\n</pasted_content id="59af">`, final: true })
+    ])
+    tracker.completeFromHistory('term-1')
+    expect(seen).toHaveLength(1)
+    expect(seen[0].dispatchId).toBe('dsp-2')
+    expect(tracker.hasArmedDispatch('term-1')).toBe(false)
+    tracker.disposeAll()
+  })
+
   it('the file closer refuses a same-prefix different-suffix record', () => {
     const { tracker, seen } = fixture()
     tracker.setHistorySource('term-1', 'file')

@@ -80,6 +80,8 @@ export function isNoisePrompt(text: string): boolean {
  * wrapper the sender typed (or forwarded) inside the text stays as written.
  */
 const WHOLE_PASTE = /^\s*<pasted_content id="([^"\s]+)">\n([\s\S]*)\n<\/pasted_content id="\1">\s*$/
+/** The herdr boot command a prompt may follow on one input line: `clear; exec sh …/boot-cookrew_<card>.sh`. */
+const BOOT_LINE = /^clear; exec sh \S+\/boot-[^\n]+\.sh\r?\n/
 
 /**
  * The text that was pasted, for a prompt Claude Code wrapped; anything else as
@@ -89,6 +91,13 @@ const WHOLE_PASTE = /^\s*<pasted_content id="([^"\s]+)">\n([\s\S]*)\n<\/pasted_c
  * and the agent read `busy` to every other caller for those ten minutes.
  */
 export function unwrapPastedContent(text: string): string {
+  // A prompt delivered while its herdr pane was still booting shared the input line with the boot
+  // command (`clear; exec sh …/boot-cookrew_<card>.sh`), and Claude records both, the prompt pasted.
+  const boot = BOOT_LINE.exec(text)
+  if (boot !== null) {
+    const whole = WHOLE_PASTE.exec(text.slice(boot[0].length))
+    return whole === null ? text : whole[2]
+  }
   const whole = WHOLE_PASTE.exec(text)
   return whole === null ? text : whole[2]
 }
