@@ -129,7 +129,7 @@ export function modelRoute(method: string, path: string): boolean {
  * dropped: other credential headers (`x-goog-api-key`, which Magpie also reads), Magpie's own
  * steering headers (`x-magpie-*`), cookies, hop-by-hop and forwarding headers.
  */
-const FORWARD_HEADERS = new Set(['content-type', 'accept', 'anthropic-version', 'anthropic-beta', 'openai-beta', 'user-agent', 'x-request-id', 'session_id', 'originator', 'x-claude-code-session-id'])
+const FORWARD_HEADERS = new Set(['content-type', 'accept', 'anthropic-version', 'anthropic-beta', 'openai-beta', 'user-agent', 'x-request-id', 'session_id', 'originator', 'x-claude-code-session-id', 'if-none-match'])
 
 /** The headers for the far Magpie: the allowed ones, and the one verified key in BOTH credential headers. */
 export function magpieHeaders(asked: Readonly<Record<string, string>>, key: string): Record<string, string> {

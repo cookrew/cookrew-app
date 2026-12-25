@@ -27,6 +27,11 @@ let streamMs = 20
 /** How long the fake Magpie takes over its model list, and the ids in it. */
 let listMs = 0
 let listIds = ['claude/claude-opus-5-5']
+/** Whether the far Magpie's list has an ETag and is a 304 to who has it; whether B passes the question on (an older Cookrew does not). */
+let listTag: string | null = null
+let passesOn = true
+/** How far A's clock is ahead. */
+let ahead = 0
 /** What the forwarder said of each list: `<peer> <own>`. */
 let listed: string[] = []
 /** How often both ends look at the switches again; a test of the immediate cut sets it long, so the poll cannot do it. */
@@ -58,7 +63,8 @@ async function fakeMagpie(): Promise<{ port: number; seen: Seen[]; close(): Prom
         setTimeout(() => res.end('event: message_stop\ndata: {"type":"message_stop"}\n\n'), streamMs)
         return
       }
-      res.writeHead(200, { 'content-type': 'application/json' })
+      if (listTag !== null && passesOn && req.headers['if-none-match'] === listTag) return void res.writeHead(304, { etag: listTag }).end()
+      res.writeHead(200, { 'content-type': 'application/json', ...(listTag === null ? {} : { etag: listTag }) })
       setTimeout(() => res.end(JSON.stringify({ data: listIds.map((id) => ({ id })) })), listMs)
     })
   })
@@ -128,7 +134,8 @@ async function build(): Promise<World> {
     computers: async () => ['Laptop A', 'Solis-Core'],
     listed: (peer, own) => void listed.push(`${peer} ${own}`),
     log: () => undefined,
-    switchPollMs: pollMs
+    switchPollMs: pollMs,
+    now: () => Date.now() + ahead
   })
   const forwardPort = await forwarder.listen(0)
   return {
@@ -166,6 +173,9 @@ afterEach(async () => {
   listMs = 0
   listIds = ['claude/claude-opus-5-5']
   listed = []
+  listTag = null
+  passesOn = true
+  ahead = 0
   pollMs = 25
   await world.close()
 })
@@ -259,6 +269,70 @@ describe('B’s model list on its way to A’s Magpie', () => {
     expect(world.a.opened).toBe(1)
     world.a.switches = { magpie: true, magpieRemote: false }
     expect((await call('/v1/models', { method: 'GET' })).status).toBe(403)
+  })
+})
+
+// 2026-12-25: a computer with no model of its own was asked for its whole list every 8 seconds,
+// megabytes a time on the relay line everything else shares, because an empty list reads as a
+// failure to Magpie and its cheap question (If-None-Match) was dropped on the way.
+describe('B’s model list asked for over and over', () => {
+  const ask = (headers: Record<string, string> = {}) => fetch(`http://127.0.0.1:${world.forwardPort}/peer/${B_PEER}/v1/models`, { headers })
+  const wholeLists = () => world.magpie.seen.filter((s) => s.url === '/v1/models' && s.headers['if-none-match'] !== listTag).length
+
+  it('crosses once, then only the question whether it changed', async () => {
+    listTag = '"ml-1"'
+    listIds = ['laptop-a/claude/claude-opus-5-5']
+    for (let i = 0; i < 5; i += 1) expect(await (await ask()).json()).toEqual({ data: [] })
+    expect(world.a.opened).toBe(1)
+    ahead = 6_000
+    for (let i = 0; i < 5; i += 1) expect(await (await ask()).json()).toEqual({ data: [] })
+    expect(world.a.opened).toBe(2)
+    expect(wholeLists()).toBe(1)
+  })
+
+  it('is read again when it changed', async () => {
+    listTag = '"ml-1"'
+    await ask()
+    listTag = '"ml-2"'
+    listIds = ['claude/new']
+    ahead = 6_000
+    expect(await (await ask()).json()).toEqual({ data: [{ id: 'claude/new' }] })
+  })
+
+  it('is asked for less and less often while it is another one every time', async () => {
+    for (let s = 0; s < 600; s += 8) {
+      ahead = s * 1000
+      listTag = `"ml-${s}"`
+      await ask()
+    }
+    // 75 asks in ten minutes.
+    expect(world.a.opened).toBeLessThan(9)
+  })
+
+  it('is not asked for again for ten minutes of a computer that sends it whole every time', async () => {
+    listTag = '"ml-1"'
+    passesOn = false
+    await ask()
+    ahead = 6_000
+    await ask()
+    expect(world.a.opened).toBe(2)
+    ahead = 9 * 60_000
+    await ask()
+    expect(world.a.opened).toBe(2)
+    ahead = 12 * 60_000
+    await ask()
+    expect(world.a.opened).toBe(3)
+  })
+
+  it('is a 304 to a Magpie that has it, and never one key’s list to another key', async () => {
+    listTag = '"ml-1"'
+    listIds = ['claude/a', 'laptop-a/x/y']
+    const tag = (await ask()).headers.get('etag') ?? ''
+    expect(tag).not.toBe(listTag)
+    expect((await ask({ 'if-none-match': tag })).status).toBe(304)
+    expect((await ask({ 'if-none-match': listTag })).status).toBe(200)
+    world.a.key = `${KEY}x`
+    expect((await ask()).status).toBe(401)
   })
 })
 
