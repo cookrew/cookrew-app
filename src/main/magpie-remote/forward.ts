@@ -2,9 +2,10 @@ import http from 'node:http'
 import type { LiveValues } from '../../shared/launch-settings'
 import { MAGPIE_REMOTE_KIND, magpieHeaders, modelRoute } from '../../shared/remote-magpie'
 import type { Fields } from '../../shared/seal2/frames'
-import { plainHeaders, requestFields } from '../../shared/seal2/http'
+import { plainHeaders, readBody, requestFields } from '../../shared/seal2/http'
 import { ABORT } from '../../shared/seal2/spec'
 import type { Seal2Stream } from '../../shared/seal2/stream'
+import { ownModels } from './own-models'
 import { remoteSwitchedOn } from './switches'
 import { SWITCH_POLL_MS } from './serve'
 
@@ -44,6 +45,10 @@ export interface ForwardDeps {
   callerAllowed(request: http.IncomingMessage): Promise<boolean>
   /** Asked on every request: false or a throw refuses (the served-seat gate). */
   open(): Promise<boolean>
+  /** The names of the account's computers: a model that came through one of them is dropped from another's list (own-models.ts). */
+  computers?(): Promise<readonly string[]>
+  /** That computer listed its models, and this many are its own. */
+  listed?(peer: string, own: number): void
   log(line: string): void
   /** Tests shorten it; defaults to SWITCH_POLL_MS (serve.ts). */
   readonly switchPollMs?: number
@@ -182,7 +187,7 @@ export function createMagpieForwarder(deps: ForwardDeps): {
       return refuse(response, 403, 'Magpie remote is switched off in Launch settings on this computer.')
     }
     try {
-      await carry(request, response, open)
+      await carry(request, response, open, request.method === 'GET' && path.split('?')[0] === '/v1/models' ? peer : null)
       // The answer is whole; a request body the far end never read (a refusal) would hold the stream open
       // on both ends for good, each of them a slot of the session's few. Let it go.
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -195,8 +200,29 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     }
   }
 
-  /** The request body up, the answer down. */
-  const carry = async (request: http.IncomingMessage, response: http.ServerResponse, stream: Seal2Stream): Promise<void> => {
+  /** A model list, whole, without the models that computer got from another one. */
+  const answerList = async (peer: string, status: number, headers: http.OutgoingHttpHeaders, stream: Seal2Stream, response: http.ServerResponse): Promise<void> => {
+    let raw: Uint8Array
+    try {
+      raw = await readBody(stream.readable)
+    } catch {
+      return refuse(response, 502, 'The other computer stopped answering.')
+    }
+    const names = (await deps.computers?.().catch(() => [])) ?? []
+    let list: ReturnType<typeof ownModels> = null
+    try {
+      list = ownModels(JSON.parse(new TextDecoder().decode(raw)), names)
+    } catch {
+      // Not JSON: handed on as it came, for Magpie to say what it makes of it.
+    }
+    const body = list === null || list.dropped === 0 ? Buffer.from(raw) : Buffer.from(JSON.stringify(list.body))
+    response.writeHead(status, { ...headers, 'content-length': body.length })
+    response.end(body)
+    if (list !== null) deps.listed?.(peer, list.own)
+  }
+
+  /** The request body up, the answer down. `listOf`: the computer whose model list this asks for. */
+  const carry = async (request: http.IncomingMessage, response: http.ServerResponse, stream: Seal2Stream, listOf: string | null): Promise<void> => {
     void pumpBody(request, stream).catch(() => stream.abort(ABORT.cancel, 'the request body stopped'))
     let head: Awaited<Seal2Stream['head']>
     try {
@@ -206,6 +232,7 @@ export function createMagpieForwarder(deps: ForwardDeps): {
     }
     const headers = plainHeaders(head.fields, true)
     if (headers === null) return refuse(response, 502, 'The other computer answered with headers that cannot be read.')
+    if (listOf !== null && head.status === 200) return answerList(listOf, head.status, answerHeaders(headers), stream, response)
     response.writeHead(head.status, answerHeaders(headers))
     await pumpAnswer(stream, response)
   }

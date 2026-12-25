@@ -274,7 +274,7 @@ describe('pieces', () => {
     expect(modelRoute('POST', '/v1/chat/completions')).toBe(true)
     expect(modelRoute('POST', '/v1/responses')).toBe(true)
     expect(modelRoute('GET', '/v1/models')).toBe(true)
-    expect(modelRoute('GET', '/v1/magpie/quotas')).toBe(true)
+    for (const path of ['/v1/magpie/quotas', '/v1/magpie/quotas/cards', '/v1/magpie/limit']) expect(modelRoute('GET', path), path).toBe(true)
     expect(modelRoute('GET', '/v1/messages')).toBe(false)
     expect(modelRoute('POST', '/v1/models')).toBe(false)
   })

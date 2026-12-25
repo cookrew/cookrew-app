@@ -141,7 +141,7 @@ export function providerEntries(d: DiscoveryEnv, read: (file: string) => string 
       const p = raw as Record<string, unknown> | null
       if (typeof p?.id !== 'string') return []
       const urls = URL_FIELDS.flatMap((f) => (typeof p[f] === 'string' ? [p[f] as string] : []))
-      return [{ id: p.id, preset: typeof p.preset === 'string' ? p.preset : null, urls }]
+      return [{ id: p.id, preset: typeof p.preset === 'string' ? p.preset : null, urls, ...(typeof p.name === 'string' ? { name: p.name } : {}), hidden: p.noModels === true, restCapped: p.limitRestCap !== undefined }]
     })
   } catch {
     return null
@@ -149,8 +149,10 @@ export function providerEntries(d: DiscoveryEnv, read: (file: string) => string 
 }
 
 export function magpieProviders(bin: () => string | null, env: () => DiscoveryEnv): {
-  add(providerId: string, url: string): Promise<{ ok: true } | { ok: false; why: string }>
+  add(providerId: string, url: string, name: string): Promise<{ ok: true } | { ok: false; why: string }>
   set(providerId: string, url: string): Promise<{ ok: true } | { ok: false; why: string }>
+  /** Any other `magpie` command of this lane; never one with a key in it. */
+  run(args: string[]): Promise<{ ok: true } | { ok: false; why: string }>
   remove(providerId: string): Promise<void>
   entries(): Promise<ProviderEntry[] | null>
 } {
@@ -161,7 +163,8 @@ export function magpieProviders(bin: () => string | null, env: () => DiscoveryEn
     return done.code === 0 ? { ok: true } : { ok: false, why: lastLine(done.stderr) }
   }
   return {
-    add: (providerId, url) => magpie(['provider', 'add', 'remote-magpie', SEALED_PLACEHOLDER_KEY, `url=${url}`, `id=${providerId}`]),
+    add: (providerId, url, name) => magpie(['provider', 'add', 'remote-magpie', SEALED_PLACEHOLDER_KEY, `url=${url}`, `id=${providerId}`, `name=${name}`]),
+    run: magpie,
     set: (providerId, url) => magpie(['provider', 'set', providerId, `url=${url}`]),
     remove: async (providerId) => {
       const b = bin()

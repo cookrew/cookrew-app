@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { loopbackDialer } from '../canvas-bridge'
 import type { SealStreamHandler } from '../canvas-seal-terminus'
 import type { DiscoveryEnv } from '../route/discovery'
+import { providersFile } from '../route/remote-ports'
 import type { ShareKeys } from '../route/share-keys'
 import type { SecretSealer } from '../secrets-store'
 import { DEFAULT_DAILY_USD } from '../../shared/share-devices'
@@ -16,6 +18,8 @@ import { BLOCKED_REVOKES_FILE, filePendingRevokes, forgetBlockedDesktop, type Bl
 import { createAutoConnect, DECLINED_FILE, fileDeclined } from './auto-connect'
 import { createMagpieForwarder } from './forward'
 import { connectRemote, createRemotesStore, disconnectRemote, perComputer, REMOTES_FILE, resumeRemotes, unackedPeers, type ConnectAnswer, type ConnectDeps } from './remotes'
+import { createOwnKey } from './own-key'
+import { sourceListed, sourceTidied, type OwnSourceDeps } from './own-source'
 import { createMagpieServe } from './serve'
 import { remoteSwitchedOn } from './switches'
 import { ackKeyOver, askKeyOver, magpieProviders, returnKeyOver } from './wire'
@@ -119,6 +123,26 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
   const lane = perComputer()
   const returnKey = returnKeyOver((peer, kind, fields) => deps.openStream(peer, kind, fields), { deadlineMs: SMALL_TALK_MS })
 
+  /** Every key given to another computer uses this one's own accounts only (own-key.ts). */
+  const ownKey = createOwnKey({
+    readProviders: () => readFileSync(providersFile(deps.env()), 'utf8'),
+    readKeys: () => readFileSync(path.join(path.dirname(providersFile(deps.env())), 'caller-keys.json'), 'utf8'),
+    magpie: (args) => providers.run(args),
+    log: (line) => deps.log(line)
+  })
+
+  /** The account's computers by name, as last read; a list asked for before the first read waits for one. */
+  let accountNames: readonly string[] | null = null
+  const desktops = async (): ReturnType<MagpieRemoteDeps['desktops']> => {
+    const read = await deps.desktops()
+    if (read !== null) accountNames = read.map((d) => d.name)
+    return read
+  }
+  const computers = async (): Promise<readonly string[]> => {
+    if (accountNames === null) await desktops().catch(() => null)
+    return [...new Set([...(accountNames ?? []), ...remotes.list().map((r) => r.name), myName()])]
+  }
+
   const serve = createMagpieServe({
     switches: () => deps.switches(),
     gatewayPort: () => deps.gatewayPort(),
@@ -133,7 +157,10 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
       const keys = deps.shareKeys()
       if (keys === null) return { ok: false, why: 'Magpie is not installed on that computer.' }
       const made = await keys.issue({ device, dailyUsd: DEFAULT_DAILY_USD }, permitted, { handover: false })
-      return made.ok ? { ok: true, key: made.key, id: made.shared.id } : made
+      if (!made.ok) return made
+      // Not held to its own yet: every request with it asks again before it is served (ownOnly).
+      await ownKey.opened(made.shared.id)
+      return { ok: true, key: made.key, id: made.shared.id }
     },
     revoke: async (id) => {
       const keys = deps.shareKeys()
@@ -144,6 +171,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
       const keys = deps.shareKeys()
       return keys === null ? { ok: false, why: 'Magpie is not installed here.' } : keys.acknowledge(id)
     },
+    ownOnly: (id) => ownKey.held(id),
     dial: (port) => loopbackDialer(port),
     name: myName,
     log: (line) => deps.log(line)
@@ -164,12 +192,22 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     gateSeen = asked
     return asked.ok
   }
+  const source: OwnSourceDeps = {
+    store: remotes,
+    entries: () => providers.entries(),
+    magpie: (args) => providers.run(args),
+    changed: () => deps.connected?.(),
+    log: (line) => deps.log(line)
+  }
+  const unfinished = (error: unknown): void => deps.log(`magpie remote: a source was left as it is: ${error instanceof Error ? error.message : 'unknown'}`)
   const forwarder = createMagpieForwarder({
     switches: () => deps.switches(),
     keyFor: (peer) => remotes.keyFor(peer),
     openStream: (peer, kind, fields) => deps.openStream(peer, kind, fields),
     callerAllowed: (request) => deps.callerIsMagpie(request.socket.remotePort ?? 0),
     open: gateNow,
+    computers,
+    listed: (peer, own) => void lane('connect', () => sourceListed(peer, own, source)).catch(unfinished),
     log: (line) => deps.log(line)
   })
   const forwardPort = deps.forwardPort ?? MAGPIE_FORWARD_PORTS[0]
@@ -219,7 +257,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     askKey,
     ackKey,
     returnKey,
-    addProvider: (id, url) => providers.add(id, url),
+    addProvider: (id, url, name) => providers.add(id, url, name),
     setProvider: (id, url) => providers.set(id, url),
     removeProvider: (id) => providers.remove(id),
     providers: () => providers.entries(),
@@ -234,8 +272,17 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     lane('connect', async () => {
       // A gate that failed at start may pass now: the forwarder is opened here then, not reported as taken.
       await ensureForwarder()
-      return connectRemote(peer, name, connectDeps)
+      const answer = await connectRemote(peer, name, connectDeps)
+      if (answer.ok) await sourceTidied(String(peer), source).catch(unfinished)
+      return answer
     })
+  /** The computers connected before their sources were named and capped. */
+  const tidyAll = async (): Promise<void> => {
+    for (const { peer } of remotes.list()) {
+      if (stopped) return
+      await lane('connect', () => sourceTidied(peer, source))
+    }
+  }
   const heldHere = (peer: string): boolean => {
     try {
       return remotes.list().some((r) => r.peer === peer)
@@ -248,7 +295,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     switchedOn: () => remoteSwitchedOn(() => deps.switches()),
     magpieHere: () => deps.magpieBin() !== null,
     selfId: () => deps.selfId(),
-    desktops: () => deps.desktops(),
+    desktops,
     held: heldHere,
     allowed: (peer) => deps.allowed?.(peer) ?? false,
     declined,
@@ -304,6 +351,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
       await ensureForwarder()
       await resume()
       if (!stopped) auto.start()
+      if (!stopped && deps.magpieBin() !== null) void tidyAll().catch(unfinished)
       // Still waiting (the other computer offline, the relay down): said again every few minutes, until heard.
       if (resumeTimer === null && !stopped) {
         resumeTimer = setInterval(() => {
@@ -323,7 +371,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
     list: async () => {
       const self = deps.selfId()
       let unread: string | null = null
-      const desktops = await deps.desktops().catch((error: unknown) => {
+      const known = await desktops().catch((error: unknown) => {
         unread = error instanceof Error && error.message !== '' ? error.message : null
         return null
       })
@@ -339,8 +387,8 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
         forwarder: forwarder.port(),
         sealed: remotes.sealed(),
         problem,
-        desktopsWhy: desktops === null ? (unread ?? 'Your account’s computers could not be read. Try again.') : null,
-        desktops: (desktops ?? [])
+        desktopsWhy: known === null ? (unread ?? 'Your account’s computers could not be read. Try again.') : null,
+        desktops: (known ?? [])
           .filter((d) => d.id !== self)
           .map((d) => {
             const c = connected.find((r) => r.peer === d.id)
@@ -348,7 +396,7 @@ export function createMagpieRemote(deps: MagpieRemoteDeps): MagpieRemote {
             const providerId = c === undefined || c.acked === false ? null : c.providerId
             return { id: d.id, name: d.name, online: d.online, providerId, os: d.os, arch: d.arch, note: providerId === null ? auto.note(d.id) : null }
           }),
-        desktopsKnown: desktops !== null
+        desktopsKnown: known !== null
       }
     },
     // One lane for every computer: two computers of one name must not both take one provider id.
