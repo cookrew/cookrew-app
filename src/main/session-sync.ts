@@ -205,7 +205,12 @@ interface WatchedFile {
    * decoded until whole. Fed only once its newline arrives.
    */
   carry: Buffer
-  /** Exact tracker array produced by the last successful reconcile. */
+  /**
+   * Exact tracker array produced by the last successful reconcile. Null with
+   * an accumulator beside it: the tracker was not handed that accumulator's
+   * records (a parked file whose tracker moved on, see watch()), so the next
+   * reconcile goes on from it and hands them over whole.
+   */
   history: TurnRecord[] | null
   /** Focus left this terminal: drain after DRAIN_TICKS without growth. */
   draining: boolean
@@ -233,6 +238,14 @@ export interface SessionSyncStats {
   /** Parked files that were watched again and had to be read whole, and how long they were then. */
   readonly parkedWholeReads: number
   readonly parkedWholeBytes: number
+  /**
+   * Reads that went on from an accumulator the tracker had not been handed,
+   * the bytes they still read, and the bytes before those, which a read from
+   * the first byte would have read again.
+   */
+  readonly resumedReads: number
+  readonly resumedBytes: number
+  readonly resumedSkippedBytes: number
 }
 
 const NO_READS: SessionSyncStats = {
@@ -241,8 +254,30 @@ const NO_READS: SessionSyncStats = {
   grownReads: 0,
   grownBytes: 0,
   parkedWholeReads: 0,
-  parkedWholeBytes: 0
+  parkedWholeBytes: 0,
+  resumedReads: 0,
+  resumedBytes: 0,
+  resumedSkippedBytes: 0
 }
+
+/** A file as one stat sees it. */
+interface FileSight {
+  dev: number
+  ino: number
+  size: number
+  mtimeMs: number
+}
+
+/**
+ * Whether a file still begins with what an accumulator was fed up to `held`:
+ * the same file, and longer, or the same to the byte. A file as long as it
+ * was with another time on it was written over, or only touched; nothing
+ * tells the two apart, so it is read from its first byte.
+ */
+const goesOn = (held: FileSight, now: FileSight): boolean =>
+  now.dev === held.dev &&
+  now.ino === held.ino &&
+  (now.size > held.size || (now.size === held.size && now.mtimeMs === held.mtimeMs))
 
 export class SessionTurnSync {
   private watched = new Map<string, WatchedFile>()
@@ -310,10 +345,10 @@ export class SessionTurnSync {
     }
     const prior = this.dormant.get(terminalId)
     this.dormant.delete(terminalId)
-    if (prior && prior.file === file && prior.parse === parse && prior.history !== null) {
+    if (prior && prior.file === file && prior.parse === parse && (prior.history !== null || prior.acc !== null)) {
       try {
         const stat = statSync(file)
-        const historyIntact = this.turns.history(terminalId) === prior.history
+        const historyIntact = prior.history !== null && this.turns.history(terminalId) === prior.history
         const sameInode = stat.dev === prior.dev && stat.ino === prior.ino
         if (
           historyIntact &&
@@ -352,6 +387,30 @@ export class SessionTurnSync {
             staleReported: false
           })
           this.turns.setHistorySource(terminalId, 'file')
+          if (opts.deferInitial !== true) this.reconcile(terminalId)
+          this.ensureTimer()
+          return
+        }
+        // THE TRACKER'S HISTORY MOVED ON WHILE THIS WAS PARKED: a title landed,
+        // a reply was read, the scrape wrote a turn. Each replaces the array
+        // `historyIntact` compares, and an agent at rest is parked within half
+        // a minute, so this was the usual case at the start of a turn, and the
+        // whole transcript was parsed again for it (186 MB, half a second of
+        // this thread, on the owner's Mac, 2026-12-26). The parked accumulator
+        // still says what the file said up to its offset: the reconcile goes on
+        // from it, reads what the file gained, and hands the tracker the whole
+        // of its records, as a first read does. Nothing else is trusted that
+        // growth did not trust already.
+        if (prior.acc !== null && goesOn(prior, stat)) {
+          this.watched.set(terminalId, {
+            ...prior,
+            history: null,
+            draining: false,
+            drainTicks: 0,
+            staleTicks: 0,
+            staleReported: false
+          })
+          this.turns.setHistorySource(terminalId, 'awaiting')
           if (opts.deferInitial !== true) this.reconcile(terminalId)
           this.ensureTimer()
           return
@@ -754,23 +813,24 @@ export class SessionTurnSync {
       // mtime, rotation, first contact — resets and re-parses whole: the
       // one allowed O(S) path.
       const grown = known && watched.acc !== null && stat.size > watched.size
-      const acc = grown && watched.acc !== null ? watched.acc : accumulatorFor(watched.parse)
+      // An accumulator the tracker was not handed the records of (watch(), a
+      // parked file): gone on from as growth is, delivered whole as a first
+      // read is.
+      const resumed = watched.history === null && watched.acc !== null && goesOn(watched, stat)
+      const onward = grown || resumed
+      const acc = onward && watched.acc !== null ? watched.acc : accumulatorFor(watched.parse)
+      const from = onward ? watched.size : 0
       // Feed only newline-terminated lines, a span at a time (feedSpans): a
       // whole re-parse costs O(S) in time, never one string of S bytes.
       const fed = feedSpans(
         (start, end) => this.readSpan(watched.file, start, end),
-        grown ? watched.size : 0,
+        from,
         stat.size,
-        grown ? watched.carry : EMPTY,
+        onward ? watched.carry : EMPTY,
         (lines) => acc.feed(lines)
       )
       const carry = fed.carry
-      const readBytes = fed.at - (grown ? watched.size : 0)
-      if (readBytes > 0) {
-        this.counts = grown
-          ? { ...this.counts, grownReads: this.counts.grownReads + 1, grownBytes: this.counts.grownBytes + readBytes }
-          : { ...this.counts, wholeReads: this.counts.wholeReads + 1, wholeReadBytes: this.counts.wholeReadBytes + readBytes }
-      }
+      this.count(grown ? 'grown' : resumed ? 'resumed' : 'whole', fed.at - from, from)
       // GROWTH hands downstream the DELTA, not the whole history (Sol r4 P1:
       // an appended turn must cost O(appended) end to end — replaceHistory
       // re-maps, re-dedupes and re-schedules the complete array). Both sides
@@ -853,6 +913,28 @@ export class SessionTurnSync {
       // message: swallowed, it left an observer unverified forever and the
       // dispatch sweep interrupting asks with no trace of why (2026-11-03).
       if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') this.reportFailure(terminalId, error)
+      // An accumulator the tracker was never handed may have been fed part of
+      // this read: the next poll starts from the file's first byte instead.
+      if (watched.history === null && watched.acc !== null && this.watched.get(terminalId) === watched) {
+        this.watched.set(terminalId, { ...watched, acc: null, carry: EMPTY })
+      }
+    }
+  }
+
+  /** One read of `bytes` from `from`, counted by what it went on from. A whole read or growth of no bytes is not one. */
+  private count(kind: 'whole' | 'grown' | 'resumed', bytes: number, from: number): void {
+    const counts = this.counts
+    if (kind === 'resumed') {
+      this.counts = {
+        ...counts,
+        resumedReads: counts.resumedReads + 1,
+        resumedBytes: counts.resumedBytes + bytes,
+        resumedSkippedBytes: counts.resumedSkippedBytes + from
+      }
+    } else if (bytes > 0 && kind === 'grown') {
+      this.counts = { ...counts, grownReads: counts.grownReads + 1, grownBytes: counts.grownBytes + bytes }
+    } else if (bytes > 0) {
+      this.counts = { ...counts, wholeReads: counts.wholeReads + 1, wholeReadBytes: counts.wholeReadBytes + bytes }
     }
   }
 

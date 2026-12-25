@@ -3359,7 +3359,10 @@ const loopHealth = createLoopHealth({
       syncGrownReads: sync.grownReads,
       syncGrownBytes: sync.grownBytes,
       syncParkedWholeReads: sync.parkedWholeReads,
-      syncParkedWholeBytes: sync.parkedWholeBytes
+      syncParkedWholeBytes: sync.parkedWholeBytes,
+      syncResumedReads: sync.resumedReads,
+      syncResumedBytes: sync.resumedBytes,
+      syncResumedSkippedBytes: sync.resumedSkippedBytes
     }
   },
   // The Sous breaker, so a loaded machine's silent titles are explained.
