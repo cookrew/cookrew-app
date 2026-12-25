@@ -10,6 +10,7 @@ import { fleetTuning, TuningCache } from '../src/main/agent-tuning'
 import { findClaudeSessionHome, forgetClaudeSessionHomes } from '../src/main/claude-session-home'
 import { buildFleet, type FleetInput, type PhaseMemory } from '../src/main/fleet/build'
 import { RowMemo } from '../src/main/fleet/row-memo'
+import { ledgerIdOf, watchLedgers } from '../src/main/ledger-watch'
 import { ScrapeHistoryStore } from '../src/main/scrape-history'
 import { createScrubber } from '../src/main/scrub'
 import { WorkspaceStore } from '../src/main/store'
@@ -121,6 +122,34 @@ describe('the whole ledger', () => {
     writeFileSync(path.join(dir, 'theirs.jsonl'), `${JSON.stringify(turn(1))}\n`)
     clock += RECHECK + 1
     expect(reader.loadAll().has('theirs')).toBe(true)
+  })
+})
+
+describe('a ledger written by another process', () => {
+  it('names the agent a file is for, and nothing for other files', () => {
+    expect(['a-1.jsonl', 'a-1.json', 'a-1.log.jsonl'].map(ledgerIdOf)).toEqual(['a-1', 'a-1', 'a-1'])
+    expect(['a-1.json.tmp', '.DS_Store', 'notes.txt', 'a.bak.jsonl'].map(ledgerIdOf)).toEqual([null, null, null, null])
+  })
+
+  it('is seen as it lands, with the clock standing still; a folder that is not there is no error', async () => {
+    const dir = path.join(temp('hot-watch'), 'turns')
+    mkdirSync(dir)
+    const reader = new TurnStore(dir, undefined, undefined, { recheckMs: 30_000 })
+    const stop = watchLedgers([dir, reader.annotationsDir])
+    try {
+      expect(reader.loadAll().size).toBe(0)
+      const line = `${JSON.stringify({ index: 1, prompt: 'p', reply: 'r', startedAt: 1, endedAt: 2 })}\n`
+      // Written again until it is told: a watch may start a moment after watch() returns.
+      await vi.waitFor(
+        () => {
+          writeFileSync(path.join(dir, 'theirs.jsonl'), line)
+          expect(reader.loadAll().has('theirs')).toBe(true)
+        },
+        { timeout: 4_000, interval: 50 }
+      )
+    } finally {
+      stop()
+    }
   })
 })
 

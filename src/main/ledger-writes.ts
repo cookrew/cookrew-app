@@ -6,7 +6,7 @@
  * writer of those files is in this process (scrape-history.ts, turn-annotations.ts,
  * TurnStore.remove), so they say so here, and a reader looks again at only the
  * agents named since it last looked. A write by anyone else (a repair tool) is
- * found by the reader's own periodic walk.
+ * named by ledger-watch.ts, and found by the reader's own periodic walk if not.
  *
  * By agent, not by directory: two stores over different directories at most
  * look once more than they had to.

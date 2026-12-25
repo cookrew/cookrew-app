@@ -258,6 +258,8 @@ export interface MobileOps {
   /** Async: the respawn waits for the old session to actually be gone. */
   setTerminalCwd: (nodeId: string, dir: string) => Promise<CanvasNode>;
   gitInfo: (dir: string) => Promise<GitInfo>;
+  /** The last known answer at once, refreshed behind it (git.ts · glance): what the canvas routes carry. Absent = gitInfo. */
+  gitGlance?: (dir: string) => Promise<GitInfo>;
   /** Lanes (lanes.ts): worktree per agent, landing as a product action. */
   laneList: (dir: string) => Promise<LaneInfo[]>;
   laneOpen: (nodeId: string, name: string) => Promise<CanvasNode>;
@@ -1099,7 +1101,7 @@ export async function handleMobileApi(
     // Embed git per terminal (node.git) and per workspace dir (dirsGit) so
     // phone cards show branch/dirty without a round-trip (Fresco GitChip).
     // The bytes are kept with the canvas (canvas-json.ts): an unchanged one is not made again.
-    respondJsonAnswer(response, await canvasAnswer(scopedState(), ops.gitInfo));
+    respondJsonAnswer(response, await canvasAnswer(scopedState(), ops.gitGlance ?? ops.gitInfo));
     return true;
   }
   // The main process reading its own event loop. Behind the /api GET gate
