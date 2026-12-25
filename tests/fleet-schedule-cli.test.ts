@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_POLICY, type SchedulePolicy } from '../src/shared/fleet-schedule'
+import { DEFAULT_POLICY, egressProviderBase, type SchedulePolicy } from '../src/shared/fleet-schedule'
+import { providerIdFor } from '../src/main/magpie-remote/remotes'
 import type { CliRequest } from '../src/shared/model'
 import type { AccountMachine, AccountMachines } from '../src/shared/zoom-fleet'
 import { parseCatalog, scheduleCall, type CallAnswer, type RemoteCall } from '../src/main/fleet-schedule/remote'
@@ -417,6 +418,14 @@ describe('a machine’s models, as it says them', () => {
     // What a caller off the sealed road is given (route/http-view.ts): not "no models", so never read as that.
     expect(parseCatalog({ status: 'online', models: [], defaultModel: null, withheld: { providerData: true } })).toBeNull()
     expect(parseCatalog({ error: 'Unauthorized' })).toBeNull()
+  })
+})
+
+describe('the name another machine’s Magpie goes by', () => {
+  it('is the provider id Cookrew gives it when it connects one (magpie-remote/remotes.ts), name for name', () => {
+    for (const name of ['MacBook Pro', 'Mac mini · Studio-12', 'group', '  ', 'A very long machine name that goes on well past forty characters', 'Büro-PC №2']) {
+      expect(egressProviderBase(name), name).toBe(providerIdFor(name, []))
+    }
   })
 })
 
