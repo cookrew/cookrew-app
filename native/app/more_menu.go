@@ -50,6 +50,18 @@ func (s *Store) isRemote() bool {
 	return !here
 }
 
+// ownersRoutes is whether this machine answers its owner's routes to this device
+// (main/owner-routes.ts): always at its own window; from elsewhere, once one of them has
+// answered at the start (shell_state.go). An older machine has none, a read-only viewer is
+// refused them and a room's member is never asked: a row that opens on them is not offered
+// there, where pressing it would do nothing.
+func (s *Store) ownersRoutes() bool {
+	if s.member != nil {
+		return false
+	}
+	return !s.isRemote() || s.shell.telemetry != nil || s.shell.notifyKnown
+}
+
 // openMore opens the menu and reads what its rows say that is not pushed.
 func (s *Store) openMore() {
 	s.moreOpen = true
@@ -217,7 +229,7 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 	// No sealed-only row: the relay is sealed only, always (owner 2026-12-08).
 	steadyGap(c)
 	// The machine's launch settings: the owner's, on every door; a room's member has none.
-	if _, ok := s.src.(source.LaunchSettings); ok && s.member == nil {
+	if _, ok := s.src.(source.LaunchSettings); ok && s.ownersRoutes() {
 		s.moreItem(c, k, "terminal", "Launch settings", false, true, s.openLaunchSettings, nil)
 	}
 	// The person's own report, with no crash behind it (crash_sheet.go): where there is a folder to keep it.
