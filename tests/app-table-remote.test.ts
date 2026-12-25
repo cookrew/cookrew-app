@@ -6,7 +6,7 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createLocalNoteServer } from '../note-site/server.mjs'
 import { openHost } from '../note-site/host-kit.mjs'
-import { createAppTables, ticketAddress, WEB_PREFIX, type AppTables } from '../src/main/app-table-remote'
+import { createAppTables, OPEN_TABLES_MAX, ticketAddress, WEB_PREFIX, type AppTables } from '../src/main/app-table-remote'
 
 const RESOURCE = 'https://api.example/v2/apps/table'
 const PAGE = 'https://site.example/app/table'
@@ -108,6 +108,18 @@ describe('the game tables an agent hosts on this computer', () => {
     // The host's own calls and the seats are not the web door's to carry.
     expect((await ask(edge, 'GET', '/api/g/aaaaaaaaaaaa/host/inbox', token('ann'))).status).toBe(404)
     expect((await ask(edge, 'POST', '/api/g/aaaaaaaaaaaa/seats', token('ann'), { name: 'X' })).status).toBe(404)
+  })
+
+  it('opens an agent’s hosted tables and nothing else: no game of the apps host’s own, no arena, a few open tables a person', async () => {
+    expect((await ask(edge, 'POST', '/api/tables', token('ann'), { app: 'five' })).status).toBe(400)
+    expect((await ask(edge, 'POST', '/api/tables', token('ann'), { app: 'swarm' })).status).toBe(400)
+    expect((await ask(edge, 'GET', '/api/g/swarmarena00', token('ann'))).status).toBe(404)
+    const print = (n: number) => n.toString(16).padStart(64, 'a')
+    const before = ((await ask(edge, 'GET', '/api/tables', token('ann'))).body.tables as { closed?: boolean }[] | undefined)?.length ?? 0
+    const opened: number[] = []
+    for (let n = 0; n < OPEN_TABLES_MAX + 2; n += 1) opened.push((await ask(edge, 'POST', '/api/tables', token('ann'), { app: 'host', host: print(n) })).status)
+    expect(opened.filter((status) => status === 201).length).toBeLessThanOrEqual(OPEN_TABLES_MAX - Math.min(before, 0))
+    expect(opened.at(-1)).toBe(409)
   })
 
   it('reads no person through the local door: an account’s own token there is nobody', async () => {

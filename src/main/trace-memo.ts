@@ -12,6 +12,15 @@
 // counts what an entry HOLDS, by a walk of its blocks (heldBytes): the 77
 // transcripts written here within three days are 1,510 MB of files and 32 MB
 // of blocks, and all of them stay.
+//
+// WHICH ENTRY GOES WHEN THE BUDGET IS FULL. Until 2026-12-25 it was the one
+// asked for longest ago. With a phone's feed asking for every agent's history
+// the entries no longer fitted, and the ones let go were as often as not the
+// largest transcripts: 267 files read whole a second time in twenty minutes of
+// one run, 4,946 MB of them. An entry of a large transcript frees little and
+// costs seconds to read again; one of a small transcript frees as much and
+// costs milliseconds. So the entry that goes is the one that is cheapest to
+// read again for what it frees (evictCheapest, rereadWorth).
 
 /** Cap on the per-file memos that are derived from the blocks (indexes, segments). */
 export const TRACE_FILE_MEMO_CAP = 128
@@ -27,10 +36,13 @@ export const TRACE_BLOCK_FILES_CAP = 512
  * The budget across cached files, in bytes HELD (heldBytes). A cached entry
  * used to retain the LINES of the whole file (2,102 MB of heap for 1.5 GB of
  * transcripts); since 2026-10-30 it keeps the parsed blocks and counts only.
- * 64 MB is twice what every transcript written on this machine within three
- * days held together (32 MB counted, 28 MB of heap, for 1,510 MB of files).
+ * Every transcript written on this machine within three days held 32 MB
+ * together (28 MB of heap, for 1,510 MB of files). A phone's feed asks for the
+ * history of every agent it lists, old ones too: about 204 transcripts in one
+ * run of twenty minutes, at half a megabyte held each. 128 MB holds those with
+ * a quarter to spare.
  */
-export const TRACE_MEMO_BYTE_BUDGET = 64 * 1024 * 1024
+export const TRACE_MEMO_BYTE_BUDGET = 128 * 1024 * 1024
 
 /**
  * The newest entries always survive the budget, so the worst case is
@@ -104,6 +116,57 @@ export function evictOverBudget<V>(
     evicted += 1
   }
   return evicted
+}
+
+/**
+ * What keeping an entry is worth for each byte it holds: the bytes of its
+ * file, which a second read would read and parse again.
+ */
+export function rereadWorth(fileBytes: number, heldBytes: number): number {
+  return Math.max(0, fileBytes) / Math.max(1, heldBytes)
+}
+
+/**
+ * Let go of the entries that are cheapest to read again for what they free,
+ * until the map fits the count cap and the byte budget: lowest worth first,
+ * the one asked for longer ago of two equals. Never one of the newest
+ * `keepNewest`, never a pinned one: what is left over the budget stays.
+ *
+ * `worthOf` is the entry's standing as its holder gave it when it was last
+ * asked for: `floor` + rereadWorth, where `floor` is what this returned at the
+ * last eviction (GreedyDual-Size). Everything asked for since stands on that
+ * floor, so an entry nobody asks for again sinks below the ones that came
+ * after it and goes in its turn, however much its file would cost.
+ *
+ * Returns how many went and the worth of the last, null when none did.
+ */
+export function evictCheapest<V>(
+  map: Map<string, V>,
+  sizeOf: (value: V) => number,
+  worthOf: (value: V) => number,
+  policy: MemoEvictionPolicy,
+  pinned?: (value: V) => boolean
+): { evicted: number; floor: number | null } {
+  let total = 0
+  for (const value of map.values()) total += sizeOf(value)
+  const over = (): boolean => map.size > policy.maxCount || total > policy.maxBytes
+  if (!over() || map.size <= policy.keepNewest) return { evicted: 0, floor: null }
+  // Map order is recency: the last `keepNewest` are the newest. The sort is
+  // stable, so two of one worth go in that order too.
+  const candidates = [...map.entries()]
+    .slice(0, map.size - policy.keepNewest)
+    .filter(([, value]) => pinned?.(value) !== true)
+    .sort((a, b) => worthOf(a[1]) - worthOf(b[1]))
+  let evicted = 0
+  let floor: number | null = null
+  for (const [key, value] of candidates) {
+    if (!over()) break
+    total -= sizeOf(value)
+    map.delete(key)
+    evicted += 1
+    floor = worthOf(value)
+  }
+  return { evicted, floor }
 }
 
 /** A string's header, an object's, and the slot that points at either. */

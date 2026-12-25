@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -461,6 +462,48 @@ func TestAConsoleKeepsThePaneHidden(t *testing.T) {
 				t.Fatalf("another machine shows %q: one machine's hidden pane hid its", other.s.pane.shown)
 			}
 		})
+	}
+}
+
+// A desk's window keeps the panes in its prefs file, its own and those of a machine entered in
+// it under that machine's name: the next start reads them back, each for its own.
+func TestADesksWindowKeepsThePanesInItsPrefsFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "shell-prefs.json")
+	win := &Store{}
+	win.KeepShellPrefsAt(file)
+	win.setPanePref("w1", panePref{Folded: true})
+	guest := &Store{dockHost: win}
+	guest.pane.scope = "studio"
+	guest.setPanePref("w1", panePref{Width: 480})
+
+	next := &Store{}
+	next.KeepShellPrefsAt(file)
+	if got := next.panePrefOf("w1"); !got.Folded || got.Width != 0 {
+		t.Fatalf("the next start holds %+v of this Mac's w1, want it hidden", got)
+	}
+	again := &Store{dockHost: next}
+	again.pane.scope = "studio"
+	if got := again.panePrefOf("w1"); got.Folded || got.Width != 480 {
+		t.Fatalf("the next start holds %+v of the machine's w1, want its width 480", got)
+	}
+}
+
+// A machine's own page in a browser, which is no console, keeps its panes the same way, in the
+// page's own storage: what one load hid is hidden on the next.
+func TestAMachinesOwnPageKeepsItsPanes(t *testing.T) {
+	kept := &console.MemKV{}
+	first := &Store{}
+	first.KeepPanesIn(kept, "")
+	first.setPanePref("w1", panePref{Folded: true, Width: 512})
+	next := &Store{}
+	next.KeepPanesIn(kept, "")
+	if got := next.panePrefOf("w1"); !got.Folded || got.Width != 512 {
+		t.Fatalf("the next load holds %+v of w1, want it hidden at 512", got)
+	}
+	other := &Store{}
+	other.KeepPanesIn(kept, "garage")
+	if got := other.panePrefOf("w1"); !got.empty() {
+		t.Fatalf("a console's machine holds %+v of the page's own w1", got)
 	}
 }
 

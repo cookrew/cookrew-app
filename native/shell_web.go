@@ -9,8 +9,10 @@ import (
 
 // attachDeskWindow and attachDeskGlobal: a page has no window, tray,
 // notifications or links to bind; its machine tells it what changed. Its full
-// screen is the browser's, which an artifact's full screen takes (app/art_full.go).
+// screen is the browser's, which an artifact's full screen takes (app/art_full.go),
+// and its artifact panes are kept in the page's own storage (app/pane_kept.go).
 func attachDeskWindow(w *mygo.Window, store *app.Store) {
+	w.Update(func() { store.KeepPanesIn(browserStorage("localStorage"), "") })
 	app.PageFullscreenTo(store, func(fn func()) { w.Update(fn) })
 }
 func attachDeskGlobal(*app.Store) {}

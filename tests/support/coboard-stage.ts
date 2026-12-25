@@ -20,7 +20,7 @@ import { handleAppsEdge, type AppsEdgeDeps } from '../../registry/src/apps-edge'
 import type { V2Identity } from '../../registry/src/v2-http'
 import { appsPolicy, noteApp, tableApp, TABLE_APP_PATH, TABLE_FRAME_PATH, TABLE_FRAME_POLICY } from '../../registry/src/site-static'
 import { createAppBoard, type RemoteBoard } from '../../src/main/app-board-remote'
-import { createAppTables, type AppTables } from '../../src/main/app-table-remote'
+import { createAppTables, roomGuests, type AppTables } from '../../src/main/app-table-remote'
 import { isPageType } from '../../relay/src/canvas-policy'
 import { relayedRequest } from '../../src/main/host-gate'
 import { RELAY_MARKER } from '../../src/main/relay-base'
@@ -43,6 +43,12 @@ export interface StageComputer {
   dispatchAnswer: { status: number; body: Record<string, unknown> }
   readonly note: ReturnType<typeof createLocalNoteServer>
   readonly port: number
+  /** A sandbox: the guest list on its row at the registry, which the edge and the sandbox itself both read. Null: a person's computer. */
+  guests: string[] | null
+  /** How long this computer takes to answer down the relay; 0 by default. */
+  slowMs: number
+  /** What this computer was last sent in Authorization down the relay. */
+  lastBearer: string | null
   /**
    * Opens this computer's doors to the tables an agent hosts on it, and answers where scripts here
    * reach its own Note server (the host of a table, its agent players). The Note server listens for it.
@@ -59,7 +65,7 @@ export interface Stage {
   /** The sign-ins that still stand, by person. */
   readonly sessions: Map<string, Set<string>>
   readonly computers: StageComputer[]
-  addComputer(spec: { id: string; name: string; person: string; workspaces: { id: string; doc: string; name: string; agents?: { id: string; agent: Partial<NoteAgent> & { name: string } }[] }[] }): Promise<StageComputer>
+  addComputer(spec: { id: string; name: string; person: string; sandbox?: { guests: string[] }; workspaces: { id: string; doc: string; name: string; agents?: { id: string; agent: Partial<NoteAgent> & { name: string } }[] }[] }): Promise<StageComputer>
   /** A token as the registry signs one, for a test that needs one made its own way. */
   signClaims(claims: AppAccessClaims): string
   now: number
@@ -126,6 +132,7 @@ export async function startCoboardStage(): Promise<Stage> {
       const computer: StageComputer = {
         id: spec.id, name: spec.name, online: true, owner: spec.person, person: spec.person, crew, dispatched: [], dispatchAnswer: { status: 202, body: { id: 'd-1' } },
         boards: spec.workspaces.map((w) => ({ id: w.id, doc: w.doc, name: w.name })), note, port: 0,
+        guests: spec.sandbox ? [...spec.sandbox.guests] : null, lastBearer: null, slowMs: 0,
         hostTables: async () => {
           const local = `http://127.0.0.1:${note.listening ? (note.address() as { port: number }).port : await listen(note)}`
           tables ??= createAppTables({
@@ -135,6 +142,8 @@ export async function startCoboardStage(): Promise<Stage> {
             relayed: (request) => relayedRequest(request),
             directory: path.join(dir, `${spec.id}-tables`),
             machine: () => computer.id,
+            // A sandbox reads its own row's guest list; a person's computer has none to read.
+            ...(spec.sandbox ? { guest: roomGuests({ read: async () => computer.guests, now: () => stage.now || Date.now() }) } : {}),
             page: `${site}${TABLE_APP_PATH}`,
             local: () => local,
             now: () => stage.now || Date.now()
@@ -159,6 +168,7 @@ export async function startCoboardStage(): Promise<Stage> {
       })
       const server = http.createServer((request, response) => {
         const url = new URL(request.url ?? '/', 'http://computer.local')
+        computer.lastBearer = /^Bearer (\S+)$/.exec(request.headers.authorization ?? '')?.[1] ?? null
         if (url.pathname.startsWith('/api/apps/note/')) return void appBoard(request, response, url)
         if (url.pathname.startsWith('/api/apps/table/')) return void tables?.web(request, response, url)
         response.writeHead(404).end()
@@ -184,13 +194,16 @@ export async function startCoboardStage(): Promise<Stage> {
   const edge: AppsEdgeDeps = {
     apiOrigin: api, site, signedHere, now: () => stage.now || Date.now(),
     sessionLive: (handle, session) => sessions.get(handle)?.has(session) === true,
-    machinesOf: (handle) => computers.filter((c) => c.owner === handle).map((c) => ({ id: c.id, name: c.name, online: c.online, lastSeenAt: c.online ? Date.now() : 1 })),
+    machinesOf: (handle) => computers.filter((c) => c.owner === handle && c.guests === null).map((c) => ({ id: c.id, name: c.name, online: c.online, lastSeenAt: c.online ? Date.now() : 1 })),
+    roomsOf: (handle) => computers.filter((c) => c.guests !== null && (c.owner === handle || c.guests.includes(handle))).map((c) => ({ id: c.id, name: c.name, online: c.online, owner: c.owner })),
+    sign: signClaims,
     // Down a computer's line, as the daemon sees it: from loopback, with the bridge's mark, the token unchanged.
     relay: (request, response, parts) => {
       const computer = computers.find((c) => c.id === parts[2])
       if (!computer) return false
       void (async () => {
         const sent = await body(request)
+        if (computer.slowMs > 0) await new Promise((resolve) => setTimeout(resolve, computer.slowMs))
         const url = new URL(request.url ?? '/', 'http://x')
         const answer = await fetch(`http://127.0.0.1:${computer.port}/${parts.slice(3).join('/')}${url.search}`, {
           method: request.method,

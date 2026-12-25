@@ -37,7 +37,7 @@ import {
   type StatusRetraction
 } from './herdr-agent-status'
 import { resolveRotationChain, rotationCommitVerdict } from './claude-rotation'
-import { BootLatency, shouldTimeBoot, type BootSample } from './boot-latency'
+import { BootLatency, type BootSample } from './boot-latency'
 import { TurnTracker, type CompletedTurn } from './turn-tracker'
 import { LooseWords, firstPromptOf, looseDoor, type LooseDoor } from './loose-words'
 
@@ -304,7 +304,7 @@ import { noteCrew } from './note-crew'
 import { carryFile } from './board-carry'
 import { BoardTurns, type BoardArtifact } from './board-turns'
 import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
-import { APP_ID as APP_TABLE_ID, createAppTables, type AppTables } from './app-table-remote'
+import { APP_ID as APP_TABLE_ID, createAppTables, roomGuests, type AppTables } from './app-table-remote'
 import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
@@ -4365,18 +4365,19 @@ function nodeSessionRef(node: TerminalNodeData): string | null {
 }
 
 /**
- * Open a boot sample — but only for a COLD spawn.
+ * Start the boot clock for a spawn that makes a session.
  *
- * `sessionExists` is the discriminator, and this is the last moment it can be
- * asked: ensureSession (inside the PtySession constructor) creates the pane, so
- * a check afterwards always answers "it exists". A pane that is already there
- * is being REATTACHED — the agent inside it booted minutes or days ago, and
- * timing the handover would report a multiplexer's attach cost as an agent's
- * boot cost. Those emit nothing at all.
+ * Only a COLD spawn is a sample. A pane that is already there is being
+ * REATTACHED — the agent inside it booted minutes or days ago, and timing the
+ * handover would report a multiplexer's attach cost as an agent's boot cost.
+ * Those emit nothing at all. Which of the two this is, the backend finds out
+ * itself as it brings the session up beside the main thread, and spawnTracked
+ * passes its word on (PtySession.whenPaneKnown → boots.paneFound). Asking here
+ * as well was one `pane list` child on the main thread before every boot and
+ * wake: 132 and 135 ms held on 0.8.313.
  *
- * Costs one `pane list` on the boot path, and only where the metric is
- * possible: no status feed (tmux, direct) means no ready signal, so there is
- * nothing to sample and the probe is skipped entirely.
+ * Only where the metric is possible: no status feed (tmux, direct) means no
+ * ready signal, so there is nothing to sample.
  *
  * A HUSK — a labelled pane whose agent died with the herdr server — reads as
  * existing and is therefore never timed, even though ensureSession is about to
@@ -4384,14 +4385,8 @@ function nodeSessionRef(node: TerminalNodeData): string | null {
  * is the direction this metric is allowed to be wrong in.
  */
 function beginBootTiming(terminalId: string): boolean {
-  const hasReadySignal = statusFeed() !== null
-  // Short-circuited, not merely gated: on a backend with no ready signal the
-  // `pane list` this would cost is spent for an answer nobody can use.
-  if (!hasReadySignal) return false
-  const sessionName = sessionNameFor(terminalId)
-  const sessionExists = multiplexer()?.sessionExists(sessionName) ?? false
-  if (!shouldTimeBoot({ hasReadySignal, sessionExists })) return false
-  boots.begin(sessionName, terminalId)
+  if (statusFeed() === null) return false
+  boots.spawned(sessionNameFor(terminalId), terminalId)
   return true
 }
 
@@ -5169,8 +5164,9 @@ function spawnTracked(t: {
   // card metadata (R30 boot-in-place nit).
   const cardNode = store.nodeAcrossWorkspaces(t.id)?.node
   const card = cardNode?.kind === 'terminal' ? paneCard(cardNode) : undefined
-  // Before the spawn, because the spawn is what makes the pane exist.
-  const timingBoot = beginBootTiming(t.id)
+  // Before the spawn, because the spawn is what makes the pane exist. A session
+  // already held is handed back as it is: nothing boots, so nothing is timed.
+  const timingBoot = !ptys.get(t.id) && beginBootTiming(t.id)
   // Tagged with its owning workspace so the PTY plane can answer per-session
   // questions (multi-instance step 2). ownerOf resolves across every
   // workspace; focus is only the fallback for a terminal no canvas claims yet.
@@ -5182,6 +5178,7 @@ function spawnTracked(t: {
   // `routeEffective`; a served session gets none (the service refuses it).
   const route = cardNode?.kind === 'terminal' ? routeService.envFor({ ...cardNode, command, codexSessionRef: t.codexSessionRef }) : null
   if (route?.blocked && !served && !ptys.get(t.id) && panePresence(t.id) !== true) {
+    if (timingBoot) boots.cancel(sessionNameFor(t.id))
     noteLaunchFailure(t.id, {
       kind: 'resume-route-unavailable',
       why: route.blocked,
@@ -5241,6 +5238,7 @@ function spawnTracked(t: {
       owner
     )
   } catch (error) {
+    if (timingBoot) boots.cancel(sessionNameFor(t.id))
     // A husk the check let by (it has a pane) refuses here: the card says why.
     const block = bootBlockOf(t)
     if (!block) throw error
@@ -5251,6 +5249,8 @@ function spawnTracked(t: {
   // attach was made inline, and before anything is typed when it brings the
   // session up beside the main thread (PtySession.whenPaneKnown).
   session.whenPaneKnown((reattached) => {
+    // A pane that was there is no boot: the sample opened above is dropped.
+    if (timingBoot) boots.paneFound(sessionNameFor(t.id), reattached)
     // A new process owes nothing to an old death still on file.
     if (fresh && !reattached) takePaneExit(ptys.runtimeDir, sessionNameFor(t.id))
     // A role follows the conversation across a resume or reattach (role-give.ts).
@@ -10819,6 +10819,18 @@ app.whenReady().then(async () => {
       relayed: (request) => relayedRequest(request),
       directory: path.join(cookrewHome(), 'app-tables'),
       machine: () => accounts.account()?.deviceId ?? null,
+      // A sandbox seats its room's members too, by the guest list on its own row at the registry; no other computer does.
+      ...(sandboxBootDir === null ? {} : {
+        guest: roomGuests({
+          read: async () => {
+            const deviceId = accounts.account()?.deviceId
+            const devices = deviceId === undefined ? null : await accounts.devices(AbortSignal.timeout(3_000))
+            if (devices === null || !devices.ok) return null
+            const guests = devices.value.find((device) => device.id === deviceId)?.sandbox?.guests
+            return Array.isArray(guests) ? guests.filter((one): one is string => typeof one === 'string') : []
+          }
+        })
+      }),
       page: `${siteOrigin()}/app/table`,
       local: () => local
     }) } catch (error) { console.error('[tables] not started:', error) }

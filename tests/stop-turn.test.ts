@@ -47,6 +47,19 @@ describe('a Stop is what the pane and the file say, not the key sent', () => {
     expect(await p.stop()).toBe('still_running')
     expect(p.presses()).toBe(2)
   })
+  // The installed app at a load of 70: Esc at 0 and 2.5 s, the interruption on file at 5.7 s, and "still running" said at 6.9 s.
+  it('a slow agent that takes the Esc after both presses is stopped, with no third key', async () => {
+    let at = 0
+    let clock = 0
+    const p = pane([CLAUDE_LIVE], {
+      now: () => clock,
+      sleep: async (ms) => void (clock += ms),
+      readNow: () => void (at = clock),
+      turns: () => [at >= 5_700 ? { ...open, final: true, outcome: 'interrupted', endedAt: 5_700 } : open]
+    })
+    expect(await p.stop()).toBe('stopped')
+    expect(p.presses()).toBe(2)
+  })
   it('a pane nobody can read is not called stopped, and gets one Esc only', async () => {
     const p = pane([OTHER])
     expect(await p.stop()).toBe('unknown')

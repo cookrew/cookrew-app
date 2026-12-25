@@ -1,6 +1,7 @@
 import type http from 'node:http'
 import { createAppsHost, type TableActor } from '../../registry/src/apps-host'
 import { readAppClaims, type AppAccessClaims } from '../shared/app-access'
+import { isMachineId } from '../shared/machine-relay'
 
 /**
  * THE GAME TABLES AN AGENT HOSTS ON THIS COMPUTER (owner 2026-12-25: 「游戏可以发布到cookrew.dev/app
@@ -18,6 +19,13 @@ import { readAppClaims, type AppAccessClaims } from '../shared/app-access'
  *                    it is the resource server and checks everything again itself: the request
  *                    came DOWN THE RELAY, its token is signed by the registry, for this app, for
  *                    THIS computer's person, unexpired. That person acts as `@handle`.
+ *
+ * IN A SANDBOX the web door also seats the room's members (owner 2026-12-25: friends come in through
+ * the room). The edge never sends a sandbox anybody's own token: it signs a PASS whose audience is
+ * this one computer (`<resource>/m/<this computer's id>`, a minute long), naming who asks. Such a pass
+ * is taken for this computer's person, or for somebody on the room's guest list as this sandbox reads
+ * it itself (`guest`, at most 30 s old; no list, no guest). No other computer has a `guest` to ask, so
+ * a pass seats nobody but its person there.
  *
  * A table is opened by the person, for the fingerprint of a host key the agent made: the agent
  * never needs an account, and a table always stands under a person's name.
@@ -43,6 +51,11 @@ export interface AppTableDeps {
   readonly signed: (token: string) => Promise<boolean>
   /** Did this request come down the relay (host-gate.ts · relayedRequest)? */
   readonly relayed: (request: http.IncomingMessage) => boolean
+  /**
+   * Is this handle on the guest list of the room this sandbox serves, as far as the registry's row says
+   * now? Absent on every computer that is no sandbox: nobody but its person enters there.
+   */
+  readonly guest?: (handle: string) => Promise<boolean>
   /** Where the tables are kept on this computer. */
   readonly directory: string
   /** This computer's id among the person's devices, as the app's page names it; null before it has one. */
@@ -61,13 +74,50 @@ function respond(response: http.ServerResponse, status: number, body: unknown): 
 }
 
 /** The claims of a request's token, checked; null for anything less. */
-export async function appTableClaims(deps: Pick<AppTableDeps, 'person' | 'resource' | 'signed' | 'relayed' | 'now'>, request: http.IncomingMessage): Promise<AppAccessClaims | null> {
+export async function appTableClaims(deps: Pick<AppTableDeps, 'person' | 'resource' | 'signed' | 'relayed' | 'machine' | 'guest' | 'now'>, request: http.IncomingMessage): Promise<AppAccessClaims | null> {
   if (!deps.relayed(request)) return null
   const token = /^Bearer ([A-Za-z0-9_.-]{20,4096})$/.exec(request.headers.authorization ?? '')?.[1]
   const handle = deps.person()
   if (!token || handle === null) return null
-  const claims = readAppClaims(token, { aud: deps.resource(), sub: handle, now: (deps.now ?? Date.now)() })
-  return claims !== null && claims.app === APP_ID && (await deps.signed(token)) ? claims : null
+  const now = (deps.now ?? Date.now)()
+  // The person's own token, as their own computer is sent it.
+  const own = readAppClaims(token, { aud: deps.resource(), sub: handle, now })
+  if (own !== null) return own.app === APP_ID && (await deps.signed(token)) ? own : null
+  // A pass the edge signed for THIS computer (a sandbox is sent nothing else): its person, or a member of its room.
+  const machine = deps.machine()
+  if (machine === null || !isMachineId(machine)) return null
+  const pass = readAppClaims(token, { aud: `${deps.resource()}/m/${machine}`, now })
+  if (pass === null || pass.app !== APP_ID || pass.exp - pass.iat > ROOM_PASS_MAX_MS || !(await deps.signed(token))) return null
+  if (pass.sub === handle) return pass
+  return deps.guest !== undefined && (await deps.guest(pass.sub)) ? pass : null
+}
+
+/** How many tables one person may have open on this computer at once: each is one game an agent is hosting now. */
+export const OPEN_TABLES_MAX = 6
+
+/** A pass for one sandbox is a minute long, dated half a minute back (shared/app-access.ts · APP_ROOM_PASS_MS, apps-edge.ts); one that claims more is not the edge's. */
+const ROOM_PASS_MAX_MS = 2 * 60_000
+
+/** How old a room's guest list may be when it seats somebody: the room's own bound (room/room-members.ts · MEMBERS_CHECK_MS). */
+export const GUEST_LIST_MS = 30_000
+
+/**
+ * THE ROOM'S GUEST LIST, FOR THE TABLES' DOOR: read from the registry's row for this sandbox, kept at
+ * most 30 s, one read at a time. FAIL CLOSED: a list that cannot be read seats no guest (the room's
+ * own rule). The registry's edge asked the same list a moment before; this is the sandbox's own look.
+ */
+export function roomGuests(deps: { readonly read: () => Promise<readonly string[] | null>; readonly now?: () => number }): (handle: string) => Promise<boolean> {
+  let held: { readonly list: readonly string[]; readonly at: number } | null = null
+  let reading: Promise<readonly string[] | null> | null = null
+  const now = deps.now ?? Date.now
+  return async (handle) => {
+    if (held === null || now() - held.at >= GUEST_LIST_MS) {
+      reading ??= deps.read().catch(() => null).finally(() => { reading = null })
+      const list = await reading
+      held = list === null ? null : { list, at: now() }
+    }
+    return held !== null && held.list.includes(handle)
+  }
 }
 
 /**
@@ -88,7 +138,8 @@ export interface AppTables {
 }
 
 export function createAppTables(deps: AppTableDeps): AppTables {
-  const tables = createAppsHost({ origin: `${deps.local()}${LOCAL_PREFIX}`, directory: deps.directory, now: deps.now })
+  // An agent's hosted tables and nothing else: none of the apps host's own games, no arena, and a few open tables a person.
+  const tables = createAppsHost({ origin: `${deps.local()}${LOCAL_PREFIX}`, directory: deps.directory, now: deps.now, only: 'host', perAccount: OPEN_TABLES_MAX })
   const nobody = (): TableActor | null => null
   // Never asked for: neither door reaches a page of the table layer's own.
   const noPage = (): string => ''

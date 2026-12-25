@@ -8,6 +8,9 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
+// stopAnswersLate is a machine that does not answer a Stop in time.
+const stopAnswersLate = source.StopAnswer("late")
+
 // THE PERSON STOPS THEIR OWN RUNNING AGENT FROM ITS BLOCK, on every kind of machine, and is told
 // what became of it: only a stop that was seen is said as one.
 func TestStopOnARunningAgentSaysWhatBecameOfIt(t *testing.T) {
@@ -21,6 +24,7 @@ func TestStopOnARunningAgentSaysWhatBecameOfIt(t *testing.T) {
 			{source.StillRunning, "Reviewer: " + roomStillRunning},
 			{source.StopUnknown, "stop sent · could not see whether it stopped"},
 			{source.NotRunning, "nothing was running to stop"},
+			{stopAnswersLate, "stop sent · could not see whether it stopped"},
 			{source.Stopped, "stopped"},
 		} {
 			src.mu.Lock()

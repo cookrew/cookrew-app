@@ -36,8 +36,10 @@ import {
   BLOCK_MEMO_POLICY,
   TRACE_FILE_MEMO_CAP,
   WholeReads,
+  evictCheapest,
   evictOverBudget,
   heldAfter,
+  rereadWorth,
   type BlockMemoPolicy,
   type Held,
   type TraceMemoStats
@@ -148,6 +150,8 @@ interface CacheEntry {
   tailBlockBytes?: number
   /** What this entry holds in the heap: what the budget counts (trace-memo.ts). */
   held: Held
+  /** Its standing when the budget is full, given at each ask: the lowest goes first (evictCheapest). */
+  worth: number
 }
 
 export class TraceReader {
@@ -428,21 +432,33 @@ export class TraceReader {
   private evictions = 0
   private readonly wholeReads = new WholeReads()
 
+  /** The worth of the last entry let go: what every worth given since stands on (evictCheapest). */
+  private worthFloor = 0
+
+  /** An entry's standing as of now: asked for again, it stands above everything let go so far. */
+  private worthNow(entry: Pick<CacheEntry, 'bytesRead' | 'held'>): number {
+    return this.worthFloor + rereadWorth(entry.bytesRead, entry.held.bytes)
+  }
+
   /**
    * M8b: the BLOCK cache is budgeted by what its entries HOLD (trace-memo.ts),
    * with the min-residency pin against poll round-robins
-   * (TRACE_MEMO_MIN_RESIDENCY_MS).
+   * (TRACE_MEMO_MIN_RESIDENCY_MS). Over the budget, the entry that is cheapest
+   * to read again for what it frees goes first.
    */
-  private holdBlocks(key: string, value: CacheEntry): void {
+  private holdBlocks(key: string, value: Omit<CacheEntry, 'worth'>): void {
     const policy = { ...BLOCK_MEMO_POLICY, ...this.options.blockMemo }
     if (this.cache.has(key)) this.cache.delete(key) // refresh recency
-    this.cache.set(key, value)
-    this.evictions += evictOverBudget(
+    this.cache.set(key, { ...value, worth: this.worthNow(value) })
+    const { evicted, floor } = evictCheapest(
       this.cache,
       (entry) => entry.held.bytes,
+      (entry) => entry.worth,
       policy,
       (entry) => Date.now() - entry.touchedAt < policy.minResidencyMs
     )
+    this.evictions += evicted
+    if (floor !== null) this.worthFloor = floor
   }
 
   /** What the block cache holds now, and what its misses cost this run. */
@@ -701,7 +717,7 @@ export class TraceReader {
         // Unchanged: zero I/O — but still a TOUCH. The old FIFO only
         // refreshed recency on growth, so an idle-but-viewed file aged
         // toward the eviction tail exactly as if nobody was looking at it.
-        const touched = { ...cached, touchedAt: Date.now() }
+        const touched = { ...cached, touchedAt: Date.now(), worth: this.worthNow(cached) }
         this.cache.delete(file)
         this.cache.set(file, touched)
         return touched.blocks

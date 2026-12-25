@@ -189,6 +189,7 @@ async function poll() {
   if (!session) return askToSignIn(say('Your sign-in ended.', '登录已结束。'))
   const out = await ask('GET', `g/${table}`)
   if (out.status === 200) { misses = 0; await show(out.body) }
+  else if (out.status === 404 && out.body.at === 'edge') return shutOut()
   else if (out.status === 404) return gate(say('No table here', '这里没有牌桌'), say('This table is gone. Ask the host for a new one.', '这张牌桌没有了，请主持人再开一桌。'), '', null)
   else misses += 1
   if (!session) return askToSignIn(say('Your sign-in ended.', '登录已结束。'))
@@ -211,11 +212,11 @@ async function start() {
   else {
     const found = await ask('GET', `host/${ticket.h}`)
     if (!session) return askToSignIn()
-    if (found.status === 404) return gate(say('Not one of your computers', '不在你自己的电脑上'), say('This table is hosted on a computer that is not one of your own (another account’s, or a sandbox). Joining such a table from here is not available yet.', '这张牌桌不在你自己的电脑上（是别的账号的，或者是沙箱）。从这里加入这样的牌桌暂时还不行。'), '', null)
+    if (found.status === 404) return found.body.at === 'edge' ? shutOut() : gate(say('No table here', '这里没有牌桌'), say('The host has no table under this ticket any more. Ask for a new one.', '这张票下面已经没有牌桌了，请主持人再发一张。'), '', null)
     if (found.status === 503) return gate(say('The host’s computer is offline', '主持人的电脑不在线'), say('The table lives on that computer. Try again when it is back.', '牌桌在那台电脑上，等它上线再试。'), say('Try again', '再试一次'), start)
     if (found.status !== 200) return gate(say('The table cannot be reached', '连不上牌桌'), say('Try again in a moment.', '稍后再试。'), say('Try again', '再试一次'), start, String(found.body.error ?? found.status))
     if (found.body.table) table = found.body.table
-    else return gate(say('Open the table?', '开桌？'), say('The host is ready. The table opens under your account, on your own computer.', '主持人准备好了。牌桌开在你的账号下、你自己的电脑上。'), say('Open the table', '开桌'), async () => {
+    else return gate(say('Open the table?', '开桌？'), say('The host is ready. The table opens in your name, on the computer or shared sandbox its host runs on.', '主持人准备好了。牌桌以你的名义开出，数据在主持人所在的电脑或共享沙箱上。'), say('Open the table', '开桌'), async () => {
       $('gate-key').disabled = true
       const made = await ask('POST', 'tables', { app: 'host', host: ticket.h })
       if (!made.body.id) { $('gate-key').disabled = false; $('gate-note').textContent = say('Could not open the table', '没能开桌') + ` (${made.body.error ?? made.status})`; return }
@@ -236,6 +237,7 @@ function enter() {
 // Another ticket in the same tab is another table: the page starts over for it.
 addEventListener('hashchange', () => { if (/^#[0-9a-f-]{36}\//.test(location.hash)) location.reload() })
 start()
+function shutOut() { return gate(say('You are not let in to this table', '你进不了这张牌桌'), say('The table is on somebody else’s computer, or in a shared sandbox you are not a member of. Ask whoever invited you to add your account to the room, then open the ticket again.', '这张牌桌在别人的电脑上，或在一个你还不是成员的共享沙箱里。请邀请你的人把你的账号加进房间，再重新打开这张票。'), '', null) }
 </script>
 </body>
 </html>

@@ -782,6 +782,15 @@ const ATTENTION_RES = [
   /waiting for (your )?(input|approval|response)/i,
 ]
 
+/**
+ * Claude at its usage limit goes on by itself once the limit resets, and says so under its box with
+ * "Continuing automatically at 9:55pm · esc to cancel" (2.1.358). That is a notice, not a question: it
+ * read "needs you" until the reset. On a narrow pane the last words wrap to a line of their own.
+ */
+const GOES_ON_BY_ITSELF = /\bcontinuing (automatically|shortly)\b/i
+const goesOnByItself = (lines: readonly string[], i: number): boolean =>
+  /esc to cancel/i.test(lines[i]) && (GOES_ON_BY_ITSELF.test(lines[i]) || (i > 0 && GOES_ON_BY_ITSELF.test(lines[i - 1])))
+
 /** Letters and digits alone: a line of a reply as it was written, and as a pane shows it (marked down, indented, wrapped). */
 const wordsOnly = (text: string): string => text.replace(/\]\([^)\s]*\)/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
@@ -791,7 +800,7 @@ const wordsOnly = (text: string): string => text.replace(/\]\([^)\s]*\)/g, '').t
  * "4. Yes, done" looks like a menu's row (2026-12-25).
  */
 export function detectAttention(lines: string[], reply = ''): boolean {
-  const asking = lines.slice(-10).filter((line) => ATTENTION_RES.some((re) => re.test(line)))
+  const asking = lines.slice(-10).filter((line, i, tail) => ATTENTION_RES.some((re) => re.test(line)) && !goesOnByItself(tail, i))
   if (asking.length === 0 || reply === '') return asking.length > 0
   const said = wordsOnly(reply)
   return asking.some((line) => !said.includes(wordsOnly(line)))

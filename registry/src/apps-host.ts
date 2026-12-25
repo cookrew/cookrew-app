@@ -127,6 +127,8 @@ const SEAT_NAME = /^[^:：\s@][^:：\n]{0,31}$/
 const IDLE_MS = 30 * 24 * 60 * 60 * 1000
 const TABLES_MAX = 5000
 const TABLES_PER_ACCOUNT = 20
+/** A hosted table whose host was last seen this long ago no longer counts as one its owner has open. */
+const HOST_GONE_MS = 24 * 60 * 60 * 1000
 const STREAMS_MAX = 5000
 const headers = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
 
@@ -150,7 +152,13 @@ export function publicTable(table: Table, now = Date.now()): Record<string, unkn
   }
 }
 
-export function createAppsHost(options: { origin: string; directory: string; now?: () => number }) {
+export function createAppsHost(options: {
+  origin: string; directory: string; now?: () => number
+  /** The one kind of table opened here, and no arena (a person's computer hosts an agent's tables and nothing else). Absent: every kind. */
+  only?: AppKind
+  /** How many tables one account may have open here. Absent: TABLES_PER_ACCOUNT. */
+  perAccount?: number
+}) {
   const { origin, directory } = options
   const now = options.now ?? Date.now
   const tables = new Map<string, Table>()
@@ -170,6 +178,8 @@ export function createAppsHost(options: { origin: string; directory: string; now
     if (!/^[a-z0-9]{12}\.json$/.test(file)) continue
     try {
       const table = JSON.parse(readFileSync(path.join(directory, file), 'utf8')) as Table
+      // A table of a kind this host does not open (one an earlier version left) is not loaded: it answers nothing here.
+      if (options.only !== undefined && (table.app ?? 'five') !== options.only) continue
       tables.set(table.id, { ...table, app: table.app ?? 'five' })
       for (const seat of table.seats) byKey.set(seat.hash, { table: table.id, name: seat.name })
       if (table.app === 'host') byHost.set((table.game as HostGame).hostHash, table.id)
@@ -203,7 +213,7 @@ export function createAppsHost(options: { origin: string; directory: string; now
     const file = path.join(directory, `${id}.json`)
     if (existsSync(file)) unlinkSync(file)
   }
-  if (!tables.has(ARENA_ID)) {
+  if (options.only === undefined && !tables.has(ARENA_ID)) {
     const at = now()
     const arena: Table = { id: ARENA_ID, app: 'swarm', owner: '', createdAt: at, touchedAt: at, accounts: [], seats: [], game: emptySwarm(at) }
     tables.set(ARENA_ID, arena)
@@ -237,14 +247,21 @@ export function createAppsHost(options: { origin: string; directory: string; now
     const body = await readJsonBody(request, 1024)
     if (!body.ok) return send(response, 400, { error: body.reason })
     const app = (body.value.app ?? 'five') as AppKind
-    if (!Object.hasOwn(ENGINES, app)) return send(response, 400, { error: 'unknown_app' })
+    if (!Object.hasOwn(ENGINES, app) || (options.only !== undefined && app !== options.only)) return send(response, 400, { error: 'unknown_app' })
     // A hosted table is opened for its host key's fingerprint; opened already, that table is the answer.
     const hostHash = app === 'host' ? String(body.value.host ?? '') : ''
     if (app === 'host' && !HOST_HASH.test(hostHash)) return send(response, 400, { error: 'bad_host' })
     const opened = app === 'host' ? byHost.get(hostHash) : undefined
     if (opened !== undefined) return send(response, 200, { id: opened, app, url: `${origin}/g/${opened}`, rules: `${origin}/g/${opened}/agents.txt` })
-    const mine = [...tables.values()].filter((t) => t.owner === actor.username).length
-    if (mine >= TABLES_PER_ACCOUNT || tables.size >= TABLES_MAX) return send(response, 409, { error: 'table_limit' })
+    // A hosted table its host closed is a record, not a table in use: it does not count against opening the next.
+    // Nor is one whose host has not been seen for a day: only the host closes a table, and a host script that died never will.
+    const inUse = (t: Table): boolean => {
+      if (t.app !== 'host') return true
+      const game = t.game as { closed?: boolean; hostSeenAt?: number | null }
+      return game.closed !== true && now() - Math.max(game.hostSeenAt ?? 0, t.createdAt) < HOST_GONE_MS
+    }
+    const mine = [...tables.values()].filter((t) => t.owner === actor.username && inUse(t)).length
+    if (mine >= (options.perAccount ?? TABLES_PER_ACCOUNT) || tables.size >= TABLES_MAX) return send(response, 409, { error: 'table_limit' })
     const at = now()
     const game = app === 'host' ? emptyHost(hostHash, body.value.title) : ENGINES[app].empty(at)
     const table: Table = { id: tableId(), app, owner: actor.username, createdAt: at, touchedAt: at, accounts: [actor.username], seats: [], game }

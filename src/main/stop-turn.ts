@@ -45,8 +45,14 @@ export type StopTurn = Pick<TurnRecord, 'index' | 'startedAt' | 'endedAt' | 'fin
 const sameTurn = (a: StopTurn, b: StopTurn): boolean => a.index === b.index && a.startedAt === b.startedAt
 
 const LOOK_MS = 350
-/** How long each press is given before the next, and the last one before the answer. */
+/** How long each press is given before the next. */
 const PRESS_MS = [2_500, 2_500] as const
+/**
+ * A live line after every press is looked at this much longer, with no more keys, before the person is told it
+ * runs on: on a busy computer Claude took the first Esc 5.1 s after it (2026-12-25, a load of 70), and the
+ * answer was "still running" of a turn that had stopped.
+ */
+const LAST_LOOK_MS = 4_000
 /** An interruption line may carry a moment a little before the press reached here. */
 const FILE_SLACK_MS = 2_000
 
@@ -77,17 +83,20 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
     }
     let live = wasLive
     let gone = 0
-    for (const [press, ms] of PRESS_MS.entries()) {
+    for (const [press, ms] of [...PRESS_MS, LAST_LOOK_MS].entries()) {
+      const last = press === PRESS_MS.length
+      if (last && !live) break
       if (press > 0) {
         deps.readNow?.(id)
         const over = filed()
         if (over !== null) return over
       }
-      if (press > 0 && !live) {
-        // Nothing to press at: only the file can still answer.
+      if (last || (press > 0 && !live)) {
+        // Nothing more to press, or nothing to press at: only the file and the pane can still answer.
       } else if (!(await deps.press(id))) return press === 0 ? 'not_running' : 'still_running'
       for (const end = now() + ms; now() < end; ) {
         await sleep(LOOK_MS)
+        if (last) deps.readNow?.(id)
         const over = filed()
         if (over !== null) return over
         const screen = await deps.screen(id)

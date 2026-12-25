@@ -53,6 +53,9 @@ type paneState struct {
 	// scope is the machine a nested store reads (a machine entered, a room's sandbox): its
 	// workspaces' prefs are kept in the window's store, under it.
 	scope string
+	// kept is where a store with no prefs file keeps its prefs, under keptKey (pane_kept.go).
+	kept    keptKV
+	keptKey string
 }
 
 // paneWorkspace is the open workspace's id, "" with none open.

@@ -25,8 +25,9 @@
 //
 // WHAT IS DELIBERATELY NOT RECORDED
 // ---------------------------------
-//   reattach — an existing pane is handed back, not booted. The caller
-//              discriminates (sessionExists) and never opens a sample.
+//   reattach — an existing pane is handed back, not booted. The backend says
+//              so as it brings the session up, and the sample opened at the
+//              spawn is dropped (spawned → paneFound).
 //   timeout  — the window closes and the sample is DROPPED. No event, no
 //              duration, no row. The absence of a sample is the honest report.
 //   exit     — a terminal that dies before it is ready never booted.
@@ -63,28 +64,11 @@ interface Pending {
   terminalId: string
   startedAt: number
   timer: NodeJS.Timeout
+  /** False while nobody has said that this spawn made its pane: see `spawned`. */
+  cold: boolean
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000
-
-/**
- * Is this spawn one that may be timed at all? Both halves are refusals:
- *
- *   hasReadySignal — false on a backend with no agent lifecycle (tmux,
- *     direct). Those can report that a pane EXISTS, never that the agent
- *     inside it came up, and a metric meaning different things per backend is
- *     worse than one that is honestly absent. terminal.booted is herdr-only.
- *   sessionExists — true means the multiplexer is about to hand back a pane
- *     that is already running. The agent in it booted minutes or days ago;
- *     what a sample would measure is the attach, under a name that claims it
- *     measured a boot.
- *
- * Pure, because it is the whole policy and the wiring around it (an Electron
- * main-process module) cannot be reached from a test.
- */
-export function shouldTimeBoot(probe: { hasReadySignal: boolean; sessionExists: boolean }): boolean {
-  return probe.hasReadySignal && !probe.sessionExists
-}
 
 /**
  * Pending cold boots, keyed by multiplexer session name — which is what the
@@ -116,6 +100,38 @@ export class BootLatency extends EventEmitter {
    * exactly the failure the module exists to avoid.
    */
   begin(sessionName: string, terminalId: string): void {
+    this.open(sessionName, terminalId, true)
+  }
+
+  /**
+   * Start the clock for a spawn nobody can judge yet. Whether the pane was
+   * already there is the backend's to say, and it finds out as it brings the
+   * session up, beside the main thread: `paneFound` passes its word on. Asking
+   * the multiplexer here instead was one `pane list` child on the main thread
+   * before every boot and wake.
+   *
+   * Until that word the sample is only held. A state reported in the meantime
+   * is the state of a pane that was there before this spawn: it drops the
+   * sample, it never closes it. The clock runs from here all the same, because
+   * the spawn is where a boot starts.
+   */
+  spawned(sessionName: string, terminalId: string): void {
+    this.open(sessionName, terminalId, false)
+  }
+
+  /**
+   * The backend's word on a spawn: did its pane exist before it? One that did
+   * is a REATTACH, or a husk about to get a new agent, and is never a sample.
+   * One the spawn made is a cold boot, timed from the spawn.
+   */
+  paneFound(sessionName: string, existed: boolean): void {
+    const entry = this.pending.get(sessionName)
+    if (!entry) return
+    if (existed) this.forget(sessionName, entry)
+    else if (!entry.cold) this.pending.set(sessionName, { ...entry, cold: true })
+  }
+
+  private open(sessionName: string, terminalId: string, cold: boolean): void {
     // A second begin for the same session is a second boot (killed and
     // respawned in the same breath). The earlier sample is abandoned rather
     // than resolved by whatever the new pane does.
@@ -126,7 +142,7 @@ export class BootLatency extends EventEmitter {
     }, this.timeoutMs)
     // Never hold the app open for a boot nobody is waiting on.
     timer.unref?.()
-    this.pending.set(sessionName, { terminalId, startedAt: this.now(), timer })
+    this.pending.set(sessionName, { terminalId, startedAt: this.now(), timer, cold })
   }
 
   /**
@@ -138,6 +154,9 @@ export class BootLatency extends EventEmitter {
     const entry = this.pending.get(sessionName)
     if (!entry) return
     this.forget(sessionName, entry)
+    // Said before the backend called the pane new: it was there already, and
+    // what it reports is not this boot.
+    if (!entry.cold) return
     const durationMs = this.now() - entry.startedAt
     // A clock that went backwards produces no event rather than a duration the
     // percentile math would have to defend itself against.
