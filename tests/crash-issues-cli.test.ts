@@ -42,6 +42,8 @@ class Fake {
   readonly writes: string[] = []
   readonly runs: string[][] = []
   cookrewFails = false
+  /** The card it tells has left the workspace. */
+  agentGone = false
   git: Record<string, string> = {}
   /** The latest ci.yml push run per branch (GitHub Actions). */
   ciRuns: Record<string, { id: number; conclusion: string }> = {}
@@ -209,6 +211,8 @@ class Fake {
       this.tasks.push(readFileSync(file, 'utf8'))
       return { code: 0, stdout: `https://github.com/${REPO}/pull/${900 + this.tasks.length}\n`, stderr: '' }
     }
+    if (cmd === 'osascript') return { code: 0, stdout: '', stderr: '' }
+    if (cmd === 'cookrew' && this.agentGone) return { code: 1, stdout: '', stderr: "cookrew: Agent '版本经理' not found in any workspace or among your connections." }
     if (cmd === 'cookrew') {
       return this.cookrewFails
         ? { code: 1, stdout: '', stderr: 'cookrew: refused: owner is composing — the input box is theirs' }
@@ -297,6 +301,19 @@ describe('sweep: GlitchTip into GitHub, and the version manager told', () => {
     // gh was asked for that account's token; the token itself is never said.
     expect(fake.runs.find((r) => r[0] === 'gh')).toEqual(['gh', 'auth', 'token', '-u', 'someone'])
     expect(said.join('\n')).not.toContain(GH_TOKEN)
+  })
+
+  // 12-22 to 12-25: an agent that had left was told every ten minutes, 4,348 times, into a log.
+  it('an agent that is gone is not told for ever: the person gets one note and nothing waits', async () => {
+    fake.gtIssue(5)
+    fake.agentGone = true
+    expect(await cli('sweep')).toBe(0)
+    expect(noticesOf()).toEqual([])
+    const notes = fake.runs.filter((r) => r[0] === 'osascript')
+    expect(notes).toHaveLength(1)
+    expect(notes[0].at(-1)).toContain('#1')
+    expect(await cli('sweep')).toBe(0)
+    expect(fake.runs.filter((r) => r[0] === 'osascript')).toHaveLength(1)
   })
 
   it('a notice that could not be delivered (the owner is typing in that card) waits for the next sweep', async () => {
