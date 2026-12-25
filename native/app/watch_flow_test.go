@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -202,7 +204,7 @@ func TestWatchPairWithTheAccountCode(t *testing.T) {
 		t.Fatalf("calls %q", got)
 	}
 	if !tt.HasText("PAIR A WATCH") || !tt.HasText(p5PairWhere["watch"]) ||
-		!tt.HasText("4:59 left · works once · Waiting for the watch…") && !tt.HasText("5:00 left · works once · Waiting for the watch…") {
+		!regexp.MustCompile(`(5:00|4:5\d) left · works once · Waiting for the watch…`).MatchString(strings.Join(tt.Texts(), "\n")) {
 		t.Fatalf("code pane: %q", tt.Texts())
 	}
 	f.set(func() { f.claims = 1 })

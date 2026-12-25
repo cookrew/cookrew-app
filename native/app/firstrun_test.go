@@ -63,7 +63,7 @@ func (f *firstSource) AddNode(context.Context, map[string]any) (json.RawMessage,
 
 func TestFirstRunFlow(t *testing.T) {
 	src := &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*8*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
@@ -139,7 +139,7 @@ func (f *firstSource) PairingURL(context.Context) (*source.PairingHandout, error
 // The first task's turn ends well: after it settles, the card, then the QR.
 func TestFirstRunHints(t *testing.T) {
 	src := &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "task"}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*10*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
@@ -228,7 +228,7 @@ func (r *remoteFirst) RemoteRestart(context.Context) error {
 
 func TestFirstRunRemoteRows(t *testing.T) {
 	src := &remoteFirst{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*8*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}

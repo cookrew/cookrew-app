@@ -45,6 +45,8 @@ func TestConsoleReadsASandboxSealedByItsOwnKey(t *testing.T) {
 	if !p.app.C.Relay.SealedWith(id) {
 		t.Fatal("the sandbox was not read over its sealed session")
 	}
+	reg.Mu.Lock()
+	defer reg.Mu.Unlock()
 	for _, route := range reg.Relayed {
 		if route == "api/fleet" || route == "api/pair" || route == "api/pair/begin" {
 			t.Fatalf("%s went to the sandbox in the clear", route)

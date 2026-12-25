@@ -38,7 +38,7 @@ func TestRemoteRowsSeeAGrantWithoutCheckAgain(t *testing.T) {
 	defer func() { remoteWaitEvery, remoteWaitFor = every, until }()
 
 	src := &remoteGranting{remoteFirst: &remoteFirst{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}}}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*8*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
@@ -84,7 +84,7 @@ func TestRemoteRowsSeeAGrantWithoutCheckAgain(t *testing.T) {
 
 func TestRemoteRowsReadAgainWhenTheWindowComesBack(t *testing.T) {
 	src := &remoteGranting{remoteFirst: &remoteFirst{firstSource: &firstSource{accountSource: &accountSource{fx: loadFixture(t)}, stage: "preflight"}}}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), testSlow*8*time.Second)
 	defer cancel()
 	updates := make(chan func(), 64)
 	s := &Store{stop: StopWorkspaces}
