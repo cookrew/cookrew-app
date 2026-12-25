@@ -1729,14 +1729,10 @@ const machineRoad = createMachineRoad({
   sealed: (machineId, request) => sealPeers.fetch(machineId, request),
   log: (line) => console.error(`[cookrew] ${line}`)
 })
-/** The account's machines by id, as last listed: what a card of one's screen calls it. */
-const machineNames = new Map<string, string>()
 /** The account listing read anywhere here: which machines are sandboxes. */
 function learnDesktops(value: unknown): void {
   const rows = parseAccountMachines(value, null)
-  if (rows === null) return
-  machineRoad.learn(rows)
-  for (const row of rows) machineNames.set(row.id.toLowerCase(), row.name)
+  if (rows !== null) machineRoad.learn(rows)
 }
 const machineKeys = machineRoad.keys(blockedLanes.keys)
 const MACHINE_KEYS_EVERY_MS = 10 * 60_000
@@ -9533,24 +9529,6 @@ const useInstances = createUseInstances({
   ...(shellFrameEncoder ? { encode: shellFrameEncoder } : {}),
   ...(shellFocusReader ? { focus: shellFocusReader } : {}),
   ...(shellStreamer ? { stream: shellStreamer } : {}),
-  // Another machine of the account, on a card here: the key held for it, down the sealed road. Nothing behind the owner's lock.
-  machine: (id) => ({
-    call: async (route, init) => {
-      if (ownerLock.locked) return null
-      const key = machineKeys.token(id)
-      if (key === null) {
-        askForMachineKey(id)
-        return null
-      }
-      const headers = new Headers(init.headers)
-      headers.set('authorization', `Bearer ${key}`)
-      const sent = await machineRoad.relayed(id, route, { ...init, headers })
-      if (!sent.ok) return null
-      if (sent.response.status === 401) keyRefused(id)
-      return sent.response
-    },
-    name: () => machineNames.get(id) ?? 'That computer'
-  }),
   onBlocked: (card) => browserThumbs.forget(card),
   onRested: (card) => {
     void phoneScreen?.end({ card })
@@ -9569,15 +9547,10 @@ const showsThisMachine = (card: string): boolean => {
   const node = store.nodeAcrossWorkspaces(card)?.node
   return node?.kind === 'browser' && parseUseUrl(activeBrowserTab(node).url)?.use === 'computer'
 }
-/** A card of another machine's screen: an agent's hand on it is not on this one. */
-const showsAnotherMachine = (card: string): boolean => {
-  const node = store.nodeAcrossWorkspaces(card)?.node
-  return node?.kind === 'browser' && parseUseUrl(activeBrowserTab(node).url)?.machine !== undefined
-}
 const useSignals = new UseSignalBus()
 useSignals.on((signal) => {
   mainWindow?.webContents.send('use:signal', signal)
-  if (signal.use === 'computer' && !showsAnotherMachine(signal.card)) remoteDesk.noteAgent(signal.card, store.nodeAcrossWorkspaces(signal.agent)?.node.name ?? 'An agent', signal.verb)
+  if (signal.use === 'computer') remoteDesk.noteAgent(signal.card, store.nodeAcrossWorkspaces(signal.agent)?.node.name ?? 'An agent', signal.verb)
 })
 
 /**
@@ -9759,7 +9732,6 @@ const useSources = createUseSourceService({
   provider: () => useInstances.sources(),
   servedWorkspace,
   desk: remoteDesk,
-  machineCard: (card) => useInstances.machineCard(card),
   unlock: unlockDoor,
   ...(phoneScreen ? { phoneScreen } : {}),
   phoneViewerActive,

@@ -204,6 +204,10 @@ async function withElement(
   return typeof result === 'string' ? result : JSON.stringify(result) ?? 'OK'
 }
 
+/** What an agent is told when it reaches for a card of another machine's screen. */
+export const machineCardWords = (name: string): string =>
+  `"${name}" opens another computer's screen for a person, in the app: hand it over with cookrew browser handoff "${name}" "<what to do>". An agent cannot see or press on it from here; ask an agent on that computer.`
+
 export class HeadlessBrowserCommandEngine {
   private lastStepAt = 0
   private readonly capturing = new Set<string>()
@@ -238,6 +242,16 @@ export class HeadlessBrowserCommandEngine {
         await this.deps.manager.syncNode(updated)
         return `Re-addressed to ${url}`
       }
+    }
+
+    // Another machine's screen is for a person to open in the app (use-instances.ts): there is no device
+    // here for an agent to look through or press on.
+    if (parseUseUrl(activeBrowserTab(node).url)?.machine !== undefined) {
+      // Pointed somewhere else it is an ordinary card again.
+      if (sub !== 'navigate' || rest[1] === undefined) throw new Error(machineCardWords(node.name))
+      const updated = this.patch(node.id, { url: rest[1], tabs: withActiveUrl(node, rest[1]).tabs })
+      await this.deps.manager.syncNode(updated)
+      return `Re-addressed to ${rest[1]}`
     }
 
     // THE DESKTOP'S WEB VIEW HOLDS THE CARD: the owner watches that page, so

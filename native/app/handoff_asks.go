@@ -191,6 +191,10 @@ func (s *Store) openHandoff(h handoff) {
 	front := s.frontWorkspace()
 	if h.WorkspaceID == "" || (front != nil && front.ID == h.WorkspaceID) || s.m17OnCanvas(front)[h.CardID] {
 		s.openItem(h.CardID)
+		// Another machine's screen handed over: straight into it, the card left open to hand back at.
+		if machine, far, ok := machineScreenCard(s.itemCard(h.CardID)); ok && s.accountMachine(machine) != nil {
+			s.openMachineScreen(machine, far)
+		}
 		return
 	}
 	s.p6OpenItems(h.WorkspaceID, h.CardID, true)

@@ -2,7 +2,7 @@ import type { UseTarget } from '../shared/use-url'
 import type { RemoteState } from '../shared/remote-access'
 import { blockedSourceList, emptySourceList, readySourceList, type UseSourceList } from '../shared/use-sources'
 import { pickDisplay, screenRow, type LinuxFrame } from './linux-screen'
-import { DeviceBlockedError, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
+import { COMPUTER_PACE, DeviceBlockedError, type PixelDevice, type PixelFrame, type RemoteGate } from './pixel-instance'
 import { THUMB_SIZE, type SourceGrab } from './use-source-mac'
 import type { UseSourceProvider } from './use-source-service'
 import type { Gesture, ScreenPoints } from './vphone-input'
@@ -47,6 +47,8 @@ interface Shown {
 }
 
 export class WindowsScreenDevice implements PixelDevice {
+  /** Watched as often as a Mac's screen is by screencapture; with no pace it was one picture every 800 ms (a phone's poll). */
+  readonly pace = COMPUTER_PACE
   readonly remote: RemoteGate
   private shown: Shown | null = null
 

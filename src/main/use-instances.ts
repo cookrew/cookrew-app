@@ -13,8 +13,6 @@ import { LinuxScreenDevice, linuxScreenRefusal, linuxSources } from './linux-scr
 import { LinuxWindowDevice, windowStack } from './linux-window-device'
 import { machineX11 } from './linux-windows'
 import { linuxHandFor, type LinuxHand } from './linux-input'
-import { MachineScreenDevice } from './machine-screen-device'
-import type { MachineCall } from './machine-cast-line'
 import { listMacScreens, MacInput, macWindowAlive, macUnlockOp, type MacWindow } from './mac-bridge'
 import { macAx, type MacAx } from './mac-ax'
 import { PixelInstance, type PixelDevice, type RemoteGate } from './pixel-instance'
@@ -74,8 +72,6 @@ export interface UseInstances {
   sources(): UseSourceProvider | null
   /** Types a password at this Mac's lock screen. Only remote-unlock.ts calls this. */
   typeAtLock(password: string): Promise<void>
-  /** The device of a card of another machine's screen; null for any other card. */
-  machineCard(card: string): MachineScreenDevice | null
   /** Every live card hears its status again. */
   refresh(): void
   /** Every live card looks at its device now. */
@@ -112,8 +108,6 @@ export interface UseInstancesOptions {
   readonly encode?: FrameEncoder
   /** What has a Mac's keyboard focus, asked of the MyGo app (shell-focus.ts). Absent: a phone's keyboard is ⌨'s alone. */
   readonly focus?: MacFocusReader
-  /** Another machine of the account: its calls and its name (machine-screen-device.ts). Absent: no card shows one. */
-  readonly machine?: (id: string) => { readonly call: MachineCall; name(): string }
   /** A display region streamed by the MyGo app (shell-stream.ts). Absent: every desk frame is a screencapture. */
   readonly stream?: ScreenStreamer
 }
@@ -161,17 +155,11 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
     return { ...screens, displays }
   }
 
-  const machineCards = new Map<string, MachineScreenDevice>()
-
   const deviceFor = (target: UseTarget, card: string): PixelDevice | null => {
-    machineCards.delete(card)
-    if (target.machine !== undefined) {
-      const there = options.machine?.(target.machine)
-      if (!there) return null
-      const device = new MachineScreenDevice(target, { ...there, changed: () => live.get(card)?.refreshStatus() })
-      machineCards.set(card, device)
-      return device
-    }
+    // Another machine's screen (`?machine=<id>`): no device here. The card is a way in for a person: the
+    // app goes into that machine and opens its screen with the one cast client every viewer uses
+    // (native/app/machine_screen.go), so nothing is streamed through this daemon and sent on again.
+    if (target.machine !== undefined) return null
     switch (target.kind) {
       case 'adb': {
         const adb = findAdb()
@@ -262,7 +250,6 @@ export function createUseInstances(options: UseInstancesOptions): UseInstances {
           pane === 'accessibility' ? openAccessibilitySettings(options.settingsGuide) : openScreenRecordingSettings(screenAccess(), options.settingsGuide)
       })
     },
-    machineCard: (card) => (live.get(card)?.stopped === false ? (machineCards.get(card) ?? null) : null),
     refresh() {
       for (const [card, instance] of live) {
         if (instance.stopped) live.delete(card)

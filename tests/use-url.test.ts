@@ -92,3 +92,19 @@ describe('a window bound by its id (the picker)', () => {
     expect(parseUseUrl(useUrl({ kind: 'window', name: windowAppName('AC/DC'), detail: null, roi: null, windowId: 9 }))).not.toBeNull()
   })
 })
+
+describe('another machine of the account', () => {
+  const ID = '8ecc50fd-9068-8ef8-a3b8-a8c76fdea6f9'
+  // Read the same in Go (native/app/machine_screen_test.go): the app opens what the address names.
+  it('names a display or one window there, and reads back as itself', () => {
+    expect(parseUseUrl(`screen://main?machine=${ID}`)).toMatchObject({ kind: 'screen', use: 'computer', name: 'main', machine: ID })
+    expect(parseUseUrl(`screen://2?machine=${ID.toUpperCase()}`)).toMatchObject({ name: '2', machine: ID })
+    for (const url of [`screen://main?machine=${ID}`, `window://Safari?id=41&machine=${ID}`]) expect(useUrl(parseUseUrl(url)!)).toBe(url)
+  })
+
+  it('refuses a machine that is none, a region, and what only this machine can name', () => {
+    for (const url of ['screen://main?machine=', 'screen://main?machine=../x', `screen://main?roi=0,0,100,100&machine=${ID}`, `screen://0?machine=${ID}`, `window://Safari?machine=${ID}`, `window://Safari?id=41&phone=1&machine=${ID}`, `adb://default?machine=${ID}`, `cam://0?machine=${ID}`]) {
+      expect(parseUseUrl(url), url).toBeNull()
+    }
+  })
+})

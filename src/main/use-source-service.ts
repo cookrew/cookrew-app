@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { activeBrowserTab, type BrowserNodeData } from '../shared/model'
 import { parseUseUrl, useUrl } from '../shared/use-url'
-import { MAC_VIEWER, type RemoteAccess, type RemoteAnswer, type RemoteState, type RemoteWhere, type ViewerWho } from '../shared/remote-access'
+import { MAC_VIEWER, type RemoteAccess, type RemoteState, type RemoteWhere, type ViewerWho } from '../shared/remote-access'
 import { cardNameOf, emptySourceList, isUseSourceId, type UseSource, type UseSourceCard, type UseSourceList } from '../shared/use-sources'
 import { withDeadline } from './pixel-instance'
 import type { RemoteDesk, SettingsPane } from './remote-desk'
@@ -56,8 +56,6 @@ export interface UseSourceServiceDeps {
   readdress(node: BrowserNodeData, url: string, name: string): Promise<BrowserNodeData>
   /** A card of this workspace already showing this address: one tap reopens it, not another copy. */
   cardAt?(workspaceId: string, url: string): BrowserNodeData | null
-  /** The device of a card of another machine's screen (machine-screen-device.ts): its control is asked there. */
-  machineCard?(card: string): { setControl(who: ViewerWho, on: boolean): Promise<RemoteAnswer> } | null
   /** Absent: this machine has no desk, and everything asked of it is refused. */
   desk?: RemoteDesk
   unlock?: UnlockDoor
@@ -291,13 +289,8 @@ export function createUseSourceService(deps: UseSourceServiceDeps): UseSourceSer
         const card = targetCard(workspaceId, ask.card)
         if ('error' in card) return refused(card.status, card.error)
         if (parseUseUrl(activeBrowserTab(card).url)?.use !== 'computer') return refused(400, 'That card is not a computer screen')
-        if (parseUseUrl(activeBrowserTab(card).url)?.machine !== undefined) {
-          // Another machine's screen: that machine gives the control, never this one's desk.
-          const there = deps.machineCard?.(ask.card) ?? null
-          if (there === null) return refused(409, 'That screen is not connected: open its card first')
-          const given = await there.setControl(who, ask.on)
-          return given.ok ? { ok: true, value: null } : refused(409, given.error)
-        }
+        // Another machine's screen is opened, and its control taken, in that machine (use-instances.ts).
+        if (parseUseUrl(activeBrowserTab(card).url)?.machine !== undefined) return refused(400, 'That card opens another computer: take control there')
         if (!deps.desk) return refused(503, NO_DESK)
         if (!ask.on) {
           deps.desk.endControl(ask.card, who)

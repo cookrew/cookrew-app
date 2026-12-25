@@ -638,7 +638,8 @@ describe('what is kept, and what is not', () => {
     const r = resting(twoTurns())
     expect(await r.keep()).toBe(true)
     expect(readdirSync(path.join(r.dir, 'turns'))).toEqual(['t1.jsonl'])
-    expect(statSync(path.join(r.dir, 'turns', 't1.jsonl')).mode & 0o777).toBe(0o600)
+    // Windows keeps no such mode; its files answer to the account's own access list.
+    if (process.platform !== 'win32') expect(statSync(path.join(r.dir, 'turns', 't1.jsonl')).mode & 0o777).toBe(0o600)
   })
 
   it('removes what nobody rewrote for thirty days, and what a cut write left', async () => {
