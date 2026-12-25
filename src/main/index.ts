@@ -288,12 +288,15 @@ import { reportMissed, reportText } from './ask-report'
 import { takeUpAsks } from './ask-takeup'
 import { signPrompt } from '../shared/ask-sender'
 import { asBoardSpeaker, speakerNote } from './board-speaker'
-import { boardApi, boardBase, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
+import { boardApi, boardBase, boardDoc, boardLines, boardName, boardPrompt, boardUrl, ensureBoardCard, postBoardOp, repointBoardCards } from './todo-board'
 import { AppCardSeeds, ensureAppCards } from './app-cards'
 import { BOARD_HOLDS_EVERY_MS, BoardHolds } from './board-holds'
 import { createLocalNoteServer } from '../../note-site/server.mjs'
+import { relayedRequest } from './host-gate'
 import { noteCrew } from './note-crew'
 import { BoardTurns, type BoardArtifact } from './board-turns'
+import { APP_ID as APP_BOARD_ID, createAppBoard } from './app-board-remote'
+import { appResourceFor } from '../shared/app-access'
 import { agyLastConversation } from './agy-bind'
 import { devinNewerLock } from './devin-bind'
 import { hostedNewerTranscript } from './hosted-bind'
@@ -9766,12 +9769,12 @@ app.whenReady().then(async () => {
         data: path.join(cookrewHome(), 'todo-boards'),
         assets: path.join(app.getAppPath(), 'note-site'),
         agentIds: (doc) => {
-          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           return workspace ? Object.fromEntries(boardAgentIds(workspace.id)) : {}
         },
         // The workspace's crew by state, beside the lines (note-crew.ts).
         agents: (doc) => {
-          const workspace = store.list().workspaces.find((entry) => entry.slug === doc && !entry.served)
+          const workspace = store.list().workspaces.find((entry) => boardDoc(entry.slug, entry.id) === doc && !entry.served)
           if (!workspace) return []
           const terminals = store.workspaceState(workspace.id).nodes.filter((node): node is TerminalNodeData => node.kind === 'terminal')
           return noteCrew(terminals, {
@@ -10532,6 +10535,24 @@ app.whenReady().then(async () => {
   // answered would name doors this Mac may turn out not to be holding.
   setTimeout(publishDoorClaims, 5_000).unref?.()
 
+  // The person's coboard on the web (app-board-remote.ts): this computer's sheets, and a task handed to an agent here.
+  const appBoard = localNoteServer
+    ? createAppBoard({
+        person: () => accounts.account()?.username ?? null,
+        resource: () => appResourceFor(registryOrigin(), APP_BOARD_ID),
+        signed: registrySigned,
+        relayed: (request) => relayedRequest(request),
+        machineName: () => localDeviceName(),
+        boards: () => store.list().workspaces
+          .filter((workspace) => !workspace.served)
+          .map((workspace) => ({ id: workspace.id, doc: boardDoc(workspace.slug, workspace.id), name: workspace.name ?? boardDoc(workspace.slug, workspace.id) })),
+        sheet: (doc) => localNoteServer?.sheet(doc) ?? null,
+        apply: (doc, op) => localNoteServer?.apply(doc, op) ?? { ok: false, code: 404, msg: 'no sheet', line: null },
+        // The person's own words: a busy agent takes them when its turn ends (DispatchInput.queue).
+        dispatch: (agentId, text) => dispatchService.dispatch(agentId, { text, queue: true, consumer: 'owner' })
+      })
+    : undefined
+
   startMobileServer({
     appVersion: () => app.getVersion(),
     credit: () => machineCredit.read(),
@@ -10671,6 +10692,7 @@ app.whenReady().then(async () => {
     noteLine,
     artifactDesk,
     remoteMcp: (request, response) => handleRemoteMcp(request, response, remoteMcpDeps),
+    appBoard,
     cardSignin: cardSigninDeps,
     guides: { list: () => guideBook.list(), next: (id) => guideBook.next(id), done: (id) => guideBook.finish(id), bus: guideBus },
     agents,
