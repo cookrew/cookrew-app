@@ -225,6 +225,8 @@ func TestRefusals(t *testing.T) {
 			bundle(t, root, "NT8ZMJPJMR", "dev.cookrew.app", "0.6.109")
 			var rl relaunch
 			in := installer(t, root, serve(t, publish(t, c.team, c.id, c.version, c.corrupt)), &rl)
+			// What did not check out is never run (first_run_test.go).
+			in.FirstRun = func(_ context.Context, app string) { t.Errorf("a refused download was run: %s", filepath.Base(app)) }
 			if _, err := in.Fetch(context.Background(), "0.6.110"); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("fetch: %v, want %q", err, c.want)
 			}
