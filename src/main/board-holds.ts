@@ -35,8 +35,8 @@ export interface BoardHoldsDeps {
   readonly boards: () => readonly BoardCard[]
   /** MEASURE_HOLDS run in the card's page; null when it has no page running. */
   readonly measure: (card: string, script: string) => Promise<unknown> | null
-  /** The agent card a board name is, in that workspace; null when none (or two). */
-  readonly agentOf: (workspaceId: string, name: string) => string | null
+  /** A workspace's agent cards by the names the board gives them; a name two cards share is not in it. */
+  readonly agentsOf: (workspaceId: string) => ReadonlyMap<string, string>
   readonly emit: (signal: UseSignal) => void
   readonly now?: () => number
 }
@@ -90,6 +90,8 @@ function onePerHolder(holds: Measured['holds']): Measured['holds'] {
 
 const keyOf = (s: UseSignal): string => JSON.stringify([s.point, s.viewport, s.box, s.label, s.line])
 
+const NO_AGENTS: ReadonlyMap<string, string> = new Map()
+
 export class BoardHolds {
   /** card → agent → its hold as last said. */
   private readonly said = new Map<string, Map<string, string>>()
@@ -116,8 +118,11 @@ export class BoardHolds {
         const measured = readMeasured(await pending.catch(() => null))
         if (!measured) continue // a read that failed keeps what was said
         const next = new Map<string, UseSignal>()
-        for (const h of onePerHolder(measured.holds)) {
-          const agent = this.deps.agentOf(workspaceId, h.claim)
+        const holders = onePerHolder(measured.holds)
+        // Named once for the card, not once for each holder: naming goes through every card of the workspace.
+        const agents = holders.length > 0 ? this.deps.agentsOf(workspaceId) : NO_AGENTS
+        for (const h of holders) {
+          const agent = agents.get(h.claim)
           if (!agent || next.has(agent)) continue
           next.set(agent, { agent, card, use: 'browser', verb: HOLD_VERB, point: h.point, viewport: measured.viewport, box: h.box, label: h.label, line: h.line, own: true, at: now })
         }
