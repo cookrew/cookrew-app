@@ -58,6 +58,29 @@ describe('HeadlessBrowserManager node ownership', () => {
     expect(makeInstance.mock.calls[0][0].downloadDir).toBe(browserDownloadsDir('browser-1'))
   })
 
+  it('tells each Chrome which pages rest while nobody looks at the card, when it was told so itself', async () => {
+    const makeInstance = vi.fn((_options: HeadlessOptions) => fakeInstance())
+    const restsUnseen = (url: string): boolean => url.endsWith('/board')
+    const nodes = new Map([[browser().id, browser()]])
+    const manager = new HeadlessBrowserManager({
+      enabled: () => true,
+      chromePath: () => '/fake/chrome',
+      profileRoot: () => '/profiles',
+      resolveNode: (id) => nodes.get(id) ?? null,
+      onPageState: vi.fn(),
+      onTabOpened: vi.fn(),
+      onTabClosed: vi.fn(),
+      makeInstance,
+      restsUnseen
+    })
+    await manager.get('browser-1')
+    expect(makeInstance.mock.calls[0][0].restsUnseen).toBe(restsUnseen)
+
+    const plain = vi.fn((_options: HeadlessOptions) => fakeInstance())
+    await managerWith(plain).get('browser-1')
+    expect('restsUnseen' in plain.mock.calls[0][0]).toBe(false)
+  })
+
   it('hands each Chrome the launcher that makes it its own responsible app', async () => {
     const makeInstance = vi.fn((_options: HeadlessOptions) => fakeInstance())
     const nodes = new Map([[browser().id, browser()]])

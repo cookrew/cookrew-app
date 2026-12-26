@@ -326,6 +326,9 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
   .task{grid-template-areas:"g title title" "g meta meta" "g note note" "g act act" "m m m"}
   .task .t-act{justify-self:start;flex-wrap:wrap}
 }
+/* Less motion: for whoever asks for it, and for a board card nobody looks at, whose page the app tells so
+   (src/main/page-rest.ts). An endless animation draws every frame of a page, seen or not: each one ends
+   here (tests/page-rest.test.ts). */
 @media (prefers-reduced-motion:reduce){.c-who .caret,.row.flash,.ag.s-working .face::after,.cr.idle{animation:none}.ln,.cr{transition:none}}
 
 </style>
