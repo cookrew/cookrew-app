@@ -317,3 +317,33 @@ func TestTheRemoteBarSaysWhyInFull(t *testing.T) {
 		}
 	}
 }
+
+// Under an agent's name on a narrow card the model's name went first: "Claude Code · cook…".
+func TestANarrowHeadStillNamesTheModel(t *testing.T) {
+	asShipped(t)
+	for _, w := range []int{1440, 390} {
+		sw := newSourceWorld(t, map[bool]string{true: sourceOwn, false: sourcePhone}[w > 700], w)
+		dockMergedOn = true
+		id := sw.s.openWorkspace().Agents[2].ID
+		longModels(sw.s, id)
+		sw.s.cards.tags = map[string]*AgentTuning{id: {Model: ptr("cookrew/DeepSeek-V4.1-Flash-HS"), Effort: ptr("high")}}
+		sw.s.openFull(id)
+		if w > 700 {
+			sw.s.openItem("rr-note")
+		}
+		sw.settle()
+		found := false
+		for _, n := range sw.tt.AccessAll() {
+			if strings.HasPrefix(n.Name, "Model and effort: ") && !strings.Contains(n.Name, "DeepSeek") {
+				t.Errorf("at %d the line's own name lost the model: %q", w, n.Name)
+			}
+			found = found || strings.HasPrefix(n.Name[strings.LastIndex(n.Name, "/")+1:], "DeepSeek-V4.1") && !strings.Contains(n.Name, "effort: ") && n.Bounds.Y < 130
+		}
+		if !found {
+			t.Errorf("at %d the head does not name the model: %q", w, sw.tt.Texts())
+		}
+	}
+	if got := metaShorter("Claude Code · cookrew/DeepSeek-V4.1-Flash-HS · High"); got[1] != "Claude Code · DeepSeek-V4.1-Flash-HS · High" || got[2] != "DeepSeek-V4.1-Flash-HS · High" {
+		t.Errorf("%q", got)
+	}
+}

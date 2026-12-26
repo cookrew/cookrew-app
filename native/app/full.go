@@ -219,8 +219,13 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 				ui.Box(c).MaxWidth(whoW).Children(func() { s.stateWordSized(c, head, a, status, g.state) }) // its folder, on the line an agent's model has
 			}
 			if !s.recordless(a) { // a shell runs no model
+				room := whoW - 14 // its ▾
+				if narrow && !activityBelowTools {
+					room -= stateW + 6
+				}
 				tune := func() ui.Element {
-					return s.agentTuneLine(c, k, a.ID, s.agentMeta(k, a.ID, a.Harness), s.openPrompt)
+					meta := s.agentMeta(k, a.ID, a.Harness)
+					return s.agentTuneLineAs(c, k, a.ID, meta, metaThatFits(c, k, meta, room), s.openPrompt)
 				}
 				if narrow {
 					ui.Row(c).AlignSelf(ui.Start).MaxWidth(whoW).AlignItems(ui.Center).Gap(6).Children(func() {
