@@ -23,6 +23,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { readFileLines } from './file-lines'
+import { fileStamp, readChecked, sameStamps, TEAMS_CHECKED_FILE, writeChecked } from './teams-checked'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
@@ -368,12 +369,24 @@ export class TeamStore {
    * a fresh save would (orch node, else first terminal). Non-destructive —
    * rewriting the field, never the team — so a saved crew is upgraded, not
    * lost. Returns how many were migrated, for the boot log.
+   *
+   * A snapshot that was read and needed nothing is not read by the next start
+   * while its file is the one that was read (teams-checked.ts): a snapshot
+   * holds whole conversations, and every start read every one of them.
    */
   migrateEntryAgents(): number {
     if (!existsSync(this.dir)) return 0
+    const keptFile = path.join(this.dir, TEAMS_CHECKED_FILE)
+    const before = readChecked(keptFile)
+    const after = new Map<string, string>()
     let migrated = 0
     for (const f of readdirSync(this.dir).filter((f) => f.endsWith('.json'))) {
       const file = path.join(this.dir, f)
+      const stamp = fileStamp(file)
+      if (stamp !== null && before.get(f) === stamp) {
+        after.set(f, stamp)
+        continue
+      }
       const snap = this.read(file)
       if (!snap) continue
       // A team saved before leaders existed may carry terminals and no orch:
@@ -382,14 +395,19 @@ export class TeamStore {
       const leaderless =
         snap.nodes.some((n) => n.kind === 'terminal') &&
         !snap.nodes.some((n) => n.kind === 'terminal' && n.orch === true)
-      if (snap.entryAgent && !leaderless) continue
-      const entry = entryAgentOf(snap)
-      if (!entry) continue
+      const entry = snap.entryAgent && !leaderless ? null : entryAgentOf(snap)
+      if (!entry) {
+        // In order, or with no agent to enter by: nothing to do to this file as it stands.
+        if (stamp !== null) after.set(f, stamp)
+        continue
+      }
       const leaderId = snap.nodes.find((n) => n.kind === 'terminal' && n.name === entry)?.id ?? null
       const nodes = leaderless ? withLeader(snap.nodes, leaderId) : snap.nodes
+      // Written just now: it is another file to a stamp, and the next start reads it once.
       writeFileSync(file, JSON.stringify({ ...snap, nodes, entryAgent: entry }, null, 2), 'utf8')
       migrated++
     }
+    if (!sameStamps(before, after)) writeChecked(keptFile, after)
     return migrated
   }
 
