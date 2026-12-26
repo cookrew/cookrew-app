@@ -35,6 +35,7 @@ import { latencyStats } from '../shared/stats'
 import type { SousBreakerState } from './sous-breaker'
 import type { ProbeStats } from './board-index'
 import type { BootTimeline } from './boot-timeline'
+import type { RouteStats } from './route-ledger'
 
 /** Window length; the read route reports the last COMPLETE window first. */
 export const LOOP_WINDOW_MS = 60_000
@@ -105,6 +106,8 @@ export interface LoopHealthSnapshot {
   probe?: ProbeStats
   /** Where the synchronous stretch before the loop's first turn went (boot-timeline.ts). */
   boot?: BootTimeline
+  /** The requests answered over the same horizon as the windows, by route, the costliest first (route-ledger.ts). */
+  routes?: Record<string, RouteStats>
 }
 
 /** CPU time used so far, in microseconds, as process.cpuUsage() gives it. */
@@ -122,6 +125,7 @@ export interface LoopHealthDeps {
   sous?: () => SousBreakerState
   probe?: () => ProbeStats
   boot?: () => BootTimeline
+  routes?: () => Record<string, RouteStats>
   now?: () => number
   windowMs?: number
   keep?: number
@@ -275,7 +279,8 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
         residency: deps.residency?.() ?? {},
         sous: deps.sous?.() ?? null,
         ...(deps.probe ? { probe: deps.probe() } : {}),
-        ...(deps.boot ? { boot: deps.boot() } : {})
+        ...(deps.boot ? { boot: deps.boot() } : {}),
+        ...(deps.routes ? { routes: deps.routes() } : {})
       }
       memo = { at: now(), snapshot }
       return snapshot

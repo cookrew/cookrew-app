@@ -45,6 +45,12 @@ describe('loop health', () => {
     expect('boot' in make().snapshot()).toBe(false)
   })
 
+  it('carries the routes it is given, read when the snapshot is taken', () => {
+    const routes = { 'net GET /api/workspace': { count: 3, ms: 120, maxMs: 60 } }
+    expect(make({ routes: () => routes }).snapshot().routes).toEqual(routes)
+    expect('routes' in make().snapshot()).toBe(false)
+  })
+
   it('rolls windows on the interval and keeps at most `keep` of them', async () => {
     const h = make({ windowMs: 15, keep: 3 })
     await sleep(120)
