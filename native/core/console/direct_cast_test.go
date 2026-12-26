@@ -126,8 +126,9 @@ func TestALiveViewOnTheDirectLinkIsPacedAsOne(t *testing.T) {
 	if v.WriteOffs != 0 || v.KeyAsks != 0 {
 		t.Errorf("chunks were lost on the link: %+v", v)
 	}
-	// Speed x 800 ms is what the relay's window would be at least, up to its most.
-	if most := min(512, v.SpeedKBps*0.8) / 2; v.WindowKB > most {
+	// Speed x 800 ms is what the relay's window would be at least, up to its most. A link so quick
+	// that no speed was timed on it (0) stands at the floor, 16 KB.
+	if most := max(16, min(512, v.SpeedKBps*0.8)/2); v.WindowKB > most {
 		t.Errorf("the window is %v KB at %v KB/s: the relay's, not a round trip's", v.WindowKB, v.SpeedKBps)
 	}
 }
