@@ -20,6 +20,9 @@ import (
 // tuneSearchFrom is ModelDial.tsx · SEARCH_FROM: a list this long gets the box and the fold.
 const tuneSearchFrom = 12
 
+// tuneMenuRoom is the width the menu may ask for before a name in it wraps.
+const tuneMenuRoom = 360
+
 // p2TuneMenu draws the menu with its left at x and its foot at bottom (from the stage's foot),
 // never taller than maxHeight.
 func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxHeight float32) {
@@ -33,6 +36,10 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	}
 	tune := offeredPick(p.tunes[harness], offer, g)
 	merged := mergesGateway(offer, g) && g != nil
+	// The menu goes no wider than what the page has right of the chip; on a phone it moves left first.
+	page, _ := c.Size()
+	x = max(8, min(x, page-tuneMenuRoom-8))
+	widest := page - x - 8
 	set := func(knob, value string) {
 		next := withLaunchKnob(p.tunes[harness], knob, value)
 		// The effort is kept across a model change where the new model takes it.
@@ -63,12 +70,18 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 	item := func(knob, label string, on bool, do func()) {
 		// Chrome sets JetBrains Mono's glyphs a pixel higher in the line box than MyGo's centring
 		// does: centred 1 short of the foot, they land where the renderer's do.
-		r := tapFeel(ui.Row(c).Height(28.4).Padding(0, 10, 2, 10).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
+		long := wordsWidth(c, label, Mono, 12, 0) > widest-28
+		r := tapFeel(ui.Row(c).MinHeight(28.4).Padding(0, 10, 2, 10).Radius(k.R(7)).AlignItems(ui.Center).Children(func() {
 			col := k.Ink
 			if on {
 				col = k.Seal
 			}
-			ui.Text(c, label).Font(Mono).FontSize(12).LineHeight(1).TextColor(col).NoWrap()
+			t := ui.Text(c, label).Font(Mono).FontSize(12).LineHeight(1).TextColor(col)
+			if long {
+				t.LineHeight(1.25).MaxLines(3).Shrink(1).MinWidth(0).MarginY(4) // a name wider than the screen takes a line more
+			} else {
+				t.NoWrap()
+			}
 		}).Key("tune-"+knob+"-"+label).Label(label).OnClick(do), k.Ink, k.R(7))
 		if on {
 			r.Background(k.Paper2)
@@ -108,7 +121,7 @@ func (s *Store) p2TuneMenu(c *ui.Context, k Ink, harness string, x, bottom, maxH
 		ui.Box(c).Height(2) // its margin's 2 under it
 	}
 	height := max(maxHeight, 120)
-	k.Panel(ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).MaxHeight(height).Clip().Padding(4).Radius(k.R(10)).Background(k.Card).
+	k.Panel(ui.Column(c).Absolute().Left(x).Bottom(bottom).MinWidth(170).MaxWidth(widest).MaxHeight(height).Clip().Padding(4).Radius(k.R(10)).Background(k.Card).
 		InsetShadow(0, 0, 0, 1, k.Hair2).Shadow(0, 10, 30, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(0.16))), "menu").
 		Key("tune-menu").Label("The new agent's model and effort").Children(func() {
 		ui.Scroll(c).FillWidth().MaxHeight(height - 8).Children(func() {

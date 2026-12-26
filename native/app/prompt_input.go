@@ -58,6 +58,11 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 			ph = newPickPlaceholder(s.promptHarness(), p.narrow)
 		}
 	}
+	fs := float32(13)
+	if k.sorbet != nil {
+		fs = 15
+	}
+	ph = s.fitPlaceholder(c, k, ph, fs)
 	key, label := "prompt-new", "Prompt for a new agent"
 	if to != "" {
 		key, label = "prompt-"+to, "Prompt "+name
@@ -67,10 +72,6 @@ func (s *Store) promptInput(c *ui.Context, k Ink, to, name string, row whoRow, m
 	// The words wrap at the box's width and the box grows with them, a line at a time up to
 	// promptLinesMax, past which they scroll (owner 12-18 L322: 「inputbox文本框中自动换行」): a
 	// text area one line high while the words fit, its line centred in the 32 the field always had.
-	fs := float32(13)
-	if k.sorbet != nil {
-		fs = 15
-	}
 	padV := max(0, (promptLineH-fs*promptLineLH)/2)
 	in := imeTextAreaBase(c.Key(key), &p.shown).Ref(&p.inRef).Placeholder(ph).Font(Mono).FontSize(fs).LineHeight(promptLineLH).
 		TextColor(k.Ink).PlaceholderColor(k.Muted).CaretColor(k.Ink).Grow(1).Shrink(1).MinWidth(80).MinHeight(promptLineH).

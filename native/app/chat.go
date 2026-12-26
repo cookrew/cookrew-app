@@ -105,8 +105,8 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
-	return tapFeel(ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
+	return tapFeel(ui.Box(c).Height(20).Shrink(0).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).NoWrap().Translate(0, -1) // MyGo's mono sits a pixel low
 	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5))
 }
 
@@ -322,13 +322,13 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 		left, sw = (w-860)/2, 860
 	}
 	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(dot).Opacity(0.55)
+		ui.Box(c).Size(8, 8).Shrink(0).Radius(k.R(4)).Background(dot).Opacity(0.55)
 		// A phone sets the line in the transcript's mono, the tool taking what is left (full_phone.go).
 		face, toolMax := Sans, sw*0.5
 		if s.geo().phone {
 			face, toolMax = Mono, sw-24-16
 		}
-		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).NoWrap()
+		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(min(120, sw*0.4))
 		if tool != "" {
 			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(toolMax).Shrink(1).MinWidth(0)
 		}

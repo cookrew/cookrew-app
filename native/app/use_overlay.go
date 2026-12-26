@@ -53,6 +53,34 @@ func barRowHeight(m barModel) float64 {
 	return h + 16
 }
 
+// barWords is what a row w wide needs past its one line so its sentences are read whole: under is
+// whether the control line stands on its own lines below the acts ("Remote control is off, and
+// only someone at the machine can tur…"), more the height they and a long hint add.
+func barWords(c *ui.Context, ls []uline, w float32) (under bool, more float32) {
+	room := w - 16
+	acts, body := float32(0), ""
+	for _, l := range ls {
+		switch {
+		case l.Role == "short":
+		case l.Role == "note" && l.Act == "":
+			if _, h := c.MeasureText(room, ui.Span{Text: l.Text, Font: rpFace, Size: 11.5}); h > 20 {
+				more += h - 15
+			}
+		case l.Role == "link" && l.Act == "":
+			acts += 12 + wordsWidth(c, l.Text, rpFace, 12, 500) + 10
+		case l.Act == "":
+			body = l.Text
+		case l.Role != "link":
+			acts += wordsWidth(c, l.Text, rpFace, 12, 600) + 24 + 10
+		}
+	}
+	if body != "" && wordsWidth(c, body, rpFace, 12, 500) > room-acts {
+		_, h := c.MeasureText(room, ui.Span{Text: body, Font: rpFace, Size: 12, Weight: 500})
+		return true, more + h + 6
+	}
+	return false, more
+}
+
 // useFrame draws a card's page w×h at top, with what stands over it.
 func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top float32, onEnd func()) {
 	st, d := v.device, s.cardDeskOf(id)
@@ -97,7 +125,9 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 	barH := -1.0
 	if ctl != nil {
 		model = remoteBar(ctl, where, reach, connection, nowMs())
-		barH = barRowHeight(model)
+		_, canGrant := s.src.(source.UnlockGrants)
+		_, more := barWords(c, barLines(barProps{Model: model, Place: "row", Connection: connection, Error: d.err, SetUpButton: canGrant, Band: true}), w)
+		barH = barRowHeight(model) + float64(more)
 	}
 	layout := remoteLayout(float64(w), float64(h), float64(v.frameW), float64(v.frameH), barH)
 	a := layout.Area
@@ -271,6 +301,14 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 		})
 		return
 	}
+	under, _ := barWords(c, ls, float32(r.Width))
+	said := func(l uline) ui.Element {
+		col := rpInk
+		if l.Role == "error" {
+			col = ui.Hex("#ffb4a2")
+		}
+		return ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(col).Label(l.Text)
+	}
 	// The row (remote.css · .rp-bar.rp-bar-band): an opaque #141418 band, 6/8 inside,
 	// system-ui 500 12/1.35 in #f4f4f5; the link's 7px dot, the control line taking
 	// the rest, the acts 6 apart; a hint or the set-up link on a second line the band clips.
@@ -289,21 +327,21 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 							ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(link)
 							ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(rpInk).NoWrap().Margin(-1, 0, 1, 0)
 						})
+					case l.Act == "" && under:
+						ui.Box(c).Grow(1).MinWidth(0) // it stands under the acts
 					case l.Act == "":
-						col := rpInk
-						if l.Role == "error" {
-							col = ui.Hex("#ffb4a2")
-						}
-						ui.Text(c, l.Text).Font(rpFace).FontSize(12).FontWeight(500).LineHeight(1.35).TextColor(col).SingleLine().Grow(1).MinWidth(0).
-							Margin(-1, 0, 1, 0).Label(l.Text)
+						said(l).SingleLine().Grow(1).MinWidth(0).Margin(-1, 0, 1, 0)
 					case l.Role != "link":
 						barButton(c, k, l, d.busy, act)
 					}
 				}
 			})
 			for _, l := range ls {
+				if under && l.Act == "" && (l.Role == "body" || l.Role == "error") {
+					said(l).Width(float32(r.Width) - 16)
+				}
 				if l.Role == "note" {
-					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).SingleLine().Width(float32(r.Width) - 16)
+					ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).Width(float32(r.Width) - 16)
 				}
 				if l.Role == "link" && l.Act != "" {
 					tapFeel(ui.Text(c, l.Text).Font(rpFace).FontSize(11.5).TextColor(rpSoft).Underline().Label("Set up unlock").OnClick(func() { act(l.Act) }), k.Ink, 0)

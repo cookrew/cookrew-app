@@ -87,7 +87,7 @@ func (s *Store) agentTuneLine(c *ui.Context, k Ink, id, meta string, pick func()
 		return agentMetaLine(c, k, meta).Key("agent-tune-" + id)
 	}
 	return tapFeel(ui.Row(c.Key("agent-tune-"+id)).Gap(3).AlignItems(ui.Center).Shrink(1).MinWidth(0).
-		Label("Model and effort: "+meta).Tooltip("Change the model and effort").OnClick(func() {
+		Label("Model and effort: "+meta).Tooltip(meta+"\nChange the model and effort").OnClick(func() {
 		pick()
 		s.cards.tune = tuneMenu{id: id}
 	}), k.Ink, k.R(6)).Children(func() {

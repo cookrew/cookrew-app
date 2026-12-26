@@ -507,7 +507,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 	width := f32(max(1, w-s.crewLeft))
 	foot := chatFoot(w) + f32(s.pr.grow) // the box's words run to lines: the feed ends over them
 	if s.needStripShown() {
-		foot += needStripH + 8 // the line of cards that need the person stands over the box (artifact_entry.go)
+		foot += max(needStripH, s.needTall) + 8 // the line of cards that need the person stands over the box (artifact_entry.go)
 	}
 	if s.pr.trayUp {
 		// A phone's tray (model, effort, speak) stands over the box while it has the focus: the

@@ -140,6 +140,7 @@ type Store struct {
 	handedOver map[string]bool
 	// handoffs: those cards as the machine lists them, oldest first (handoff_asks.go).
 	handoffs []handoff
+	needTall float32 // how tall the line of cards that need the person last stood (artifact_entry.go · needStrip)
 	// desk: each artifact card's feedback view (artifact_desk.go).
 	artDesk deskState
 	// KeptSkin is the skin a browser page kept (cookrew.theme), worn until the machine says its

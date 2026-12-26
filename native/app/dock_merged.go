@@ -259,7 +259,7 @@ func (s *Store) dockPendingList(c *ui.Context, k Ink, d dockPendingData, stageH 
 	h := float32(dockH)
 	left, right := float32(s.roleRailShown), float32(0)
 	if s.p6.narrow {
-		h, left, right = dockNarrowH, 8, 8
+		h, left, right = dockNarrowH, left+8, 8
 	}
 	maxH := max(160, min(420, stageH-h-dockBottom-120))
 	at := ui.Row(c.Key("dock-pending-at")).Absolute().Bottom(dockBottom + h + 8).Left(left).Right(right).Justify(ui.Center).ZIndex(41).PassThrough()
@@ -401,12 +401,18 @@ func (s *Store) dockPendingRows(c *ui.Context, k Ink, n int, empty string, rows 
 
 // dockRow is one row of a list: its picture, its name over a line of what it is, a press goes in.
 func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string, hot bool, pic func(), open func()) ui.Element {
-	row := ui.Row(c.Key(key)).Height(dockRowH).Padding(0, 14).Gap(10).AlignItems(ui.Center)
+	tall := float32(dockRowH)
 	if k.sorbet != nil {
-		row.Height(60)
+		tall = 60
 		if meta != "" {
-			row.Height(72)
+			tall = 72
 		}
+	}
+	row := ui.Row(c.Key(key)).Padding(0, 14).Gap(10).AlignItems(ui.Center)
+	if hot {
+		row.MinHeight(tall).Padding(7, 14) // what it asks of the person takes the lines it needs
+	} else {
+		row.Height(tall)
 	}
 	if row.Hovered() {
 		row.Background(k.Paper2)
@@ -429,9 +435,14 @@ func (s *Store) dockRow(c *ui.Context, k Ink, key, label, name, sub, meta string
 			if hot {
 				subInk = k.Wait
 			}
-			detail := ui.Text(c, sub).Font(k.metaFace()).FontSize(10).LetterSpacing(0.3).TextColor(subInk).SingleLine()
+			detail := ui.Text(c, sub).Font(k.metaFace()).FontSize(10).LetterSpacing(0.3).TextColor(subInk)
 			if k.sorbet != nil {
 				detail.FontSize(12).LetterSpacing(0)
+			}
+			if hot {
+				detail.MaxLines(3)
+			} else {
+				detail.SingleLine()
 			}
 		})
 		ui.Text(c, "›").Font(k.face()).FontSize(16).TextColor(k.Muted).IgnoreInput(true)

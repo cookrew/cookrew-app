@@ -56,8 +56,19 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(k.Hair2)
 		brandWidth := s.p7BarMark(c, lead, w >= 940)
 
+		// The search stands at the right; the route has the room up to it, and its last step is what gives.
+		searchRight := 54 + room
+		if _, ok := s.src.(source.AccountReader); ok && s.ConsoleAccount == nil {
+			searchRight = 90 + room
+		}
+		searchW := float32(headSearchW)
+		if k.sorbet != nil && w >= headSearchWideFrom {
+			searchW = headSearchWide
+		}
+		routeX := 28 + float32(lead) + float32(brandWidth)
+
 		// The route: a step for the device, a "/", a step for the workspace.
-		At(ui.Row(c).Height(28).AlignItems(ui.Center).Children(func() {
+		At(ui.Row(c).Height(28).MaxWidth(max(60, w-float32(searchRight)-searchW-12-routeX)).AlignItems(ui.Center).Children(func() {
 			// A <button>'s own text colour: black by day, the ink at night.
 			btn := ui.RGB(0, 0, 0)
 			if k.Dark {
@@ -107,38 +118,41 @@ func (s *Store) header(c *ui.Context, k Ink, w float32) {
 					wsStep.Border(1, ui.Color{})
 					// The agent in full is where the route ends (Header.tsx · cr-route-agent).
 					ui.Text(c, "/").Font(k.face()).FontSize(14).TextColor(sep).Width(16.5).TextAlign(ui.Center)
-					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(agentBG).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+					ui.Row(c).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(agentBG).Radius(k.R(6)).Border(1, k.Hair2).Shrink(1).MinWidth(0).Children(func() {
 						k.Glyph(c, "agent", agentInk, 13)
-						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(agentInk).NoWrap()
-					}).Key("route-agent")
+						ui.Text(c, agent.Name).Font(k.face()).FontSize(14).FontWeight(600).LetterSpacing(0.07).TextColor(agentInk).SingleLine().Shrink(1).MinWidth(0)
+					}).Key("route-agent").Tooltip(agent.Name)
 				}
 			}
 		}), 28+float64(lead+brandWidth), 10)
 
 		// Right: the board search, the account and More.
-		searchRight := 54 + room
 		if s.ConsoleAccount != nil {
 			// A console's bar: the account's avatar stands where More was and opens the one
 			// menu, the account's rows over More's (phone_home.go · consoleAvatar).
 			s.consoleAvatar(c, k, 16+room, 10)
 		} else if _, ok := s.src.(source.AccountReader); ok {
-			searchRight = 90 + room
 			if s.isCompanion() {
 				s.p7CompanionAvatar(c, k, 54+room) // no owner surface here: the companion's
 			} else {
 				s.accountAvatarButtonAt(c, k, 54+room)
 			}
 		}
-		tapFeel(ui.Row(c).Absolute().Right(searchRight).Top(10).Size(210, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
+		tapFeel(ui.Row(c).Absolute().Right(searchRight).Top(10).Size(searchW, 28).Padding(0, 6, 0, 8).Gap(6).AlignItems(ui.Center).
 			Background(fieldBG).Radius(k.R(6)).Border(1, fieldEdge).Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6)).Children(func() {
 			fieldInk := k.Muted
 			if k.machineBar() {
 				fieldInk = k.Monitor().Muted
 			}
 			k.Glyph(c, "search", fieldInk, 14)
-			ui.Box(c).Size(128, 26).Clip().Children(func() {
-				// Ends in an ellipsis where it meets the box's edge, not cut through a letter.
-				ui.Text(c, "Search agents, browsers, notes").Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).SingleLine().MaxWidth(128).MarginY(4)
+			hintW := searchW - 82 // its glyph, the count and the / key take the rest
+			ui.Box(c).Size(hintW, 26).Clip().Children(func() {
+				// Whole words: a narrower box says less, never a word cut short.
+				hint := firstThatFits(searchHints, hintW, func(t string) float32 {
+					wide, _ := c.MeasureText(0, ui.Span{Text: t, Font: k.face(), Size: 14, Italic: true})
+					return wide + 2
+				})
+				ui.Text(c, hint).Font(k.face()).FontSize(14).Italic().TextColor(fieldInk).SingleLine().MaxWidth(hintW).MarginY(4)
 			})
 			ui.Spacer(c)
 			if n := s.needsYouHere(); n > 0 {

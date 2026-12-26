@@ -78,11 +78,16 @@ func (s *Store) chatArtifactCard(c *ui.Context, k Ink, t FleetAttachment, w floa
 				ui.Box(c).WidthPercent(70).Height(6).Radius(k.R(3)).Background(k.Hair2)
 			})
 		})
-		ui.Row(c).Width(cw).Height(artCardMetaH).Padding(0, 9).Gap(8).AlignItems(ui.Center).IgnoreInput(true).Children(func() {
+		ui.Row(c).Width(cw).MinHeight(artCardMetaH).Padding(4, 9).Gap(8).AlignItems(ui.Center).IgnoreInput(true).Children(func() {
 			s.coin(c, k, t, 20)
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(1).Children(func() {
 				ui.Text(c, t.Title).Font(k.face()).FontSize(12.5).FontWeight(700).TextColor(k.Ink).SingleLine()
-				ui.Text(c, sub).Font(k.metaFace()).FontSize(10.5).TextColor(k.Muted).SingleLine()
+				line := ui.Text(c, sub).Font(k.metaFace()).FontSize(10.5).TextColor(k.Muted)
+				if ask != nil {
+					line.LineHeight(1.25).MaxLines(3) // what is asked of the person is read here, not guessed
+				} else {
+					line.SingleLine()
+				}
 			})
 			bg, fg := k.Paper2, k.Ink
 			if ask != nil {
@@ -114,10 +119,18 @@ func (s *Store) needStrip(c *ui.Context, k Ink, w, lead float32) {
 	words := h.AgentName + " needs you · " + h.Reason
 	more := len(s.handoffs) - 1
 	say := words + ". Open " + h.CardName
-	tapFeel(ui.Row(c.Key("need-strip")).Width(w).Translate(-lead, 0).Height(needStripH).Padding(0, 5, 0, 12).Gap(7).AlignItems(ui.Center).Radius(k.R(needStripH/2)).
+	// The whole of what is asked, on as many lines as it takes (three at most).
+	room := w - 12 - 5 - 7 - 7 - 7 - 56
+	if more > 0 {
+		room -= 80
+	}
+	_, wordsH := c.MeasureText(max(60, room), ui.Span{Text: words, Font: Sans, Size: 12.5, Weight: 600})
+	tall := max(needStripH, min(wordsH, 3*17)+14)
+	s.needTall = tall
+	tapFeel(ui.Row(c.Key("need-strip")).Width(w).Translate(-lead, 0).Height(tall).Padding(0, 5, 0, 12).Gap(7).AlignItems(ui.Center).Radius(k.R(needStripH/2)).
 		Background(k.WaitFill).Shadow(0, 6, 18, 0, k.shadow(k.Shadow)).Label(say).OnClick(func() { s.openHandoff(h) }), k.OnWait, k.R(needStripH/2)).Children(func() {
 		ui.Box(c).Size(7, 7).Radius(k.R(3.5)).Background(k.OnWait).Shrink(0).IgnoreInput(true)
-		ui.Text(c, words).Font(Sans).FontSize(12.5).FontWeight(600).TextColor(k.OnWait).SingleLine().Grow(1).Shrink(1).MinWidth(0).IgnoreInput(true)
+		ui.Text(c, words).Font(Sans).FontSize(12.5).FontWeight(600).TextColor(k.OnWait).MaxLines(3).Grow(1).Shrink(1).MinWidth(0).IgnoreInput(true)
 		if more > 0 {
 			label := strconv.Itoa(more) + " more"
 			tapFeel(ui.Row(c.Key("need-strip-more")).Height(26).Padding(0, 10).Radius(k.R(13)).Shrink(0).AlignItems(ui.Center).

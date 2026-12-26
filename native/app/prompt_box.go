@@ -94,6 +94,7 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		if k.sorbet != nil && w >= 360 {
 			pw, x = w-2*sorbetMargin, sorbetMargin
 		}
+		x += s.roleRailShown // a narrow window's box starts beside the dock, not under it
 	}
 	// Words past one line grow the box up from where it stands, its foot kept (prompt_input.go);
 	// the pill beside it keeps the foot's row.
@@ -340,14 +341,14 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 				s.itemRefChip(c, k, *it, float32(pw))
 			}
 			s.promptTrayPhone(c, k, to, waiting, w, svc)
-		}), 0, y-8-32-6)
+		}), s.roleRailShown, y-8-32-6)
 	} else {
 		steadyGap(c)
 	}
 	// The new agent's tune menu rises from its chip (riseOver: 6 over the chip's top; the chip
 	// sits 11 in the box, or 8 over it in the phone's tray). It never runs past the stage's head:
 	// the list scrolls under it (rise-anchor.ts · riseStyle's maxHeight).
-	if p.tuneOpen && to == "" && tuneShown && p.tuneX > 0 {
+	if p.tuneOpen && to == "" && tuneShown && p.tuneDrawn {
 		top := y + 11
 		if narrow {
 			top = y - 8 - 32
@@ -425,6 +426,16 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 		ui.Text(c, text).Font(Mono).FontSize(11).TextColor(col).Padding(4, 12).Radius(k.R(8)).Background(k.Card).
 			InsetShadow(0, 0, 0, 1, k.Hair2).AlignSelf(ui.Start).MaxWidth(720).PassThrough().Key(key).Label(text)
 	}
+	// What went wrong stays until it is read: it lies over the conversation and the pager, so a × takes it away.
+	closable := func(text string, key string, gone func()) {
+		ui.Row(c.Key(key)).AlignSelf(ui.Start).MaxWidth(720).Padding(4, 4, 4, 12).Gap(6).AlignItems(ui.Start).Radius(k.R(8)).Background(k.Card).
+			InsetShadow(0, 0, 0, 1, k.Hair2).Label(text).Children(func() {
+			ui.Text(c, text).Font(Mono).FontSize(11).TextColor(k.Wait).Shrink(1).MinWidth(0)
+			tapFeel(ui.Box(c).Size(20, 16).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Key(key+"-off").Label("Dismiss").OnClick(gone), k.Ink, k.R(4)).Children(func() {
+				ui.Text(c, "×").Font(Mono).FontSize(13).LineHeight(1).TextColor(k.Muted)
+			})
+		})
+	}
 	if p.attaching > 0 {
 		note("attaching…", k.InkSoft, "prompt-attaching")
 	} else {
@@ -441,7 +452,7 @@ func (s *Store) promptNotes(c *ui.Context, k Ink) {
 		steadyGap(c)
 	}
 	if p.err != "" {
-		note(p.err, k.Wait, "prompt-error")
+		closable(p.err, "prompt-error", func() { p.err = "" })
 	} else {
 		steadyGap(c)
 	}
@@ -473,7 +484,7 @@ func (s *Store) promptTune(c *ui.Context, k Ink, to, harness string, w, h float6
 		ht, m = 28, 2
 	}
 	tune := tapFeel(ui.Row(c).Height(ht).Margin(m).Shrink(0).Padding(0, 10, 0, 9).Gap(5).Radius(k.R(ht/2)).Background(k.Card).InsetShadow(0, 0, 0, 1, ring).AlignItems(ui.Center).
-		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX = r.X - p.boxX }).Children(func() {
+		Draw(func(_ *ui.Painter, r ui.Rect) { p.tuneX, p.tuneDrawn = r.X-p.boxX, true }).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(k.R(3)).Background(k.Seal)
 		ui.Text(c, label+" ▾").Font(Mono).FontSize(11).FontWeight(600).LetterSpacing(0.22).TextColor(fg).NoWrap()
 	}).Key("prompt-tune").Label("The new agent's model and effort: "+label).
