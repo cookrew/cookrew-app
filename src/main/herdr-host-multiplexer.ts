@@ -70,6 +70,7 @@ import {
   type Step,
   type Steps
 } from './herdr-steps'
+import { newestTold } from './newest-told'
 import { herdrAgentName, planAgentNames, uniqueHerdrAgentName, type ListedAgent } from './herdr-agent-name'
 import { planTabLabels, type ListedTab } from './herdr-tab-label'
 import {
@@ -765,6 +766,12 @@ interface AttachOp {
  */
 export const BOOT_STEP_MS = 30_000
 
+/** How long one herdr call of a workspace's telling may take (reportWorkspace): nobody waits for it. */
+const WORKSPACE_TELL_MS = 3_000
+
+/** What Cookrew's one herdr workspace is told to wear (reportWorkspace). */
+type WorkspaceBinding = { label: string; tokens: Record<string, string> }
+
 /**
  * herdr children the background boots run at one time, all of them together.
  * A boot that waits runs one, and a workspace's worth of boots side by side
@@ -872,6 +879,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
   private bootCount = 0
   private bootChildren = 0
   private readonly bootWaiting: Array<{ boot: number; go: () => void }> = []
+  /** What the herdr workspace wears is told beside the main thread, the newest words last (reportWorkspace). */
+  private readonly tellWorkspace = newestTold((info: WorkspaceBinding) => this.tellWorkspaceOnce(info))
 
   constructor(options: HerdrHostOptions) {
     // Sanitized: the server is every pane's PARENT, so whatever launched
@@ -2067,27 +2076,44 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * the label tracks which one is live — each pane keeps its OWN workspace
    * as a token (see reportPaneCard), which is where the precise binding
    * lives.
+   *
+   * Told beside the main thread, one telling at a time, the newest words last
+   * (newest-told.ts): what asks for it (the daemon's start, a rename, a switch
+   * of workspace) does not wait, and hears of no failure. Waited for, it was
+   * four herdr processes one after another in the daemon's start, and the
+   * last of them (`workspace report-metadata`) took 113 ms in two starts of
+   * three, 6 ms in the third (/api/health, 2026-12-26).
    */
-  reportWorkspace(info: { label: string; tokens: Record<string, string> }): void {
-    if (!this.available() || !this.serverRunning()) return
+  reportWorkspace(info: WorkspaceBinding): Promise<void> {
+    return this.tellWorkspace(info)
+  }
+
+  private async tellWorkspaceOnce(info: WorkspaceBinding): Promise<void> {
+    if (!this.available()) return
     // The workspace id comes off any pane: Cookrew's panes all live in the
-    // one workspace adoptOrCreate made, and herdr reports it on each.
-    const wsId = this.panes().find((pane) => pane.workspace_id)?.workspace_id
+    // one workspace adoptOrCreate made, and herdr reports it on each. A herdr
+    // that is not running fails the listing, and nothing is told.
+    const wsId = (await this.panesAsync()).find((pane) => pane.workspace_id)?.workspace_id
     if (!wsId) return
+    const list = parseEnvelope(await this.runAsync(['workspace', 'list'], WORKSPACE_TELL_MS))
+    const workspaces = (list?.workspaces ?? []) as { workspace_id?: string; label?: string }[]
+    const current = workspaces.find((w) => w.workspace_id === wsId)
+    if (current && current.label !== info.label && info.label.length > 0) {
+      await this.quietAsync(['workspace', 'rename', wsId, info.label])
+    }
+    const tokens = Object.entries(info.tokens).flatMap(([key, value]) => [
+      '--token',
+      `${key}=${value}`
+    ])
+    if (tokens.length > 0) {
+      await this.quietAsync(['workspace', 'report-metadata', wsId, '--source', 'cookrew', ...tokens])
+    }
+  }
+
+  /** herdr beside the main thread, best effort: a failure is not an error. */
+  private async quietAsync(args: string[]): Promise<void> {
     try {
-      const list = parseEnvelope(this.herdr(['workspace', 'list']))
-      const workspaces = (list?.workspaces ?? []) as { workspace_id?: string; label?: string }[]
-      const current = workspaces.find((w) => w.workspace_id === wsId)
-      if (current && current.label !== info.label && info.label.length > 0) {
-        this.quiet(['workspace', 'rename', wsId, info.label])
-      }
-      const tokens = Object.entries(info.tokens).flatMap(([key, value]) => [
-        '--token',
-        `${key}=${value}`
-      ])
-      if (tokens.length > 0) {
-        this.quiet(['workspace', 'report-metadata', wsId, '--source', 'cookrew', ...tokens])
-      }
+      await this.runAsync(args, WORKSPACE_TELL_MS)
     } catch {
       // Best effort by contract — the binding is chrome, never control flow.
     }
