@@ -48,6 +48,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
+import { sizedMemory } from './sized-memory'
 
 export const MARKS_DIR_NAME = 'marks'
 
@@ -283,7 +284,16 @@ export interface MarkLedger {
  * and that is the contract this cache rests on. A caller that needs its own
  * copy must take one.
  */
-const LEDGER_CACHE_CAP = 64
+
+/**
+ * HOW MANY FOLDS ARE KEPT (2026-12-26). It was 64. A window that opens asks every agent at rest for
+ * its newest turn, 245 asks in a row, so each ask found its ledger pushed out by the 64 after it
+ * and folded it again: 50 ms of the daemon's thread a round, every round. The 979 ledgers of that
+ * Mac are 13.7 MB of file between them and a fold is smaller than its file, so a fleet's ledgers
+ * are kept: by number, and by the bytes of their files (sized-memory.ts).
+ */
+export const LEDGER_CACHE_CAP = 1024
+export const LEDGER_CACHE_MAX_BYTES = 32 * 1024 * 1024
 
 interface RememberedLedger {
   size: number
@@ -292,20 +302,14 @@ interface RememberedLedger {
   ledger: MarkLedger
 }
 
-const remembered = new Map<string, RememberedLedger>()
+const remembered = sizedMemory<RememberedLedger>(LEDGER_CACHE_CAP, LEDGER_CACHE_MAX_BYTES)
 
 function sameFile(held: RememberedLedger, stat: Stats): boolean {
   return held.size === stat.size && held.mtimeMs === stat.mtimeMs && held.ino === stat.ino
 }
 
 function remember(file: string, stat: Stats, ledger: MarkLedger): MarkLedger {
-  remembered.delete(file)
-  remembered.set(file, { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino, ledger })
-  while (remembered.size > LEDGER_CACHE_CAP) {
-    const oldest = remembered.keys().next()
-    if (oldest.done === true) break
-    remembered.delete(oldest.value)
-  }
+  remembered.put(file, { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino, ledger }, stat.size)
   return ledger
 }
 
@@ -413,7 +417,7 @@ export function writeMark(
       mode: PRIVATE_FILE_MODE,
       flag: 'a'
     })
-    remembered.delete(file)
+    remembered.forget(file)
     return { ok: true }
   } catch (error) {
     return { ok: false, error: `mark write for ${terminalId} failed: ${(error as Error).message}` }
