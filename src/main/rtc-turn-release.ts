@@ -17,7 +17,8 @@
  * connections by shape (`connection.protocols[].turn`), and a peer with none
  * there, or a werift that moved them, releases nothing and throws nothing.
  */
-import { classes, Message, methods } from 'werift'
+import type { Message } from 'werift'
+import { werift } from './werift-lazy'
 
 /** How long a release may take before the peer is closed anyway. */
 export const RTC_TURN_RELEASE_MS = 1_000
@@ -48,6 +49,7 @@ const turnClientsOf = (pc: unknown): readonly TurnClientLike[] => {
 const releaseOne = async (client: TurnClientLike, timeoutMs: number): Promise<boolean> => {
   // No refresh may race the release and give the allocation another lifetime.
   client.refreshHandle?.resolve?.()
+  const { classes, Message, methods } = await werift()
   const request = new Message(methods.REFRESH, classes.REQUEST)
   request.setAttribute('LIFETIME', 0)
   const abort = new AbortController()
