@@ -123,6 +123,10 @@ export interface HerdrPane {
   agent_status?: string | null
   terminal_id?: string | null
   cwd?: string | null
+  /** What a source reported of the pane, as the listing gives it back (wearsCard reads these three). */
+  title?: string | null
+  display_agent?: string | null
+  tokens?: Record<string, unknown> | null
   /** A herdr client (the owner's own herdr, Alma) has this pane in front. */
   focused?: boolean
   revision?: number
@@ -132,6 +136,40 @@ export interface HerdrPane {
     viewport_rows?: number
   }
 }
+
+/**
+ * THE PANE ALREADY WEARS THIS CARD, by herdr's own listing: its title (when the card has one),
+ * the name herdr's panel shows, and the three identity tokens are what a report would set.
+ *
+ * A report is one `herdr` child the main thread waits for, and the boot re-asserts every
+ * terminal's card (pane-bindings.ts). On the owner's machine that was 57 children one after
+ * the other, half a second of a start, and all 57 panes already wore exactly that (measured
+ * 2026-12-26: the server had outlived the app, as it does through every update). The
+ * metadata is gone only when the SERVER was replaced, and then the listing shows it gone.
+ */
+export function wearsCard(pane: HerdrPane, card: PaneCardInfo): boolean {
+  const tokens = typeof pane.tokens === 'object' && pane.tokens !== null ? pane.tokens : {}
+  return (
+    (card.title.length === 0 || pane.title === card.title) &&
+    pane.display_agent === card.agent &&
+    tokens.cookrew_terminal === card.terminalId &&
+    tokens.cookrew_workspace === card.workspace &&
+    tokens.cookrew_cwd === card.cwd
+  )
+}
+
+/** The pane as its listing reads once the card was reported on it. */
+const wearing = (pane: HerdrPane, card: PaneCardInfo): HerdrPane => ({
+  ...pane,
+  ...(card.title.length > 0 ? { title: card.title } : {}),
+  display_agent: card.agent,
+  tokens: {
+    ...(typeof pane.tokens === 'object' && pane.tokens !== null ? pane.tokens : {}),
+    cookrew_terminal: card.terminalId,
+    cookrew_workspace: card.workspace,
+    cookrew_cwd: card.cwd
+  }
+})
 
 /**
  * `{"id":...,"result":{...}}` or `{"id":...,"error":{...}}`.
@@ -1560,6 +1598,12 @@ export class HerdrHostMultiplexer implements Multiplexer {
     else this.attachSnapshot[index] = pane
   }
 
+  /** A pane of the batch's listing reads, from here on, as what it was just told (reportPaneCardToSteps). */
+  private rememberTold(pane: HerdrPane): void {
+    if (!this.attachSnapshot) return
+    this.attachSnapshot = this.attachSnapshot.map((candidate) => (candidate.pane_id === pane.pane_id ? pane : candidate))
+  }
+
   private paneFor(name: string): HerdrPane | null {
     return this.panes().find((pane) => pane.label === name) ?? null
   }
@@ -1723,9 +1767,10 @@ export class HerdrHostMultiplexer implements Multiplexer {
       // had a running agent and no registration.
       //
       // Re-reporting is idempotent and costs one call, so it happens on every
-      // attach rather than only when the pane is created. The card binding
-      // re-reports for the same reason: herdr persists pane LAYOUT, not the
-      // metadata a source reported.
+      // attach rather than only when the pane is created. The card binding is
+      // looked at on every attach for the same reason (herdr persists pane
+      // LAYOUT, not the metadata a source reported) and told again only when
+      // the listing does not show it (wearsCard).
       yield* this.reportAgentSteps(existing, spec)
       const worn = on.card?.() ?? spec.card
       if (worn) yield* this.reportPaneCardToSteps(existing, worn)
@@ -1802,7 +1847,8 @@ export class HerdrHostMultiplexer implements Multiplexer {
    * The Cookrew card behind this pane, in herdr's own chrome: the pane
    * title is the card's name, the display-agent the card's name too (herdr's panel shows it), and
    * the workspace/cwd ride as metadata tokens. Display-only — Cookrew's
-   * control flow never reads any of it back.
+   * control flow never reads any of it back. A pane that wears the card already
+   * (by the listing it was just found in) costs no child.
    */
   reportPaneCard(name: string, card: PaneCardInfo): void {
     const pane = this.paneFor(name)
@@ -1810,8 +1856,14 @@ export class HerdrHostMultiplexer implements Multiplexer {
     this.reportPaneCardTo(pane, card)
   }
 
-  /** reportPaneCard with the pane already resolved (ensureSession's path). */
+  /**
+   * reportPaneCard with the pane already resolved (ensureSession's path). A pane whose listing
+   * shows the card on it is told nothing (wearsCard): the child a report costs is kept for the
+   * panes that need one. What was told is kept in a sweep's shared listing, so a second card
+   * for the same pane in that sweep is compared with it and not with what the listing first said.
+   */
   private *reportPaneCardToSteps(pane: HerdrPane, card: PaneCardInfo): Steps<void> {
+    if (wearsCard(pane, card)) return
     yield* quiet([
       'pane', 'report-metadata', pane.pane_id, '--source', 'cookrew',
       ...(card.title.length > 0 ? ['--title', card.title] : []),
@@ -1820,6 +1872,7 @@ export class HerdrHostMultiplexer implements Multiplexer {
       '--token', `cookrew_workspace=${card.workspace}`,
       '--token', `cookrew_cwd=${card.cwd}`
     ])
+    this.rememberTold(wearing(pane, card))
   }
 
   private reportPaneCardTo(pane: HerdrPane, card: PaneCardInfo): void {

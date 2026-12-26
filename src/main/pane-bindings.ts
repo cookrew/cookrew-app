@@ -69,6 +69,12 @@ export interface PaneBindingDeps {
  * pane by forking `herdr pane list`, and a few hundred terminals would be a
  * few hundred forks on the Electron main thread at boot.
  *
+ * AND THAT LISTING SAYS WHICH PANES NEED TELLING. It carries each pane's title,
+ * shown name and tokens, so the backend tells only a pane that does not wear
+ * its card (herdr-host-multiplexer.ts · wearsCard): none, when the server
+ * outlived the app, which is every update; all of them after the server itself
+ * was replaced, the case this sweep is for.
+ *
  * A REPORT THAT THROWS DOES NOT STOP THE SWEEP, and the batch closes either
  * way: this is cosmetic work running on the boot path, and the one outcome it
  * must not have is a fleet that fails to start because a pane could not be
