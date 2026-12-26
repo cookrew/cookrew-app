@@ -60,10 +60,10 @@ func TestP3FieldsParseLikeTheRenderer(t *testing.T) {
 		t.Fatal("fields with no revision were taken")
 	}
 	// fieldAt's 6 px of slack, and nothing outside it.
-	if _, ok := f.at(10-6, 20-6); !ok {
+	if _, ok := f.at(10-6, 20-6, p3FieldSlack); !ok {
 		t.Fatal("the slack corner missed")
 	}
-	if _, ok := f.at(10-7, 20); ok {
+	if _, ok := f.at(10-7, 20, p3FieldSlack); ok {
 		t.Fatal("7 px out hit")
 	}
 }

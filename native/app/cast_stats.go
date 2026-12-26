@@ -45,10 +45,21 @@ type castMeter struct {
 	inputs      int
 	pendingAt   float64 // the input still waiting for a frame that arrived after it; <0 none
 	h264        bool
+	dpr, scale  float64 // the window's pixels to a point, and the scale last asked (cast.go · offer)
 }
 
 func newCastMeter(now float64) *castMeter {
-	return &castMeter{since: now, arrivals: map[int]float64{}, decodedAt: map[int]float64{}, pendingAt: -1}
+	return &castMeter{since: now, arrivals: map[int]float64{}, decodedAt: map[int]float64{}, pendingAt: -1, dpr: 1, scale: 1}
+}
+
+// sharpness: the view offered its size at this scale, on a window of dpr pixels to a point.
+func (m *castMeter) sharpness(dpr, scale float64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dpr, m.scale = max(1, dpr), scale
 }
 
 // frame: one frame (a JPEG, or an H.264 chunk) arrived.
@@ -160,10 +171,8 @@ func (m *castMeter) report(now float64, line string) map[string]any {
 			"inputP50":            castPercentile(m.inputWaits, 50),
 			"inputP95":            castPercentile(m.inputWaits, 95),
 			"inputs":              m.inputs,
-			// The native view offers its viewport in points with no scale of its
-			// own (cast.go · offer), so the Mac's scale cap is what holds.
-			"dpr":   1,
-			"scale": 1,
+			"dpr":                 m.dpr,
+			"scale":               m.scale,
 		}
 	}
 	m.since = now

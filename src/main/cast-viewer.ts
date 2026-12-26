@@ -16,7 +16,7 @@ import { appendCastStats, type CastAsks, type CastStatsEntry } from './cast-stat
 import { castTuning } from './cast-tuning'
 import { CAST_CODEC, VIDEO_ON_TYPE, isVideoKeyAsk, sanitizeCodecs, sanitizeVideoAck } from '../shared/cast-video'
 import type { CastEncoderHost } from './cast-encoder'
-import { VideoOut } from './cast-video-out'
+import { carriedScale, VideoOut } from './cast-video-out'
 import type { ViewerWho } from '../shared/remote-access'
 import type { UseStatus } from '../shared/use-signal'
 import { jpegSize } from './jpeg-size'
@@ -201,6 +201,17 @@ export class CastViewer {
     return Math.min(ceiling, this.options.relayed ? relay : tuning.scaleMax)
   }
 
+  /** What this viewer's video can carry of a page this size: a picture sharper than that is captured for nothing. */
+  private carried(page: ViewportMetrics): number {
+    return this.video ? carriedScale(page.width, page.height, this.videoAim().bitrate) : Infinity
+  }
+
+  private videoAim(): { bitrate: number; framerate: number } {
+    const tuning = castTuning()
+    const relayed = this.options.relayed === true
+    return { bitrate: (relayed ? tuning.relayH264Kbps : tuning.h264Kbps) * 1000, framerate: relayed ? 10 : 30 }
+  }
+
   /**
    * The phone can decode H.264: from the next picture on it gets chunks
    * (cast-video.ts), if this Mac can encode them and the tuning has not turned
@@ -214,8 +225,7 @@ export class CastViewer {
     const ok = await encoder.supported(CAST_CODEC, VIDEO_CHECK_SIZE.width, VIDEO_CHECK_SIZE.height)
     const instance = this.instance
     if (!ok || this.closed || !instance) return
-    const relayed = this.options.relayed === true
-    const aim = { bitrate: (relayed ? tuning.relayH264Kbps : tuning.h264Kbps) * 1000, framerate: relayed ? 10 : 30 }
+    const aim = this.videoAim()
     const session = encoder.open({ codec: CAST_CODEC, ...aim })
     // As many encoders as the Mac will run are open: this viewer keeps JPEG.
     if (!session) return
@@ -226,7 +236,7 @@ export class CastViewer {
       send: (message) => this.sink.sendControl(message),
       ready: () => this.sink.frameReady(),
       onceReady: (callback) => this.sink.onceReady(callback),
-      delivered: (frame, context, bytes) => this.videoDelivered(frame, context, bytes),
+      delivered: (frame, context, bytes, made) => this.videoDelivered(frame, context, bytes, made),
       failed: (error) => this.stopVideo(error ?? 'the H.264 encoder failed'),
       aim
     })
@@ -235,10 +245,10 @@ export class CastViewer {
     this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: CAST_CODEC, scaleMax: this.allowedScale() })
   }
 
-  private videoDelivered(frame: OutboundFrame, context: MapContext, bytes: number): void {
+  private videoDelivered(frame: OutboundFrame, context: MapContext, bytes: number, made = frame.size): void {
     this.sentFrames += 1
     this.sentBytes += bytes
-    if (frame.size) this.sentSize = frame.size
+    if (made) this.sentSize = made
     this.ctx = context
     this.deliveredRevision = frame.meta.revision
     this.rememberFrameContext(frame.seq, frame.meta.revision, context)
@@ -426,7 +436,7 @@ export class CastViewer {
       if (viewportMessage.type === 'release') instance.releaseViewport(this.id)
       else {
         this.countAsk(viewportMessage.type, viewportMessage.metrics)
-        const metrics = capViewportScale(viewportMessage.metrics, this.allowedScale())
+        const metrics = capViewportScale(viewportMessage.metrics, Math.min(this.allowedScale(), this.carried(viewportMessage.metrics)))
         if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics)
         else instance.claimViewport(this.id, metrics)
       }

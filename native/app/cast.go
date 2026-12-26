@@ -51,6 +51,9 @@ type castView struct {
 	frameRev   int
 	still      ui.ImageSource
 	asked      gridSize // the size last offered
+	pixels     float32  // this window's pixels to a point, as last drawn (0 before)
+	scaleMax   float64  // the sharpest the Mac lets this viewer ask, as it last said (0: it never did, 1)
+	askedScale float64  // the scale last offered
 	err        string
 	cancel     context.CancelFunc
 	buttons    int
@@ -382,8 +385,15 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		// (cast-viewer.ts · onMessage: no instance, nothing), which left the page at
 		// the card's size, letterboxed, and every input bound to a revision that was
 		// never painted. Offer the view's size again now that there is a page.
-		if v.asked.cols > 0 && (v.asked.cols != v.w || v.asked.rows != v.h) {
+		v.scaleMax, _ = num(m, "scaleMax")
+		if v.asked.cols > 0 && (v.asked.cols != v.w || v.asked.rows != v.h || v.scale() > 1) {
 			v.offer(false)
+		}
+	case "video":
+		// An H.264 viewer on the relay may be sharper than a JPEG one, and back (cast-viewer.ts · allowedScale).
+		if most, ok := num(m, "scaleMax"); ok {
+			v.scaleMax = most
+			v.rescale()
 		}
 	case "viewport-state":
 		if r, ok := num(m, "revision"); ok {
@@ -449,7 +459,38 @@ func (v *castView) offer(first bool) {
 	if !v.open || v.asked.cols == 0 {
 		return
 	}
-	v.line.Send(map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false})
+	msg := map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false}
+	v.askedScale = v.scale()
+	if v.askedScale > 1 {
+		msg["scale"] = v.askedScale
+	}
+	v.meter.sharpness(float64(v.pixels), v.askedScale)
+	v.line.Send(msg)
+}
+
+// scale is the device pixels to a page point a view from afar asks for (useBrowserStream.ts ·
+// viewportAsk, browser-stream.ts · viewScale): its window's own in half steps, up to what the Mac
+// allows it. This Mac's own window asks none: its frames stay 1x.
+func (v *castView) scale() float64 {
+	if r, ok := v.line.(interface{ Remote() bool }); !ok || !r.Remote() {
+		return 1
+	}
+	return max(1, min(v.scaleMax, math.Round(float64(v.pixels)*2)/2))
+}
+
+// rescale offers the page again when the scale to ask is no longer the one asked.
+func (v *castView) rescale() {
+	if v.askedScale != 0 && v.scale() != v.askedScale {
+		v.offer(false)
+	}
+}
+
+// drawnAt is the window drawing the page at this many pixels to a point.
+func (v *castView) drawnAt(pixels float32) {
+	if pixels != v.pixels {
+		v.pixels = pixels
+		v.rescale()
+	}
 }
 
 // canDrive is browser-stream.ts · streamCanDrive: a live frame of the viewport now.
@@ -589,7 +630,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	// surface has no touchscreen contacts. The paired touch path is used
 	// by touchscreen surfaces, including tests with touch preferences.
 	macPointer := runtime.GOOS == "darwin" && c.Preferences().AnyPointer != ui.PointerCoarse
-	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Children(func() {
+	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Draw(func(p *ui.Painter, _ ui.Rect) { v.drawnAt(p.Scale()) }).Children(func() {
 		if pic != nil {
 			// The page as a rounded sheet in its letterbox (.browser-frame-img).
 			fx, fy, fw, fh := float32(0), float32(0), w, h

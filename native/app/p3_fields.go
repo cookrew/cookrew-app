@@ -28,7 +28,7 @@ const (
 	p3RaiseWindowMs = 2500 // · FOCUS_RAISE_WINDOW_MS
 	p3RaiseGraceMs  = 700  // · RAISE_GRACE_MS
 	p3CloseDelayMs  = 250  // · the blur's setTimeout
-	p3FieldSlack    = 6    // browser-stream.ts · fieldAt's slack (frame px)
+	p3FieldSlack    = 6    // browser-stream.ts · fieldAt's slack (page px)
 	p3MaxFields     = 64
 )
 
@@ -98,11 +98,11 @@ func parseCastFields(m map[string]any) (castFields, bool) {
 	return out, true
 }
 
-// at is browser-stream.ts · fieldAt: the field under a frame point, a finger's slack around it.
-func (f castFields) at(x, y float64) (castField, bool) {
+// at is browser-stream.ts · fieldAt: the field under a frame point, a finger's slack around it (frame px).
+func (f castFields) at(x, y, slack float64) (castField, bool) {
 	for _, field := range f.fields {
 		r := field.rect
-		if x >= r[0]-p3FieldSlack && x <= r[0]+r[2]+p3FieldSlack && y >= r[1]-p3FieldSlack && y <= r[1]+r[3]+p3FieldSlack {
+		if x >= r[0]-slack && x <= r[0]+r[2]+slack && y >= r[1]-slack && y <= r[1]+r[3]+slack {
 			return field, true
 		}
 	}
@@ -130,7 +130,11 @@ func (v *castView) tappedPage(x, y, now float64) {
 	if !v.kbd.on || v.fields == nil || v.fields.revision != v.frameRev {
 		return
 	}
-	if _, ok := v.fields.at(x, y); ok {
+	slack := float64(p3FieldSlack)
+	if v.w > 0 {
+		slack *= max(1, float64(v.frameW)/float64(v.w)) // the same finger on a sharper frame
+	}
+	if _, ok := v.fields.at(x, y, slack); ok {
 		v.raiseKeys(now)
 	}
 }
