@@ -21,17 +21,24 @@ import (
 )
 
 // The whole road against the Mac's own code: a session opened through the
-// relay knocks inside itself at the real /api/rtc/offer gate, the answer is
+// relay knocks inside itself at the /api/rtc/offer gate, the answer is
 // checked against the Mac's key, the WebRTC link opens to the real host
 // (rtc-peer.ts on werift), and the session's requests then ride the link's
 // bridge into the sealed terminus while the relay carries none of them.
+//
+// The gate is the machine's own (mobile-api.ts): a sealed session AND the key
+// this device holds for the machine. The knock went without the key, every
+// machine refused it at once, and no direct line ever opened; the gate of this
+// test's Mac asked for the session alone, so nothing here said so.
+// See postmortem/2026-12-25-a-phone-beside-its-computer-is-still-on-the-relay.md
 func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	code := make([]byte, 32)
 	for i := range code {
 		code[i] = byte(40 + i)
 	}
+	const key = "the-key-this-device-holds"
 	mac, id := consoletest.StartRTCMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "g",
-		"fleet": map[string]any{}, "gauges": map[string]any{}})
+		"fleet": map[string]any{}, "gauges": map[string]any{}, "tokens": []string{key}})
 	reg := consoletest.NewRegistry(t)
 	reg.Macs[id] = mac
 	reg.Mu.Lock()
@@ -39,6 +46,7 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	reg.Mu.Unlock()
 	kept := &MemKV{}
 	_ = kept.Set(CodeKey(id), base64.RawURLEncoding.EncodeToString(code))
+	_ = kept.Set(TokenKey(id), key)
 
 	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond, DirectEvery: 50 * time.Millisecond}
 	relay.Direct = func(ctx context.Context, machine string, public bool, knock DirectKnock) (DirectLine, error) {
@@ -93,6 +101,10 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	if via := relay.DirectVia(id); rtcplane.Classify(via) != rtcplane.LAN {
 		t.Fatalf("the link is via %q", via)
 	}
+	// Every knock went inside the session and said whose it is: its answer holds the Mac's addresses.
+	if knocks, bare := knocked(t, mac); knocks == 0 || bare != 0 {
+		t.Fatalf("%d knocks, %d of them outside the session or without this device's key", knocks, bare)
+	}
 	// The session's long read moves over; a post already on its way through the relay ends.
 	time.Sleep(500 * time.Millisecond)
 	ask()
@@ -127,6 +139,34 @@ func TestASessionRidesTheMacsRealDirectLink(t *testing.T) {
 	if onRelay, onLink := asked(); onLink < 12 || onRelay > 2 {
 		t.Fatalf("the Mac was asked %d times on the relay, %d on the link", onRelay, onLink)
 	}
+}
+
+// knocked reads what the Mac was asked: its knocks, and those of them that came outside the
+// sealed session or with no key.
+func knocked(t *testing.T, mac string) (knocks, bare int) {
+	t.Helper()
+	res, err := http.Get(mac + "/__log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var rows []struct {
+		Path         string
+		Sealed, Auth bool
+	}
+	if err := json.NewDecoder(res.Body).Decode(&rows); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Path != "/api/rtc/offer" {
+			continue
+		}
+		knocks++
+		if !row.Sealed || !row.Auth {
+			bare++
+		}
+	}
+	return knocks, bare
 }
 
 // The stages of one dial: a plain knock for a machine off the node; for one on

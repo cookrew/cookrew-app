@@ -69,3 +69,24 @@ func TestCodeSealedDoesNotFallBack(t *testing.T) {
 		t.Fatalf("the ordinary way: %v, plain %d", err, plain.Load())
 	}
 }
+
+// A knock for a direct line carries this device's key for the machine and the device's own
+// addresses: it leaves inside the session the connect code seals, or not at all. With the key
+// held and no code, an unmarked request would take the ordinary way through the relay.
+func TestAKnockNeverGoesPlain(t *testing.T) {
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write([]byte(`{"sdp":"not the Mac's"}`))
+	}))
+	defer server.Close()
+	kept := &MemKV{}
+	_ = kept.Set(TokenKey(machine), "the-key-this-device-holds")
+	relay := &Relay{APIOrigin: server.URL, Session: func() string { return "s" }, Kept: kept, Client: server.Client()}
+	if _, _, err := relay.knockThrough(machine)(context.Background(), []byte(`{"sdp":"v=0"}`)); !errors.Is(err, ErrNotCodeSealed) {
+		t.Fatalf("a knock with no sealed session: %v", err)
+	}
+	if asked.Load() != 0 {
+		t.Fatalf("a knock left unsealed: asked %d", asked.Load())
+	}
+}

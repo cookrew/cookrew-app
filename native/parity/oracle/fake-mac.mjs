@@ -5,7 +5,8 @@
 // devices level makes (/api/fleet, /api/fleet/gauges).
 //
 // node fake-mac.mjs '<config json>'  → prints {"port":N} once listening.
-// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly?, device?, rtc? }
+// config: { code: b64u 32 bytes, machineId, grant, fleet, gauges, sealedOnly?, device?, rtc?, tokens? }
+// tokens: keys this machine already takes, as if a device had paired before (a pairing adds its own).
 // device: true makes it a sandbox in device mode too (seal-device.ts · relayVouches): its own
 // Ed25519 key (its id printed as "deviceId"), any device the relay names let in, its "http"
 // streams going in with a token of their own (sandbox-owner-seal.ts).
@@ -70,7 +71,7 @@ export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
 const code = Buffer.from(config.code, 'base64url')
 const notes = v.createNoteLine({ served: () => false, now: Date.now })
 const log = []
-const tokens = new Set()
+const tokens = new Set(Array.isArray(config.tokens) ? config.tokens : [])
 const challenges = new Map()
 /** The direct link's host, once the door it dials is listening (config.rtc). */
 let rtc = null
@@ -140,8 +141,11 @@ const machine = async (req, res, sealed) => {
     if (config.refuseTerminals) return json(res, 400, { error: config.refuseTerminals })
     return json(res, 200, { id: `t-${log.length}` })
   }
-  // The knock for a direct link (mobile-api.ts · /api/rtc/offer): only from inside a sealed session.
+  // The knock for a direct link (mobile-api.ts · /api/rtc/offer): with the owner's key, as every
+  // write is (401 with none, before the route is reached), and only from inside a sealed session
+  // (403). The answer holds this machine's addresses: a knock that says nothing of who asks gets none.
   if (url.pathname === '/api/rtc/offer' && req.method === 'POST' && rtc) {
+    if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
     if (!sealed) return json(res, 403, { error: 'sealed session required' })
     const offer = rtc.read(await readJson(req))
     if (offer === null) return json(res, 400, { error: 'sdp is required' })
