@@ -15,6 +15,9 @@
 // once, and once more shortly after: the harness writes a turn's last records after the pane has gone. A mark
 // written for a card (a read) reads it at once. A card no longer offline is forgotten: what was true of its last
 // rest says nothing of its next.
+//
+// BETWEEN STARTS. What is known is kept a moment after it changed and taken up by the next start (rest-reply-kept.ts):
+// its first snapshot says it, and the cards are read in their turn all the same.
 
 import type { AgentPhase, FleetLastReply } from '../../shared/fleet'
 import type { TurnRecord } from '../../shared/turn'
@@ -81,15 +84,42 @@ export interface RestReplyBook {
   close: () => void
 }
 
+/** Where what is known is kept between starts (rest-reply-kept.ts). */
+export interface RestReplyKeeper {
+  /** What the run before knew, by terminal id: read once, as the book is made. */
+  load: () => ReadonlyMap<string, RestReply>
+  /** Keeps what is known now. May throw: the book says so and goes on. */
+  save: (held: ReadonlyMap<string, RestReply>) => void
+}
+
+/** How long after what is known changed it is kept: the changes of a sweep are a few writes, not one a card. */
+export const REST_KEEP_DELAY_MS = 500
+
 export interface RestReplyBookOptions {
   sweepDelayMs?: number
   sweepGapMs?: number
   settleMs?: number
+  keepDelayMs?: number
+  /** Absent, nothing is kept and every start begins knowing nothing. */
+  kept?: RestReplyKeeper
   /** What is waited for between two cards. Test seam; the real one lets the main thread's other work through. */
   pause?: () => Promise<void>
 }
 
 const untilOtherWork = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+const frozen = (rest: RestReply): RestReply => Object.freeze({ endedAt: rest.endedAt, seen: rest.seen })
+
+/** What the run before knew; nothing when it cannot be read. */
+function keptBefore(keeper: RestReplyKeeper | undefined): ReadonlyMap<string, RestReply> {
+  if (keeper === undefined) return new Map()
+  try {
+    return new Map([...keeper.load()].map(([id, rest]) => [id, frozen(rest)]))
+  } catch (error) {
+    console.error('What was known of the agents at rest was not read:', error)
+    return new Map()
+  }
+}
 
 type Timer = ReturnType<typeof setTimeout>
 
@@ -100,8 +130,10 @@ export function createRestReplyBook(
   const sweepDelayMs = options.sweepDelayMs ?? REST_SWEEP_DELAY_MS
   const sweepGapMs = options.sweepGapMs ?? REST_SWEEP_GAP_MS
   const settleMs = options.settleMs ?? REST_SETTLE_MS
+  const keepDelayMs = options.keepDelayMs ?? REST_KEEP_DELAY_MS
   const pause = options.pause ?? untilOtherWork
-  let held: ReadonlyMap<string, RestReply> = new Map()
+  const keeper = options.kept
+  let held: ReadonlyMap<string, RestReply> = keptBefore(keeper)
   /** The cards of the last build, and the offline ones among them. */
   let cards: ReadonlySet<string> = new Set()
   let offline: ReadonlySet<string> = new Set()
@@ -114,15 +146,35 @@ export function createRestReplyBook(
   let sweepTimer: Timer | null = null
   let swept = false
   let draining: Promise<void> | null = null
+  let keepTimer: Timer | null = null
   let closed = false
 
   const tell = (): void => {
     for (const listener of listeners) listener()
   }
 
+  const keepNow = (): void => {
+    try {
+      keeper?.save(held)
+    } catch (error) {
+      console.error('What is known of the agents at rest was not kept:', error)
+    }
+  }
+
+  /** What is known is replaced, and kept a moment later: every change of that moment in one write. */
+  const hold = (next: ReadonlyMap<string, RestReply>): void => {
+    held = next
+    if (keeper === undefined || keepTimer !== null) return
+    keepTimer = setTimeout(() => {
+      keepTimer = null
+      keepNow()
+    }, keepDelayMs)
+    keepTimer.unref?.()
+  }
+
   const drop = (id: string): void => {
     if (!held.has(id)) return
-    held = new Map([...held].filter(([one]) => one !== id))
+    hold(new Map([...held].filter(([one]) => one !== id)))
     tell()
   }
 
@@ -139,7 +191,7 @@ export function createRestReplyBook(
     if (reply === null) return drop(id)
     const before = held.get(id)
     if (before !== undefined && before.endedAt === reply.endedAt && before.seen === reply.seen) return
-    held = new Map(held).set(id, Object.freeze({ endedAt: reply.endedAt, seen: reply.seen }))
+    hold(new Map(held).set(id, frozen(reply)))
     tell()
   }
 
@@ -225,7 +277,7 @@ export function createRestReplyBook(
       cards = nextCards
       offline = nextOffline
       // Dropped without a word: the row of a card that is not offline carries none of this.
-      if ([...held.keys()].some((id) => !nextOffline.has(id))) held = new Map([...held].filter(([id]) => nextOffline.has(id)))
+      if ([...held.keys()].some((id) => !nextOffline.has(id))) hold(new Map([...held].filter(([id]) => nextOffline.has(id))))
       armSweep()
     },
     touch: (terminalId) => {
@@ -243,6 +295,11 @@ export function createRestReplyBook(
       sweepTimer = null
       for (const timer of settles.values()) clearTimeout(timer)
       settles.clear()
+      // A change still waiting to be kept is kept now.
+      if (keepTimer === null) return
+      clearTimeout(keepTimer)
+      keepTimer = null
+      keepNow()
     }
   }
 }

@@ -106,7 +106,8 @@ const levelsOptions = (deps: MobileServerDeps): FleetMountOptions => ({
   credit: () => deps.credit?.() ?? null,
   observe: (ms) => deps.fleetBuilt?.(ms),
   turnsOf: (terminalId) => turnHistoryOf(deps, terminalId),
-  onMarkWrite: (listener) => deps.stream?.onMarkWrite?.(listener) ?? (() => {})
+  onMarkWrite: (listener) => deps.stream?.onMarkWrite?.(listener) ?? (() => {}),
+  ...(deps.fleetRestFile ? { restKeptFile: deps.fleetRestFile } : {})
 })
 
 /** The deps the companion server was started with: the window's zoom fleet feed shares its fleet service. */
@@ -289,6 +290,11 @@ export interface MobileServerDeps {
   health?: () => LoopHealthSnapshot
   /** How long a build of the fleet snapshot held the main thread, for that health readout. */
   fleetBuilt?: (ms: number) => void
+  /**
+   * Where the fleet keeps what it knows of the offline agents' newest replies between starts
+   * (fleet/rest-reply-kept.ts). Named by whoever starts the server: absent, nothing is kept.
+   */
+  fleetRestFile?: string
   /** Told each answered request's route and how long its answer took (route-ledger.ts); absent, nothing is counted. */
   countRoute?: (label: string, ms: number) => void
   /** Importing a served team from the phone (mobile-api ServeOps). */

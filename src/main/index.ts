@@ -434,6 +434,7 @@ import { fileLedger, SANDBOX_LEDGER_FILE } from './sandbox-host/ledger'
 import { fsBootDir, runSandboxBoot, SANDBOX_BOOT_VAR, sandboxSeedOf } from './sandbox-boot'
 import { createMachineCredit } from './fleet/machine-credit'
 import { fleetMachineChanged } from './fleet/mount'
+import { restKeptFile } from './fleet/rest-reply-kept'
 import { statefulCards } from './fleet/sources'
 import { createShareSender } from './sandbox-share/sender'
 import { createShareSink } from './sandbox-share/sink'
@@ -11131,6 +11132,8 @@ app.whenReady().then(async () => {
     // The main thread's pulse (loop-health.ts) for GET /api/health.
     health: () => loopHealth.snapshot(),
     fleetBuilt: (ms) => loopHealth.observe('fleetBuild', ms),
+    // What the fleet knew of the agents at rest, taken up by the next start (fleet/rest-reply-kept.ts).
+    fleetRestFile: restKeptFile(),
     countRoute: (label, ms) => routeLedger.note(label, ms),
     // The route program's four endpoints, the stream's two frames, and the
     // `route` field on /api/health (mobile-api.ts).
