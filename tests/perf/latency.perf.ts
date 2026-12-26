@@ -33,7 +33,8 @@ const real = {
   readFileSync: fs.readFileSync,
   writeFileSync: fs.writeFileSync,
   appendFileSync: fs.appendFileSync,
-  statSync: fs.statSync
+  statSync: fs.statSync,
+  openSync: fs.openSync
 }
 const counters = { on: false, workspaceReads: 0, workspaceStats: 0, workspaceWrites: 0, appends: 0, jsonlReads: [] as string[] }
 /** node's types declare statSync read-only (it is an overload set); the export itself is writable. */
@@ -61,6 +62,11 @@ beforeAll(() => {
     if (counters.on) counters.appends += 1
     return (real.appendFileSync as (...a: unknown[]) => void).call(this, ...args)
   } as typeof fs.appendFileSync
+  // The event log reads a file through one open of it (event-index.ts): an open is a read.
+  fs.openSync = function countedOpen(this: unknown, file: Parameters<typeof fs.openSync>[0], ...rest: unknown[]) {
+    if (counters.on && isJsonl(file)) counters.jsonlReads.push(path.basename(file))
+    return (real.openSync as (...a: unknown[]) => number).call(this, file, ...rest)
+  } as typeof fs.openSync
   syncBuiltinESMExports()
 })
 
@@ -69,6 +75,7 @@ afterAll(() => {
   fs.writeFileSync = real.writeFileSync
   fs.appendFileSync = real.appendFileSync
   writableFs.statSync = real.statSync
+  fs.openSync = real.openSync
   syncBuiltinESMExports()
 })
 
@@ -255,7 +262,7 @@ describe('event log — query over a live-shaped log', () => {
 
   const liveQuery = { type: 'turn.completed', limit: 200 } as const
 
-  it('reads every file once, then only events.jsonl for the same query again', () => {
+  it('reads every file once, then none for the same query again, then what the live file gained', () => {
     const files = fs.readdirSync(root).filter((f) => f.endsWith('.jsonl')).length
     expect(files).toBe(STORAGE.eventLog.keepFiles + 1)
     // A fresh instance over the same files: cold by construction, whatever
@@ -270,10 +277,22 @@ describe('event log — query over a live-shaped log', () => {
     const warm = [...counters.jsonlReads]
     counters.on = false
     expect(cold).toHaveLength(STORAGE.eventLog.keepFiles + 1)
-    // The structural gate: a warm query is ONE read, and it is the live file.
-    // Rotated files are immutable; parsing them again is the regression.
-    expect(warm).toEqual(['events.jsonl'])
+    // The structural gate: a warm query reads NO file. A file is taken in
+    // once as where its rows are; reading one again is the regression.
+    expect(warm).toEqual([])
     expect(second).toEqual(first)
+    // And a log that gained rows is read where it gained them: the live file, once.
+    const writer = new EventLog(path.join(root, 'events.jsonl'), { ...STORAGE.eventLog, flushMs: 60_000 })
+    writer.append(event(9_000_001, 'turn.completed', 1234))
+    writer.flush()
+    resetCounters()
+    counters.on = true
+    const third = coldLog.query(liveQuery)
+    const gained = [...counters.jsonlReads]
+    counters.on = false
+    expect(gained).toEqual(['events.jsonl'])
+    expect(third.at(-1)?.durationMs).toBe(1234)
+    expect(third.slice(0, -1)).toEqual(first.slice(1))
   })
 
   it('answers a filtered, limited query within budget and spans every rotated file', async () => {
@@ -288,19 +307,18 @@ describe('event log — query over a live-shaped log', () => {
       const reads = counters.jsonlReads
       return {
         ...sample,
-        structural: { ...sample.structural, reads: reads.length, liveOnly: reads.every((f) => f === 'events.jsonl') }
+        structural: { ...sample.structural, reads: reads.length }
       }
     }, LATENCY.eventQueryLiveShape)
     expectTail(measured, LATENCY.eventQueryLiveShape)
     expectEvery(measured, 'rows', 200)
     expectEvery(measured, 'allTimed', true)
-    expectEvery(measured, 'reads', 1)
-    expectEvery(measured, 'liveOnly', true)
+    expectEvery(measured, 'reads', 0)
   })
 
   // /api/events/query answers with query() AND count() over the same filter,
-  // so the route pays for both; count() is the full walk that remains.
-  it('counts over the same filter with one read, within budget', async () => {
+  // so the route pays for both; count() walks every row of the types it names.
+  it('counts over the same filter with no read, within budget', async () => {
     const measured = await measureWithin('event-log count type-prefix (live shape)', () => {
       resetCounters()
       counters.on = true
@@ -312,13 +330,12 @@ describe('event log — query over a live-shaped log', () => {
       const reads = counters.jsonlReads
       return {
         ...sample,
-        structural: { ...sample.structural, reads: reads.length, liveOnly: reads.every((f) => f === 'events.jsonl') }
+        structural: { ...sample.structural, reads: reads.length }
       }
     }, LATENCY.eventCountLiveShape)
     expectTail(measured, LATENCY.eventCountLiveShape)
     expectEvery(measured, 'types', 1)
-    expectEvery(measured, 'reads', 1)
-    expectEvery(measured, 'liveOnly', true)
+    expectEvery(measured, 'reads', 0)
     expect(measured.structurals[0].total).toBeGreaterThan(1000)
   })
 })
