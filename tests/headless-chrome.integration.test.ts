@@ -43,6 +43,8 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
       response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       response.end(
         `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,user-scalable=yes">` +
+        // rest-*, plain*: what the page is told about motion when its first script runs (page-rest.ts).
+        (/^(rest-|plain)/.test(page) ? `<script>window.restAtStart = matchMedia('(prefers-reduced-motion: reduce)').matches</script>` : '') +
         `<title>${page.toUpperCase()}</title><h1>${page}</h1>`
       )
     })
@@ -230,6 +232,67 @@ describe.skipIf(!enabled)('HeadlessInstance real Chromium', () => {
         waits.push(Date.now() - applied)
       }
       expect(Math.max(...waits)).toBeLessThan(1500)
+    } finally {
+      await instance.stop()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  // 12-26 (page-rest.ts): the TODO board's page blinked 106 carets in a card nobody looked at,
+  // 6.4% of a core. A page known to take it as rest is told the person prefers less motion while
+  // nobody looks, hears the opposite as soon as someone does, and another site is never told.
+  it('tells a resting page to reduce motion while nobody looks, and never another site', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'cookrew-headless-rest-'))
+    const instance = new HeadlessInstance({
+      executablePath: chrome as string,
+      profileDir: path.join(root, 'profile'),
+      width: 720,
+      height: 560,
+      tabs: [{ id: 'tab-a', url: `${origin}/rest-a`, title: '' }],
+      activeTabId: 'tab-a',
+      restsUnseen: (url) => new URL(url).pathname.startsWith('/rest-')
+    })
+    const reduced = (): Promise<unknown> => instance.evaluate(`matchMedia('(prefers-reduced-motion: reduce)').matches`)
+    const titled = (title: string): Promise<void> => waitFor(async () => (await instance.evaluate('document.title')) === title)
+    try {
+      await instance.start()
+      await titled('REST-A')
+      await waitFor(async () => (await reduced()) === true, 2000)
+
+      // Someone looks: the motion is back within a tick, and gone again when they leave.
+      const watching = (): void => undefined
+      instance.frameListeners.add(watching)
+      await waitFor(async () => (await reduced()) === false, 2000)
+      instance.frameListeners.delete(watching)
+      await waitFor(async () => (await reduced()) === true, 2000)
+      instance.registerViewportViewer('phone')
+      await waitFor(async () => (await reduced()) === false, 2000)
+      instance.unregisterViewportViewer('phone')
+      await waitFor(async () => (await reduced()) === true, 2000)
+
+      // Chrome keeps it for the page's next document, loaded again or reached by a link.
+      await instance.evaluate('location.reload()')
+      await waitFor(async () => (await instance.evaluate('window.restAtStart')) === true)
+      await instance.evaluate(`location.href = ${JSON.stringify(`${origin}/rest-b`)}`)
+      await titled('REST-B')
+      expect(await instance.evaluate('window.restAtStart')).toBe(true)
+
+      // Sent to another site: that one is told nothing, from its first script on.
+      await instance.navigate(`${origin}/plain`)
+      await titled('PLAIN')
+      expect(await instance.evaluate('window.restAtStart')).toBe(false)
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      expect(await reduced()).toBe(false)
+
+      // And back on a resting page, at rest again.
+      await instance.navigate(`${origin}/rest-c`)
+      await titled('REST-C')
+      await waitFor(async () => (await reduced()) === true, 2000)
+
+      // A link from the resting page to another site: told to move as its address is known.
+      await instance.evaluate(`location.href = ${JSON.stringify(`${origin}/plain-b`)}`)
+      await titled('PLAIN-B')
+      await waitFor(async () => (await reduced()) === false, 500)
     } finally {
       await instance.stop()
       rmSync(root, { recursive: true, force: true })

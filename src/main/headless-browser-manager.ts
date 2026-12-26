@@ -55,6 +55,8 @@ export interface HeadlessBrowserManagerDeps {
   keepPageBodies?: () => boolean
   /** Has this card been watched before (a phone's layout stream attached at least once)? */
   wasWatched?: (browserId: string) => boolean
+  /** The pages that rest while nobody looks at their card (page-rest.ts). */
+  restsUnseen?: (url: string) => boolean
   /** A phone attached to this card: it is watched from now on. */
   onCardWatched?: (browserId: string) => void
   resolveNode: (browserId: string) => BrowserNodeData | null
@@ -312,6 +314,7 @@ export class HeadlessBrowserManager {
       activeTabId: active.id,
       ...(this.deps.keepPageBodies ? { keepPageBodies: this.deps.keepPageBodies } : {}),
       ...(this.deps.wasWatched ? { watchBodiesFromAttach: () => this.deps.wasWatched?.(browserId) === true } : {}),
+      ...(this.deps.restsUnseen ? { restsUnseen: this.deps.restsUnseen } : {}),
       ...(this.primed.has(browserId) ? { cookies: this.primed.get(browserId) } : {}),
       ...this.keptCookiesFor(browserId)
     }

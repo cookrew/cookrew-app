@@ -37,6 +37,7 @@ import type { CookiePartitionKey, VaultCookie } from './card-cookie-shape'
 import type { LayoutCdp } from './layout/cdp'
 import { keychainOutOfReach as keychainOutOfReachFor } from './chrome-keychain.mjs'
 import { PAGE_BODIES_TOTAL_BYTES, acquirePageBodies } from './layout/page-bodies'
+import { PageRest } from './page-rest'
 
 function httpJson<T>(url: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -269,6 +270,11 @@ export interface HeadlessOptions {
    * costs memory, so a card nobody ever watched pays nothing).
    */
   watchBodiesFromAttach?: () => boolean
+  /**
+   * The pages that rest while nobody looks at the card: told the person prefers less motion (page-rest.ts).
+   * Ours only, whose own rule for it is known; another site may read the preference as more than motion.
+   */
+  restsUnseen?: (url: string) => boolean
 }
 
 /** A cookie as CDP's Storage.setCookies takes it (Network.CookieParam): a url, a domain, or both. */
@@ -397,6 +403,8 @@ export class HeadlessInstance {
   private readonly programmaticTargetIds = new Set<string>()
   private readonly deferredTargetCreates = new Map<string, Record<string, unknown>>()
   private syncTail: Promise<void> = Promise.resolve()
+  /** The pages that rest while nobody looks at the card (opts.restsUnseen). */
+  private readonly rest = new PageRest((url) => this.opts.restsUnseen?.(url) === true)
 
   readonly frameListeners = new Set<(jpegBase64: string, meta: FrameMeta) => void>()
   /** The most device scale this Chrome streams at: it is launched forced to it (headlessLaunchArgs). */
@@ -710,6 +718,7 @@ export class HeadlessInstance {
     cdp.on('Page.frameNavigated', (params) => {
       const frame = params.frame as { parentId?: string; url?: string } | undefined
       if (frame?.parentId) return
+      if (frame?.url) this.rest.goingTo(page, frame.url)
       // A main-frame commit of a real address: from here the page's own
       // address is the truth, about:blank included.
       if (frame?.url && frame.url !== BLANK_BROWSER_PAGE) page.committed = true
@@ -1187,6 +1196,7 @@ export class HeadlessInstance {
     if (this.closed) return
     this.pollTimer = setTimeout(() => {
       this.polling = true
+      this.rest.sync(this.pages.values(), this.frameListeners.size > 0 || this.viewportCoordinator.state.viewerCount > 0)
       void this.pollTick().finally(() => {
         this.polling = false
         this.schedulePoll()
@@ -1350,6 +1360,7 @@ export class HeadlessInstance {
     // From here what the page left behind still says of itself is not the card's.
     page.sentTo = url
     page.actedAt = 0
+    this.rest.goingTo(page, url)
     const result = (await page.cdp.send('Page.navigate', { url })) as { errorText?: string }
     if (result.errorText) {
       page.cdp.off('Page.loadEventFired', onLoad)

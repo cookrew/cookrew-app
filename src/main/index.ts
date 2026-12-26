@@ -9670,6 +9670,8 @@ const browserManager = new HeadlessBrowserManager({
   keepPageBodies: () => layoutOn(),
   wasWatched: (browserId) => watchedCards.has(browserId),
   onCardWatched: (browserId) => void watchedCards.add(browserId),
+  // The TODO board's page stops its carets and rings for the asking (note-site/page.html · prefers-reduced-motion).
+  restsUnseen: (url) => boardApi(url) !== null,
   chromePath: findChrome,
   chromeLauncher,
   profileRoot: browserProfileRoot,
