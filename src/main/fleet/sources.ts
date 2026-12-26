@@ -13,6 +13,7 @@ import { harnessFor } from '../harness'
 import type { Scrub } from '../scrub'
 import type { WorkspaceStore } from '../store'
 import type { LastSaidBook } from './last-said'
+import type { RestReplyBook } from './rest-reply'
 import type { FleetSources } from './service'
 import { createTraitLookup } from './traits'
 
@@ -50,6 +51,8 @@ export interface FleetRuntime {
   monitors?: { list: () => Record<string, readonly MonitorInfo[]>; bus: EventEmitter }
   /** Each card's last message, off its transcript (last-said.ts). */
   lastSaid?: LastSaidBook
+  /** Each offline card's newest reply and whether it was read (rest-reply.ts). */
+  restReply?: RestReplyBook
 }
 
 /** A monitor or shell still watching: not ended, inside its timeout plus a minute's grace (monitors.ts · monitorLive). */
@@ -128,6 +131,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
       runtime.monitors?.bus.on('monitors', listener)
       const offProbe = board.probeOnChange?.(listener) ?? null
       const offSaid = runtime.lastSaid?.onChange(listener) ?? null
+      const offRest = runtime.restReply?.onChange(listener) ?? null
       const offProfile = runtime.onProfile?.(listener) ?? null
       return () => {
         for (const signal of STORE_SIGNALS) store.off(signal, listener)
@@ -138,6 +142,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
         offProbe?.()
         offProfile?.()
         offSaid?.()
+        offRest?.()
       }
     },
     holdProbe: board.probeSubscribe,
@@ -145,6 +150,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
     observe: runtime.observe,
     traits: runtime.traits ?? createTraitLookup(),
     lastSaid: runtime.lastSaid,
+    restReply: runtime.restReply,
     stateful: () => statefulCards(runtime.subagents?.list() ?? {}, runtime.monitors?.list() ?? {}, clock())
   }
 }

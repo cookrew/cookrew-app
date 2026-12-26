@@ -20,6 +20,15 @@ type FleetAttachment struct {
 	Shared bool    `json:"shared"`
 }
 
+// FleetLastReply is an offline agent's newest reply as its machine's ledger has it (shared/fleet.ts ·
+// FleetLastReply). Told it, a view does not ask the ledger whether the reply was read (slip_told.go).
+type FleetLastReply struct {
+	// EndedAt is when the reply ended, on the machine's clock; nil when the agent never answered with words.
+	EndedAt *float64 `json:"endedAt,omitempty"`
+	// Seen is whether its person's read of it is kept.
+	Seen bool `json:"seen,omitempty"`
+}
+
 type FleetAgent struct {
 	ID      string  `json:"id"`
 	Name    string  `json:"name"`
@@ -47,6 +56,9 @@ type FleetAgent struct {
 	Attachments []FleetAttachment `json:"attachments"`
 	// MadeBy is the room member who made it (shared/fleet.ts · madeBy); "" for the owner's own.
 	MadeBy string `json:"madeBy,omitempty"`
+	// LastReply is its newest reply and whether it was read, while offline (shared/fleet.ts · lastReply);
+	// nil in any other phase, before its machine has read the ledger, and from an older machine.
+	LastReply *FleetLastReply `json:"lastReply,omitempty"`
 }
 
 type FleetCounts struct {

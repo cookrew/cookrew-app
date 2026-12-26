@@ -83,7 +83,7 @@ import { dynamicCompressionStats } from "./http-compress";
 import type { SetupLines } from "./setup-line";
 import type { StreamService } from "./stream-service";
 import { handleStreamRoutes } from "./stream-routes";
-import { handleStreamAdapters, streamTurnHistory } from "./stream-adapters";
+import { handleStreamAdapters, turnHistoryOf } from "./stream-adapters";
 import type { LoopHealthSnapshot } from "./loop-health";
 import { profileLoop, profileMsOf } from "./loop-profile";
 import { heapSites, stopHeapSites } from "./heap-sites";
@@ -864,16 +864,11 @@ async function bindRtcAnswer(rtc: MobileApiDeps["rtc"], offerSdp: string, answer
 }
 
 /** Resolve a checkpoint from the same history a phone can actually display. */
-async function mobileTurnHistory(
+const mobileTurnHistory = (
   deps: MobileApiDeps,
   terminalId: string,
   named?: (record: TurnRecord) => boolean,
-): Promise<TurnRecord[]> {
-  const streamed = await streamTurnHistory(deps, terminalId, named);
-  if (streamed !== null) return streamed;
-  const legacy = deps.turnHistory ? await deps.turnHistory(terminalId) : deps.turns.history(terminalId);
-  return named ? legacy.filter(named) : legacy;
-}
+): Promise<TurnRecord[]> => turnHistoryOf(deps, terminalId, named);
 
 export async function handleMobileApi(
   request: http.IncomingMessage,

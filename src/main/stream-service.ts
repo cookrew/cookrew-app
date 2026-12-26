@@ -92,6 +92,11 @@ export interface StreamService {
   tailState(terminalId: string): Promise<StreamTailState>
   marks(terminalId: string): Map<string, Mark>
   writeMark(terminalId: string, patch: MarkPatch): MarkResult
+  /**
+   * Told the card each time a mark of it was written through this service (a read, a title, a pin); returns the
+   * unlisten. OPTIONAL like `materialised`: a test double without it is still a StreamService.
+   */
+  onMarkWrite?(listener: (terminalId: string) => void): () => void
   /** The ledger's path, so the live route can watch it. Null for an id that
    *  cannot safely name a file. */
   marksFile(terminalId: string): string | null
@@ -296,6 +301,7 @@ function chainResolver(deps: StreamServiceDeps): (terminalId: string) => Promise
 
 export function createStreamService(deps: StreamServiceDeps): StreamService {
   const chainOf = chainResolver(deps)
+  const markListeners = new Set<(terminalId: string) => void>()
 
   const readerDeps: StreamReaderDeps = {
     chainOf,
@@ -452,7 +458,24 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
       return { ...tail, open: !final, final, kind, total }
     },
     marks: (terminalId) => readMarks(terminalId, deps.markOptions ?? {}),
-    writeMark: (terminalId, patch) => writeMark(terminalId, patch, deps.markOptions ?? {}),
+    writeMark: (terminalId, patch) => {
+      const result = writeMark(terminalId, patch, deps.markOptions ?? {})
+      if (result.ok) {
+        for (const listener of markListeners) {
+          try {
+            listener(terminalId)
+          } catch (error) {
+            // A mark is written; a listener's failure is not the write's.
+            console.error('A mark listener failed:', error)
+          }
+        }
+      }
+      return result
+    },
+    onMarkWrite: (listener) => {
+      markListeners.add(listener)
+      return () => void markListeners.delete(listener)
+    },
     marksFile: (terminalId) => markFileFor(terminalId, deps.markOptions ?? {}),
     rewindPoints(terminalId) {
       const node = deps.nodeOf(terminalId)

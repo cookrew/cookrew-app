@@ -168,12 +168,20 @@ func (s *Store) slipUnreadOffline(a FleetAgent) bool {
 		return false
 	}
 	// The ledger says whether its last reply was read; the dead terminal's last report cannot
-	// learn it (owner 12-09: Alma x Poteto's read would not close). Its newest reply is all that
-	// is asked of an agent at rest (slip_tail.go).
-	recs := s.slipLastTurns(a)
-	for i := len(recs) - 1; i >= 0; i-- {
-		if slipReplied(recs[i]) {
-			return !s.turnSeen(a, recs[i])
+	// learn it (owner 12-09: Alma x Poteto's read would not close). Its machine says so of every
+	// agent at rest (slip_told.go); of one it does not, the newest reply is all that is asked
+	// (slip_tail.go).
+	switch s.slipTold(a) {
+	case slipToldUnread:
+		return true
+	case slipToldRead:
+		return false
+	case slipUntold:
+		recs := s.slipLastTurns(a)
+		for i := len(recs) - 1; i >= 0; i-- {
+			if slipReplied(recs[i]) {
+				return !s.turnSeen(a, recs[i])
+			}
 		}
 	}
 	act, ok := s.Activity[a.ID]

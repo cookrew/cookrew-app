@@ -44,6 +44,9 @@ type slipHist struct {
 	// answers (slipTailAll: every one); more says the ledger holds turns before them.
 	tail, got int
 	more      bool
+	// told is what the agent's machine said of its newest reply when `records` were asked for
+	// (FleetAgent.LastReply; nil: nothing). slip_told.go reads which of the two is the newer by it.
+	told *FleetLastReply
 }
 
 // slipTailCovers is whether a tail of `have` turns holds a tail of `need`.
@@ -108,7 +111,7 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		return h.records
 	}
 	h.at, h.tail = at, want
-	id := a.ID
+	id, told := a.ID, a.LastReply
 	cardCall(s, func(ctx context.Context) (source.TurnTail, error) {
 		if want != slipTailAll {
 			return tails.ListTurnTail(ctx, id, want)
@@ -117,7 +120,7 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		return source.TurnTail{Turns: list, Total: len(list)}, err
 	}, func(tail source.TurnTail, err error) {
 		if err == nil && h.at == at && h.tail == want {
-			h.records, h.got, h.more = tail.Turns, want, tail.Total > len(tail.Turns)
+			h.records, h.got, h.more, h.told = tail.Turns, want, tail.Total > len(tail.Turns), told
 		}
 	})
 	return h.records

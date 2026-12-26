@@ -5,6 +5,7 @@
 import type { EventEmitter } from 'node:events'
 import type { AgentTuning } from '../../shared/agent-tuning'
 import type { GitInfo } from '../../shared/model'
+import type { TurnRecord } from '../../shared/turn'
 import type { MachineCredit, MachineDisplay, MachineProfile } from '../../shared/fleet'
 import type { BoardSources } from '../board-index'
 import { machineProfile, provisionalProfile } from '../machine-profile'
@@ -12,6 +13,7 @@ import { createScrubber } from '../scrub'
 import type { WorkspaceStore } from '../store'
 import type { StreamService } from '../stream-service'
 import { createLastSaidBook, lastSaidReader } from './last-said'
+import { createRestReplyBook, restReplyReader, type RestReplyBook } from './rest-reply'
 import { runAtIdle } from './prewarm'
 import { createFleetService, type FleetService } from './service'
 import { levelsSourcesFrom, type FleetRuntime } from './sources'
@@ -63,6 +65,21 @@ export interface FleetMountOptions {
   credit?: () => MachineCredit | null
   /** Told how long each build held the main thread (loop-health.ts · fleetBuild). */
   observe?: (ms: number) => void
+  /**
+   * A card's turns as GET /turns answers them: an offline agent's newest reply is read from them (rest-reply.ts).
+   * Absent, the feed says nothing of it and a view asks each ledger.
+   */
+  turnsOf?: (terminalId: string) => Promise<readonly TurnRecord[]>
+  /** Subscribe to the marks written (a read is one): the card's newest reply is read again. Returns the unlisten. */
+  onMarkWrite?: (listener: (terminalId: string) => void) => () => void
+}
+
+/** The book of offline agents' newest replies, told of every mark written; none without a way to a card's turns. */
+export function restReplyBookFor(options: Pick<FleetMountOptions, 'turnsOf' | 'onMarkWrite'>): RestReplyBook | undefined {
+  if (!options.turnsOf) return undefined
+  const book = createRestReplyBook(restReplyReader(options.turnsOf))
+  options.onMarkWrite?.((terminalId) => book.touch(terminalId))
+  return book
 }
 
 export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions): FleetService | null {
@@ -81,6 +98,7 @@ export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions
       subagents: deps.subagents,
       monitors: deps.monitors,
       lastSaid: createLastSaidBook(lastSaidReader(deps.stream)),
+      restReply: restReplyBookFor(options),
       machine: {
         name: () => deps.identity?.account()?.name ?? null,
         appVersion: options.appVersion(),
