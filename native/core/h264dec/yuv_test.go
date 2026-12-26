@@ -160,3 +160,22 @@ func TestYUVToRGBARefusesWhatItCannotRead(t *testing.T) {
 		t.Error("a plane past the buffer was read")
 	}
 }
+
+// A phone's picture made of the decoder's bytes, at the size a 368x638 view asks for: what each scale costs.
+func BenchmarkYUVToRGBA(b *testing.B) {
+	for name, size := range map[string][2]int{"1x": {368, 638}, "1.5x": {552, 958}, "2x": {736, 1276}} {
+		w, h := size[0], size[1]
+		buf := make([]byte, w*h*3/2)
+		for i := range buf {
+			buf[i] = byte(i * 7)
+		}
+		l := yuvLayout{Format: yuvSemiPlanar, Width: w, Height: h}
+		b.Run(name, func(b *testing.B) {
+			for range b.N {
+				if _, err := yuvToRGBA(buf, l); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

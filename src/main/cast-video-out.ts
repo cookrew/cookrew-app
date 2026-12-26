@@ -13,7 +13,7 @@ import { LineEstimate, type SentChunk } from './cast-line-estimate'
  * stale reference first; the next chunk then starts a key frame. Chunks already
  * handed to the transport keep their credit, so recovery never floods the line.
  *
- * Flight is capped by one measured round trip of bytes (floor VIDEO_WINDOW_MIN,
+ * Flight is capped by one measured round trip of bytes, the wait for its acknowledgement included (floor VIDEO_WINDOW_MIN,
  * ceiling VIDEO_WINDOW_MAX). A key or a chunk larger than the cap goes alone.
  * The HTTP relay's batched acknowledgement POSTs need its older, larger pacing
  * window for passive motion; input and sharpening always use the tight cap.
@@ -100,7 +100,7 @@ export interface VideoOutDeps {
   readonly ready: () => boolean
   readonly onceReady: (callback: () => void) => void
   /** A chunk for this picture went out: the viewer's frame context is now this one. */
-  readonly delivered: (frame: OutboundFrame, context: MapContext, bytes: number) => void
+  readonly delivered: (frame: OutboundFrame, context: MapContext, bytes: number, made?: { readonly width: number; readonly height: number }) => void
   /** The encoder failed: the viewer goes back to JPEG. */
   readonly failed: (error: unknown) => void
   readonly now?: () => number
@@ -128,6 +128,25 @@ export const VIDEO_RATE_STEP = 0.2
 /** Below this aim, frames are fewer and sharper: 15 a second, not 30. */
 export const VIDEO_RATE_SLOW_BPS = 1_000_000
 
+/**
+ * A PICTURE SHARPER THAN ITS AIM CAN CARRY IS ENCODED AT THE PAGE'S OWN SIZE. A
+ * page of text at 2x scrolling (368x638, 10 a second, VideoToolbox, 2026-12-27):
+ * at 250 and 400 kbps the encoder has no coarser picture to make and drops
+ * three and two of every four; at 560 and 800 it drops none. At 1x it drops
+ * none from 250 up. So the measure is bits a second for each pixel: below
+ * VIDEO_SHARP_OFF the picture goes at 1x, from VIDEO_SHARP_ON sharp again; a
+ * change is a key frame, so the two differ. The viewer is told the picture's
+ * size as captured: its input is aimed in it.
+ */
+export const VIDEO_SHARP_ON = 0.6
+export const VIDEO_SHARP_OFF = 0.48
+
+/** The most scale a page of this size may have for an encoder opened at `bitrate` to carry it, in half steps, never under 1. */
+export function carriedScale(width: number, height: number, bitrate: number): number {
+  if (!(width > 0) || !(height > 0)) return 1
+  return Math.max(1, Math.floor(Math.sqrt(bitrate / VIDEO_SHARP_ON / (width * height)) * 2) / 2)
+}
+
 /** The aim for a line of this speed (bytes a second), for an encoder opened at `aim`. */
 export function aimFor(bytesPerSecond: number, aim: { bitrate: number; framerate: number }): { bitrate: number; framerate: number } {
   const bitrate = Math.round(Math.min(aim.bitrate, Math.max(VIDEO_RATE_MIN_BPS, bytesPerSecond * 8 * VIDEO_RATE_SHARE)))
@@ -146,6 +165,8 @@ interface PreparedChunk {
   readonly chunk: EncodedChunk
   readonly width: number
   readonly height: number
+  /** The size it was encoded at (VIDEO_SHARP_OFF). */
+  readonly made: { readonly width: number; readonly height: number }
   readonly bytes: number
 }
 
@@ -192,6 +213,8 @@ export class VideoOut {
   /** The encoder's aim now, when it has been changed (adaptRate); when it last was. */
   private aimed: { bitrate: number; framerate: number } | null = null
   private aimedAt = Number.NEGATIVE_INFINITY
+  /** Pictures go at the page's own size: the aim cannot carry them sharp (VIDEO_SHARP_OFF). */
+  private coarse = false
 
   /** The aim the encoder has now: the one it was opened with until the line changed it. */
   get aimNow(): { bitrate: number; framerate: number } | null {
@@ -367,11 +390,16 @@ export class VideoOut {
    * measure more than it already allows. It locked the direct link at its 16 KB floor and 1-3 fps on CMHK
    * (owner, 2026-11-30), slower than the relay. 1.25 (BBR's probe gain) finds the line with ~0.1 s of queue
    * in the line simulator; 2 drew no more frames there and kept ~0.3 s queued.
+   *
+   * The round trip is the fastest one, and the typical acknowledgement comes later by the gap between two: on the
+   * relay they leave one POST at a time. Left out, a finger's window came to less than one such round and the
+   * speed measured under it fell to 14 KB/s on a relay that took a 59 KB key frame in under a second (12-25).
    */
   get windowBytes(): number {
     if (!this.tightBudget(this.now())) return this.relayWindow
     const gain = Math.max(TIGHT_CWND_GAIN, this.line.gain)
-    const bytes = Math.floor(this.line.bytesPerSecond * gain * this.freshnessMs() / 1000)
+    const roundMs = Math.min(MAX_INFLIGHT_MS, this.freshnessMs() + this.line.ackGapMs(this.now()))
+    const bytes = Math.floor(this.line.bytesPerSecond * gain * roundMs / 1000)
     return Math.min(VIDEO_WINDOW_MAX, Math.max(VIDEO_WINDOW_MIN, bytes))
   }
 
@@ -535,6 +563,18 @@ export class VideoOut {
     }, ms)
   }
 
+  /** The size a picture is encoded at: its own, or the page's while the aim cannot carry it sharp. */
+  private encodedSize(frame: OutboundFrame, size: { width: number; height: number }): { width: number; height: number } {
+    const perPixel = (this.aimNow?.bitrate ?? Infinity) / (size.width * size.height)
+    this.coarse = perPixel < (this.coarse ? VIDEO_SHARP_ON : VIDEO_SHARP_OFF)
+    const page = frame.meta.deviceWidth
+    const scale = frame.size && page ? frame.size.width / page : 1
+    if (!this.coarse || !(scale > 1) || !this.deps.session.encodeRegion) return size
+    // Even sides, as the encoder makes them: the picture must fill its canvas.
+    const side = (px: number): number => Math.max(2, 2 * Math.floor(px / scale / 2))
+    return { width: side(size.width), height: side(size.height) }
+  }
+
   private encode(picture: Picture): void {
     const { frame } = picture
     if (!frame.size) return this.pump()
@@ -545,12 +585,17 @@ export class VideoOut {
     const encodeStart = this.now()
     this.adaptRate(encodeStart)
     const timestamp = Math.max(0, Math.round((encodeStart - this.started) * 1000))
+    const made = this.encodedSize(frame, size)
+    const { session } = this.deps
+    const encoded = made === size || !session.encodeRegion
+      ? session.encode(frame.base64, key, timestamp, size)
+      : session.encodeRegion(frame.base64, key, timestamp, made, { source: [0, 0, size.width, size.height], dest: [0, 0, made.width, made.height], skipSame: false })
     const limit = this.count === 0 ? VIDEO_FIRST_ENCODE_TIMEOUT_MS : VIDEO_ENCODE_TIMEOUT_MS
     let watchdog: ReturnType<typeof setTimeout> | null = null
     const hung = new Promise<never>((_, reject) => {
       watchdog = setTimeout(() => reject(new Error(`the H.264 encoder did not answer in ${limit} ms`)), limit)
     })
-    Promise.race([this.deps.session.encode(frame.base64, key, timestamp, size), hung])
+    Promise.race([encoded, hung])
       .finally(() => {
         if (watchdog) clearTimeout(watchdog)
       })
@@ -561,7 +606,7 @@ export class VideoOut {
           this.measure('encodeMs', this.now() - encodeStart)
           if (chunk && !this.discardEncoding && (!this.needKey || chunk.key)) {
             const bytes = Math.floor((chunk.data.length * 3) / 4)
-            this.prepared = { picture, chunk, ...size, bytes }
+            this.prepared = { picture, chunk, ...size, made, bytes }
           }
           this.pump()
         },
@@ -573,7 +618,7 @@ export class VideoOut {
   }
 
   private send(prepared: PreparedChunk, unacknowledged: number, window: number): void {
-    const { picture, chunk, width, height, bytes } = prepared
+    const { picture, chunk, width, height, made, bytes } = prepared
     const { frame } = picture
     const n = ++this.count
     const now = this.now()
@@ -598,7 +643,7 @@ export class VideoOut {
       data: chunk.data,
       meta: frame.meta
     })
-    this.deps.delivered(frame, picture.context, bytes)
+    this.deps.delivered(frame, picture.context, bytes, made)
     const repeat = this.last !== null && this.last.frame.base64 === frame.base64
     if (!repeat) this.refreshes = 0
     else this.refreshes = bytes < VIDEO_REFRESH_SETTLED_BYTES ? VIDEO_REFRESHES : this.refreshes + 1

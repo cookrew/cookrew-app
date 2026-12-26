@@ -157,6 +157,9 @@ func (v *castView) videoMessage(m map[string]any) map[string]any {
 		} else if cv := v.video.Swap(nil); cv != nil {
 			cv.close()
 		}
+		if _, told := num(m, "scaleMax"); told {
+			return m // how sharp the view may ask to be now (cast.go · take)
+		}
 		return nil
 	case "vframe":
 		cv := v.video.Load()
