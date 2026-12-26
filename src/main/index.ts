@@ -47,7 +47,8 @@ import { createMenuAnswerer, setMenuAnswerer } from './menu-answer'
 import { waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief } from '../shared/wait-about'
 import { createBackendPhaseGate } from './backend-phase-gate'
-import { LEDGER_RECHECK_MS, TurnStore } from './turn-store'
+import { LEDGER_RECHECK_MS, LEDGER_TAILS_FILE, TurnStore } from './turn-store'
+import { promptLine } from './fleet/lines'
 import { watchLedgers } from './ledger-watch'
 import {
   DispatchService,
@@ -755,10 +756,16 @@ boots.on('booted', ({ terminalId, durationMs }: BootSample) => {
   )
 })
 statusFeed()?.on('status', ({ sessionName }: StatusObservation) => boots.ready(sessionName))
-// Held rather than inlined: both the Activity Board and checkpoint search read
-// the WHOLE ledger (turnStore.loadAll()) to span workspaces the tracker cannot
-// see. A second TurnStore would be a second cache serving stale turns.
-const turnStore = new TurnStore(undefined, undefined, undefined, { recheckMs: LEDGER_RECHECK_MS })
+// Held rather than inlined: the Activity Board and checkpoint search both read
+// every agent's ledger to span workspaces the tracker cannot see, the board its
+// newest turns (loadAllTails, kept between starts), the search all of it
+// (loadAll). A second TurnStore would be a second cache serving stale turns.
+const turnStore = new TurnStore(undefined, undefined, undefined, {
+  recheckMs: LEDGER_RECHECK_MS,
+  tailsFile: path.join(cookrewHome(), LEDGER_TAILS_FILE),
+  // The fleet's own rule for a prompt that names a task (fleet/lines.ts): a tail reaches back to the newest that does.
+  namesTask: (record) => promptLine(record.prompt) !== ''
+})
 watchLedgers([turnStore.dir, turnStore.annotationsDir])
 // Read-only SCOPE token, persisted 0600 (~/.cookrew/wall-token). Authorizes
 // GETs on the same routes as the pairing token — not a separate interface.
@@ -7097,7 +7104,9 @@ function seedConductorIfEmpty(workspaceId: string = store.focusedId): void {
  * history (one-stream T4 stopped writing it for file/door cards), so heads carry every turn
  * since: see turn-search.ts. One search, for the window's channel and every device's route.
  */
-function searchAllTurns(query: string, cap: number): ReturnType<typeof searchTurns> {
+async function searchAllTurns(query: string, cap: number): Promise<ReturnType<typeof searchTurns>> {
+  // A start reads the tails alone: the first search reads the whole ledger, an agent at a time.
+  await turnStore.warmAll()
   return [...searchTurns({ ledger: turnStore.loadAll(), query, limit: cap }), ...searchHeads(streamHeads(), query, cap)]
     .sort((a, b) => b.score - a.score || b.endedAt - a.endedAt)
     .slice(0, cap)
@@ -11120,6 +11129,7 @@ app.whenReady().then(async () => {
     ...{ setupLines },
     // The main thread's pulse (loop-health.ts) for GET /api/health.
     health: () => loopHealth.snapshot(),
+    fleetBuilt: (ms) => loopHealth.observe('fleetBuild', ms),
     countRoute: (label, ms) => routeLedger.note(label, ms),
     // The route program's four endpoints, the stream's two frames, and the
     // `route` field on /api/health (mobile-api.ts).

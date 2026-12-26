@@ -26,6 +26,7 @@ import { performance } from 'node:perf_hooks'
 import { detectAttention, detectLiveWork } from '../shared/turn'
 import type { TerminalActivity, TurnRecord } from '../shared/turn'
 import { agentStatus, type HerdrStatus } from './herdr-agent-status'
+import type { LedgerTails } from './ledger-tails'
 import { multiplexer, sessionNameFor } from './pty'
 
 /** What GET /api/board returns, and what the SSE 'board' event carries. */
@@ -41,8 +42,10 @@ export interface BoardSources {
   activeWorkspaceId: () => string
   /** L1: TurnTracker.list(). */
   live: () => TerminalActivity[]
-  /** L3: the whole persisted ledger, terminalId → history. */
-  ledger: () => Map<string, TurnRecord[]>
+  /** L3: the persisted ledger, terminalId → history: all of it, or each agent's newest turns (ledger-tails.ts). */
+  ledger: () => ReadonlyMap<string, readonly TurnRecord[]>
+  /** How many turns each agent's whole history holds, where `ledger` gives its newest alone. */
+  turnCounts?: () => ReadonlyMap<string, number>
   /** Every known agent, across all workspaces. */
   registry: () => BoardAgentMeta[]
   /**
@@ -87,6 +90,7 @@ export function buildBoard(sources: BoardSources, windowMs = BOARD_WINDOW_MS): B
     live: sources.live(),
     probe: sources.probe?.() ?? new Map<string, BoardPhase>(),
     ledger: sources.ledger(),
+    counts: sources.turnCounts?.(),
     registry: sources.registry(),
     activeWorkspaceId,
     now: sources.now?.() ?? Date.now(),
@@ -99,7 +103,8 @@ export function buildBoard(sources: BoardSources, windowMs = BOARD_WINDOW_MS): B
 export interface BoardRuntime {
   store: { readonly focusedId: string }
   turns: { listVerified: () => TerminalActivity[] }
-  turnStore: { loadAll: () => Map<string, TurnRecord[]> }
+  /** A store that keeps tails hands those: a row reads an agent's newest turns and its count, never all of it. */
+  turnStore: { loadAll: () => Map<string, TurnRecord[]>; loadAllTails?: () => LedgerTails }
   agents: { list: () => readonly BoardAgentMeta[] }
   probe?: () => Map<string, BoardPhase>
   probeWarm?: () => Promise<unknown>
@@ -119,7 +124,8 @@ export function boardSourcesFrom(runtime: BoardRuntime): BoardSources {
     // it honestly, so a skeleton here would outrank it while claiming a
     // live tail it does not have.
     live: () => runtime.turns.listVerified(),
-    ledger: () => runtime.turnStore.loadAll(),
+    ledger: () => runtime.turnStore.loadAllTails?.().turns ?? runtime.turnStore.loadAll(),
+    ...(runtime.turnStore.loadAllTails ? { turnCounts: () => runtime.turnStore.loadAllTails!().counts } : {}),
     registry: () =>
       runtime.agents.list().map((entry) => ({
         id: entry.id,

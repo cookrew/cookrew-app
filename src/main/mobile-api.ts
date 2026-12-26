@@ -624,7 +624,7 @@ export interface MobileApiDeps {
    * machine, matches back with a capped snippet. Once a channel of the window's own; no route asked it, so
    * the board's search found words in agents' turns at the machine and names alone elsewhere.
    */
-  searchTurns?: (query: string, limit: number) => unknown[];
+  searchTurns?: (query: string, limit: number) => unknown[] | Promise<unknown[]>;
   /**
    * Importing a served team FROM THE PHONE — the desktop's own operations,
    * reached over this API. Absent = the six /api/serve routes answer 503
@@ -1596,7 +1596,7 @@ export async function handleMobileApi(
     }
     const asked = Number(url.searchParams.get("limit"));
     const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 200) : 50;
-    respondJson(response, 200, { turns: deps.searchTurns(url.searchParams.get("q") ?? "", limit) });
+    respondJson(response, 200, { turns: await deps.searchTurns(url.searchParams.get("q") ?? "", limit) });
     return true;
   }
   if (method === "POST" && p === "/api/workspaces") {

@@ -44,9 +44,20 @@ import { cookrewHome } from './cookrew-home'
 import { readFileLines } from './file-lines'
 import { mergeAnnotation, type TurnRecord } from '../shared/turn'
 import { AnnotationStore } from './turn-annotations'
-import { readMarks } from './marks'
+import { markFileFor, readMarks } from './marks'
 import { checkpointIdentity } from '../shared/session-turns'
 import { ledgerWrites, ledgersWrittenSince, noteLedgerWrite } from './ledger-writes'
+import {
+  isTurnRecord,
+  keptTailsText,
+  readKeptTails,
+  tailHolds,
+  tailOf,
+  writeKeptTails,
+  type KeptTail,
+  type LedgerTails,
+  type NamesTask
+} from './ledger-tails'
 
 /**
  * How many terminals' ledgers load() keeps parsed in its LRU (see `hot`).
@@ -74,20 +85,6 @@ function parseOverlay(raw: string): { supersedes: number; line: string } | null 
   return { supersedes: Number(digits), line: `{${raw.slice(comma + 1)}` }
 }
 
-/** Shape check for records read back from disk (files are user-editable). */
-function isTurnRecord(value: unknown): value is TurnRecord {
-  const r = value as TurnRecord
-  return (
-    typeof r === 'object' &&
-    r !== null &&
-    typeof r.index === 'number' &&
-    typeof r.prompt === 'string' &&
-    typeof r.reply === 'string' &&
-    typeof r.startedAt === 'number' &&
-    typeof r.endedAt === 'number'
-  )
-}
-
 /**
  * How often the app walks every ledger file whoever wrote it. This process's
  * own writes are seen at once (ledger-writes.ts); this bounds how late a repair
@@ -95,15 +92,37 @@ function isTurnRecord(value: unknown): value is TurnRecord {
  */
 export const LEDGER_RECHECK_MS = 30_000
 
+/** How long after a tail was read the tails are kept for the next start (ledger-tails.ts). */
+export const TAILS_SAVE_MS = 10_000
+
+/** The kept tails' file in Cookrew's home: beside the ledgers' folder, never in it (a `.json` there is a ledger). */
+export const LEDGER_TAILS_FILE = 'turn-tails.jsonl'
+
 export interface TurnStoreOptions {
   /** Trust the last whole walk for this long; 0 (the default) stats every file on every loadAll. */
   recheckMs?: number
+  /** Where every agent's newest turns are kept between starts (ledger-tails.ts). Absent: nowhere, and a start reads every ledger. */
+  tailsFile?: string
+  /** Does a turn's prompt name a task? A tail stops at the newest that does. Absent: none does, and a tail is the newest LEDGER_TAIL_TURNS. */
+  namesTask?: NamesTask
+  /** TAILS_SAVE_MS, for a test. */
+  saveTailsMs?: number
 }
 
 /** Agents whose files are looked at together by the background recheck: a few dozen stats, then the loop's turn. */
 const RECHECK_AT_ONCE = 16
 
-/** A file's stamp off the main thread, in stampOf's own words. */
+/** A file's stamp: its size, mtime and inode; 'absent' when there is none. Never a read. */
+const stampSync = (file: string): string => {
+  try {
+    const stat = statSync(file)
+    return `${stat.size}:${stat.mtimeMs}:${stat.ino}`
+  } catch {
+    return 'absent'
+  }
+}
+
+/** A file's stamp off the main thread, in stampSync's own words. */
 const stampAsync = async (file: string): Promise<string> => {
   try {
     const stat = await fsp.stat(file)
@@ -136,6 +155,23 @@ export class TurnStore {
 
   /** The last loadAll answer, the writes it had seen, and when every file was last looked at. */
   private walked: { answer: Map<string, TurnRecord[]>; writes: number; at: number } | null = null
+
+  /** Each agent's tail as this process last read it, beside the stat it was read at (ledger-tails.ts). */
+  private tails = new Map<string, KeptTail>()
+
+  /** The tails the last run kept, each taken once its agent's files are seen not to have moved since. Null until read. */
+  private keptTails: Map<string, KeptTail> | null = null
+
+  /** The last loadAllTails answer, the writes it had seen, and when every file was last looked at. */
+  private tailsWalked: { answer: LedgerTails; writes: number; at: number } | null = null
+
+  private readonly tailsFile: string | null
+  private readonly namesTask: NamesTask
+  private readonly saveTailsMs: number
+  private tailsSave: ReturnType<typeof setTimeout> | null = null
+  private savingTails = false
+  /** The whole ledger being read ahead of a search (warmAll); null when none is. */
+  private warming: Promise<void> | null = null
 
   private readonly recheckMs: number
   private rechecking = false
@@ -183,6 +219,9 @@ export class TurnStore {
     options: TurnStoreOptions = {}
   ) {
     this.recheckMs = options.recheckMs ?? 0
+    this.tailsFile = options.tailsFile ?? null
+    this.namesTask = options.namesTask ?? (() => false)
+    this.saveTailsMs = options.saveTailsMs ?? TAILS_SAVE_MS
     this.annotationsDir = annotationsDir
     this.marksDir = marksDir
     this.annotations = new AnnotationStore(annotationsDir)
@@ -207,12 +246,13 @@ export class TurnStore {
    * value like any other: it changes the moment one appears.
    */
   private stampOf(terminalId: string): string {
-    try {
-      const stat = statSync(this.fileFor(terminalId))
-      return `${stat.size}:${stat.mtimeMs}:${stat.ino}`
-    } catch {
-      return 'absent'
-    }
+    return stampSync(this.fileFor(terminalId))
+  }
+
+  /** The stamp of the agent's marks file: a read is written there, and sometimes nowhere else (withMarkedReads). */
+  private marksStampOf(terminalId: string): string {
+    const file = markFileFor(this.safeId(terminalId), { dir: this.marksDir })
+    return file === null ? 'absent' : stampSync(file)
   }
 
   /**
@@ -439,11 +479,13 @@ export class TurnStore {
       const names = await fsp.readdir(this.dir)
       const lines = names.flatMap((name) => (name.endsWith('.jsonl') ? [name.slice(0, name.lastIndexOf('.'))] : []))
       const present = new Set(lines)
-      for (const id of this.all.keys()) if (!present.has(id)) noteLedgerWrite(id)
+      for (const id of new Set([...this.all.keys(), ...this.tails.keys()])) if (!present.has(id)) noteLedgerWrite(id)
       await this.inTurns(lines, async (id) => {
         const files = [this.fileFor(id), ...this.annotations.filesOf(this.safeId(id))]
         const stamp = (await Promise.all(files.map(stampAsync))).join('|')
-        if (this.all.get(id)?.stamp !== stamp) noteLedgerWrite(id)
+        // Whole or tail, whichever this process holds: an agent it holds neither of is new to it.
+        const held = [this.all.get(id)?.stamp, this.tails.get(id)?.stamp].filter((one) => one !== undefined)
+        if (held.length === 0 || held.some((one) => one !== stamp)) noteLedgerWrite(id)
       })
       const legacy = names.flatMap((name) => (name.endsWith('.json') ? [name.slice(0, name.lastIndexOf('.'))] : []))
       await this.inTurns(legacy.filter((id) => !present.has(id)), async (id) => {
@@ -518,6 +560,180 @@ export class TurnStore {
   }
 
   /**
+   * EVERY AGENT'S NEWEST TURNS AND ITS COUNT: what the board and the fleet read
+   * of the ledger (ledger-tails.ts), by the rules of loadAll. The first call of
+   * a run reads the tails the last run kept and looks at each agent's files'
+   * stats; an agent whose files moved since is read from its ledger, alone.
+   *
+   * READ ONLY, and the same maps come back while nothing moved.
+   */
+  loadAllTails(): LedgerTails {
+    const held = this.tailsWalked
+    const now = performance.now()
+    if (held !== null && this.recheckMs > 0) {
+      const due = now - held.at >= this.recheckMs
+      if (due) void this.recheck()
+      const at = due ? now : held.at
+      const seen = ledgerWrites()
+      if (seen === held.writes) {
+        this.tailsWalked = { ...held, at }
+        return held.answer
+      }
+      const answer = this.tailsRewritten(held.answer, ledgersWrittenSince(held.writes))
+      this.tailsWalked = { answer, writes: seen, at }
+      return answer
+    }
+    const seen = ledgerWrites()
+    const answer = this.walkAllTails()
+    this.tailsWalked = { answer, writes: seen, at: now }
+    return answer
+  }
+
+  /** The held tails with these agents looked at again; the same answer when none of them moved. */
+  private tailsRewritten(held: LedgerTails, ids: readonly string[]): LedgerTails {
+    const moved = ids.flatMap((id) => {
+      const file = this.fileFor(id)
+      const isLines = existsSync(file)
+      // Gone, or a pre-JSONL file alone: nothing of it is held (an empty ledger still is, as one with no turns).
+      if (!isLines) this.forgetTail(id)
+      const tail = this.tailFor(id, isLines, file)
+      const same = tail.count === (held.counts.get(id) ?? 0) && (tail.count === 0 || tail.turns === held.turns.get(id))
+      return same ? [] : [tail]
+    })
+    if (moved.length === 0) return held
+    const turns = new Map(held.turns)
+    const counts = new Map(held.counts)
+    for (const tail of moved) {
+      if (tail.count > 0) {
+        turns.set(tail.id, tail.turns)
+        counts.set(tail.id, tail.count)
+      } else {
+        turns.delete(tail.id)
+        counts.delete(tail.id)
+      }
+    }
+    return { turns, counts }
+  }
+
+  private walkAllTails(): LedgerTails {
+    const turns = new Map<string, readonly TurnRecord[]>()
+    const counts = new Map<string, number>()
+    const present = new Set<string>()
+    if (this.keptTails === null) this.keptTails = this.tailsFile === null ? new Map() : readKeptTails(this.tailsFile)
+    try {
+      for (const name of existsSync(this.dir) ? readdirSync(this.dir) : []) {
+        const isLines = name.endsWith('.jsonl')
+        const isLegacy = name.endsWith('.json')
+        if (!isLines && !isLegacy) continue
+        const terminalId = name.slice(0, name.lastIndexOf('.'))
+        if (isLegacy && existsSync(this.fileFor(terminalId))) continue
+        present.add(terminalId)
+        const tail = this.tailFor(terminalId, isLines, path.join(this.dir, name))
+        // Agents with no usable records are OMITTED, as loadAll omits them.
+        if (tail.count === 0) continue
+        turns.set(terminalId, tail.turns)
+        counts.set(terminalId, tail.count)
+      }
+    } catch (error) {
+      console.error('Failed to walk the turn ledger:', error)
+    }
+    for (const id of [...this.tails.keys()]) if (!present.has(id)) this.forgetTail(id)
+    // What the last run kept of an agent that is gone is not written again.
+    if (this.keptTails.size > 0) this.saveTailsSoon()
+    this.keptTails = new Map()
+    return { turns, counts }
+  }
+
+  /**
+   * One agent's tail: the one held when its files have not moved, the one the
+   * last run kept when they have not moved since it read them, else cut from its
+   * ledger read whole. An agent with no usable records has count 0.
+   */
+  private tailFor(terminalId: string, isLines: boolean, file: string): KeptTail {
+    const none: KeptTail = { id: terminalId, stamp: 'absent', marks: 'absent', count: 0, turns: [] }
+    try {
+      if (!isLines) {
+        // A pre-JSONL file is small and read every time, as forAll reads it: nothing of it is kept.
+        const records = this.readLegacy(terminalId) ?? []
+        return { ...none, count: records.length, turns: tailOf(records, this.namesTask) }
+      }
+      // Both stamps BEFORE the read: a write landing meanwhile leaves a stamp older than the words, and is read again.
+      const stamp = `${this.stampOf(terminalId)}|${this.annotations.stamp(this.safeId(terminalId))}`
+      const held = this.tails.get(terminalId)
+      if (held !== undefined && held.stamp === stamp) return held
+      const marks = this.marksStampOf(terminalId)
+      const kept = this.keptTails?.get(terminalId)
+      this.keptTails?.delete(terminalId)
+      if (kept !== undefined && kept.stamp === stamp && kept.marks === marks && tailHolds(kept, this.namesTask)) {
+        this.tails.set(terminalId, kept)
+        return kept
+      }
+      const records = this.forAll(terminalId, true, file)
+      // forAll keeps what it read: nothing kept is a read that failed, and is not remembered as an agent with no turns.
+      if (this.all.get(terminalId)?.records !== records) return none
+      const tail: KeptTail = { id: terminalId, stamp, marks, count: records.length, turns: tailOf(records, this.namesTask) }
+      this.tails.set(terminalId, tail)
+      this.saveTailsSoon()
+      return tail
+    } catch {
+      return none // one corrupt file, not the whole ledger
+    }
+  }
+
+  private forgetTail(terminalId: string): void {
+    if (this.tails.delete(terminalId)) this.saveTailsSoon()
+  }
+
+  private saveTailsSoon(): void {
+    if (this.tailsFile === null || this.tailsSave !== null) return
+    this.tailsSave = setTimeout(() => {
+      this.tailsSave = null
+      void this.saveTails()
+    }, this.saveTailsMs)
+    this.tailsSave.unref?.()
+  }
+
+  /** Keep the tails for the next start. Never throws: tails that cannot be kept are a next start that reads the ledgers. */
+  async saveTails(): Promise<void> {
+    if (this.tailsFile === null) return
+    if (this.savingTails) return this.saveTailsSoon()
+    this.savingTails = true
+    try {
+      await writeKeptTails(this.tailsFile, keptTailsText(this.tails.values()))
+    } catch (error) {
+      console.error('Failed to keep the ledger tails:', error)
+    } finally {
+      this.savingTails = false
+    }
+  }
+
+  /**
+   * The whole ledger read an agent at a time with the loop turning in between,
+   * for a search: a start reads the tails alone (loadAllTails), and loadAll
+   * reading 43 MB at once held the loop for 0.43 s. Resolves at once when a
+   * loadAll has read it; a second caller waits for the first one's read.
+   */
+  warmAll(): Promise<void> {
+    if (this.walked !== null) return Promise.resolve()
+    this.warming ??= this.readAhead().finally(() => {
+      this.warming = null
+    })
+    return this.warming
+  }
+
+  private async readAhead(): Promise<void> {
+    try {
+      for (const name of await fsp.readdir(this.dir)) {
+        if (!name.endsWith('.jsonl')) continue
+        this.forAll(name.slice(0, name.lastIndexOf('.')), true, path.join(this.dir, name))
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.error('Failed to read the turn ledger ahead:', error)
+    }
+  }
+
+  /**
    * Drop a removed terminal's history file (node deletion).
    *
    * The ONE thing this module still changes on disk, and it is an erasure, not
@@ -529,6 +745,7 @@ export class TurnStore {
     this.counts.delete(terminalId)
     this.hot.delete(terminalId)
     this.all.delete(terminalId)
+    this.forgetTail(terminalId)
     this.fileStamps.delete(terminalId)
     this.annotations.remove(this.safeId(terminalId))
     try {

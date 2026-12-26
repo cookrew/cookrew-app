@@ -45,8 +45,10 @@ export interface FleetInput {
   live: ReadonlyMap<string, TerminalActivity>
   /** L2: the probe's phases. */
   probe: ReadonlyMap<string, BoardPhase>
-  /** L3: the ledger, terminal id → history, oldest first. */
+  /** L3: the ledger, terminal id → history, oldest first: all of it, or its newest turns (ledger-tails.ts). */
   ledger: ReadonlyMap<string, readonly TurnRecord[]>
+  /** How many turns each agent's whole history holds, where `ledger` gives its newest alone. */
+  turnCounts?: ReadonlyMap<string, number>
   tuning: (terminalId: string) => AgentTuning | null
   harnessOf: (node: TerminalNodeData) => Harness
   /** The previous build's memory; absent entries mean "never seen". */
@@ -174,7 +176,7 @@ function agentRow(
   const message = inFlight ? live.glance?.message : (live?.reply ?? last?.reply)
   const status = live && verdict.phase === 'thinking' ? live.glance?.status : null
   const model = modelName(input.tuning(node.id)?.model)
-  const turns = Math.max(history.length, activity?.turnCount ?? 0)
+  const turns = Math.max(input.turnCounts?.get(node.id) ?? history.length, activity?.turnCount ?? 0)
   // EVERY input the row below reads, so the row may be kept: add to one, add to both.
   const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, failure, status, model, turns]
   return rows.agent(node, key, () => ({
