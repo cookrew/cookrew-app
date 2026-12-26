@@ -86,6 +86,8 @@ type castView struct {
 	meter *castMeter
 	mark  castMark   // the corner that tells the line (cast_line_mark.go)
 	hand  screenHand // the fingers on a computer's screen (cast_screen_fingers.go)
+	zoom  castZoom   // how near its picture is (cast_zoom.go)
+	zoomH float32    // the view's height as last drawn
 	// path is the badge of the line this page is watched over (pathView), set by the store.
 	path func() p7PathView
 }
@@ -167,6 +169,9 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	v.path = s.pathView
 	if prev != nil {
 		v.mark = prev.mark // a view opened again because its line moved says the move
+		if prev.tab == tab {
+			v.zoom = prev.zoom
+		}
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
 		v.err = prev.err // the reason stays up while the line is dialled again
@@ -584,6 +589,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
 		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
+			v.fitKey(c, k)
 			v.p3FrameKeys(c, k)
 			if actions != nil {
 				actions()
@@ -613,14 +619,13 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			dw, dh = float32(iw), float32(ih)
 		}
 	}
-	// Where the frame stands in the view (contain), and a view point as a page point.
+	v.keepTypedInView(h, ph)
+	// Where the frame stands in the view (contain, or nearer), and a view point as a page point.
 	fitRect := func() (x, y, fw, fh float32) {
 		if pw <= 0 || ph <= 0 || v.w <= 0 {
 			return 0, 0, w, h
 		}
-		sc := min(w/pw, h/ph)
-		fw, fh = pw*sc, ph*sc
-		return (w - fw) / 2, (h - fh) / 2, fw, fh
+		return v.zoom.place(w, h, pw, ph)
 	}
 	// A view point as a point of the frame's own pixels (viewToFramePoint);
 	// the Mac takes them to the page's (cast-input.ts).
@@ -641,12 +646,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	page := ui.Box(c).Size(w, h).Background(p6PhosBg).Clip().Focusable().Label(label).Draw(func(p *ui.Painter, _ ui.Rect) { v.drawnAt(p.Scale()) }).Children(func() {
 		if pic != nil {
 			// The page as a rounded sheet in its letterbox (.browser-frame-img).
-			fx, fy, fw, fh := float32(0), float32(0), w, h
-			if dw > 0 && dh > 0 {
-				sc := min(w/dw, h/dh)
-				fw, fh = dw*sc, dh*sc
-				fx, fy = (w-fw)/2, (h-fh)/2
-			}
+			fx, fy, fw, fh := v.zoom.place(w, h, dw, dh)
 			At(ui.Image(c, pic).Size(fw, fh).Fit(ui.Contain).Radius(k.R(10)).Clip(), float64(fx), float64(fy))
 			// Who is acting on the page, over it (every host of a cast draws this one).
 			if v.overlay != nil {
@@ -749,8 +749,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 		return false
 	})
 	if v.isComputer() {
-		_, _, fw, _ := fitRect()
-		v.screenFingers(c, page.Touches(), toPage, v.hand.pointsPer(pw, fw))
+		v.screenFingers(c, page.Touches(), toPage, castStand{w, h, pw, ph})
 		return
 	}
 	v.touches(page.Touches(), toPage)

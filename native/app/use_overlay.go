@@ -351,7 +351,7 @@ func (s *Store) remoteBarView(c *ui.Context, k Ink, card string, d *cardDesk, ct
 	})
 }
 
-var barLabels = map[string]string{"take": "Take control", "give": "Give back", "end": "End session", "fit": "Fit", "set-up-unlock": "Set up unlock"}
+var barLabels = map[string]string{"take": "Take control", "give": "Give back", "end": "End session", "set-up-unlock": "Set up unlock"}
 
 // barButton is .rp-bar-btn: 32 tall, 5/11, a white 0.32 ring, 8 round, 600 12/1.2;
 // Take control (the primary) in the seal with white words.

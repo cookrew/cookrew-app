@@ -195,19 +195,15 @@ describe('PixelInstance', () => {
     await instance.stop()
   })
 
-  it("a finger's double tap on a computer card is two taps on one spot; on a phone card each is its own", async () => {
-    for (const [url, second] of [['screen://main', 100], ['adb://default', 115]] as const) {
+  it("a mouse's double click on a computer card goes with its count; a phone card's does not", async () => {
+    for (const [url, count] of [['screen://main', 2], ['adb://default', undefined]] as const) {
       const clock = manual()
       const { state, device } = fakeDevice(url)
       const instance = new PixelInstance({ url, device, now: clock.now, schedule: clock.schedule })
       await instance.start()
-      for (const x of [100, 115]) {
-        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 200 }] })
-        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-        clock.advance(200)
-      }
+      for (const type of ['mousePressed', 'mouseReleased']) instance.dispatchInput('Input.dispatchMouseEvent', { type, x: 9, y: 9, button: 'left', clickCount: 2 })
       await new Promise((r) => setTimeout(r, 0))
-      expect(state.gestures.map((g) => g.params.x)).toEqual([100, second])
+      expect(state.gestures[0]?.params.count, url).toBe(count)
       await instance.stop()
     }
   })

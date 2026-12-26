@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -9,8 +10,10 @@ import (
 
 // Fingers on a computer's screen. A phone's own screen and a web page take them as touches
 // (cast_touch.go); a computer has one pointer and a wheel. One finger is the pointer: a tap
-// where it landed, and a drag once it has gone further than a tap may. Two fingers are the
-// wheel: what is under them goes with them, and lifted as they move it goes on and slows.
+// where it landed, and a drag once it has gone further than a tap may. Two fingers that go
+// apart or together bring the picture nearer or back (cast_zoom.go); two that go the same way
+// move what is under them with them: the picture brought nearer first, and from its edge on
+// the machine's wheel. Lifted as they move, it goes on and slows.
 //
 // The machine hears one finger as before (touchstart, touchmove, touchend). A second finger
 // is the same message it always was, which withdraws the first one's press; the wheels follow.
@@ -26,6 +29,16 @@ const (
 	flickOver = 100 * time.Millisecond
 	flickRest = 80 * time.Millisecond
 	flickStep = 16 * time.Millisecond
+	// How far each of two fingers goes before it is told whether they pan or pinch; how far one
+	// goes alone to be a pinch about the other (a build can see one's move before the other's);
+	// and the least they can be apart for the pinch to be measured by.
+	pairSlop  = 4
+	pairAlone = 24
+	pairNear  = 24
+	// A finger's second tap this soon and this near is meant for the spot of the first: a system
+	// counts a double click only within a few points of its own, where no finger lands twice.
+	tapAgainIn = 400 * time.Millisecond
+	tapAgainBy = 16
 )
 
 type spot struct{ x, y float64 }
@@ -35,13 +48,35 @@ type spotAt struct {
 	at time.Time
 }
 
+// pairOf is what two fingers on the screen are doing.
+type pairOf int
+
+const (
+	pairNone pairOf = iota
+	pairLanded
+	pairPans
+	pairPinches
+)
+
+// tapSpot is where a lone finger last tapped: in the view, and in the frame.
+type tapSpot struct {
+	view, frame spot
+	at          time.Time
+}
+
 // screenHand is what the fingers on a computer's screen are doing. Spots are the view's points.
 type screenHand struct {
 	scale  float64 // pixels of the frame to a point of the display, as the frame said (0: it did not)
 	drags  uint64  // the finger that went further than a tap may
-	pan    bool    // two fingers are down
+	pair   pairOf
 	aim    spot    // where the wheel turns: the frame's point between the fingers as the second landed
-	trail  []spotAt
+	landed [2]spot // where the two were as the second landed
+	apart  float64 // how far the fingers were as the pinch began
+	looked castZoom
+	trail  []spotAt // the point between them, over the last moment of the pan
+	went   spot     // all the pan's way, which says the axis it means
+	turned bool     // the pan has reached the machine's wheel, so its flick may too
+	tapped tapSpot
 	owed   spot // of a display point, not yet sent
 	speed  spot // of the flick, view points a second; zero when there is none
 	flickT time.Time
@@ -72,11 +107,12 @@ func (h *screenHand) pointsPer(frameW, viewW float32) float64 {
 // isComputer is whether the card is a computer's screen or window, by its own status.
 func (v *castView) isComputer() bool { return v.device != nil && v.device.Use == "computer" }
 
-// screenFingers reads the fingers since the last build: one for the machine's pointer, two for its wheel.
-func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func(x, y float32) (float64, float64), pointsPer float64) {
-	h := &v.hand
+// screenFingers reads the fingers since the last build: one for the machine's pointer, two for
+// its wheel and for the picture's zoom.
+func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func(x, y float32) (float64, float64), s castStand) {
+	h, before := &v.hand, v.zoom
 	var down, up []ui.Touch
-	two := v.touch.multi || len(touches) > 1 // with a second finger there, the first one's way is the pan's
+	two := v.touch.multi || len(touches) > 1 // with a second finger there, the first one's way is the pair's
 	for _, t := range touches {
 		switch t.Phase {
 		case ui.TouchEnded, ui.TouchCanceled:
@@ -93,15 +129,30 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func
 		} else {
 			h.drags = t.ID
 		}
+		if t.Phase == ui.TouchBegan && !two && h.again(c.Now(), t) {
+			at := h.tapped.view
+			if h.drags != t.ID {
+				t.X, t.Y = float32(at.x), float32(at.y)
+			}
+			t.StartX, t.StartY = float32(at.x), float32(at.y)
+		}
 		down = append(down, t)
 	}
 	v.touches(down, toFrame)
-	v.panned(c.Now(), touches, toFrame, pointsPer)
-	v.touches(up, toFrame)
-	if h.pan && len(v.touch.contacts) == 0 {
-		h.lift(c.Now(), up)
+	v.paired(c.Now(), touches, toFrame, s)
+	for _, t := range up {
+		if t.Phase == ui.TouchEnded && !v.touch.multi && h.drags != t.ID && len(v.touch.contacts) == 1 && v.touch.contacts[0].pointerID == t.ID {
+			h.tap(c.Now(), t, v.touch.contacts[0])
+		}
 	}
-	v.flick(c, pointsPer)
+	v.touches(up, toFrame)
+	if h.pair != pairNone && len(v.touch.contacts) == 0 {
+		v.lift(c.Now(), up)
+	}
+	v.flick(c, s)
+	if v.zoom != before {
+		c.Invalidate() // the picture was laid out before the fingers were read
+	}
 }
 
 // isFar is a finger gone further than a tap may: what p3TapSlop calls a tap is one on the machine too.
@@ -109,72 +160,135 @@ func isFar(t ui.Touch) bool {
 	return math.Hypot(float64(t.X-t.StartX), float64(t.Y-t.StartY)) > p3TapSlop
 }
 
-// panned turns the wheel by what the point between the two fingers moved.
-func (v *castView) panned(now time.Time, touches []ui.Touch, toFrame func(x, y float32) (float64, float64), pointsPer float64) {
+// again is whether a finger lands for the second tap of a row.
+func (h *screenHand) again(now time.Time, t ui.Touch) bool {
+	at := h.tapped
+	return !at.at.IsZero() && now.Sub(at.at) <= tapAgainIn && math.Hypot(float64(t.StartX)-at.view.x, float64(t.StartY)-at.view.y) <= tapAgainBy
+}
+
+// tap notes a lone finger's tap, where the machine was told of it. A row of taps keeps the first one's spot.
+func (h *screenHand) tap(now time.Time, t ui.Touch, told touchContact) {
+	view := spot{float64(t.StartX), float64(t.StartY)}
+	frame := spot{told.x, told.y}
+	if !h.tapped.at.IsZero() && frame == h.tapped.frame {
+		view = h.tapped.view
+	}
+	h.tapped = tapSpot{view: view, frame: frame, at: now}
+}
+
+// paired moves the picture, or turns the machine's wheel, by what the two fingers did.
+func (v *castView) paired(now time.Time, touches []ui.Touch, toFrame func(x, y float32) (float64, float64), s castStand) {
 	h := &v.hand
 	if !v.touch.multi || len(v.touch.contacts) != 2 {
 		return
 	}
-	var from, to spot
+	var from, to [2]spot
 	seen := 0
 	for _, t := range touches {
-		if t.ID != v.touch.contacts[0].pointerID && t.ID != v.touch.contacts[1].pointerID {
+		if seen == 2 || t.ID != v.touch.contacts[0].pointerID && t.ID != v.touch.contacts[1].pointerID {
 			continue
 		}
-		seen++
-		x, y := t.X, t.Y
+		to[seen] = spot{float64(t.X), float64(t.Y)}
+		from[seen] = to[seen]
 		if t.Phase == ui.TouchBegan {
-			x, y = t.StartX, t.StartY
+			from[seen] = spot{float64(t.StartX), float64(t.StartY)}
 		}
-		from = spot{from.x + float64(x)/2, from.y + float64(y)/2}
-		to = spot{to.x + float64(t.X)/2, to.y + float64(t.Y)/2}
+		seen++
 	}
 	if seen != 2 {
 		return
 	}
-	if !h.pan {
-		x, y := toFrame(float32(from.x), float32(from.y))
-		h.pan, h.aim, h.owed, h.trail = true, spot{x, y}, spot{}, []spotAt{{from, now}}
+	if h.pair == pairNone {
+		mid := between(from)
+		x, y := toFrame(float32(mid.x), float32(mid.y))
+		h.pair, h.aim, h.owed, h.went, h.turned = pairLanded, spot{x, y}, spot{}, spot{}, false
+		h.trail, h.landed = []spotAt{{mid, now}}, from
 	}
+	mid, apart := between(to), apartBy(to)
 	last := h.trail[len(h.trail)-1]
-	if to == last.spot {
-		return
-	}
-	h.trail = append(h.trail, spotAt{to, now})
-	for len(h.trail) > 2 && now.Sub(h.trail[0].at) > flickOver {
-		h.trail = h.trail[1:]
-	}
-	v.wheel(spot{to.x - last.x, to.y - last.y}, pointsPer)
-}
-
-// wheel sends a move of the content by so much of the view, in whole points of the display; the rest is owed.
-func (v *castView) wheel(by spot, pointsPer float64) {
-	h := &v.hand
-	owed := spot{h.owed.x - by.x*pointsPer, h.owed.y - by.y*pointsPer}
-	dx, dy := math.Trunc(owed.x), math.Trunc(owed.y)
-	h.owed = spot{owed.x - dx, owed.y - dy}
-	if dx == 0 && dy == 0 {
-		return
-	}
-	v.send(map[string]any{"t": "wheel", "x": h.aim.x, "y": h.aim.y, "dx": dx, "dy": dy}, true)
-}
-
-// lift ends the pan; let go as they moved, the fingers leave their speed behind.
-func (h *screenHand) lift(now time.Time, up []ui.Touch) {
-	trail := h.trail
-	h.pan, h.trail, h.drags = false, nil, 0
-	for _, t := range up {
-		if t.Phase == ui.TouchCanceled {
+	if h.pair == pairLanded {
+		h.pair = pairDoes(spot{to[0].x - h.landed[0].x, to[0].y - h.landed[0].y}, spot{to[1].x - h.landed[1].x, to[1].y - h.landed[1].y})
+		switch h.pair {
+		case pairLanded:
+			return
+		case pairPinches:
+			// Measured from here, so it begins without a jump.
+			h.apart, h.looked, h.trail = apart, v.zoom, []spotAt{{mid, now}}
 			return
 		}
 	}
-	last := trail[len(trail)-1]
-	if now.Sub(last.at) > flickRest {
+	if h.pair == pairPinches {
+		v.zoom = h.looked.pinched(s, h.trail[0].spot, mid, apart/h.apart)
 		return
 	}
-	first := trail[0]
+	if mid == last.spot {
+		return
+	}
+	h.trail = append(h.trail, spotAt{mid, now})
+	for len(h.trail) > 2 && now.Sub(h.trail[0].at) > flickOver {
+		h.trail = h.trail[1:]
+	}
+	v.slide(spot{mid.x - last.x, mid.y - last.y}, s, true)
+}
+
+// pairDoes tells a pan from a pinch by the way each finger went: the same way, or not.
+func pairDoes(a, b spot) pairOf {
+	la, lb := math.Hypot(a.x, a.y), math.Hypot(b.x, b.y)
+	switch {
+	case min(la, lb) >= pairSlop && a.x*b.x+a.y*b.y > 0:
+		return pairPans
+	case min(la, lb) >= pairSlop, max(la, lb) >= pairAlone:
+		return pairPinches
+	}
+	return pairLanded
+}
+
+func between(p [2]spot) spot { return spot{(p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2} }
+
+func apartBy(p [2]spot) float64 { return math.Max(pairNear, math.Hypot(p[0].x-p[1].x, p[0].y-p[1].y)) }
+
+// slide moves what is seen by so much of the view: the picture brought nearer, and, where its
+// edge holds it, the machine's own content (wheels is false for a flick that is the picture's alone).
+func (v *castView) slide(by spot, s castStand, wheels bool) {
+	h := &v.hand
+	next, left := v.zoom.slid(s, by)
+	v.zoom = next
+	if !wheels {
+		return
+	}
+	// A pan along one axis drifts along the other: the drift turns no wheel, as on a trackpad.
+	h.went = spot{h.went.x + by.x, h.went.y + by.y}
+	if x, y := math.Abs(h.went.x), math.Abs(h.went.y); x < y/2 {
+		left.x = 0
+	} else if y < x/2 {
+		left.y = 0
+	}
+	_, _, fw, _ := next.place(s.w, s.h, s.pw, s.ph)
+	pointsPer := h.pointsPer(s.pw, fw)
+	owed := spot{h.owed.x - left.x*pointsPer, h.owed.y - left.y*pointsPer}
+	dx, dy := math.Trunc(owed.x), math.Trunc(owed.y)
+	h.owed = spot{owed.x - dx, owed.y - dy} // whole points of the display go; the rest is owed
+	if dx == 0 && dy == 0 {
+		return
+	}
+	h.turned = true
+	v.send(map[string]any{"t": "wheel", "x": h.aim.x, "y": h.aim.y, "dx": dx, "dy": dy}, true)
+}
+
+// lift ends what the pair did; a pan let go as it moved leaves its speed behind.
+func (v *castView) lift(now time.Time, up []ui.Touch) {
+	h := &v.hand
+	pair, trail := h.pair, h.trail
+	h.pair, h.trail, h.drags = pairNone, nil, 0
+	if v.zoom.on() && v.zoom.k < zoomSnap {
+		v.zoom = castZoom{}
+	}
+	if pair != pairPans || slices.ContainsFunc(up, func(t ui.Touch) bool { return t.Phase == ui.TouchCanceled }) {
+		return
+	}
+	first, last := trail[0], trail[len(trail)-1]
 	over := last.at.Sub(first.at).Seconds()
-	if over <= 0 {
+	if over <= 0 || now.Sub(last.at) > flickRest {
 		return
 	}
 	speed := spot{(last.x - first.x) / over, (last.y - first.y) / over}
@@ -183,8 +297,8 @@ func (h *screenHand) lift(now time.Time, up []ui.Touch) {
 	}
 }
 
-// flick carries the content on after a pan let go as it moved, slower each frame.
-func (v *castView) flick(c *ui.Context, pointsPer float64) {
+// flick carries what the pan moved on after the lift, slower each frame.
+func (v *castView) flick(c *ui.Context, s castStand) {
 	h := &v.hand
 	if h.speed == (spot{}) {
 		return
@@ -199,7 +313,7 @@ func (v *castView) flick(c *ui.Context, pointsPer float64) {
 		return
 	}
 	if dt > 0 {
-		v.wheel(spot{h.speed.x * dt, h.speed.y * dt}, pointsPer)
+		v.slide(spot{h.speed.x * dt, h.speed.y * dt}, s, h.turned)
 	}
 	c.After(flickStep)
 }
