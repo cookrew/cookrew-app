@@ -7,8 +7,10 @@
 // fleet's poll cost is O(Δbytes), never O(file). A shrink, a same-size
 // rewrite, or a dev/ino change (rotation) resets the accumulator and pays
 // one full re-parse — that is the rewind/rotation path and is allowed to be
-// O(S). The PTY tracker keeps owning the live phase; this owns the durable
-// record.
+// O(S). A daemon's first read of a file is not: it goes on from what the
+// daemon before it kept of that file (kept-sync.ts), when the file still
+// begins as it did. The PTY tracker keeps owning the live phase; this owns
+// the durable record.
 //
 // Owning it also means DECLARING it (step 4, checkpoint-as-identity): this is
 // the only place that takes a terminal off the tracker's scrape path, and it
@@ -24,6 +26,7 @@ import {
   type StreamingTurnParser
 } from '../shared/session-turns'
 import type { TurnRecord } from '../shared/turn'
+import { KEPT_SYNC_EDGE_BYTES, type KeptSyncSnapshot, type KeptSyncStore } from './kept-sync'
 import type { TurnTracker } from './turn-tracker'
 
 /**
@@ -155,11 +158,25 @@ const NEWLINE = 0x0a
 export const FEED_SPAN_BYTES = 32 * 1024 * 1024
 
 /**
+ * The last KEPT_SYNC_EDGE_BYTES of `before` followed by `fed`: the bytes just
+ * before the place a parser was fed to, by which a later daemon tells that
+ * the file still begins as it did (kept-sync.ts). A copy: a view would keep a
+ * whole span alive behind a few bytes.
+ */
+export function edgeAfter(before: Buffer, fed: Buffer): Buffer {
+  if (fed.length === 0) return before
+  if (fed.length >= KEPT_SYNC_EDGE_BYTES) return Buffer.from(fed.subarray(fed.length - KEPT_SYNC_EDGE_BYTES))
+  const joined = Buffer.concat([before, fed])
+  return joined.length > KEPT_SYNC_EDGE_BYTES ? Buffer.from(joined.subarray(joined.length - KEPT_SYNC_EDGE_BYTES)) : joined
+}
+
+/**
  * Feed the bytes [start, end) to a parser as complete lines, a span at a
  * time. The tail past the last newline is a line still being written: it is
  * held as bytes (UTF-8 must not be decoded split) and returned as the carry.
  * `at` is how far the reads really got, short of `end` when the file shrank
- * under them.
+ * under them. `edge` is the end of what was fed as lines, their last newline
+ * included (edgeAfter); empty when no line was.
  */
 export function feedSpans(
   read: (start: number, end: number) => Buffer,
@@ -168,9 +185,10 @@ export function feedSpans(
   carry: Buffer,
   feed: (lines: string[]) => void,
   spanBytes = FEED_SPAN_BYTES
-): { carry: Buffer; at: number } {
+): { carry: Buffer; at: number; edge: Buffer } {
   let held = carry
   let at = start
+  let edge: Buffer = EMPTY
   while (at < end) {
     const span = read(at, Math.min(at + spanBytes, end))
     if (span.length === 0) break
@@ -182,10 +200,11 @@ export function feedSpans(
       continue
     }
     feed(data.toString('utf8', 0, boundary).split('\n'))
+    edge = edgeAfter(edge, data.subarray(0, boundary + 1))
     // A copy: a view would keep the whole span alive behind a few bytes.
     held = Buffer.from(data.subarray(boundary + 1))
   }
-  return { carry: held, at }
+  return { carry: held, at, edge }
 }
 
 interface WatchedFile {
@@ -205,6 +224,8 @@ interface WatchedFile {
    * decoded until whole. Fed only once its newline arrives.
    */
   carry: Buffer
+  /** The bytes just before the place the accumulator was fed to (edgeAfter): `size` less the carry. */
+  edge: Buffer
   /**
    * Exact tracker array produced by the last successful reconcile. Null with
    * an accumulator beside it: the tracker was not handed that accumulator's
@@ -279,6 +300,17 @@ const goesOn = (held: FileSight, now: FileSight): boolean =>
   now.ino === held.ino &&
   (now.size > held.size || (now.size === held.size && now.mtimeMs === held.mtimeMs))
 
+/** What a read goes on from, when it does not begin at the file's first byte. */
+interface ReadBase {
+  acc: SessionTurnAccumulator
+  /** How far in the accumulator was fed, the carry included. */
+  from: number
+  carry: Buffer
+  edge: Buffer
+  /** It was kept by an earlier daemon (kept-sync.ts), not held in memory by this one. */
+  kept: boolean
+}
+
 export class SessionTurnSync {
   private watched = new Map<string, WatchedFile>()
   /** Last verified signature survives a workspace-switch unwatch/reattach. */
@@ -293,7 +325,9 @@ export class SessionTurnSync {
   constructor(
     private turns: TurnTracker,
     private pollMs = DEFAULT_POLL_MS,
-    private hooks: SessionTurnSyncHooks = {}
+    private hooks: SessionTurnSyncHooks = {},
+    /** Where an accumulator's state is kept for the next daemon, or null to keep none (kept-sync.ts). */
+    private kept: KeptSyncStore | null = null
   ) {}
 
   /** What the reads have cost so far. */
@@ -435,6 +469,7 @@ export class SessionTurnSync {
       parse,
       acc: null,
       carry: EMPTY,
+      edge: EMPTY,
       history: null,
       draining: false,
       drainTicks: 0,
@@ -540,8 +575,11 @@ export class SessionTurnSync {
         (watched.parse as Partial<StreamingTurnParser>).createAccumulator !== undefined
       this.dormant.set(
         terminalId,
-        streaming ? { ...watched } : { ...watched, acc: null, carry: EMPTY }
+        streaming ? { ...watched } : { ...watched, acc: null, carry: EMPTY, edge: EMPTY }
       )
+      // Its state is owed like any other: an agent is parked after every turn,
+      // and a megabyte written each time would be more than its transcript.
+      this.keep(terminalId, false)
     }
     this.stopWatching(terminalId)
   }
@@ -583,6 +621,7 @@ export class SessionTurnSync {
       parse,
       acc: null,
       carry: EMPTY,
+      edge: EMPTY,
       history: null,
       draining: prior?.draining ?? false,
       drainTicks: 0,
@@ -666,6 +705,9 @@ export class SessionTurnSync {
 
   /** Permanent/rebind release: no dormant context may survive it. */
   unwatch(terminalId: string): void {
+    // In memory, that is. An agent put to sleep is unwatched and wakes on the
+    // same file: what was made of it is kept for that, written while it is known.
+    this.keep(terminalId, true)
     this.dormant.delete(terminalId)
     this.pinned.delete(terminalId)
     this.subscribers.delete(terminalId)
@@ -684,6 +726,9 @@ export class SessionTurnSync {
   dispose(): void {
     if (this.timer !== null) clearInterval(this.timer)
     this.timer = null
+    // A daemon about to stop: the next one goes on from what is written here.
+    this.kept?.flush()
+    this.kept?.stop()
     // Nothing is reconciling any more, so nothing may stay off the scrape.
     for (const terminalId of this.watched.keys()) {
       this.turns.setHistorySource(terminalId, 'scrape')
@@ -792,6 +837,7 @@ export class SessionTurnSync {
   private reconcile(terminalId: string): void {
     const watched = this.watched.get(terminalId)
     if (!watched) return
+    let base: ReadBase | null = null
     try {
       const stat = statSync(watched.file)
       // Same inode as the last successful reconcile: sizes are comparable and
@@ -808,29 +854,27 @@ export class SessionTurnSync {
         this.hooks.onQuiet?.(terminalId)
         return
       }
-      // Pure growth resumes the accumulator over the appended span only.
+      // Pure growth resumes the accumulator over the appended span only, and
+      // so does a read that has an accumulator to go on from (baseOf).
       // Everything else — shrink (/rewind), same-size rewrite with a moved
-      // mtime, rotation, first contact — resets and re-parses whole: the
-      // one allowed O(S) path.
+      // mtime, rotation, a first contact with nothing kept of the file —
+      // resets and re-parses whole: the one allowed O(S) path.
       const grown = known && watched.acc !== null && stat.size > watched.size
-      // An accumulator the tracker was not handed the records of (watch(), a
-      // parked file): gone on from as growth is, delivered whole as a first
-      // read is.
-      const resumed = watched.history === null && watched.acc !== null && goesOn(watched, stat)
-      const onward = grown || resumed
-      const acc = onward && watched.acc !== null ? watched.acc : accumulatorFor(watched.parse)
-      const from = onward ? watched.size : 0
+      base = this.baseOf(terminalId, watched, stat, grown)
+      const acc = base?.acc ?? accumulatorFor(watched.parse)
+      const from = base?.from ?? 0
       // Feed only newline-terminated lines, a span at a time (feedSpans): a
       // whole re-parse costs O(S) in time, never one string of S bytes.
       const fed = feedSpans(
         (start, end) => this.readSpan(watched.file, start, end),
         from,
         stat.size,
-        onward ? watched.carry : EMPTY,
+        base?.carry ?? EMPTY,
         (lines) => acc.feed(lines)
       )
       const carry = fed.carry
-      this.count(grown ? 'grown' : resumed ? 'resumed' : 'whole', fed.at - from, from)
+      const edge = edgeAfter(base?.edge ?? EMPTY, fed.edge)
+      this.count(grown ? 'grown' : base !== null ? 'resumed' : 'whole', fed.at - from, from)
       // GROWTH hands downstream the DELTA, not the whole history (Sol r4 P1:
       // an appended turn must cost O(appended) end to end — replaceHistory
       // re-maps, re-dedupes and re-schedules the complete array). Both sides
@@ -880,6 +924,7 @@ export class SessionTurnSync {
         ino: stat.ino,
         acc,
         carry,
+        edge,
         history: this.turns.history(terminalId),
         // A shrink is movement too — a /rewind means the agent is writing.
         drainTicks: moved ? 0 : watched.drainTicks + 1,
@@ -895,6 +940,7 @@ export class SessionTurnSync {
       // holds no turns yet is still the thing the next turn lands in, and the
       // reconcile that brings it will replace whatever is here anyway.
       this.turns.setHistorySource(terminalId, 'file')
+      this.keep(terminalId, false)
       // A drain can come due on this path too: an mtime that moves while the
       // size stands still is a touch, not work, and must not watch forever.
       const updated = this.watched.get(terminalId)
@@ -913,11 +959,60 @@ export class SessionTurnSync {
       // message: swallowed, it left an observer unverified forever and the
       // dispatch sweep interrupting asks with no trace of why (2026-11-03).
       if ((error as NodeJS.ErrnoException)?.code !== 'ENOENT') this.reportFailure(terminalId, error)
-      // An accumulator the tracker was never handed may have been fed part of
-      // this read: the next poll starts from the file's first byte instead.
-      if (watched.history === null && watched.acc !== null && this.watched.get(terminalId) === watched) {
-        this.watched.set(terminalId, { ...watched, acc: null, carry: EMPTY })
+      // What the tracker was never handed may have been fed part of this
+      // read: the next poll starts from the file's first byte instead.
+      if (base !== null && watched.history === null) {
+        if (base.kept) this.kept?.forget(terminalId)
+        if (this.watched.get(terminalId) === watched) {
+          this.watched.set(terminalId, { ...watched, acc: null, carry: EMPTY, edge: EMPTY })
+        }
       }
+    }
+  }
+
+  /**
+   * What a read of `watched` goes on from, or null for a read from the file's
+   * first byte. Growth of a file the tracker holds the records of; an
+   * accumulator it was not handed the records of (watch(), a parked file); or,
+   * with nothing of the file in memory at all, what an earlier daemon kept of
+   * it. The last two are gone on from as growth is and delivered whole, as a
+   * first read is.
+   */
+  private baseOf(terminalId: string, watched: WatchedFile, stat: FileSight, grown: boolean): ReadBase | null {
+    if (watched.acc !== null) {
+      const parked = watched.history === null && goesOn(watched, stat)
+      if (!grown && !parked) return null
+      return { acc: watched.acc, from: watched.size, carry: watched.carry, edge: watched.edge, kept: false }
+    }
+    const resume = (watched.parse as Partial<StreamingTurnParser>).resumeAccumulator
+    if (watched.history !== null || this.kept === null || resume === undefined) return null
+    const kept = this.kept.read(terminalId, watched.file, (held) => goesOn(held, stat), resume)
+    return kept === null ? null : { acc: kept.acc, from: kept.offset, carry: EMPTY, edge: kept.edge, kept: true }
+  }
+
+  /** What is made of a terminal's file is to be kept: soon, or `now` (kept-sync.ts). */
+  private keep(terminalId: string, now: boolean): void {
+    if (this.kept === null) return
+    const held = this.watched.get(terminalId) ?? this.dormant.get(terminalId)
+    if (held?.acc?.state === undefined) return
+    this.kept.changed(terminalId, () => this.snapshotOf(terminalId), now)
+  }
+
+  /** What the next daemon needs to go on from a terminal's file, or null when this one holds no such thing. */
+  private snapshotOf(terminalId: string): KeptSyncSnapshot | null {
+    const held = this.watched.get(terminalId) ?? this.dormant.get(terminalId)
+    const acc = held?.acc ?? null
+    if (held === undefined || held.history === null || acc === null || acc.state === undefined) return null
+    return {
+      file: held.file,
+      dev: held.dev,
+      ino: held.ino,
+      size: held.size,
+      mtimeMs: held.mtimeMs,
+      // The carry is a line still being written: the next daemon reads it again, whole.
+      offset: held.size - held.carry.length,
+      edge: held.edge,
+      state: acc.state()
     }
   }
 

@@ -9,7 +9,8 @@
  * (daemon-build.mjs · __COOKREW_TURN_PARSERS__). It changes when the code
  * does, not with a comment or a blank line, and every kept answer is then
  * read from its transcripts again, once. The document a daemon keeps of a
- * transcript (src/main/kept-documents.ts) carries the same digest.
+ * transcript (src/main/kept-documents.ts) carries the same digest, and so
+ * does the turn accumulator's state it keeps (src/main/kept-sync.ts).
  *
  * What it cannot see is how an answer is put together and numbered
  * (src/main/stream-adapters.ts, stream.ts, stream-materialise.ts): a change

@@ -508,6 +508,7 @@ import { purgeRegenerableProfileData, reapOrphanPartitions } from './browser-sto
 
 import { TraceReader, type SessionWatchSpec } from './trace'
 import { createKeptDocuments, keptDocumentsEnabled } from './kept-documents'
+import { createKeptSync, keptSyncEnabled } from './kept-sync'
 import { defaultStreamStateDir } from './stream-state'
 import { createStreamService } from './stream-service'
 import {
@@ -770,6 +771,8 @@ const pairingToken = loadOrCreatePairingToken()
  * detached, so an idle machine pays nothing.
  */
 const turns = new TurnTracker(summarizeTurn, turnStore, undefined, sousReadiness)
+// What the session sync made of each transcript, for the next daemon to go on from (kept-sync.ts).
+const keptSync = keptSyncEnabled() ? createKeptSync({ dir: `${defaultStreamStateDir()}-sync` }) : null
 const sessionSync = new SessionTurnSync(turns, undefined, {
   // Settle confirmation for background dispatches: on a quiet poll, let the
   // file observer close an armed dispatch — unless herdr's push feed says
@@ -812,7 +815,7 @@ const sessionSync = new SessionTurnSync(turns, undefined, {
   // Lets a subscriber START observation on a never-watched terminal — the
   // subscription is then the only hold, so a peek leaks nothing.
   resolveWatch: (terminalId) => traces.watchSpec(terminalId)
-})
+}, keptSync)
 const routines = new RoutineScheduler(store, ptys)
 const voice = new VoiceEngine()
 // Saved roles v2 (roles.ts): a save is refused on any value the scrub would redact.
@@ -3331,6 +3334,7 @@ const loopHealth = createLoopHealth({
     const memo = traces.memoStats()
     // What following the session files cost: whole reads, and what was only added (session-sync.ts).
     const sync = sessionSync.stats()
+    const syncKept = keptSync?.stats()
     // The process's own memory: resident pages, the JavaScript heap in use and reserved, and
     // what lives outside it (buffers).
     const memory = process.memoryUsage()
@@ -3362,7 +3366,11 @@ const loopHealth = createLoopHealth({
       syncParkedWholeBytes: sync.parkedWholeBytes,
       syncResumedReads: sync.resumedReads,
       syncResumedBytes: sync.resumedBytes,
-      syncResumedSkippedBytes: sync.resumedSkippedBytes
+      syncResumedSkippedBytes: sync.resumedSkippedBytes,
+      syncKeptLoads: syncKept?.loads ?? 0,
+      syncKeptLoadBytes: syncKept?.loadBytes ?? 0,
+      syncKeptWrites: syncKept?.writes ?? 0,
+      syncKeptWriteBytes: syncKept?.writeBytes ?? 0
     }
   },
   // The Sous breaker, so a loaded machine's silent titles are explained.
