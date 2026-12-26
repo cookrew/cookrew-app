@@ -32,6 +32,7 @@ export { loopbackDialer } from './src/main/canvas-bridge.ts'
 export { pairTranscript } from './src/shared/account-pair.ts'
 export { deviceIdOf, isConsoleKey } from './src/shared/seal2/handshake.ts'
 export { relayLineHeaders } from './src/main/seal-proof.ts'
+export { sendBody, validatorOf } from './src/main/http-compress.ts'
 export { createNoteLine } from './src/main/note-line.ts'
 export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
 export { createSocketBridge, SOCKET_BRIDGE_PATH } from './src/main/socket-bridge.ts'
@@ -211,6 +212,14 @@ const machine = async (req, res, sealed) => {
     } catch {
       return json(res, 400, { error: 'offer not accepted' })
     }
+  }
+  // Bodies of the test's own, sent as the machine sends its answers (http-compress.ts · sendBody):
+  // config.bodies is {path: {type, body, raw?}}; raw is base64 sent as it is, already gzip.
+  const kept = config.bodies?.[url.pathname]
+  if (kept) {
+    if (kept.raw === undefined) return v.sendBody(res, 200, { 'content-type': kept.type }, Buffer.from(kept.body), req.headers['accept-encoding'], { ifNoneMatch: v.validatorOf(req) })
+    res.writeHead(200, { 'content-type': kept.type, 'content-encoding': 'gzip' })
+    return res.end(Buffer.from(kept.raw, 'base64'))
   }
   // A file going up (mobile-api.ts · /api/artifacts/file): what arrived, by size and hash.
   if (url.pathname === '/api/artifacts/file' && req.method === 'POST') {
