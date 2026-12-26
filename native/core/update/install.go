@@ -45,6 +45,9 @@ type Installer struct {
 	Swap func(a, b string) error
 	// Relaunch opens Bundle again once pid has exited, and removes leftover.
 	Relaunch func(pid int, bundle, leftover string) error
+	// FirstRun starts a download that checked out once, before it is ready, so that
+	// macOS looks at it then and not at the restart (FirstRunOf). nil: not done.
+	FirstRun func(ctx context.Context, app string)
 	Arch     string
 	Releases string
 
@@ -71,6 +74,7 @@ func Running() *Installer {
 		Unzip:    ditto,
 		Swap:     swapPaths,
 		Relaunch: RelaunchAfter,
+		FirstRun: FirstRunOf(firstRunProgram),
 		Arch:     runtime.GOARCH,
 		Releases: Releases,
 	}
@@ -177,6 +181,10 @@ func (in *Installer) Fetch(ctx context.Context, version string) (string, error) 
 	if err := in.check(ctx, app, version); err != nil {
 		return "", err
 	}
+	// Only what checked out is run, and it is ready only once macOS has looked at it.
+	if in.FirstRun != nil {
+		in.FirstRun(ctx, app)
+	}
 	in.mu.Lock()
 	if old := in.staged; old != nil {
 		os.RemoveAll(old.work)
@@ -271,6 +279,42 @@ func (in *Installer) check(ctx context.Context, app, version string) error {
 		return fmt.Errorf("update: the download is version %q, not %s", got, version)
 	}
 	return nil
+}
+
+// firstRunProgram is the program of a bundle that is started once after its download
+// checked out: the daemon's runtime (core/daemon · RuntimeName; a test reads it there).
+const firstRunProgram = "Contents/MacOS/cookrewd"
+
+// firstRunLimit ends a first run that does not go by itself.
+var firstRunLimit = 20 * time.Second
+
+// FirstRunOf answers an Installer's FirstRun: program, a path inside the bundle, is
+// started once, as a node, to say its version, and what it says is dropped.
+//
+// macOS looks at a bundle the first time one of its programs runs, and holds that
+// program's first instruction until it has: Gatekeeper asks for a notarization
+// ticket over the network and, for a build that has none, scans the bundle (1.3 to
+// 1.4 s on 0.8.358, at the restart of every update). What it found stays with the
+// files, which the swap renames, so a bundle looked at here is not held when it
+// starts after the restart (from the app's start to its daemon's: 1,685 ms on a
+// fresh copy, 96 ms on one whose runtime had said its version).
+//
+// The program has to say its version and go in every release: the daemon's runtime
+// is a node (ELECTRON_RUN_AS_NODE makes the Electron some bundles carry one). The
+// app's own program is not such a program: with any argument it is a second launch.
+//
+// It gets nothing of this process's environment, and nothing depends on how it
+// ends: a program that is missing, fails, or stays (it is ended after firstRunLimit)
+// leaves the download as ready as it was.
+func FirstRunOf(program string) func(ctx context.Context, app string) {
+	return func(ctx context.Context, app string) {
+		ctx, cancel := context.WithTimeout(ctx, firstRunLimit)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, filepath.Join(app, filepath.FromSlash(program)), "--version")
+		cmd.Env = []string{"ELECTRON_RUN_AS_NODE=1"}
+		cmd.WaitDelay = time.Second
+		_ = cmd.Run()
+	}
 }
 
 // Ready is the version staged, "" when none.
