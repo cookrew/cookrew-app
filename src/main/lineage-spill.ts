@@ -24,7 +24,7 @@
 //                mint that fails because a cache write failed is the mistake
 //                this codebase has already made once (PR #65)
 
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync, type Stats } from 'node:fs'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { writeFileAtomic, withFileLock } from './atomic-file'
@@ -58,6 +58,8 @@ export interface SpillHooks {
   rename?: (from: string, to: string) => void
   /** Runs inside the lock, before the re-read — the interleave gate (L2). */
   beforeMerge?: (terminalId: string) => void
+  /** Runs after a read has read the file, before its record is kept — the write-in-between gate (L5). */
+  afterRead?: (terminalId: string) => void
   now?: () => Date
 }
 
@@ -67,7 +69,37 @@ export interface LineageBearingNode {
   sessionLineage?: string[]
 }
 
+/** Cards whose record is kept at once; the one kept longest goes first. A record is a few hundred bytes. */
+export const SPILLS_KEPT = 2048
+
+/** A record as it was parsed, with what its file said of itself then. */
+interface KeptSpill {
+  ino: number
+  size: number
+  mtimeMs: number
+  record: SpillRecord
+}
+
+const sameSpillFile = (held: KeptSpill, stat: Stats): boolean =>
+  held.ino === stat.ino && held.size === stat.size && held.mtimeMs === stat.mtimeMs
+
+/** A record every reader shares cannot be written into: a reader that tries fails loudly. */
+function frozenSpill(record: SpillRecord): SpillRecord {
+  Object.freeze(record.ids)
+  Object.freeze(record.boundAt)
+  return Object.freeze(record)
+}
+
 export class LineageSpill {
+  /**
+   * A RECORD IS PARSED ONCE WHILE ITS FILE STANDS AS IT WAS (2026-12-26). The rail asks for a
+   * card's reachable chain with every answer, and each ask read and parsed the file twice: 245
+   * asks in a row, one for every agent at rest as a window opens, were 104 ms of the daemon's
+   * thread. Every writer here replaces the file by a rename and only ever adds ids, so the same
+   * inode, size and time is the same record.
+   */
+  private readonly kept = new Map<string, KeptSpill>()
+
   constructor(
     private readonly dir: string = defaultSpillDir(),
     private readonly hooks: SpillHooks = {}
@@ -78,17 +110,38 @@ export class LineageSpill {
     return name === null ? null : path.join(this.dir, name)
   }
 
-  /** The record on disk, or null when there is none / the id is not usable. */
+  /** The record on disk, or null when there is none / the id is not usable. Shared and frozen. */
   read(terminalId: string): SpillRecord | null {
     const file = this.fileFor(terminalId)
     if (file === null) return null
+    // The stat BEFORE the read: a write between the two leaves a record newer than its stamp,
+    // which the next read takes for a change. The other order would keep an old record as new.
+    let stat: Stats
     try {
-      return parseSpill(readFileSync(file, 'utf8'), terminalId)
+      stat = statSync(file)
     } catch {
-      // Absent is the common case (a card that never rotated). Unreadable is
-      // handled by parseSpill; either way the caller merges on top.
+      // Absent is the common case (a card that never rotated): the caller merges on top.
+      this.kept.delete(file)
       return null
     }
+    const held = this.kept.get(file)
+    if (held !== undefined && sameSpillFile(held, stat)) return held.record
+    this.kept.delete(file)
+    let text: string
+    try {
+      text = readFileSync(file, 'utf8')
+    } catch {
+      return null
+    }
+    this.hooks.afterRead?.(terminalId)
+    // Unreadable is handled by parseSpill: the empty record, which the next write repairs.
+    const record = frozenSpill(parseSpill(text, terminalId))
+    this.kept.set(file, { ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, record })
+    for (const oldest of this.kept.keys()) {
+      if (this.kept.size <= SPILLS_KEPT) break
+      this.kept.delete(oldest)
+    }
+    return record
   }
 
   idsOf(terminalId: string): string[] {

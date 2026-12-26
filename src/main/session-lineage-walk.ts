@@ -1,6 +1,7 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { claudeProjectDir } from './claude-fork'
+import { folderNames } from './folder-names'
 import {
   ROTATION_RESUME_MIN_UUIDS,
   headFact,
@@ -76,7 +77,7 @@ export interface LineageStep {
 }
 
 export interface SessionFs {
-  listSessionFiles: (dir: string) => string[]
+  listSessionFiles: (dir: string) => readonly string[]
   headLines: (file: string) => Promise<string[]>
   /** The head's declared predecessor; absent, it is read from headLines. */
   edge?: (file: string) => Promise<ReturnType<typeof rotationEdgeOf>>
@@ -90,18 +91,47 @@ export interface JoinRefusal {
   detail: string
 }
 
-const defaultFs: SessionFs = {
-  listSessionFiles(dir) {
-    try {
-      return readdirSync(dir).filter((name) => name.endsWith('.jsonl'))
-    } catch {
-      return []
-    }
-  },
+const headReads: Pick<SessionFs, 'headLines' | 'edge' | 'headUuids'> = {
   headLines: (file) => readHeadLines(file, LINEAGE_HEAD_LINES),
   // Kept per file (claude-rotation.ts · headFact): a head is megabytes, the facts a few bytes.
   edge: (file) => headFact(file, LINEAGE_HEAD_LINES, 'edge', rotationEdgeOf),
   headUuids: (file) => headFact(file, LINEAGE_HEAD_LINES, 'uuids', headMessageUuids)
+}
+
+/** The session files among a folder's names, picked out once per listing. */
+const sessionsAmong = new WeakMap<readonly string[], readonly string[]>()
+
+/**
+ * The walk's own file system. `names` reads a folder's names; the default lists a folder once
+ * while it stands as it was (folder-names.ts), where every walk used to list it again.
+ */
+export function sessionFs(names: (dir: string) => readonly string[] = folderNames()): SessionFs {
+  return {
+    listSessionFiles(dir) {
+      const all = names(dir)
+      const known = sessionsAmong.get(all)
+      if (known !== undefined) return known
+      const sessions = Object.freeze(all.filter((name) => name.endsWith('.jsonl')))
+      // Only a list that cannot change stands for its own sessions the next time.
+      if (Object.isFrozen(all)) sessionsAmong.set(all, sessions)
+      return sessions
+    },
+    ...headReads
+  }
+}
+
+const defaultFs: SessionFs = sessionFs()
+
+/** A list's names as a set, made once for a list that cannot change. */
+const setsOf = new WeakMap<readonly string[], ReadonlySet<string>>()
+
+function nameSet(names: readonly string[]): ReadonlySet<string> {
+  if (!Object.isFrozen(names)) return new Set(names)
+  const known = setsOf.get(names)
+  if (known !== undefined) return known
+  const made: ReadonlySet<string> = new Set(names)
+  setsOf.set(names, made)
+  return made
 }
 
 const uuidsOf = async (fs: SessionFs, file: string): Promise<string[]> =>
@@ -184,7 +214,7 @@ export async function sessionChain(
 ): Promise<LineageStep[]> {
   const fs = options.fs ?? defaultFs
   const dir = claudeProjectDir(cwd, options.projectsDir)
-  const names = new Set(fs.listSessionFiles(dir))
+  const names = nameSet(fs.listSessionFiles(dir))
 
   const chain: LineageStep[] = []
   const refusals: JoinRefusal[] = []

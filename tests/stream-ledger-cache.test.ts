@@ -14,7 +14,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { forgetMarkLedgers, readMarkLedger, readMarks, writeMark } from '../src/main/marks'
+import { LEDGER_CACHE_CAP, LEDGER_CACHE_MAX_BYTES, forgetMarkLedgers, readMarkLedger, readMarks, writeMark } from '../src/main/marks'
 import {
   STREAM_STATE_VERSION,
   forgetStreamStates,
@@ -138,5 +138,29 @@ describe('the marks ledger', () => {
     expect(readMarks('nobody', { dir }).size).toBe(0)
     writeMark('nobody', { identity: 'z', title: 'now' }, { dir })
     expect(readMarks('nobody', { dir }).get('z')?.title).toBe('now')
+  })
+
+  // A window that opens asks every agent at rest in turn. With 64 folds kept, each of 245 asks
+  // found its ledger pushed out by the asks after it and folded it again, every round.
+  it("keeps a fleet's ledgers folded: every card asked in turn, twice, is folded once", () => {
+    const cards = Array.from({ length: 300 }, (_, at) => `card-${at}`)
+    for (const card of cards) writeMark(card, { identity: 'a', title: card }, { dir })
+    const first = cards.map((card) => readMarkLedger(card, { dir }))
+    const second = cards.map((card) => readMarkLedger(card, { dir }))
+    expect(second.every((ledger, at) => ledger === first[at])).toBe(true)
+    expect(first[0].marks.get('a')?.title).toBe('card-0')
+    expect(LEDGER_CACHE_CAP).toBeGreaterThanOrEqual(1024)
+    // A fold is smaller than its file, and the files of a fleet are megabytes, not gigabytes.
+    expect(LEDGER_CACHE_MAX_BYTES).toBeLessThanOrEqual(64 * 1024 * 1024)
+  })
+
+  it('a write lets go of that card alone', () => {
+    writeMark('one', { identity: 'a', title: 'one' }, { dir })
+    writeMark('two', { identity: 'a', title: 'two' }, { dir })
+    const one = readMarkLedger('one', { dir })
+    const two = readMarkLedger('two', { dir })
+    writeMark('one', { identity: 'a', title: 'one again' }, { dir })
+    expect(readMarkLedger('two', { dir })).toBe(two)
+    expect(readMarkLedger('one', { dir })).not.toBe(one)
   })
 })
