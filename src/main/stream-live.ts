@@ -3,6 +3,8 @@
 //   GET /api/terminal/:id/stream/live[?since=<epoch ms>]
 //     event: hello      once, on open — what this subscriber is watching
 //     event: tail       the OPEN last block, whenever the transcript grows
+//     event: grown      with ?grow=1, after the first tail: what that block gained
+//                       since the last frame (shared/stream-grown.ts)
 //     event: rollback   {fromOrdinal} — a /rewind took checkpoints beyond the
 //                       file (T2.5). The rows stay in the index with their
 //                       marks; this tells a live rail to grey them rather
@@ -53,6 +55,7 @@ import type http from 'node:http'
 import { stat } from 'node:fs/promises'
 import { startSse, type SseSend } from './mobile-http'
 import { blockOfRecord, markFieldsOf, type StreamMarkFields } from '../shared/stream-turns'
+import { grownSince, sentTurn, type SentTurn } from '../shared/stream-grown'
 import { lightBlock, resultsOf } from '../shared/stream-light'
 import type { Mark } from './marks'
 import type { StreamService } from './stream-service'
@@ -87,6 +90,8 @@ export interface StreamLiveDeps {
   since?: number
   /** `?light=1`: a tail without the words of its steps (shared/stream-light.ts). */
   light?: boolean
+  /** `?grow=1`: after the first frame, what the turn gained (shared/stream-grown.ts). */
+  grow?: boolean
 }
 
 /** What a file looked like last tick — the whole change detector. */
@@ -310,6 +315,19 @@ function changeDetector(
   let lastLedger: Stamp | null = null
   let lastTail: TailFrame | null = null
   let lastResults = 0
+  /** What this viewer holds of the newest turn; null sends it whole. */
+  let sent: SentTurn | null = null
+  const sendTail = (frame: TailFrame, whole: boolean): void => {
+    const block = frame.block !== null && deps.light === true ? lightBlock(frame.block) : frame.block
+    const grown = whole || sent === null || block === null ? null : grownSince(sent, block, frame)
+    if (grown !== null) {
+      sent = grown.sent
+      send('grown', grown.frame)
+      return
+    }
+    sent = deps.grow === true && block !== null ? sentTurn(block) : null
+    send('tail', { ...frame, block })
+  }
 
   return async (force) => {
     const ledger = await stampOf(service.marksFile(terminalId) ?? '', statOf)
@@ -334,7 +352,7 @@ function changeDetector(
     if (force || results !== lastResults || !sameTail(lastTail, frame)) {
       lastTail = frame
       lastResults = results
-      send('tail', deps.light === true && frame.block !== null ? { ...frame, block: lightBlock(frame.block) } : frame)
+      sendTail(frame, force)
     }
   }
 }
