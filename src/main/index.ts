@@ -129,6 +129,7 @@ import { createDesktopCert, type DesktopCert } from './desktop-cert'
 import { createSecretsStore } from './secrets-store'
 import { electronSealer, excludeFromBackup } from './secrets-seal'
 import { noticeGate, secretNotice, withSecretActivity, type SecretActivityType, type SecretChange } from './secret-activity'
+import { appendRtcLink } from './rtc-links-log'
 import { createRtcHost } from './rtc-peer'
 import { createRtcTurn } from './rtc-turn'
 import { readRtcTurnSetting } from './rtc-turn-setting'
@@ -992,7 +993,8 @@ const rtcHost = createRtcHost({
   // THE FIRST STAGE (`stun: true`): STUN only at the trusted node's fixed
   // address, and only while this Mac holds a line there (rtc-trusted-node.ts).
   heldRelayNodes: () => passLine?.nodes() ?? [],
-  log: (message) => console.error(`[cookrew] ${message}`)
+  log: (message) => console.error(`[cookrew] ${message}`),
+  record: (step) => appendRtcLink(step)
 })
 /**
  * THE SCRUB (scrub.ts): every string that leaves main for a pane, a phone,
