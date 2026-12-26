@@ -138,6 +138,31 @@ function dirBytes(dir: string): number {
   return total
 }
 
+/** The regenerable names by the directory they sit in; '' is the profile itself. */
+const REGENERABLE_BY_PARENT: ReadonlyMap<string, readonly string[]> = REGENERABLE_PROFILE_DIRS.reduce(
+  (byParent, rel) => {
+    const parent = path.dirname(rel) === '.' ? '' : path.dirname(rel)
+    return new Map(byParent).set(parent, [...(byParent.get(parent) ?? []), path.basename(rel)])
+  },
+  new Map<string, readonly string[]>()
+)
+
+/**
+ * The real directories among a directory's entries, by ONE listing of it. A link is not one, and a
+ * directory that is gone or cannot be read has none.
+ */
+function realDirsIn(dir: string): ReadonlySet<string> {
+  try {
+    return new Set(
+      readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    )
+  } catch {
+    return new Set()
+  }
+}
+
 /**
  * Delete the regenerable half of one profile and answer the bytes freed.
  *
@@ -145,15 +170,28 @@ function dirBytes(dir: string): number {
  * NOT safe to call while that profile's Chrome is running — the caller must
  * check, because Chrome holds these files open and half-deleting a live
  * component store is how a profile gets corrupted.
+ *
+ * WHAT IS THERE IS READ FROM A LISTING, NOT ASKED NAME BY NAME. The boot calls this for every
+ * browser card of every workspace before the daemon answers anything, and browser-scope.ts has
+ * since made the installation-scope names LINKS to one shared copy. Asked by `existsSync`, a
+ * link said yes; the shared copy was then measured through it and, being a link, not removed.
+ * 560 profiles of 19 links: 39,200 directories listed and 31,920 files stat'ed at every boot,
+ * the same 38 MB counted 560 times, and not a byte freed — seconds of a thread that had not
+ * turned once. A profile now costs one listing of itself and one of each parent that holds a
+ * name, and only a real directory is measured and removed.
  */
 export function purgeRegenerableProfileData(profileDir: string): number {
-  if (!existsSync(profileDir)) return 0
+  const top = realDirsIn(profileDir)
   let freed = 0
-  for (const rel of REGENERABLE_PROFILE_DIRS) {
-    const target = path.join(profileDir, rel)
-    if (!existsSync(target)) continue
-    const bytes = dirBytes(target)
-    if (removeDir(target)) freed += bytes
+  for (const [parent, names] of REGENERABLE_BY_PARENT) {
+    if (parent !== '' && !top.has(parent)) continue
+    const present = parent === '' ? top : realDirsIn(path.join(profileDir, parent))
+    for (const name of names) {
+      if (!present.has(name)) continue
+      const target = path.join(profileDir, parent, name)
+      const bytes = dirBytes(target)
+      if (removeDir(target)) freed += bytes
+    }
   }
   return freed
 }
