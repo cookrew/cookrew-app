@@ -17,6 +17,10 @@
 // said the request's session rides the direct link, seal-proof.ts · DIRECT_LINE_MARKER).
 // GET /api/notes/stream is the REAL line of notifications (note-line.ts); the test tells it with
 // POST /__note {agentId, name, words} and ends one with POST /__settle {tag}.
+// cast: { chunkBytes, everyMs } gives it a browser card "page" streamed as main streams one: the REAL bridge
+// (socket-bridge.ts), cast (browser-cast.ts) and H.264 pacing, over a stand-in page that changes every `everyMs`
+// and a stand-in encoder whose chunks are what its aim allows, `chunkBytes` at most. GET /__cast answers the
+// live view's log (cast-stats.jsonl): what the machine said of each stretch the viewer reported.
 // POST /api/artifacts/file answers the size and sha256 of the body it was sent.
 import { build } from 'esbuild'
 import http from 'node:http'
@@ -30,6 +34,10 @@ export { deviceIdOf, isConsoleKey } from './src/shared/seal2/handshake.ts'
 export { relayLineHeaders } from './src/main/seal-proof.ts'
 export { createNoteLine } from './src/main/note-line.ts'
 export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
+export { createSocketBridge, SOCKET_BRIDGE_PATH } from './src/main/socket-bridge.ts'
+export { createBrowserCast } from './src/main/browser-cast.ts'
+export { castStatsFile } from './src/main/cast-stats-log.ts'
+export { sealedDirectOf, sealProofHeaders } from './src/main/seal-proof.ts'
 `
 const { outputFiles: [out] } = await build({
   absWorkingDir: repo, stdin: { contents: entry, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
@@ -67,6 +75,39 @@ export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
     log: (line) => process.stderr.write(`mac rtc: ${line}\n`),
   })
   return { host, device: id, read: r.readRtcOfferBody }
+}
+
+// The browser card "page" (config.cast), once the machine's own door is listening.
+let bridge = null
+async function castEnd(server) {
+  const { mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  // The view's log and tuning are this Mac's own, never the person's.
+  process.env.COOKREW_HOME = mkdtempSync(`${tmpdir()}/fake-mac-`)
+  // A JPEG as far as its size is read: 64 x 48, and a count after it so no two are the same picture.
+  const jpeg = (n) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 48, 0, 64, 1, 1, 0x11, 0, 0xff, 0xd9]), Buffer.from(String(n))]).toString('base64')
+  const viewportState = { width: 64, height: 48, mobile: false, revision: 1, ownerId: null, viewerCount: 1, agentHeld: false, transitioning: false }
+  const page = {
+    frameListeners: new Set(), viewport: { width: 64, height: 48 }, viewportState, dispatchInput: () => undefined,
+    registerViewportViewer: () => undefined, unregisterViewportViewer: () => undefined, offerViewport: () => undefined,
+    claimViewport: () => true, releaseViewport: () => undefined, onViewportState: () => () => undefined,
+  }
+  let n = 0
+  setInterval(() => { for (const listener of page.frameListeners) listener(jpeg(++n), { deviceWidth: 64, deviceHeight: 48, revision: 1 }) }, config.cast.everyMs)
+  const encoder = {
+    supported: async () => true,
+    open: (options) => {
+      let aim = options
+      return {
+        encode: async (_jpeg, key) => ({ data: Buffer.alloc(Math.min(config.cast.chunkBytes, Math.floor(aim.bitrate / 8 / aim.framerate)), 1).toString('base64'), key }),
+        rate: (bitrate, framerate) => { aim = { bitrate, framerate } },
+        close: () => undefined,
+      }
+    },
+  }
+  const cast = v.createBrowserCast({ enabled: () => true, desktopToken: () => 'nobody', paired: (token) => tokens.has(token), getInstance: async () => page, encoder })
+  server.on('upgrade', (req, socket) => cast.upgrade(req, socket))
+  bridge = v.createSocketBridge({ port: server.address().port })
 }
 const code = Buffer.from(config.code, 'base64url')
 const notes = v.createNoteLine({ served: () => false, now: Date.now })
@@ -141,6 +182,19 @@ const machine = async (req, res, sealed) => {
     if (config.refuseTerminals) return json(res, 400, { error: config.refuseTerminals })
     return json(res, 200, { id: `t-${log.length}` })
   }
+  // The live view's socket over plain HTTP (mobile-api.ts · SOCKET_BRIDGE_PATH).
+  if (bridge && url.pathname.startsWith(v.SOCKET_BRIDGE_PATH)) {
+    const token = auth.replace(/^Bearer /, '')
+    if (req.method === 'GET') {
+      const resume = url.searchParams.get('resume')
+      const held = resume !== null
+        ? bridge.resume(resume, Number(url.searchParams.get('after')), res, token)
+        : bridge.open(url.searchParams.get('path') ?? '', res, token, { v: Number(url.searchParams.get('v')), direct: v.sealedDirectOf(req) })
+      return held ? undefined : json(res, 404, { error: 'no such bridged socket' })
+    }
+    const held = bridge.post(url.pathname.split('/').pop(), await readJson(req), token)
+    return void res.writeHead(held ? 204 : 404).end()
+  }
   // The knock for a direct link (mobile-api.ts · /api/rtc/offer): with the owner's key, as every
   // write is (401 with none, before the route is reached), and only from inside a sealed session
   // (403). The answer holds this machine's addresses: a knock that says nothing of who asks gets none.
@@ -174,6 +228,7 @@ const machine = async (req, res, sealed) => {
 
 const inner = http.createServer((req, res) => void machine(req, res, req.headers['x-cookrew-seal-v2'] !== undefined))
 await new Promise((resolve) => inner.listen(0, '127.0.0.1', resolve))
+if (config.cast) await castEnd(inner)
 // The code's id, as the console looks it up: HKDF(code, "", "cookrew-canvas-seal/1 id", 16).
 const hkdfKey = await crypto.subtle.importKey('raw', code, 'HKDF', false, ['deriveBits'])
 const codeId = Buffer.from(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('cookrew-canvas-seal/1 id') }, hkdfKey, 128)).toString('base64url')
@@ -223,13 +278,19 @@ const terminus = v.createSealTerminus({
       return deviceTokens.get(id)
     },
   } : {}),
-  dial: v.loopbackDialer(inner.address().port, '127.0.0.1'),
+  // With the seal's proof, as main dials what the terminus opens (index.ts).
+  dial: v.loopbackDialer(inner.address().port, '127.0.0.1', v.sealProofHeaders()),
   log: (line) => process.stderr.write(`mac: ${line}\n`),
 })
 
 const outer = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://mac.invalid').pathname
   if (path === '/__log') return json(res, 200, log)
+  if (path === '/__cast') {
+    const { readFileSync, existsSync } = await import('node:fs')
+    const file = v.castStatsFile()
+    return json(res, 200, existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [])
+  }
   if (path === '/__note' || path === '/__settle') {
     const said = await readJson(req)
     if (path === '/__settle') notes.settle(said.tag)
