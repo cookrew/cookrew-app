@@ -56,7 +56,7 @@ func (b *boardTestSource) StreamBlocks(context.Context, string, source.Cursor) (
 	_, blocks := boardTestTurns()
 	return json.Marshal(blockPage{Blocks: blocks, Total: len(blocks)})
 }
-func (b *boardTestSource) FollowTail(context.Context, string, func(json.RawMessage)) {}
+func (b *boardTestSource) FollowTail(context.Context, string, bool, func(json.RawMessage)) {}
 func (b *boardTestSource) SwitchWorkspace(_ context.Context, id string) (json.RawMessage, error) {
 	if b.refuse {
 		return nil, errors.New("workspace refused")

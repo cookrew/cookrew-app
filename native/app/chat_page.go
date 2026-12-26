@@ -59,6 +59,11 @@ type chatModel struct {
 
 	// ahead: the blocks are the feed's own turns, shown until the record answers (chat_seed.go).
 	ahead bool
+
+	// The steps' words, read when they are shown (chat_steps.go): one read at a time, and the
+	// turns, by identity, whose read failed.
+	stepsAsking bool
+	stepsFailed map[string]bool
 }
 
 // chatSeek holds a turn at a place in the view while the rows around it settle.
@@ -72,6 +77,7 @@ type streamTail struct {
 	Block *TraceBlock `json:"block"`
 	Final bool        `json:"final"`
 	Total int         `json:"total"`
+	Held  string      `json:"held"` // the newest turn is the opening window's last, not sent again
 }
 
 type streamOpen struct {
@@ -162,7 +168,7 @@ func (s *Store) readChat(ctx context.Context, m *chatModel) {
 	if ctx.Err() != nil {
 		return
 	}
-	src.FollowTail(ctx, id, func(raw json.RawMessage) {
+	src.FollowTail(ctx, id, true, func(raw json.RawMessage) {
 		var t streamTail
 		if json.Unmarshal(raw, &t) != nil {
 			return
@@ -210,7 +216,7 @@ func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpe
 			}
 		})
 	}
-	cur := source.Cursor{Limit: traceWindow}
+	cur := source.Cursor{Limit: traceWindow, Light: true}
 	if n := len(open.Index); n > 0 {
 		// The newest window is the one containing the newest row (stream-pager.ts · tail).
 		cur.After, _ = anchorFor(sortIndex(open.Index), open.Index[n-1].Identity, traceWindow)
@@ -314,6 +320,9 @@ func (m *chatModel) takeTail(t streamTail) {
 		m.total = t.Total
 	}
 	if t.Block == nil {
+		if n := len(m.blocks); n > 0 && t.Held != "" && m.blocks[n-1].ID == t.Held {
+			m.final = t.Final
+		}
 		return
 	}
 	b := *t.Block
@@ -412,7 +421,7 @@ func (s *Store) fillChat(m *chatModel, ordinal int) {
 	m.filling, m.fillNext = true, 0
 	src, ctx, id := s.src, s.ctx, m.id
 	go func() {
-		raw, err := src.StreamBlocks(ctx, id, source.Cursor{After: after, Limit: traceWindow})
+		raw, err := src.StreamBlocks(ctx, id, source.Cursor{After: after, Limit: traceWindow, Light: true})
 		var page blockPage
 		if err == nil {
 			err = json.Unmarshal(raw, &page)
@@ -612,6 +621,7 @@ func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
 
 // chatRows draws the identity space: a turn where it is held, a placeholder where it is not.
 func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32, rooms map[int]p7RowRoom) {
+	s.readSteps(m, s.lookOf(a) == LookLog)
 	pad := s.geo().chatPad
 	sp := m.space()
 	newest := 0

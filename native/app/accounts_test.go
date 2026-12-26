@@ -210,7 +210,7 @@ func (a *accountSource) StreamBlocks(_ context.Context, id string, c source.Curs
 	return json.Marshal(map[string]any{"blocks": blocks})
 }
 
-func (a *accountSource) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
+func (a *accountSource) FollowTail(ctx context.Context, id string, light bool, fn func(json.RawMessage)) {
 	<-ctx.Done()
 }
 

@@ -66,14 +66,17 @@ func transcriptIdentitySpace(identities []int, blocks []TraceBlock) []int {
 	return out
 }
 
-// mergeTrace takes a page in: incoming wins on a shared ordinal; ascending.
+// mergeTrace takes a page in: incoming wins on a shared ordinal, a light turn keeping the words
+// read of its steps; ascending.
 func mergeTrace(loaded, incoming []TraceBlock) []TraceBlock {
 	by := map[int]TraceBlock{}
 	order := []int{}
 	for _, list := range [][]TraceBlock{loaded, incoming} {
 		for _, b := range list {
-			if _, ok := by[b.Ordinal]; !ok {
+			if held, ok := by[b.Ordinal]; !ok {
 				order = append(order, b.Ordinal)
+			} else if b.Light && held.ID == b.ID {
+				b = withSteps(b, held)
 			}
 			by[b.Ordinal] = b
 		}

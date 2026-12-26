@@ -113,7 +113,7 @@ func TestFollowTailRidesTheLatestPush(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		o.FollowTail(ctx, "rr-planner", func(raw json.RawMessage) {
+		o.FollowTail(ctx, "rr-planner", true, func(raw json.RawMessage) {
 			var tail struct{ Total int }
 			json.Unmarshal(raw, &tail)
 			mu.Lock()
@@ -169,7 +169,7 @@ func TestFollowTailWithoutTheWatch(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		o.FollowTail(ctx, "rr-planner", func(json.RawMessage) { reads <- struct{}{} })
+		o.FollowTail(ctx, "rr-planner", true, func(json.RawMessage) { reads <- struct{}{} })
 	}()
 	select {
 	case <-reads:

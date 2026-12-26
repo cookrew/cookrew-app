@@ -127,7 +127,7 @@ func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b Tr
 
 func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool, room p7RowRoom) {
 	if s.lookOf(a) == LookLog {
-		s.p2LogTurn(c, k, a, b, w, last, room)
+		s.p2LogTurn(c, k, a, m, b, w, last, room)
 		return
 	}
 	turn := ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8)
@@ -198,7 +198,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			if translated && i == closing && tReply != nil {
 				fold.Answer, mark = *tReply, true
 			}
-			s.agentLeg(c, k, a, m, b.ID+"/"+itoa(i), fold, w, mark)
+			s.agentLeg(c, k, a, m, &b, b.ID+"/"+itoa(i), fold, w, mark)
 		}
 		if last {
 			for _, q := range b.Queued {
@@ -211,7 +211,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 
 // agentLeg is the agent's side (TranscriptRow.tsx · AgentLeg): its face, and
 // one bubble with what it ran, folded, and what it said.
-func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key string, fold ChatFold, w float32, translated bool) {
+func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b *TraceBlock, key string, fold ChatFold, w float32, translated bool) {
 	if len(fold.Steps) == 0 && fold.Answer == "" {
 		return
 	}
@@ -249,6 +249,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 					}
 				}).Key("fold-"+key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] }), k.Ink, k.R(6))
 				if unfolded {
+					s.stepsNote(c, k, m, b, bubbleMax-26)
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}
 			}
@@ -285,6 +286,9 @@ func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
 		for _, st := range steps {
 			switch st.Kind {
 			case "thought":
+				if st.Text == "" {
+					continue // not read yet (chat_steps.go)
+				}
 				ui.Text(c, st.Text).Font(k.face()).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
 			case "said":
 				Markdown(c, k, st.Text, w)

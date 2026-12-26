@@ -53,6 +53,7 @@ import type http from 'node:http'
 import { stat } from 'node:fs/promises'
 import { startSse, type SseSend } from './mobile-http'
 import { blockOfRecord, markFieldsOf, type StreamMarkFields } from '../shared/stream-turns'
+import { lightBlock, resultsOf } from '../shared/stream-light'
 import type { Mark } from './marks'
 import type { StreamService } from './stream-service'
 import type { StreamBlock } from './stream'
@@ -84,6 +85,8 @@ export interface StreamLiveDeps {
    * the wire as `?since=`.
    */
   since?: number
+  /** `?light=1`: a tail without the words of its steps (shared/stream-light.ts). */
+  light?: boolean
 }
 
 /** What a file looked like last tick — the whole change detector. */
@@ -306,6 +309,7 @@ function changeDetector(
   let lastTranscript: Stamp | null = null
   let lastLedger: Stamp | null = null
   let lastTail: TailFrame | null = null
+  let lastResults = 0
 
   return async (force) => {
     const ledger = await stampOf(service.marksFile(terminalId) ?? '', statOf)
@@ -325,9 +329,12 @@ function changeDetector(
       await pushRollbacks(force)
     }
     const frame = await tailFrameOf()
-    if (force || !sameTail(lastTail, frame)) {
+    // A result lands on a call already sent: a light tail says how many there are.
+    const results = deps.light === true && frame.block !== null ? resultsOf(frame.block) : 0
+    if (force || results !== lastResults || !sameTail(lastTail, frame)) {
       lastTail = frame
-      send('tail', frame)
+      lastResults = results
+      send('tail', deps.light === true && frame.block !== null ? { ...frame, block: lightBlock(frame.block) } : frame)
     }
   }
 }

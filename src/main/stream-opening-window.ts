@@ -1,4 +1,5 @@
 import { blockOfRecord } from '../shared/stream-turns'
+import { lightBlock, type LightBlock } from '../shared/stream-light'
 import type { TurnRecord } from '../shared/turn'
 import type { StreamBlock } from './stream'
 import type { StreamService } from './stream-service'
@@ -29,6 +30,44 @@ export async function streamOpeningWindow(
     return { blocks: records.slice(-OPEN_WINDOW_SIZE).map(blockOfRecord), total: records.length }
   } catch {
     return undefined
+  }
+}
+
+/** An opening's newest turn (stream-live.ts sends the same frame). */
+export interface StreamOpeningTail {
+  block: StreamBlock | LightBlock<StreamBlock> | null
+  final: boolean
+  ordinal: number | null
+  total: number
+  /** Light: the newest turn is the window's last block, whose identity this is, and is not sent again. */
+  held?: string
+}
+
+/** An opening as it is sent when asked light. */
+interface LightOpening {
+  tail: StreamOpeningTail | null
+  window?: { blocks: (StreamBlock | LightBlock<StreamBlock>)[]; total: number }
+}
+
+/** The opening asked light: the steps' words left out, and the newest turn sent once. */
+export function lightOpening(
+  tail: { block: StreamBlock | null; final: boolean; ordinal: number | null; total: number } | null,
+  window: StreamOpeningWindow | undefined
+): LightOpening {
+  const newest = tail?.block ?? null
+  const once = newest !== null && window?.blocks.at(-1)?.id === newest.id
+  // The tail's copy stands in the window: its `final` was read with it.
+  const blocks = once ? [...(window?.blocks.slice(0, -1) ?? []), newest] : window?.blocks
+  return {
+    tail:
+      tail === null || newest === null
+        ? tail
+        : once
+          ? { ...tail, block: null, held: newest.id }
+          : { ...tail, block: lightBlock(newest) },
+    ...(window === undefined || blocks === undefined
+      ? {}
+      : { window: { blocks: blocks.map((block) => lightBlock(block)), total: window.total } })
   }
 }
 

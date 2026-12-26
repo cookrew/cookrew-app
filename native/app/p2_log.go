@@ -3,7 +3,7 @@ package app
 import "github.com/egoist/mygo/ui"
 
 // p2LogTurn draws the flat record defined by full-views.css's look-log rules.
-func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w float32, last bool, room p7RowRoom) {
+func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool, room p7RowRoom) {
 	w = min(w-28, 820)
 	ui.Column(c).Width(w).Margin(0, 0, 0, 14).Padding(12, 0, 14, 0).Gap(10).Children(func() {
 		prompt := func(words string) {
@@ -19,11 +19,15 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 					markdownIn(c, k, step.Text, w, k.face(), k.face(), 1.45, true)
 				case "tool":
 					if call := step.Call; call != nil {
+						args := call.Args
+						if args == "" && b.Light {
+							args = "…"
+						}
 						ui.Column(c).Children(func() {
 							ui.RichText(c,
 								ui.Span{Text: "● ", Font: Mono, Size: 11.5, Color: k.InkSoft},
 								ui.Span{Text: call.Tool, Font: Mono, Size: 11.5, Weight: 600, Color: k.Ink},
-								ui.Span{Text: "(" + call.Args + ")", Font: Mono, Size: 11.5, Color: k.InkSoft},
+								ui.Span{Text: "(" + args + ")", Font: Mono, Size: 11.5, Color: k.InkSoft},
 							).Wrap().MaxWidth(w).LineHeight(1.4)
 							if call.Result != "" {
 								// styles.css · .ctx-tool-result: ⎿ at .75, 6 apart, 2ch in (.look-log); 11px/1.4, 7.5em at most.
@@ -55,6 +59,7 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, b TraceBlock, w f
 			}
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
+		s.stepsNote(c, k, m, &b, w)
 		legs := ChatLegsOf(b)
 		closing := -1
 		for i := range legs {

@@ -49,6 +49,10 @@ type TraceBlock struct {
 	// The session file it is in, and Claude Code's own pasted images (pictures.go).
 	File   string       `json:"file,omitempty"`
 	Images []TraceImage `json:"images,omitempty"`
+	// The words of its steps were left out (chat_steps.go), and how many calls have a result.
+	Light   bool `json:"light,omitempty"`
+	Results int  `json:"results,omitempty"`
+	read    bool // its steps were read once: what is missing is what came since
 }
 
 type ChatStep struct {

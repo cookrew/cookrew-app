@@ -123,6 +123,17 @@ describe('open — the whole first paint, bounded', () => {
     expect(open?.index[STREAM_OPEN_ROWS - 1].ordinal).toBe(250)
   })
 
+  it('answers light to the window as to a device: one newest turn, no words of a step', async () => {
+    const steps = { activity: [{ tool: 'Bash', args: 'npm test', result: 'all green', at: 0 }] }
+    const d = deps({ blocks: many(30).map((b) => ({ ...b, ...steps })) })
+    const open = await streamOpen('t1', d, true, true)
+    expect(open?.tail).toMatchObject({ block: null, held: 'u30' })
+    expect(open?.window?.blocks.at(-1)).toMatchObject({ id: 'u30', light: true, results: 1 })
+    const page = await streamBlocks('t1', { limit: 5, light: true }, d)
+    expect(JSON.stringify([open, page, await streamTail('t1', d, true)])).not.toContain('all green')
+    expect(JSON.stringify(await streamTail('t1', d))).toContain('all green')
+  })
+
   it('returns a bounded window with the opening, or lets the client page on failure', async () => {
     const d = deps({ blocks: many(250) })
     const open = await streamOpen('t1', d, true)

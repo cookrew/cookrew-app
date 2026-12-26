@@ -51,6 +51,8 @@ function block(ordinal: number): StreamBlock {
 
 interface Fixture {
   count: number
+  /** Every turn took a step. */
+  steps?: true
   marksDir: string
   rolledBackFrom?: number
   anomalies?: Record<string, number>
@@ -61,7 +63,10 @@ interface Fixture {
 
 function service(options: Fixture): StreamService {
   const markOptions = { dir: options.marksDir }
-  const all = Array.from({ length: options.count }, (_, at) => block(at + 1))
+  const all = Array.from({ length: options.count }, (_, at) => ({
+    ...block(at + 1),
+    ...(options.steps === true ? { activity: [{ tool: 'Bash', args: 'npm test', result: 'all green', at: 0 }] } : {})
+  }))
   const checkpointOf = (source: StreamBlock): StreamCheckpoint => ({
     identity: source.id,
     ordinal: source.ordinal,
@@ -176,6 +181,27 @@ describe('/stream/open and the paged /stream/index', () => {
     expect(body.window.blocks[0]).toMatchObject({ id: 'u231', prompt: 'ask 231' })
     expect(body.window.blocks[19].ordinal).toBe(body.tail.ordinal)
     expect((await get(port, '/api/terminal/t1/stream/open')).body.window).toBeUndefined()
+  })
+
+  it('light leaves out the steps’ words and sends the newest turn once', async () => {
+    const port = await start({ stream: service({ count: 30, marksDir, steps: true }) })
+    const { body } = await get(port, '/api/terminal/t1/stream/open?window=1&light=1')
+    expect(body.tail).toEqual({ block: null, held: 'u30', final: true, ordinal: 30, total: 30 })
+    expect(body.window.blocks).toHaveLength(20)
+    expect(body.window.blocks[19]).toMatchObject({
+      id: 'u30', reply: 'reply 30', light: true, results: 1, activity: [{ tool: 'Bash', at: 0 }]
+    })
+    expect(JSON.stringify(body)).not.toContain('all green')
+    // A page of turns, light and whole.
+    const page = (await get(port, '/api/terminal/t1/stream?limit=20&light=1')).body
+    expect(page.blocks[0]).toMatchObject({ light: true, reply: 'reply 1' })
+    const whole = (await get(port, '/api/terminal/t1/stream?limit=20')).body
+    expect(whole.blocks[0].light).toBeUndefined()
+    expect(whole.blocks[0].activity[0].result).toBe('all green')
+    // Nobody who did not ask gets one.
+    const opened = (await get(port, '/api/terminal/t1/stream/open?window=1')).body
+    expect(opened.tail.block.activity[0].result).toBe('all green')
+    expect(JSON.stringify(opened)).not.toContain('"light"')
   })
 
   it('/stream/open then backwardsCursor walks the whole rail, once each', async () => {

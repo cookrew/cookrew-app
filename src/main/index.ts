@@ -12136,8 +12136,8 @@ function registerIpc(handlers: RestoreHandlers): void {
   // trace:latest-watch already says "this card's record changed", and the
   // bridge transport rides it to re-read the tail and the marks. One watcher,
   // not two.
-  ipcMain.handle('stream:open', (_e, terminalId: string, includeWindow?: unknown) =>
-    streamOpen(terminalId, streamIpcDeps, includeWindow === true)
+  ipcMain.handle('stream:open', (_e, terminalId: string, includeWindow?: unknown, light?: unknown) =>
+    streamOpen(terminalId, streamIpcDeps, includeWindow === true, light === true)
   )
   ipcMain.handle('stream:index', (_e, terminalId: string, request?: unknown) =>
     streamIndex(terminalId, (request ?? {}) as StreamCursorRequest, streamIpcDeps)
@@ -12145,7 +12145,9 @@ function registerIpc(handlers: RestoreHandlers): void {
   ipcMain.handle('stream:blocks', (_e, terminalId: string, request?: unknown) =>
     streamBlocks(terminalId, (request ?? {}) as StreamCursorRequest, streamIpcDeps)
   )
-  ipcMain.handle('stream:tail', (_e, terminalId: string) => streamTail(terminalId, streamIpcDeps))
+  ipcMain.handle('stream:tail', (_e, terminalId: string, light?: unknown) =>
+    streamTail(terminalId, streamIpcDeps, light === true)
+  )
   const notifications: OwnerOps['notifications'] = {
     get: () => notifyEnabled(),
     set: (on, here) => {

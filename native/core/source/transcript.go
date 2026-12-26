@@ -19,14 +19,17 @@ type Cursor struct {
 	After  string `json:"after,omitempty"`
 	Before string `json:"before,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
+	// Light asks for turns without the words of their steps (shared/stream-light.ts). A machine
+	// that does not know it answers whole turns.
+	Light bool `json:"light,omitempty"`
 }
 
 // Transcripts is what a source offers the chat look.
 type Transcripts interface {
 	StreamOpen(ctx context.Context, terminalID string) (json.RawMessage, error)
 	StreamBlocks(ctx context.Context, terminalID string, c Cursor) (json.RawMessage, error)
-	// FollowTail gives the newest turn (a StreamTail) as it changes, until ctx ends.
-	FollowTail(ctx context.Context, terminalID string, fn func(json.RawMessage))
+	// FollowTail gives the newest turn (a StreamTail) as it changes, until ctx ends; light, without its steps' words.
+	FollowTail(ctx context.Context, terminalID string, light bool, fn func(json.RawMessage))
 }
 
 // tailEvery is the desktop's poll of the newest turn (stream-bridge.ts · POLL_ONLY_MS).
@@ -36,13 +39,13 @@ func (o *Owner) StreamOpen(ctx context.Context, id string) (json.RawMessage, err
 	return o.invoke(ctx, "stream:open", id)
 }
 
-// TranscriptOpening is an optional opening that also asks for the newest full page.
+// TranscriptOpening is an optional opening that also asks for the newest page, its turns light.
 type TranscriptOpening interface {
 	StreamOpenWithWindow(context.Context, string) (json.RawMessage, error)
 }
 
 func (o *Owner) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "stream:open", id, true)
+	return o.invoke(ctx, "stream:open", id, true, true)
 }
 
 func (o *Owner) StreamBlocks(ctx context.Context, id string, c Cursor) (json.RawMessage, error) {
@@ -53,7 +56,7 @@ func (o *Owner) StreamBlocks(ctx context.Context, id string, c Cursor) (json.Raw
 // card's record changed (trace:latest-changed, latest_watch.go), and on a poll
 // under it: the backstop's 10 s while the push is held, the 3 s poll where the
 // daemon has no watch to give.
-func (o *Owner) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
+func (o *Owner) FollowTail(ctx context.Context, id string, light bool, fn func(json.RawMessage)) {
 	nudge := o.latestNudgeAdd(id) // before the watch: no append between them goes unheard
 	defer o.latestNudgeDrop(id, nudge)
 	every := tailEvery
@@ -65,7 +68,7 @@ func (o *Owner) FollowTail(ctx context.Context, id string, fn func(json.RawMessa
 	defer t.Stop()
 	var last string
 	for {
-		if tail, err := o.invoke(ctx, "stream:tail", id); err == nil && string(tail) != last && string(tail) != "null" {
+		if tail, err := o.invoke(ctx, "stream:tail", id, light); err == nil && string(tail) != last && string(tail) != "null" {
 			last = string(tail)
 			fn(tail)
 		}
@@ -87,7 +90,7 @@ func (r *Remote) StreamOpen(ctx context.Context, id string) (json.RawMessage, er
 }
 
 func (r *Remote) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
-	return r.get(ctx, streamPath(id, "/open?window=1"))
+	return r.get(ctx, streamPath(id, "/open?window=1&light=1"))
 }
 
 // StreamBlocks always sends a limit: GET /stream without one is the pane's mirror (stream-http.ts · query).
@@ -104,13 +107,20 @@ func (r *Remote) StreamBlocks(ctx context.Context, id string, c Cursor) (json.Ra
 		limit = 20
 	}
 	q.Set("limit", strconv.Itoa(limit))
+	if c.Light {
+		q.Set("light", "1")
+	}
 	return r.get(ctx, streamPath(id, "?"+q.Encode()))
 }
 
 // FollowTail reads /stream/live: its tail events.
-func (r *Remote) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
+func (r *Remote) FollowTail(ctx context.Context, id string, light bool, fn func(json.RawMessage)) {
+	leaf := "/live"
+	if light {
+		leaf = "/live?light=1"
+	}
 	r.API.Events(ctx, api.StreamOptions{
-		Path: streamPath(id, "/live"),
+		Path: streamPath(id, leaf),
 		OnEvent: func(e api.Event) {
 			if e.Name == "tail" {
 				fn(append(json.RawMessage(nil), e.Data...))

@@ -7,6 +7,8 @@
 //   GET /api/terminal/:id/stream/blocks  the same, with no cursor (see the
 //                                        path-collision note below)
 //   GET /api/terminal/:id/stream/live    the open tail, over SSE (stream-live)
+//        light=1 on open, blocks, live     blocks without their steps' words
+//                                        (shared/stream-light.ts)
 //   PUT /api/terminal/:id/stream/marks   the only thing that is written
 //
 // "rail · drawer · pager · fork all read this" — the design's own line. The
@@ -31,9 +33,10 @@ import type http from 'node:http'
 import { readJson, respondJson } from './mobile-http'
 import { MarkRefused, type Mark, type MarkPatch } from './marks'
 import { blockOfRecord, markFieldsOf, type StreamMarkFields } from '../shared/stream-turns'
-import { serveStreamIndex, serveStreamOpen } from './stream-index-routes'
+import { isLight, serveStreamIndex, serveStreamOpen } from './stream-index-routes'
 import type { StreamService } from './stream-service'
 import type { StreamBlock } from './stream'
+import { lightBlock } from '../shared/stream-light'
 import type { TurnRecord } from '../shared/turn'
 import type { TranscriptSource } from './transcript-source'
 import { handleStreamLive, sinceParam } from './stream-live'
@@ -100,6 +103,7 @@ async function serveWindow(
   const before = cursor(url.searchParams.get('before'))
   const limit = windowLimit(url.searchParams.get('limit'))
   const marks = service.marks(terminalId)
+  const wire = (blocks: WireBlock[]) => (isLight(url) ? blocks.map(lightBlock) : blocks)
   if (source === 'file') {
     const page = await service.blocks(terminalId, {
       ...(after !== undefined ? { after } : {}),
@@ -107,7 +111,7 @@ async function serveWindow(
       limit
     })
     respondJson(response, 200, {
-      blocks: page.blocks,
+      blocks: wire(page.blocks),
       marks: marksOfWindow(page.blocks, marks),
       total: page.total,
       missing: page.missing,
@@ -120,7 +124,7 @@ async function serveWindow(
   const all = (await deps.turnHistory?.(terminalId) ?? []).map(blockOfRecord)
   const page = windowByIdentity(all, { after, before, limit })
   respondJson(response, 200, {
-    blocks: page.blocks,
+    blocks: wire(page.blocks),
     marks: marksOfWindow(page.blocks, marks),
     total: all.length,
     missing: [],
@@ -306,7 +310,8 @@ export async function handleStreamRoutes(
       const since = sinceParam(url)
       handleStreamLive(request, response, terminalId, source, {
         ...deps,
-        ...(since !== null ? { since } : {})
+        ...(since !== null ? { since } : {}),
+        ...(isLight(url) ? { light: true } : {})
       })
       return true
     }

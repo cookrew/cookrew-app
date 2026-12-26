@@ -142,7 +142,7 @@ func (s *Store) subChatOf(p *subPick, stream string) *subChat {
 				sc.block = open.Tail.Block
 			}
 		})
-		src.FollowTail(ctx, stream, func(raw json.RawMessage) {
+		src.FollowTail(ctx, stream, false, func(raw json.RawMessage) {
 			var t streamTail
 			if json.Unmarshal(raw, &t) == nil && t.Block != nil {
 				s.update(func() { sc.block = t.Block })
