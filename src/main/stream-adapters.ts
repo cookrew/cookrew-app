@@ -222,6 +222,27 @@ export async function streamTurnHistory(
   }
 }
 
+/** The old store's answer for a card the stream does not read. */
+export interface LegacyTurnDeps {
+  turnHistory?: (terminalId: string) => Promise<TurnRecord[]>
+  turns: { history: (terminalId: string) => TurnRecord[] }
+}
+
+/**
+ * A card's turns as GET /turns answers them: the stream's, else the old store's. The route, the exact read and the
+ * fleet's word of an agent's newest reply (fleet/rest-reply.ts) all ask this, so the three cannot say different things.
+ */
+export async function turnHistoryOf(
+  deps: StreamAdapterDeps & LegacyTurnDeps,
+  terminalId: string,
+  named?: (record: TurnRecord) => boolean
+): Promise<TurnRecord[]> {
+  const streamed = await streamTurnHistory(deps, terminalId, named)
+  if (streamed !== null) return streamed
+  const legacy = deps.turnHistory ? await deps.turnHistory(terminalId) : deps.turns.history(terminalId)
+  return named ? legacy.filter(named) : legacy
+}
+
 /** GET /latest — the last exchange only. Null for a card with no history,
  *  exactly as the tail-read path answers an empty file. */
 function serveLatest(response: http.ServerResponse, view: StreamView): void {

@@ -90,6 +90,7 @@ import type { DesktopCert } from './desktop-cert'
 import { handleFleetRoutes } from './fleet/routes'
 import { openStream as openFleetStream } from './fleet/routes'
 import { fleetServiceFor, prewarmFleet, type FleetMountOptions } from './fleet/mount'
+import { turnHistoryOf } from './stream-adapters'
 import { roomFleetView } from './fleet/member-fleet'
 import { readMachineDisplay } from './machine-display'
 import type { FleetService } from './fleet/service'
@@ -103,7 +104,9 @@ const levelsOptions = (deps: MobileServerDeps): FleetMountOptions => ({
   tokens: () => [activePairingToken ?? deps.pairingToken],
   display: () => readMachineDisplay(() => screen),
   credit: () => deps.credit?.() ?? null,
-  observe: (ms) => deps.fleetBuilt?.(ms)
+  observe: (ms) => deps.fleetBuilt?.(ms),
+  turnsOf: (terminalId) => turnHistoryOf(deps, terminalId),
+  onMarkWrite: (listener) => deps.stream?.onMarkWrite?.(listener) ?? (() => {})
 })
 
 /** The deps the companion server was started with: the window's zoom fleet feed shares its fleet service. */

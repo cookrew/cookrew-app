@@ -143,6 +143,18 @@ export interface FleetAttachment {
   owner?: boolean
 }
 
+/**
+ * An offline agent's newest reply as its ledger has it: what GET /turns says of the newest turn answered with words.
+ * A view draws an agent gone offline with an unread reply as a slip, and asked the ledger of every offline agent to
+ * learn it. Told this, it does not ask.
+ */
+export interface FleetLastReply {
+  /** When that reply ended, epoch ms (TurnRecord.endedAt): a room member holds its own read against it. Absent: it never answered with words. */
+  endedAt?: number
+  /** Its person's read of it is kept (TurnRecord.seenAt). Absent: not read, or no reply. */
+  seen?: true
+}
+
 export interface FleetAgent {
   id: string
   name: string
@@ -178,6 +190,11 @@ export interface FleetAgent {
   goesOnAt?: number
   /** Its person stopped its last turn, and it rests on it: what it said is no answer. Absent otherwise. */
   stopped?: true
+  /**
+   * While offline: its newest reply, and whether it was read. Absent for any other phase, while the machine has not
+   * read the card's ledger yet, and from a desktop older than this field: a view asks the ledger then.
+   */
+  lastReply?: FleetLastReply
   /**
    * Live status verb while thinking ('Cerebrating…'), never a counter, so the
    * wire changes only with the verb: views draw the elapsed time from phaseSince.

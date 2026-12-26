@@ -78,7 +78,7 @@ export const activity = (terminalId: string, phase: TerminalActivity['phase'], e
   ...extra
 })
 
-export function fakeDesktop(options: { traits?: FleetRuntime['traits'] } = {}) {
+export function fakeDesktop(options: { traits?: FleetRuntime['traits']; restReply?: FleetRuntime['restReply'] } = {}) {
   let metas: WorkspaceMeta[] = [
     { id: 'w1', name: 'Alpha Kitchen', dir: '/work/a', dirs: ['/work/a'], icon: '🍳', slug: 'alpha' },
     { id: 'w2', name: 'Beta Garden', dir: '/work/b', dirs: ['/work/b'], icon: '', slug: 'beta' }
@@ -179,7 +179,8 @@ export function fakeDesktop(options: { traits?: FleetRuntime['traits'] } = {}) {
     machine: { name: () => 'Invented studio', appVersion: '0.3.0', profile: () => PROFILE },
     now: () => clock.now,
     // Only Alpha's cwd has a cached git answer; Beta's has none and must not get one.
-    traits: options.traits
+    traits: options.traits,
+    restReply: options.restReply
   })
   const service = createFleetService({ ...sources, now: () => clock.now }, 30)
   return {

@@ -20,6 +20,7 @@ import type { Harness, FleetEvent, FleetSnapshot, WorkspaceTrait } from '../../s
 import { scrubShapes, type Scrub } from '../scrub'
 import { buildFleet, type PhaseMemory } from './build'
 import type { LastSaidBook } from './last-said'
+import type { RestReplyBook } from './rest-reply'
 import { diffFleet, sameJson, stampRevs } from './diff'
 import { RowMemo } from './row-memo'
 
@@ -60,6 +61,8 @@ export interface FleetSources {
   stateful?: () => ReadonlySet<string>
   /** Each card's last message (last-said.ts); a build hands it the agents it saw. */
   lastSaid?: LastSaidBook
+  /** Each offline card's newest reply and whether it was read (rest-reply.ts); a build hands it the agents it saw. */
+  restReply?: RestReplyBook
 }
 
 export interface FleetCurrent {
@@ -161,17 +164,18 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       traits: sources.traits,
       stateful: sources.stateful,
       lastSaid: sources.lastSaid?.held(),
+      restReply: sources.restReply?.held(),
       rows
     })
     memory = built.memory
-    sources.lastSaid?.see(
-      workspaces.flatMap(({ state }) =>
-        state.nodes.flatMap((node) => {
-          const phase = node.kind === 'terminal' ? memory.get(node.id)?.phase : undefined
-          return node.kind === 'terminal' && phase !== undefined ? [{ node, phase }] : []
-        })
-      )
+    const seen = workspaces.flatMap(({ state }) =>
+      state.nodes.flatMap((node) => {
+        const phase = node.kind === 'terminal' ? memory.get(node.id)?.phase : undefined
+        return node.kind === 'terminal' && phase !== undefined ? [{ node, phase }] : []
+      })
     )
+    sources.lastSaid?.see(seen)
+    sources.restReply?.see(seen.map(({ node, phase }) => ({ id: node.id, phase })))
     const machine = sources.machine()
     dirty = false
     stats.builds += 1
@@ -278,6 +282,7 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       releaseProbe?.()
       releaseProbe = null
       sources.lastSaid?.close()
+      sources.restReply?.close()
       streams.clear()
     }
   }

@@ -78,6 +78,8 @@ const agent = object({
   task: nullable(textLine),
   reply: nullable(textLine),
   'status?': nullable(textLine),
+  // While offline: its newest reply's end, and whether it was read (FleetLastReply).
+  'lastReply?': object({ 'endedAt?': num, 'seen?': oneOf(true) }),
   turns: num,
   attachments: array(attachment)
 })

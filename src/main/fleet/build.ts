@@ -25,6 +25,7 @@ import { TRAITS_MAX, isWorkspaceTrait } from '../../shared/fleet'
 import { slotsAmong } from '../../shared/crew-slots'
 import { scrubShapes, type Scrub } from '../scrub'
 import type { LastSaid } from './last-said'
+import { lastReplyRow, type RestReply } from './rest-reply'
 import { hostOf, line, noteTitle, replyLine, statusVerb, taskLine } from './lines'
 import { phaseOfSilence, phaseSinceOf, phaseVerdict, saidAtOf } from './phase'
 import { sameJson } from './diff'
@@ -61,6 +62,8 @@ export interface FleetInput {
   stateful?: () => ReadonlySet<string>
   /** Each card's last message, off its transcript (last-said.ts); absent = none known. */
   lastSaid?: ReadonlyMap<string, LastSaid>
+  /** Each offline card's newest reply and whether it was read (rest-reply.ts); absent = not read yet. */
+  restReply?: ReadonlyMap<string, RestReply>
   /** The rows earlier builds made (row-memo.ts). Absent = every row is made anew. */
   rows?: RowMemo
 }
@@ -177,8 +180,10 @@ function agentRow(
   const status = live && verdict.phase === 'thinking' ? live.glance?.status : null
   const model = modelName(input.tuning(node.id)?.model)
   const turns = Math.max(input.turnCounts?.get(node.id) ?? history.length, activity?.turnCount ?? 0)
+  // Said of an offline card alone: any other phase is a turn its views follow for themselves.
+  const rest = verdict.phase === 'offline' ? input.restReply?.get(node.id) : undefined
   // EVERY input the row below reads, so the row may be kept: add to one, add to both.
-  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, failure, status, model, turns]
+  const key = [node, attachments, history, verdict.phase, verdict.source, since, said, words, title, prompt, message, failure, status, model, turns, rest]
   return rows.agent(node, key, () => ({
     id: node.id,
     name: line(node.name, scrub) ?? node.id,
@@ -195,6 +200,7 @@ function agentRow(
     ...(failure !== undefined ? { failure } : {}),
     ...(failure !== undefined && words?.goesOnAt !== undefined ? { goesOnAt: words.goesOnAt } : {}),
     ...(atRest && words?.stopped === true ? { stopped: true as const } : {}),
+    ...(rest !== undefined ? { lastReply: lastReplyRow(rest) } : {}),
     status: statusVerb(status, scrub),
     turns,
     attachments,
