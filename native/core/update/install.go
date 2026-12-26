@@ -401,16 +401,35 @@ func ditto(ctx context.Context, zip, dir string) error {
 	return err
 }
 
+// keepAwake holds the Mac awake across a relaunch, for relaunchAwake seconds. A variable: a
+// test cannot see a power assertion, so it names a program of its own.
+var keepAwake = "/usr/bin/caffeinate"
+
+// relaunchAwake covers the app's exit, the open and the new daemon's start, with room.
+const relaunchAwake = "120"
+
 // RelaunchAfter opens bundle with Launch Services once pid has exited (as
 // MyGo's installAfterExit does), then removes leftover (the old bundle of an
 // update; "" for none): an update's restart, and app.relaunch's.
+//
+// THE MAC IS HELD AWAKE ACROSS IT. The daemon holds the Mac awake for as long as it lives
+// (electron-shim.ts · powerSaveBlocker, a caffeinate bound to its life), so from the old
+// daemon's end to the new one's start nobody holds it. On a desk nobody was at, a Mac with
+// the usual energy settings went to idle sleep after 4 of 100 such restarts (2026-12-20 to
+// 27, restarts for an update made by a script outside the app; they were that Mac's only
+// idle sleeps of the week), within 45 s of the app's end, and the new daemon's own hold,
+// taken 2 s after the old one's end, did not call the sleep off: every agent stood still
+// until somebody woke the Mac. The hold here is asked for while the old app still runs, so
+// no moment is without one
+// (postmortem/2026-12-23-the-mac-went-to-sleep-after-an-update-and-every-agent-stopped.md).
 func RelaunchAfter(pid int, bundle, leftover string) error {
-	const script = `pid=$1 app=$2 old=$3
+	const script = `pid=$1 app=$2 old=$3 awake=$4 hold=$5
 trap '' HUP
+"$awake" -i -t "$hold" >/dev/null 2>&1 &
 while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done
 if [ -n "$old" ]; then rm -rf "$old"; fi
 exec /usr/bin/open "$app"`
-	cmd := exec.Command("/bin/sh", "-c", script, "cookrew-update", strconv.Itoa(pid), bundle, leftover)
+	cmd := exec.Command("/bin/sh", "-c", script, "cookrew-update", strconv.Itoa(pid), bundle, leftover, keepAwake, relaunchAwake)
 	cmd.SysProcAttr = detached()
 	if err := cmd.Start(); err != nil {
 		return err

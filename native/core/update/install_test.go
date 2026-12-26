@@ -296,9 +296,57 @@ func TestSwapPaths(t *testing.T) {
 	}
 }
 
+// holdsAwakeWith names the program a relaunch holds the Mac awake with, for one test.
+func holdsAwakeWith(t *testing.T, program string) {
+	t.Helper()
+	was := keepAwake
+	keepAwake = program
+	t.Cleanup(func() { keepAwake = was })
+}
+
+// The relaunch asks for the Mac to be held awake while the app still runs, for the seconds
+// it names: asked for after the app's exit, the hold would begin after the gap it is for.
+// See postmortem/2026-12-23-the-mac-went-to-sleep-after-an-update-and-every-agent-stopped.md
+func TestRelaunchHoldsTheMacAwakeFromBeforeTheExit(t *testing.T) {
+	sleeper := exec.Command("/bin/sleep", "0.6")
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go sleeper.Wait()
+	dir := t.TempDir()
+	said := filepath.Join(dir, "said")
+	// Stands in for caffeinate: writes what it was asked, and whether the app still ran.
+	stub := filepath.Join(dir, "awake")
+	text := "#!/bin/sh\nif kill -0 " + fmt.Sprint(sleeper.Process.Pid) + " 2>/dev/null; then when=before; else when=after; fi\necho \"$* $when\" > '" + said + ".new'\nmv '" + said + ".new' '" + said + "'\n"
+	if err := os.WriteFile(stub, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	holdsAwakeWith(t, stub)
+	if err := RelaunchAfter(sleeper.Process.Pid, filepath.Join(dir, "absent", "Cookrew.app"), ""); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if got, err := os.ReadFile(said); err == nil {
+			if want := "-i -t " + relaunchAwake + " before\n"; string(got) != want {
+				t.Fatalf("the hold was asked as %q, want %q", got, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the Mac was never asked to be held awake")
+		}
+	}
+}
+
 // The relaunch waits for the app to exit, then removes the old bundle (and
 // opens the app: here one that is not there, so nothing opens).
 func TestRelaunchAfterExit(t *testing.T) {
+	// A hold that lasts, as caffeinate's does: the relaunch does not wait for it.
+	lasting := filepath.Join(t.TempDir(), "awake")
+	if err := os.WriteFile(lasting, []byte("#!/bin/sh\nexec /bin/sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	holdsAwakeWith(t, lasting)
 	sleeper := exec.Command("/bin/sleep", "0.6")
 	if err := sleeper.Start(); err != nil {
 		t.Fatal(err)
