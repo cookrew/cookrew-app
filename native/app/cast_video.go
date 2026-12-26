@@ -12,7 +12,8 @@ import (
 // cast-video-decoder.ts takes it: a view on a line that crosses the relay
 // says it can decode ({t: codecs, h264: true}), the Mac answers {t: video,
 // codec} and sends `vframe` chunks from then on. Every chunk is acknowledged
-// on arrival (vack: the Mac paces by the line, not by the decoder). A chunk
+// on arrival, before it is decoded (vack: the Mac paces by the line, not by the
+// decoder), and that is all it is told of it: no `painted` (cast.go · receipt). A chunk
 // after a gap, or a delta with no key before it, breaks the chain: the Mac is
 // asked for a key frame (vkey), again only after castVideoKeyReask. A decoder
 // that keeps failing gives up, and the view says it takes JPEG again.
@@ -24,6 +25,9 @@ const (
 	castVideoKeyReask    = 2 * time.Second // VIDEO_KEY_REASK_MS
 	castVideoGiveUpAfter = 3               // VIDEO_GIVE_UP_AFTER
 )
+
+// newCastDecoder makes a view's decoder; a var so a test can watch one with its own.
+var newCastDecoder = h264dec.New
 
 // castVideo runs on the line's goroutine (source.CastHandlers), never the UI's.
 type castVideo struct {
@@ -42,7 +46,7 @@ type castVideo struct {
 }
 
 func newCastVideo(send func(map[string]any)) *castVideo {
-	return &castVideo{newDecoder: h264dec.New, send: send, now: time.Now, broken: true}
+	return &castVideo{newDecoder: newCastDecoder, send: send, now: time.Now, broken: true}
 }
 
 // castVideoWanted says whether a view on this line asks for H.264.
@@ -59,7 +63,7 @@ func (cv *castVideo) push(m map[string]any) *image.RGBA {
 	if cv.closed || n <= 0 {
 		return nil
 	}
-	defer cv.send(map[string]any{"t": "vack", "n": int(n)})
+	cv.send(map[string]any{"t": "vack", "n": int(n)})
 	if int(n) < cv.expected {
 		return nil // already behind us: acknowledged, not decoded
 	}

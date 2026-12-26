@@ -23,7 +23,7 @@ import (
 //
 //	down  GET  /api/socket-bridge?path=<socket path>&v=2     id, c [n, text], f, b, hb
 //	      GET  /api/socket-bridge?resume=<id>&after=<n>     the same session on a new stream
-//	up    POST /api/socket-bridge/<id>                      {s, m: [text…], a: painted, end}
+//	up    POST /api/socket-bridge/<id>                      {s, m: [text…], a: painted, v: chunk, end}
 //
 // A dropped stream is a pause: the session is dialled again from the last
 // numbered message seen, and what was typed meanwhile goes when there is a
@@ -40,6 +40,9 @@ const (
 	bridgePostRetry    = 400 * time.Millisecond  // POST_RETRY_MS
 	bridgeWokeLate     = 3000 * time.Millisecond // WOKE_LATE_MS
 	bridgeOutboxMax    = 512                     // OUTBOX_MAX
+	// The least time between POSTs that carry nothing but an H.264 acknowledgement: the newest
+	// stands for all before it, and one a chunk competed with the finger's own input (11-24).
+	bridgeAckEvery = 120 * time.Millisecond // BRIDGE_ACK_MIN_MS
 	// The size the stream is dialled at; the view offers its own once open.
 	bridgeDialW, bridgeDialH = 1280, 800
 )
@@ -73,6 +76,12 @@ type bridgeLine struct {
 	lastN      int
 	painted    int
 	ackSent    int
+	acksApart  bool // the Mac reads an H.264 acknowledgement as `v` (its hello said `acks`)
+	chunk      int  // the newest H.264 chunk here, and the newest the Mac was told of
+	chunkSent  int
+	ackFlying  bool // a POST past the in-flight limit, with only `v` in it, is on its way
+	ackAloneAt time.Time
+	ackTimer   *time.Timer
 	outbox     []outboxItem
 	redo       []bridgeBatch
 	nextSeq    int
@@ -157,8 +166,9 @@ func (b *bridgeLine) event(gen int, ev api.Event) {
 			return
 		}
 		var hello struct {
-			ID any `json:"id"`
-			V  any `json:"v"`
+			ID   any `json:"id"`
+			V    any `json:"v"`
+			Acks any `json:"acks"`
 		}
 		json.Unmarshal(ev.Data, &hello)
 		id, ok := hello.ID.(string)
@@ -167,6 +177,7 @@ func (b *bridgeLine) event(gen int, ev api.Event) {
 			return
 		}
 		b.id, b.resumable, b.state = id, hello.V == float64(2), bridgeOpen
+		b.acksApart = b.resumable && hello.Acks == true
 		if b.resumable {
 			b.watchLine()
 		}
@@ -278,7 +289,8 @@ func intOf(v any) int {
 	return 0
 }
 
-// Send is what the view says to the page. A paint receipt rides the next POST as `a`.
+// Send is what the view says to the page. A paint receipt rides the next POST as `a`, an H.264
+// acknowledgement as `v`: the Mac's next chunk waits on it, so it never queues behind input.
 func (b *bridgeLine) Send(msg map[string]any) {
 	b.mu.Lock()
 	defer b.unlock()
@@ -290,6 +302,13 @@ func (b *bridgeLine) Send(msg map[string]any) {
 		return
 	}
 	if b.state != bridgeOpen || b.id == "" {
+		return
+	}
+	if msg["t"] == "vack" && b.acksApart {
+		if n := intOf(msg["n"]); n > b.chunk {
+			b.chunk = n
+			b.pump()
+		}
 		return
 	}
 	text := encodeMsg(msg)
@@ -364,10 +383,14 @@ func (b *bridgeLine) pump() {
 		if b.painted > b.ackSent {
 			ack = b.painted
 		}
-		if batch == nil && ack == 0 {
+		chunk := 0
+		if b.chunk > b.chunkSent {
+			chunk = b.chunk
+		}
+		if batch == nil && ack == 0 && (chunk == 0 || !b.ackMayGo()) {
 			return
 		}
-		b.ackSent = b.painted
+		b.ackSent, b.chunkSent = b.painted, b.chunk
 		body := map[string]any{}
 		if b.resumable {
 			if batch != nil {
@@ -376,6 +399,9 @@ func (b *bridgeLine) pump() {
 			if ack > 0 {
 				body["a"] = ack
 			}
+			if chunk > 0 {
+				body["v"] = chunk
+			}
 		} else {
 			body["m"] = []string{}
 			if batch != nil {
@@ -383,8 +409,33 @@ func (b *bridgeLine) pump() {
 			}
 		}
 		b.flying++
-		b.post(body, batch)
+		b.post(body, batch, false)
 	}
+	// Every POST is busy with input: one more may go for the acknowledgement alone.
+	if !b.ackFlying && !b.resuming && b.chunk > b.chunkSent && b.ackMayGo() {
+		b.chunkSent, b.ackFlying = b.chunk, true
+		b.post(map[string]any{"v": b.chunk}, nil, true)
+	}
+}
+
+// ackMayGo holds POSTs that carry an acknowledgement alone bridgeAckEvery apart; too soon, the line
+// is pumped again when the time is up. On a direct link a POST costs a few ms and the Mac's window
+// is a round trip of bytes: there the gap would be the longest wait on the line, and none is kept.
+func (b *bridgeLine) ackMayGo() bool {
+	wait := bridgeAckEvery - time.Since(b.ackAloneAt)
+	if via := b.Via(); wait <= 0 || (via != "" && !strings.HasPrefix(via, "turn:")) {
+		b.ackAloneAt = time.Now()
+		return true
+	}
+	if b.ackTimer == nil {
+		b.ackTimer = time.AfterFunc(wait, func() {
+			b.mu.Lock()
+			defer b.unlock()
+			b.ackTimer = nil
+			b.pump()
+		})
+	}
+	return false
 }
 
 type posted int
@@ -411,7 +462,8 @@ func (b *bridgeLine) postOnce(ctx context.Context, id string, body map[string]an
 	return postedOK, err
 }
 
-func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch) {
+// post sends one body; ackAlone is the acknowledgement past the in-flight limit.
+func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch, ackAlone bool) {
 	id := b.id
 	ctx, cancel := context.WithTimeout(b.ctx, bridgePostTimeout)
 	key := new(int)
@@ -423,7 +475,11 @@ func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch) {
 		b.mu.Lock()
 		defer b.unlock()
 		delete(b.posts, key)
-		b.flying--
+		if ackAlone {
+			b.ackFlying = false
+		} else {
+			b.flying--
+		}
 		if b.state != bridgeOpen {
 			return
 		}
@@ -431,7 +487,7 @@ func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch) {
 		case err != nil:
 			b.again(batch)
 			// Proof the path died, unless a newer line has already replaced it.
-			if b.resumable && !b.resuming && postedAt >= b.resumedAt {
+			if b.resumable && !ackAlone && !b.resuming && postedAt >= b.resumedAt {
 				b.lost()
 			}
 		case answer == postedGone:
@@ -456,7 +512,7 @@ func (b *bridgeLine) again(batch *bridgeBatch) {
 		b.redo = append(b.redo, *batch)
 		slices.SortFunc(b.redo, func(x, y bridgeBatch) int { return x.s - y.s })
 	}
-	b.ackSent = 0
+	b.ackSent, b.chunkSent = 0, 0
 	if b.retryTimer != nil {
 		return
 	}
@@ -591,12 +647,12 @@ func (b *bridgeLine) finish() {
 	}
 	b.state = bridgeClosed
 	b.outbox, b.redo = nil, nil
-	for _, t := range []*time.Timer{b.dialTimer, b.patience, b.retryTimer} {
+	for _, t := range []*time.Timer{b.dialTimer, b.patience, b.retryTimer, b.ackTimer} {
 		if t != nil {
 			t.Stop()
 		}
 	}
-	b.dialTimer, b.patience, b.retryTimer = nil, nil, nil
+	b.dialTimer, b.patience, b.retryTimer, b.ackTimer = nil, nil, nil, nil
 	b.dropStream()
 	b.end()
 	if b.h.OnClose != nil {
