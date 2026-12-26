@@ -9,16 +9,18 @@
 // (refuseRenumber and the renumbering restore it guarded, with their tests),
 // and the WALK is what an ordinal-free design still needs.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { claudeProjectDir } from '../src/main/claude-fork'
 import { ROTATION_HEAD_LINES } from '../src/main/claude-rotation'
+import { folderNames } from '../src/main/folder-names'
 import {
   MAX_LINEAGE_DEPTH,
   overlapPredecessor,
-  sessionChain
+  sessionChain,
+  sessionFs
 } from '../src/main/session-lineage-walk'
 
 const CWD = '/w/proj'
@@ -235,5 +237,95 @@ describe('inferring a /clear join — refuses rather than guesses', () => {
     writeReplay(id(2), uuids(12))
     const chain = await sessionChain(CWD, id(2), { projectsDir: root, inferClearJoins: true })
     expect(chain.map((s) => s.sessionId)).toEqual([id(1), id(2)])
+  })
+})
+
+// Every answer about an agent walks its chain, and every walk listed the agent's session folder
+// again: 420 names to find a handful. 245 asks in a row, one for every agent at rest as a window
+// opens, spent 275 ms of the daemon's thread listing (2026-12-26). The walk now reads the names
+// through folder-names.ts; these hold that it still sees a session the moment its file is there.
+describe('sessionChain — the session folder is listed once while it stands', () => {
+  const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
+  /** Longer than any clock tick a file system here keeps time by. */
+  const TICK_MS = 80
+
+  /** The walk's own file system over the real folder, counting its listings; a folder quiet for half a tick is kept. */
+  function counted(): { fs: ReturnType<typeof sessionFs>; listed: () => number } {
+    let listed = 0
+    const names = folderNames({ list: (dir) => ((listed += 1), readdirSync(dir)), settledMs: TICK_MS / 2 })
+    return { fs: sessionFs(names), listed: () => listed }
+  }
+
+  it('walks twice on one listing, and walks a new session the moment its file is there', async () => {
+    writeSession(id(1), null)
+    writeSession(id(2), id(1))
+    await sleep(TICK_MS)
+    const { fs, listed } = counted()
+    const walk = async (from: string): Promise<string[]> =>
+      (await sessionChain(CWD, from, { projectsDir: root, fs })).map((s) => s.sessionId)
+
+    expect(await walk(id(2))).toEqual([id(1), id(2)])
+    expect(await walk(id(2))).toEqual([id(1), id(2)])
+    expect(await walk(id(1))).toEqual([id(1)])
+    expect(listed()).toBe(1)
+
+    // The agent compacts: a new file, and the card is bound to it at once.
+    writeSession(id(3), id(2))
+    expect(await walk(id(3))).toEqual([id(1), id(2), id(3)])
+  })
+
+  it('walks a predecessor that turns up later, and stops again at one that goes', async () => {
+    writeSession(id(2), id(1))
+    await sleep(TICK_MS)
+    const { fs } = counted()
+    const walk = async (): Promise<string[]> =>
+      (await sessionChain(CWD, id(2), { projectsDir: root, fs })).map((s) => s.sessionId)
+    expect(await walk()).toEqual([id(2)])
+    writeSession(id(1), null)
+    expect(await walk()).toEqual([id(1), id(2)])
+    await sleep(TICK_MS)
+    expect(await walk()).toEqual([id(1), id(2)])
+    rmSync(path.join(claudeProjectDir(CWD, root), `${id(1)}.jsonl`))
+    expect(await walk()).toEqual([id(2)])
+  })
+
+  it('reads only session files out of the folder, whatever else lies there', async () => {
+    writeSession(id(1), null)
+    const dir = claudeProjectDir(CWD, root)
+    mkdirSync(path.join(dir, id(7)))
+    writeFileSync(path.join(dir, 'notes.txt'), 'x')
+    const fs = sessionFs(() => Object.freeze([`${id(1)}.jsonl`, id(7), 'notes.txt']))
+    expect(fs.listSessionFiles(dir)).toEqual([`${id(1)}.jsonl`])
+  })
+
+  it('picks the sessions out of one listing once', () => {
+    const names = Object.freeze(['a.jsonl', 'b.txt'])
+    const fs = sessionFs(() => names)
+    expect(fs.listSessionFiles('/s')).toBe(fs.listSessionFiles('/s'))
+  })
+
+  it("takes a caller's own list as it is each time: it may change under the same name", async () => {
+    writeSession(id(1), null)
+    writeSession(id(2), id(1))
+    const seen = [`${id(2)}.jsonl`]
+    const fs = sessionFs(() => seen)
+    const walk = async (): Promise<string[]> =>
+      (await sessionChain(CWD, id(2), { projectsDir: root, fs })).map((s) => s.sessionId)
+    expect(await walk()).toEqual([id(2)])
+    seen.push(`${id(1)}.jsonl`)
+    expect(await walk()).toEqual([id(1), id(2)])
+  })
+
+  it("and a fake file system's own list: the set of its names is made anew for a list that can change", async () => {
+    writeSession(id(1), null)
+    writeSession(id(2), id(1))
+    const seen = [`${id(2)}.jsonl`]
+    const real = sessionFs()
+    const fs = { ...real, listSessionFiles: () => seen }
+    const walk = async (): Promise<string[]> =>
+      (await sessionChain(CWD, id(2), { projectsDir: root, fs })).map((s) => s.sessionId)
+    expect(await walk()).toEqual([id(2)])
+    seen.push(`${id(1)}.jsonl`)
+    expect(await walk()).toEqual([id(1), id(2)])
   })
 })
