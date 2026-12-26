@@ -54,6 +54,17 @@ permissions:
   contents: write
 
 jobs:
+  # EVERY JOB HAS A BOUND, AND IT IS THE JOB'S. Ship cuts nothing while a job of a release
+  # runs (ship-cut.mjs · buildingRelease), so a runner that no longer answers holds every
+  # later release until GitHub gives its job up: six hours when nothing else is said.
+  # 2026-12-26 an Intel Mac stopped in the build of the LAN page, 3 minutes on any other
+  # day: no step ended, no log came, and the cancel by hand, 38 minutes into that step,
+  # took the five minutes GitHub waits for a runner that does not answer. A step's bound
+  # is the runner's to keep, so a runner like that keeps none; a job's is GitHub's. Each is
+  # several times the longest of the 54 releases before that night (the build's is said
+  # there). A run plainly stuck may be cancelled by hand before its bound: Ship leaves it
+  # and cuts the next version, which carries its commits (ship-cut.mjs · starved).
+
   # Nothing is built from a tag that is not a merge of dev into main, or that
   # names another version (scripts/release-gate.mjs). That is all a build waits for.
   verify:
@@ -61,6 +72,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +96,7 @@ jobs:
     needs: verify
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Make this tag's draft release, once
         env:
@@ -133,6 +146,10 @@ jobs:
     concurrency:
       group: ${{ startsWith(github.ref, 'refs/tags/') && matrix.os == 'macos-latest' && 'release-mac' || format('release-build-{0}-{1}', github.run_id, matrix.os) }}
       cancel-in-progress: false
+    # The hour notarization may wait and the quarter the download's check may take, which
+    # those two steps hold themselves, and 25 minutes for all the rest: 14 at its longest,
+    # on an Intel Mac.
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
 
@@ -382,6 +399,7 @@ jobs:
     needs: [verify, draft]
     if: ${{ !cancelled() && ((needs.verify.result == 'success' && needs.draft.result == 'success') || (!startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'skipped' && needs.draft.result == 'skipped')) }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -426,6 +444,7 @@ jobs:
     needs: [build, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: release-publish
       cancel-in-progress: false
@@ -473,6 +492,7 @@ jobs:
     needs: publish
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -557,6 +577,7 @@ jobs:
     needs: web
     if: startsWith(github.ref, 'refs/tags/') && vars.COOKREW_PAGES_DEPLOY == 'true' && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions: {}
     environment: web-release
     concurrency:

@@ -153,3 +153,27 @@ describe('ship.yml', () => {
     expect(flow.permissions).toEqual({ contents: 'read', actions: 'write' })
   })
 })
+
+describe('release.yml', () => {
+  type Job = { 'timeout-minutes'?: number; steps: { 'timeout-minutes'?: number }[] }
+  const { jobs } = yaml.load(readFileSync('.github/workflows/release.yml', 'utf8')) as { jobs: Record<string, Job> }
+  const bound = (job: Job): number => job['timeout-minutes'] ?? 0
+  /** What a job's steps may take by their own bounds, which the runner keeps. */
+  const stepsOwn = (job: Job): number => job.steps.reduce((sum, step) => sum + (step['timeout-minutes'] ?? 0), 0)
+
+  // Ship cuts nothing while a job of a release runs (buildingRelease). 2026-12-26 a Mac runner stopped
+  // answering in its build, and only GitHub's six hours for a job that says nothing stood behind it.
+  it('bounds every job, far under the six hours a job has when it says nothing', () => {
+    expect(Object.keys(jobs).length).toBeGreaterThan(0)
+    for (const [name, job] of Object.entries(jobs)) {
+      expect(bound(job), name).toBeGreaterThan(0)
+      expect(bound(job), name).toBeLessThanOrEqual(120)
+    }
+  })
+
+  it('leaves a job more than its steps may take by their own bounds, and the build 20 minutes for the rest', () => {
+    for (const [name, job] of Object.entries(jobs)) expect(bound(job), name).toBeGreaterThan(stepsOwn(job))
+    expect(stepsOwn(jobs.build)).toBeGreaterThan(0)
+    expect(bound(jobs.build)).toBeGreaterThanOrEqual(stepsOwn(jobs.build) + 20)
+  })
+})
