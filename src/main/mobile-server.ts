@@ -76,6 +76,7 @@ import {
 import { companionAccount } from './companion-account'
 import { RELAY_MARKER } from './relay-base'
 import { createOwnerDoor, fromOwnerDoor, type OwnerDoor } from './owner-door'
+import { countAnswer } from './route-ledger'
 import { isSealPath, routeSeal, type SealTerminus } from './canvas-seal-terminus'
 import { takeRelayDevice, type RelayDevice } from './relay-device'
 import { certFingerprint, reachAnswer, reachCard, type PublishState } from './reach'
@@ -282,6 +283,8 @@ export interface MobileServerDeps {
   board?: BoardSources
   /** Event-loop health (loop-health.ts); absent = /api/health answers 503. */
   health?: () => LoopHealthSnapshot
+  /** Told each answered request's route and how long its answer took (route-ledger.ts); absent, nothing is counted. */
+  countRoute?: (label: string, ms: number) => void
   /** Importing a served team from the phone (mobile-api ServeOps). */
   serve?: ServeOps
   /** Attach-free dispatch engine (v4 §3); absent = the routes answer 503. */
@@ -505,6 +508,7 @@ export function startMobileServer(deps: MobileServerDeps): void {
   )
 
   const requestHandler = (request: http.IncomingMessage, response: http.ServerResponse): void => {
+    if (deps.countRoute) countAnswer(deps.countRoute, fromOwnerDoor(request) ? 'own' : 'net', request, response)
     void handle(request, response, deps).catch((error: Error) => {
       respondJson(response, 500, { error: error.message })
     })

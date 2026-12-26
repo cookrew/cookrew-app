@@ -89,6 +89,7 @@ import type { RemoteMachineCall } from '../shared/remote-machine-calls'
 import { setAnswerObserver, setShellObserver } from './multiplexer'
 import { createLoopHealth } from './loop-health'
 import { createBootTimeline } from './boot-timeline'
+import { createRouteLedger } from './route-ledger'
 import { loadOrCreateReadOnlyToken } from './readonly-token'
 import { loadOrCreatePairingToken } from './pairing-token'
 import { searchHeads, searchTurns } from '../shared/turn-search'
@@ -3339,6 +3340,9 @@ async function attachServedLine(conductorId: string): Promise<LinePtyView | null
   return ptys.get(conductorId) ?? null
 }
 
+/** The requests the machine answers, by route (route-ledger.ts): counted where they come in, read on GET /api/health. */
+const routeLedger = createRouteLedger()
+
 /**
  * The main thread's own pulse — loop delay, ELU, and how long each periodic
  * loop held the thread — read by GET /api/health and sampled hourly by
@@ -3347,6 +3351,7 @@ async function attachServedLine(conductorId: string): Promise<LinePtyView | null
  */
 const loopHealth = createLoopHealth({
   boot: () => bootTimeline.read(),
+  routes: () => routeLedger.read(),
   residency: () => {
     // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
     const memo = traces.memoStats()
@@ -11110,6 +11115,7 @@ app.whenReady().then(async () => {
     ...{ setupLines },
     // The main thread's pulse (loop-health.ts) for GET /api/health.
     health: () => loopHealth.snapshot(),
+    countRoute: (label, ms) => routeLedger.note(label, ms),
     // The route program's four endpoints, the stream's two frames, and the
     // `route` field on /api/health (mobile-api.ts).
     route: {
