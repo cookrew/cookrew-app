@@ -1,0 +1,437 @@
+package seal2
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"io"
+	mathrand "math/rand/v2"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+// THE CARRIER'S UP SIDE OVER A FAR LINE (link.go · flush), on a clock of the
+// test's own (synctest): the times below are the line's alone, exact on every
+// machine. The far end is a real responder with its real inbox, answering a POST
+// as the Mac does (seal2-live.ts · up): 400, 409 or 204.
+
+// farPost is one POST the link put on the line.
+type farPost struct {
+	first, last uint64
+	size        int
+	at          time.Time
+	status      int // 0 while it is not answered
+}
+
+type farLine struct {
+	oneWay time.Duration
+	// way is how long POST n takes to arrive, and what becomes of it: 0 to be taken by the far end,
+	// or the status the line answers in its place (-1: lost, no answer at all). Nil: oneWay, taken.
+	way func(n int) (time.Duration, int)
+
+	far     *Conn
+	mu      sync.Mutex
+	posts   []*farPost
+	arrived []uint64 // the first record of each POST, in the order the far end took them
+	open    int
+	bytes   int
+	most    int // POSTs, then bytes, on the line at once at the most
+	mostB   int
+	down    chan []byte
+}
+
+func newFarLine(t *testing.T, oneWay time.Duration, onStream func(*Stream)) (*farLine, *Started) {
+	t.Helper()
+	up, down := make([]byte, 32), make([]byte, 32)
+	rand.Read(up)
+	rand.Read(down)
+	f := &farLine{oneWay: oneWay, down: make(chan []byte, 1<<16)}
+	f.far = NewConn(ConnOptions{Session: NewSession("s-test", down, up, ToInitiator), OnStream: onStream,
+		Send: func(wire []byte, _ uint64, _ bool) {
+			time.AfterFunc(oneWay, func() { f.down <- wire })
+		}})
+	return f, &Started{Session: NewSession("s-test", up, down, ToResponder)}
+}
+
+func (f *farLine) carrier() Carrier {
+	return Carrier{URL: func(p string) string { return "http://far.test" + p }, Do: f.do, RetryEvery: 100 * time.Millisecond}
+}
+
+func pause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
+func (f *farLine) do(req *http.Request) (*http.Response, error) {
+	ctx := req.Context()
+	if strings.HasPrefix(req.URL.Path, "/~seal/down") {
+		return &http.Response{StatusCode: 200, Body: &farDown{ctx: ctx, from: f.down}}, nil
+	}
+	body, _ := io.ReadAll(req.Body)
+	records, err := (&RecordReader{}).Push(body)
+	if err != nil || len(records) == 0 {
+		return nil, errors.New("a POST of no whole records")
+	}
+	f.mu.Lock()
+	n := len(f.posts)
+	post := &farPost{first: records[0].Seq, last: records[len(records)-1].Seq, size: len(body), at: time.Now()}
+	f.posts = append(f.posts, post)
+	f.open++
+	f.bytes += len(body)
+	f.most, f.mostB = max(f.most, f.open), max(f.mostB, f.bytes)
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.open--
+		f.bytes -= len(body)
+		f.mu.Unlock()
+	}()
+	wait, instead := f.oneWay, 0
+	if f.way != nil {
+		wait, instead = f.way(n)
+	}
+	if err := pause(ctx, wait); err != nil {
+		return nil, err
+	}
+	status := instead
+	// A POST whose answer is lost may still have arrived: an odd one lost did.
+	if instead == 0 || instead == -1 && n%2 == 1 {
+		f.mu.Lock()
+		f.arrived = append(f.arrived, post.first)
+		f.mu.Unlock()
+		answers := f.far.Receive(records)
+		if instead == 0 {
+			status = 204
+			if slices.Contains(answers, Forged) {
+				status = 400
+			} else if slices.Contains(answers, Ahead) {
+				status = 409
+			}
+		}
+	}
+	if err := pause(ctx, f.oneWay); err != nil {
+		return nil, err
+	}
+	if status == -1 {
+		return nil, errors.New("the line dropped it")
+	}
+	f.mu.Lock()
+	post.status = status
+	f.mu.Unlock()
+	return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+}
+
+// farDown is the one long answer: whatever the far end has sent, in order.
+type farDown struct {
+	ctx  context.Context
+	from chan []byte
+	left []byte
+}
+
+func (d *farDown) Read(p []byte) (int, error) {
+	if len(d.left) == 0 {
+		select {
+		case <-d.ctx.Done():
+			return 0, d.ctx.Err()
+		case d.left = <-d.from:
+		}
+	}
+	n := copy(p, d.left)
+	d.left = d.left[n:]
+	return n, nil
+}
+func (d *farDown) Close() error { return nil }
+
+// answering serves every stream: its body read whole, then a small answer; /download answers for
+// some seconds, a piece every 10 ms, as a live picture does; /sum answers the body's hash.
+func answering(s *Stream) {
+	go func() {
+		path := ""
+		for _, field := range s.Fields {
+			if field.Name == ":path" {
+				path = field.Value
+			}
+		}
+		if path == "/download" {
+			_ = s.Respond(200, nil)
+			for range 250 {
+				if _, err := s.Write(make([]byte, 16*1024)); err != nil {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			_ = s.CloseWrite()
+			return
+		}
+		body, err := io.ReadAll(s)
+		if err != nil {
+			return
+		}
+		_ = s.Respond(200, nil)
+		sum := sha256.Sum256(body)
+		_, _ = s.Write(sum[:])
+		_ = s.CloseWrite()
+	}()
+}
+
+func ask(t *testing.T, l *Link, path string, body []byte) time.Duration {
+	t.Helper()
+	from := time.Now()
+	method := "GET"
+	if body != nil {
+		method = "POST"
+	}
+	res, err := l.Conn.Fetch(context.Background(), method, path, nil, body)
+	if err != nil {
+		t.Errorf("%s: %v", path, err)
+		return 0
+	}
+	got, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Errorf("%s: %v", path, err)
+	}
+	if want := sha256.Sum256(body); path != "/download" && !bytes.Equal(got, want[:]) {
+		t.Errorf("%s: the far end read another body than the one sent (%d bytes)", path, len(body))
+	}
+	return time.Since(from)
+}
+
+// onFarLine runs what in a bubble of its own clock, with a link over the line.
+func onFarLine(t *testing.T, oneWay time.Duration, what func(t *testing.T, f *farLine, l *Link)) {
+	synctest.Test(t, func(t *testing.T) {
+		f, started := newFarLine(t, oneWay, answering)
+		l := RunLink(f.carrier(), started, nil)
+		what(t, f, l)
+		l.Close()
+		<-l.Done()
+		f.far.Close("test over")
+	})
+}
+
+func (f *farLine) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.posts)
+}
+
+// far is a phone-to-machine-and-back of 650 ms, as the relay was measured (0634e0df0).
+const far = 325 * time.Millisecond
+
+// One round trip and the two gathers of a request and its end: what a sealed request may take.
+const oneRoundTrip = 2*far + 2*upGather
+
+// What is sealed while a POST is on the line leaves at once, in a POST of its own.
+// With one POST at a time (until 2026-12-27) these took, on this same line:
+// requests 50 ms apart 654, 1254, 1204, 1154, 1104, 1054, 1004, 954 ms; a press while
+// a picture streams down 778 to 1288 ms, by what was left of the POST ahead of it.
+func TestARequestDoesNotWaitForThePostOnTheLine(t *testing.T) {
+	apart := func(t *testing.T, l *Link, n int, by time.Duration) {
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() {
+				time.Sleep(time.Duration(i) * by)
+				if took := ask(t, l, "/small", nil); took > oneRoundTrip {
+					t.Errorf("request %d took %v, one round trip is %v", i, took, oneRoundTrip)
+				}
+			})
+		}
+		wg.Wait()
+	}
+	t.Run("requests 50 ms apart", func(t *testing.T) {
+		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) { apart(t, l, upInFlight, 50*time.Millisecond) })
+	})
+	t.Run("a press while a picture streams down", func(t *testing.T) {
+		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
+			var wg sync.WaitGroup
+			wg.Go(func() { ask(t, l, "/download", nil) })
+			time.Sleep(time.Second)
+			apart(t, l, 6, 170*time.Millisecond)
+			wg.Wait()
+		})
+	})
+}
+
+// More POSTs at once are not more POSTs: what is sealed together leaves together, and
+// what nobody waits for (ACK, CREDIT, PING) opens none beside another.
+func TestTheLineUpCostsNoMorePostsThanItNeeds(t *testing.T) {
+	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() { ask(t, l, "/small", nil) })
+		}
+		wg.Wait()
+		if n := f.count(); n > 2 { // the requests, and the ACK of the answers
+			t.Errorf("eight requests at once took %d POSTs", n)
+		}
+		time.Sleep(5 * time.Second)
+		before := f.count()
+		took := ask(t, l, "/download", nil)
+		// An ACK every 20 ms and a CREDIT every 64 KB while it streams, about one POST a round trip.
+		if posts, trips := f.count()-before, int(took/(2*far)); posts > trips+2 {
+			t.Errorf("a download of %d round trips took %d POSTs", trips, posts)
+		}
+	})
+}
+
+func TestTheLineUpHoldsWhatTheRelayAndTheInboxTake(t *testing.T) {
+	t.Run("bytes and POSTs at once", func(t *testing.T) {
+		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
+			var wg sync.WaitGroup
+			for i := range 12 {
+				wg.Go(func() { ask(t, l, "/sum", bytes.Repeat([]byte{byte(i)}, 700_000+i)) })
+			}
+			wg.Wait()
+			if f.mostB > upBytesInFlight || f.mostB <= upBytesInFlight/2 || f.most > upInFlight {
+				t.Errorf("%d bytes in %d POSTs on the line at once", f.mostB, f.most)
+			}
+		})
+	})
+	t.Run("the span, from the oldest record not answered", func(t *testing.T) {
+		onFarLine(t, 5*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
+			const held = 15 * time.Second
+			f.way = func(n int) (time.Duration, int) {
+				if n == 0 {
+					return held, 0
+				}
+				return 5 * time.Millisecond, 0
+			}
+			var body bytes.Buffer
+			r, w := io.Pipe()
+			go func() {
+				for i := range 2000 { // a record each
+					piece := []byte{byte(i), byte(i >> 8), 7}
+					body.Write(piece)
+					_, _ = w.Write(piece)
+					time.Sleep(time.Millisecond)
+				}
+				w.Close()
+			}()
+			from := time.Now()
+			res, err := l.Conn.FetchFrom(context.Background(), "POST", "/sum", nil, r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, _ := io.ReadAll(res.Body)
+			if want := sha256.Sum256(body.Bytes()); !bytes.Equal(got, want[:]) {
+				t.Error("the body did not arrive as it was sent")
+			}
+			var reached uint64
+			for _, p := range f.posts {
+				if p.at.Sub(from) < held {
+					reached = max(reached, p.last)
+				}
+				if p.status == http.StatusConflict {
+					t.Errorf("records %d to %d were ahead of the inbox", p.first, p.last)
+				}
+			}
+			if reached != upSeqSpan-1 {
+				t.Errorf("reached record %d behind a POST not answered, want %d", reached, upSeqSpan-1)
+			}
+		})
+	})
+}
+
+// Whatever the line does to the POSTs (late, out of order, refused for now, lost
+// before or after they arrived), each goes again as the same bytes and every body
+// is read once, whole and in order.
+func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
+	overtook, again := 0, 0
+	for seed := range uint64(40) {
+		onFarLine(t, 20*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
+			dice := mathrand.New(mathrand.NewPCG(seed, 1))
+			f.way = func(int) (time.Duration, int) {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				status := 0
+				if roll := dice.IntN(100); roll < 25 {
+					status = []int{-1, 409, 502, 503}[roll%4]
+				}
+				return time.Duration(dice.IntN(400)) * time.Millisecond, status
+			}
+			var wg sync.WaitGroup
+			for i := range 30 {
+				size, wait := dice.IntN(20_000), time.Duration(dice.IntN(3000))*time.Millisecond
+				if i%10 == 0 {
+					size = 900_000
+				}
+				wg.Go(func() {
+					time.Sleep(wait)
+					ask(t, l, "/sum", bytes.Repeat([]byte{byte(i)}, size))
+				})
+			}
+			wg.Wait()
+			sent := map[uint64]*farPost{}
+			for _, p := range f.posts {
+				if was := sent[p.first]; was != nil {
+					again++
+					if was.last != p.last || was.size != p.size {
+						t.Errorf("seed %d: record %d went again in another POST", seed, p.first)
+					}
+				}
+				sent[p.first] = p
+			}
+			for i := 1; i < len(f.arrived); i++ {
+				if f.arrived[i] < f.arrived[i-1] {
+					overtook++
+				}
+			}
+		})
+	}
+	if overtook < 100 || again < 100 {
+		t.Fatalf("the line was too kind to say anything: %d overtakes, %d sent again", overtook, again)
+	}
+}
+
+// "Ahead" (409) is slow down, however often it is said; no such session (404) is
+// the end, for what waits and for the POSTs still being tried.
+func TestWhatTheFarEndSaysToAPost(t *testing.T) {
+	onFarLine(t, 20*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
+		f.way = func(n int) (time.Duration, int) {
+			if n < 3*upTries {
+				return 20 * time.Millisecond, 409
+			}
+			return 20 * time.Millisecond, 0
+		}
+		ask(t, l, "/small", nil)
+		if l.Conn.Closed() {
+			t.Error("the session ended for a 409")
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		f, started := newFarLine(t, 20*time.Millisecond, answering)
+		f.way = func(n int) (time.Duration, int) {
+			if n == 1 {
+				return 500 * time.Millisecond, 404
+			}
+			return 20 * time.Millisecond, 502
+		}
+		why := make(chan string, 1)
+		l := RunLink(f.carrier(), started, func(said string) { why <- said })
+		for range upInFlight + 3 {
+			go func() { _, _ = l.Conn.Fetch(context.Background(), "GET", "/small", nil, nil) }()
+			time.Sleep(2 * upGather)
+		}
+		if said := <-why; said != "the far end has no such session" {
+			t.Errorf("the session ended: %s", said)
+		}
+		<-l.Done()
+		synctest.Wait()
+		before := f.count()
+		time.Sleep(time.Minute)
+		if f.count() != before {
+			t.Errorf("%d POSTs went up after the end", f.count()-before)
+		}
+		f.far.Close("test over")
+	})
+}

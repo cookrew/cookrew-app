@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
@@ -59,6 +60,23 @@ type chatModel struct {
 
 	// ahead: the blocks are the feed's own turns, shown until the record answers (chat_seed.go).
 	ahead bool
+
+	// The steps' words, read when they are shown (chat_steps.go): one read at a time, and the
+	// turns, by identity, whose read failed.
+	stepsAsking bool
+	stepsFailed map[string]bool
+
+	// What the follower told, against which its next frame is held (chat_gap.go).
+	live     string // the newest turn it told since the transcript was opened, by identity
+	told     int    // how many turns the record had
+	unsure   int    // a turn it followed until another came, never told to have ended
+	gaveUp   int    // a hole the machine did not fill
+	catching bool
+
+	// The opening (chat_open.go).
+	tag      string    // names the opening held: asked again with it, nothing changed is nothing sent
+	asked    time.Time // when the opening now on its way was asked for; zero once it answered
+	unopened bool      // the last opening failed
 }
 
 // chatSeek holds a turn at a place in the view while the rows around it settle.
@@ -72,19 +90,23 @@ type streamTail struct {
 	Block *TraceBlock `json:"block"`
 	Final bool        `json:"final"`
 	Total int         `json:"total"`
+	Held  string      `json:"held"` // the newest turn is the opening window's last, not sent again
 }
 
 type streamOpen struct {
 	Index           []StreamCheckpoint `json:"index"`
 	Tail            *streamTail        `json:"tail"`
+	tag             string             // names this answer
+	unchanged       bool               // it is the one held, and was not sent again
 	Window          *blockPage         `json:"window"`
 	BackwardsCursor *string            `json:"backwardsCursor"`
 	RolledBack      []RollbackNote     `json:"rolledBack"`
 }
 
 type blockPage struct {
-	Blocks []TraceBlock `json:"blocks"`
-	Total  int          `json:"total"`
+	Blocks       []TraceBlock `json:"blocks"`
+	Total        int          `json:"total"`
+	UnknownAfter bool         `json:"unknownAfter"` // the turn it was to follow is not in the record
 }
 
 // chatKeepMax is how many transcripts stay held after their full view lets go
@@ -107,7 +129,8 @@ func (s *Store) chatOf(id string) *chatModel {
 	}
 	m.reopen(cancel)
 	s.chat = m
-	go s.readChat(ctx, m)
+	s.wakeAfter(chatSlowAfter)
+	go s.readChat(ctx, m, m.heldTag())
 	return m
 }
 
@@ -146,125 +169,28 @@ func (m *chatModel) reopen(cancel context.CancelFunc) {
 	m.cancel = cancel
 	m.err = ""
 	m.stuck, m.hasActive, m.active, m.frac, m.seek = true, false, 0, 1, nil
+	m.live, m.gaveUp, m.catching = "", 0, false
+	m.asked = time.Now()
+	if m.unopened && len(m.blocks) == 0 {
+		m.loaded = false // asked again after it could not be read
+	}
+	if n := len(m.blocks); n > 0 && !m.final && !m.ahead {
+		m.unsure = m.blocks[n-1].Ordinal // left while it was at work: its end is not here
+	}
 	m.scroll.Y = math.MaxFloat32
-}
-
-// readChat shows the opening answer as soon as it has a turn to display. The
-// history window fills in above it while the current turn is already readable.
-func (s *Store) readChat(ctx context.Context, m *chatModel) {
-	src, id := s.src, m.id
-	open, err := openChatStream(ctx, src, id)
-	if err == nil && ctx.Err() == nil {
-		s.readChatWindow(ctx, m, open)
-	} else if err != nil {
-		s.chatLoadError(ctx, m, err)
-	}
-	if ctx.Err() != nil {
-		return
-	}
-	src.FollowTail(ctx, id, func(raw json.RawMessage) {
-		var t streamTail
-		if json.Unmarshal(raw, &t) != nil {
-			return
-		}
-		s.update(func() {
-			if ctx.Err() == nil {
-				m.takeTail(t)
-			}
-		})
-	})
-}
-
-// Retry a legacy opening if combining responses failed (for example, a
-// host's transport rejected an unusually large bundled reply).
-func openChatStream(ctx context.Context, src source.Transcripts, id string) (streamOpen, error) {
-	decode := func(raw json.RawMessage, err error) (open streamOpen, _ error) {
-		if err != nil {
-			return open, err
-		}
-		err = json.Unmarshal(raw, &open)
-		return open, err
-	}
-	if opening, ok := src.(source.TranscriptOpening); ok {
-		open, err := decode(opening.StreamOpenWithWindow(ctx, id))
-		if err == nil || ctx.Err() != nil {
-			return open, err
-		}
-	}
-	return decode(src.StreamOpen(ctx, id))
-}
-
-func (s *Store) readChatWindow(ctx context.Context, m *chatModel, open streamOpen) {
-	if open.Window != nil {
-		s.applyChatWindow(ctx, m, open, *open.Window, false)
-		return
-	}
-	// Older hosts send only the rail and the tail in their opening answer.
-	hasTail := open.Tail != nil && open.Tail.Block != nil
-	if hasTail {
-		s.update(func() {
-			if ctx.Err() == nil {
-				m.shedSeed()
-				m.takeOpen(open)
-				m.takeTail(*open.Tail)
-			}
-		})
-	}
-	cur := source.Cursor{Limit: traceWindow}
-	if n := len(open.Index); n > 0 {
-		// The newest window is the one containing the newest row (stream-pager.ts · tail).
-		cur.After, _ = anchorFor(sortIndex(open.Index), open.Index[n-1].Identity, traceWindow)
-	}
-	raw, err := s.src.StreamBlocks(ctx, m.id, cur)
-	var page blockPage
-	if err == nil {
-		err = json.Unmarshal(raw, &page)
-	}
-	if err != nil {
-		s.chatLoadError(ctx, m, err)
-		return
-	}
-	s.applyChatWindow(ctx, m, open, page, hasTail)
-}
-
-func (s *Store) applyChatWindow(ctx context.Context, m *chatModel, open streamOpen, page blockPage, opened bool) {
-	s.update(func() {
-		if ctx.Err() != nil {
-			return
-		}
-		m.shedSeed()
-		if !opened {
-			m.takeOpen(open)
-		}
-		m.ingest(page)
-		m.loaded = true
-		if open.Tail != nil {
-			m.takeTail(*open.Tail)
-		}
-	})
-}
-
-func (s *Store) chatLoadError(ctx context.Context, m *chatModel, err error) {
-	s.update(func() {
-		if ctx.Err() == nil && !m.loaded {
-			m.shedSeed()
-			m.loaded = true
-			if len(m.blocks) == 0 {
-				m.err = err.Error()
-			}
-		}
-	})
 }
 
 // takeOpen is the stream's opening answer: its index, and where the index pages back from. A
 // transcript read before keeps the older rows it paged in.
 func (m *chatModel) takeOpen(open streamOpen) {
 	fresh := sortIndex(open.Index)
-	deeper := m.loaded && len(m.index) > 0 && (len(fresh) == 0 || m.index[0].Ordinal < fresh[0].Ordinal)
+	held := m.rowsBefore(fresh)
+	deeper := m.loaded && len(held) > 0 && (len(fresh) == 0 || held[0].Ordinal < fresh[0].Ordinal)
 	if m.loaded {
-		fresh = mergeIndex(m.index, fresh)
+		fresh = mergeIndex(held, fresh)
 	}
 	m.index = fresh
+	m.dropUnnamed()
 	for _, n := range open.RolledBack {
 		for i := range m.index {
 			if m.index[i].Ordinal >= n.FromOrdinal {
@@ -308,17 +234,32 @@ func mergeIndex(cur, in []StreamCheckpoint) []StreamCheckpoint {
 	return sortIndex(out)
 }
 
+// takeOpenTail is the opening's newest turn, unless the follower has told one since.
+func (m *chatModel) takeOpenTail(t *streamTail) {
+	if t == nil || m.live != "" {
+		return
+	}
+	m.takeTail(*t)
+	m.told = max(m.told, t.Total)
+}
+
 // takeTail is the open turn as the stream pushed it: its row on the rail, its block in place.
 func (m *chatModel) takeTail(t streamTail) {
 	if t.Total > 0 {
 		m.total = t.Total
 	}
 	if t.Block == nil {
+		if n := len(m.blocks); n > 0 && t.Held != "" && m.blocks[n-1].ID == t.Held {
+			m.final = t.Final
+		}
 		return
 	}
 	b := *t.Block
-	m.index = mergeIndex(m.index, []StreamCheckpoint{{Identity: b.ID, Ordinal: b.Ordinal, StartedAt: b.StartedAt, EndedAt: b.EndedAt, PromptHead: headOf(b.Prompt), File: b.File}})
+	m.index = mergeIndex(m.index, []StreamCheckpoint{railRow(b)})
 	m.blocks = mergeTrace(m.blocks, []TraceBlock{b})
+	if m.unsure == b.Ordinal {
+		m.unsure = 0 // it is followed again
+	}
 	m.final = t.Final
 	if m.stuck {
 		m.scroll.Y = math.MaxFloat32
@@ -412,7 +353,7 @@ func (s *Store) fillChat(m *chatModel, ordinal int) {
 	m.filling, m.fillNext = true, 0
 	src, ctx, id := s.src, s.ctx, m.id
 	go func() {
-		raw, err := src.StreamBlocks(ctx, id, source.Cursor{After: after, Limit: traceWindow})
+		raw, err := src.StreamBlocks(ctx, id, source.Cursor{After: after, Limit: traceWindow, Light: true})
 		var page blockPage
 		if err == nil {
 			err = json.Unmarshal(raw, &page)
@@ -423,7 +364,7 @@ func (s *Store) fillChat(m *chatModel, ordinal int) {
 				return
 			}
 			if err == nil {
-				m.ingest(page)
+				m.takePage(page)
 			}
 			if next := m.fillNext; next != 0 {
 				m.fillNext = 0
@@ -612,6 +553,7 @@ func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
 
 // chatRows draws the identity space: a turn where it is held, a placeholder where it is not.
 func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32, rooms map[int]p7RowRoom) {
+	s.readSteps(m, s.lookOf(a) == LookLog)
 	pad := s.geo().chatPad
 	sp := m.space()
 	newest := 0

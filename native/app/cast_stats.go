@@ -45,7 +45,8 @@ type castMeter struct {
 	inputs      int
 	pendingAt   float64 // the input still waiting for a frame that arrived after it; <0 none
 	h264        bool
-	dpr, scale  float64 // the window's pixels to a point, and the scale last asked (cast.go · offer)
+	drawn       []float64 // when pictures were drawn, the last castDrawnFor of them (now)
+	dpr, scale  float64   // the window's pixels to a point, and the scale last asked (cast.go · offer)
 }
 
 func newCastMeter(now float64) *castMeter {
@@ -109,11 +110,33 @@ func (m *castMeter) paint(seq int, at float64) {
 	delete(m.arrivals, seq)
 	delete(m.decodedAt, seq)
 	m.painted++
+	m.drawn = append(m.lately(at), at)
 	m.paintWaits = append(m.paintWaits, at-from)
 	if m.pendingAt >= 0 && arrived >= m.pendingAt {
 		m.inputWaits = append(m.inputWaits, at-m.pendingAt)
 		m.pendingAt = -1
 	}
+}
+
+// castDrawnFor is the stretch "pictures a second, now" is counted over, in ms.
+const castDrawnFor = 2000
+
+func (m *castMeter) lately(at float64) []float64 {
+	i := 0
+	for i < len(m.drawn) && at-m.drawn[i] >= castDrawnFor {
+		i++
+	}
+	return m.drawn[i:]
+}
+
+// now is how the pictures come, and how many were drawn a second lately.
+func (m *castMeter) now(at float64) (h264 bool, fps float64) {
+	if m == nil {
+		return false, 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.h264, float64(len(m.lately(at))) * 1000 / castDrawnFor
 }
 
 // input: the viewer's own input went out on the line.

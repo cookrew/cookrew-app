@@ -27,7 +27,8 @@ import {
   type StreamMarkFields
 } from '../shared/stream-turns'
 import type { StreamBlock } from './stream'
-import { openingWindowWithinBudget, streamOpeningWindow, type StreamOpeningWindow } from './stream-opening-window'
+import { lightBlock, type LightBlock } from '../shared/stream-light'
+import { lightOpening, openingWindowWithinBudget, streamOpeningWindow, type StreamOpeningTail } from './stream-opening-window'
 import type { StreamService } from './stream-service'
 import type { TurnRecord } from '../shared/turn'
 import type { TranscriptSource } from './transcript-source'
@@ -45,11 +46,14 @@ export interface StreamIpcDeps {
   turnHistory: (terminalId: string) => Promise<TurnRecord[]>
 }
 
+/** A block as it is sent: whole, or without the words of its steps when asked light. */
+type WireBlock = StreamBlock | LightBlock<StreamBlock>
+
 export interface StreamOpenAnswer {
   index: StreamIndexRow[]
-  tail: { block: StreamBlock | null; final: boolean; ordinal: number | null; total: number } | null
+  tail: StreamOpeningTail | null
   backwardsCursor: string | null
-  window?: StreamOpeningWindow
+  window?: { blocks: WireBlock[]; total: number }
   source: TranscriptSource
   anomalies: Record<string, number>
   rolledBack: { fromOrdinal: number; at: number }[]
@@ -59,6 +63,8 @@ export interface StreamCursorRequest {
   after?: string
   before?: string
   limit?: number
+  /** Blocks without the words of their steps (shared/stream-light.ts). */
+  light?: boolean
 }
 
 function limitOf(request: StreamCursorRequest | undefined, fallback: number): number {
@@ -107,7 +113,8 @@ async function allRows(
 export async function streamOpen(
   terminalId: string,
   deps: StreamIpcDeps,
-  includeWindow = false
+  includeWindow = false,
+  light = false
 ): Promise<StreamOpenAnswer | null> {
   const source = deps.stream.sourceOf(terminalId)
   if (source === null) return null
@@ -122,15 +129,16 @@ export async function streamOpen(
   const reading = includeWindow ? streamOpeningWindow(terminalId, source, deps.stream, readHistory) : undefined
   const [{ rows, anomalies }, tail] = await Promise.all([
     allRows(terminalId, source, openingDeps),
-    streamTail(terminalId, openingDeps)
+    wholeTail(terminalId, openingDeps)
   ])
   const window = await openingWindowWithinBudget(reading)
+  const opening = light ? lightOpening(tail, window) : { tail, window }
   const from = Math.max(0, rows.length - STREAM_OPEN_ROWS)
   const page = rows.slice(from)
   return {
     index: page,
-    tail,
-    ...(window === undefined ? {} : { window }),
+    tail: opening.tail,
+    ...(opening.window === undefined ? {} : { window: opening.window }),
     // A cursor ONLY when there is genuinely more behind this page. Handing
     // back a cursor at the stream's oldest would leave the rail paging
     // forever against an answer that never grows.
@@ -202,7 +210,7 @@ export async function streamBlocks(
   request: StreamCursorRequest,
   deps: StreamIpcDeps
 ): Promise<{
-  blocks: StreamBlock[]
+  blocks: WireBlock[]
   marks: Record<string, StreamMarkFields>
   total: number
   unknownAfter?: true
@@ -217,7 +225,7 @@ export async function streamBlocks(
     total: number,
     flags: { unknownAfter?: true; unknownBefore?: true } = {}
   ): {
-    blocks: StreamBlock[]
+    blocks: WireBlock[]
     marks: Record<string, StreamMarkFields>
     total: number
     unknownAfter?: true
@@ -228,7 +236,7 @@ export async function streamBlocks(
       const fields = markFieldsOf(marks.get(block.id))
       if (fields !== undefined) out[block.id] = fields
     }
-    return { blocks, marks: out, total, ...flags }
+    return { blocks: request?.light === true ? blocks.map(lightBlock) : blocks, marks: out, total, ...flags }
   }
   if (source === 'file') {
     const page = await deps.stream.blocks(terminalId, {
@@ -258,8 +266,17 @@ export async function streamBlocks(
 /** The open exchange, with the settled finality rule applied. */
 export async function streamTail(
   terminalId: string,
-  deps: StreamIpcDeps
+  deps: StreamIpcDeps,
+  light = false
 ): Promise<StreamOpenAnswer['tail']> {
+  const tail = await wholeTail(terminalId, deps)
+  return light ? lightOpening(tail, undefined).tail : tail
+}
+
+/** The newest turn as it is read, every word in it. */
+type WholeTail = { block: StreamBlock | null; final: boolean; ordinal: number | null; total: number }
+
+async function wholeTail(terminalId: string, deps: StreamIpcDeps): Promise<WholeTail | null> {
   const source = deps.stream.sourceOf(terminalId)
   if (source === null) return null
   if (source === 'file') {

@@ -1,0 +1,32 @@
+{
+  "about": "One turn whole, and as light=1 sends it: tests/stream-light.test.ts makes the light one from the whole one, native/app/chat_steps_test.go reads both.",
+  "whole": {
+    "id": "u1", "index": 1, "ordinal": 1, "prompt": "Fix the build",
+    "reply": "Looking.\n\nFixed it.",
+    "activity": [
+      { "tool": "Bash", "args": "run the build", "result": "error: missing file", "at": 8 },
+      { "tool": "Edit", "args": "src/a.ts", "result": "", "at": 8 },
+      { "tool": "Bash", "args": "run it again", "result": "ok", "at": 19 }
+    ],
+    "thoughts": [
+      { "at": 0, "calls": 0, "text": "The build is red.\nWhy?" },
+      { "at": 19, "calls": 2, "text": "\nCheck once more." }
+    ],
+    "startedAt": 1000, "endedAt": 2000, "compacted": false, "file": "s.jsonl", "sessionId": "s1"
+  },
+  "light": {
+    "id": "u1", "index": 1, "ordinal": 1, "prompt": "Fix the build",
+    "reply": "Looking.\n\nFixed it.",
+    "light": true, "results": 2,
+    "activity": [
+      { "tool": "Bash", "at": 8 },
+      { "tool": "Edit", "at": 8 },
+      { "tool": "Bash", "at": 19, "args": "run it again" }
+    ],
+    "thoughts": [
+      { "at": 0, "calls": 0 },
+      { "at": 19, "calls": 2, "text": "Check once more." }
+    ],
+    "startedAt": 1000, "endedAt": 2000, "compacted": false, "file": "s.jsonl", "sessionId": "s1"
+  }
+}

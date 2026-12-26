@@ -2,11 +2,17 @@ package seal2
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	mathrand "math/rand/v2"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -248,5 +254,101 @@ func TestALinkMovesToAnotherLineAndLosesNothing(t *testing.T) {
 	}
 	if link.Conn.Closed() {
 		t.Fatal("the move closed the session")
+	}
+}
+
+// The Mac's own inbox (canvas-seal-wire.ts · createInbox) puts back in order what the
+// line up mixed: POSTs that overtake each other, that are lost before or after they
+// arrived, and that the relay refuses for now.
+func TestTheTSTerminusTakesPostsLateLostAndOutOfOrder(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(0x70 + i)
+	}
+	base := startFakeMac(t, map[string]any{
+		"code": base64.RawURLEncoding.EncodeToString(code), "machineId": "11111111-2222-8333-8444-555555555555",
+		"grant": "g", "fleet": map[string]any{}, "gauges": map[string]any{},
+	})
+	var mu sync.Mutex
+	dice := mathrand.New(mathrand.NewPCG(7, 7))
+	var again, overtook, refused int
+	var newest uint64
+	k := Carrier{URL: func(p string) string { return base + p }, RetryEvery: 20 * time.Millisecond, Do: func(r *http.Request) (*http.Response, error) {
+		if !strings.Contains(r.URL.Path, "/~seal/up") {
+			return relayed(r)
+		}
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		first := binary.BigEndian.Uint64(body[4:])
+		mu.Lock()
+		late, lost := time.Duration(dice.IntN(120))*time.Millisecond, dice.IntN(10)
+		mu.Unlock()
+		if err := pause(r.Context(), late); err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		if first < newest {
+			overtook++
+		}
+		newest = max(newest, first)
+		if lost < 3 {
+			again++
+		}
+		mu.Unlock()
+		if lost == 0 {
+			return nil, errors.New("lost on the way")
+		}
+		if lost == 1 {
+			return &http.Response{StatusCode: http.StatusBadGateway, Body: http.NoBody}, nil
+		}
+		res, err := relayed(r)
+		if err == nil && res.StatusCode != http.StatusNoContent {
+			mu.Lock()
+			refused++
+			mu.Unlock()
+		}
+		if err == nil && lost == 2 {
+			res.Body.Close()
+			return nil, errors.New("its answer was lost")
+		}
+		return res, err
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	started, err := Handshake(ctx, k, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := RunLink(k, started, nil)
+	defer link.Close()
+	var wg sync.WaitGroup
+	for i := range 30 {
+		wg.Go(func() {
+			time.Sleep(time.Duration(i) * 25 * time.Millisecond)
+			file := bytes.Repeat([]byte{byte(i), 1, 2}, 100+i*7_000)
+			want := sha256.Sum256(file)
+			res, err := link.Conn.Fetch(ctx, "POST", "/api/artifacts/file?name=a.bin", map[string]string{"content-type": "application/octet-stream"}, file)
+			if err != nil {
+				t.Errorf("file %d: %v", i, err)
+				return
+			}
+			var got struct {
+				Size int
+				Hash string
+			}
+			if json.NewDecoder(res.Body).Decode(&got) != nil || got.Size != len(file) || got.Hash != hex.EncodeToString(want[:]) {
+				t.Errorf("file %d arrived as %d bytes, sent %d", i, got.Size, len(file))
+			}
+		})
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	t.Logf("%d overtakes, %d sent again", overtook, again)
+	if overtook == 0 || again == 0 {
+		t.Error("the line was too kind to say anything")
+	}
+	if refused != 0 {
+		t.Errorf("the Mac refused %d POSTs", refused)
 	}
 }

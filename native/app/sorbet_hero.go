@@ -139,6 +139,15 @@ func (s *Store) sorbetHero(c *ui.Context, k Ink, width float32, compact bool, fe
 		if compact {
 			d, titleSize = 32, min(titleSize, 20)
 		}
+		// The name before the picture: where both do not fit, the picture goes, then the name is set smaller.
+		room := max(1, width-2*tiltMargin) - 10 - sorbetMargin - d - 12
+		if art > 55 && wordsWidth(c, a.Name, sorbetHeavy, min(titleSize, 20), 800) > room-art-12 {
+			art = 0
+		}
+		if art > 55 {
+			room -= art + 12
+		}
+		titleSize = sizeToFit(c, a.Name, sorbetHeavy, titleSize, 15, 800, room-2)
 		ui.Box(c.Key("hero-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Card).Shrink(0).IgnoreInput(true).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, inkStatusOf(s.chatFaceStatus(a, status, watching)), a.Orch, d, weightFor(d))
 		})

@@ -22,7 +22,35 @@ type tuneMenu struct {
 	hot bool // the button is under the pointer: its own press toggles the panel
 }
 
-const tunePanelW = 260
+// tunePanelW is the panel's width at least; a longer model name widens it (tunePanelWidth) up to
+// tunePanelMost, past which the name takes a second line.
+const (
+	tunePanelW    = 260
+	tunePanelMost = 460
+	tuneRowInset  = 2*6 + 2*6 + 2 + 8 // the rail's and a row's insets, the border, the scrollbar's side
+	tuneChipLead  = 30 + 8            // a dial's caption and its gap
+)
+
+// tunePanelWidth is how wide the panel stands so its model names are whole, within room.
+func tunePanelWidth(c *ui.Context, p *tuneProps, m *tuneMenu, room float32) float32 {
+	w := float32(tunePanelW)
+	if md := p.model; md != nil {
+		if md.current != nil {
+			w = max(w, tuneChipLead+wordsWidth(c, modelChipText(*md.current), Mono, 12, 0)+tuneRowInset+4)
+		}
+		if m.open == "model" {
+			for _, r := range md.rows {
+				w = max(w, wordsWidth(c, r.Label, Mono, 11, 700)+tuneRowInset)
+			}
+		}
+	}
+	if p.route != nil && m.open == "route" {
+		for _, v := range p.route.choices {
+			w = max(w, wordsWidth(c, v, Mono, 11, 700)+tuneRowInset)
+		}
+	}
+	return max(min(w, tunePanelMost, room), min(tunePanelW, room))
+}
 
 // tuneProps is CardTune's composition: the rail, the one model list when it merges, the route dial.
 type tuneProps struct {
@@ -157,7 +185,8 @@ func (s *Store) tuneButton(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, show
 		return
 	}
 	// Open UP, over the button: it sits at the foot of the app.
-	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(0).Bottom(32), min(wh*0.7, 520), btn.Hovered())
+	page, _ := c.Size()
+	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(0).Bottom(32), page-(s.pr.boxX+m.x)-8, min(wh*0.7, 520), btn.Hovered())
 }
 
 // cardTunePanel is the open panel of the agent's tune button in a phone's tray, drawn by the box
@@ -172,12 +201,16 @@ func (s *Store) cardTunePanel(c *ui.Context, k Ink, id string, x, bottom, top fl
 		return
 	}
 	left := max(8, x+m.x)
-	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(left).Bottom(bottom), max(top, 160), m.hot)
+	page, _ := c.Size()
+	// Never past the screen's right edge: a long name moves it left, to the edge's own margin.
+	w := tunePanelWidth(c, p, m, page-16)
+	left = max(8, min(left, page-w-8))
+	s.tunePanel(c, k, p, m, ui.Column(c).Absolute().Left(left).Bottom(bottom), w, max(top, 160), m.hot)
 }
 
-// tunePanel is the panel's rail in at, at most maxH high; a press outside it closes it.
-func (s *Store) tunePanel(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, at ui.Element, maxH float32, overButton bool) {
-	panel := at.Width(tunePanelW).MaxHeight(maxH).ZIndex(200).
+// tunePanel is the panel's rail in at, within room wide and at most maxH high; a press outside it closes it.
+func (s *Store) tunePanel(c *ui.Context, k Ink, p *tuneProps, m *tuneMenu, at ui.Element, room, maxH float32, overButton bool) {
+	panel := at.Width(tunePanelWidth(c, p, m, room)).MaxHeight(maxH).ZIndex(200).
 		Background(k.Card).Radius(k.R(12)).Border(1, k.Hair2).Shadow(0, 12, 32, 0, k.shadow(k.Shadow)).Clip().Key("tune-panel")
 	panel.Children(func() {
 		ui.Scroll(c).FillWidth().MaxHeight(maxH - 2).Children(func() {

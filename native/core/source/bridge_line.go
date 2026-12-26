@@ -42,7 +42,8 @@ const (
 	bridgeOutboxMax    = 512                     // OUTBOX_MAX
 	// The least time between POSTs that carry nothing but an H.264 acknowledgement: the newest
 	// stands for all before it, and one a chunk competed with the finger's own input (11-24).
-	bridgeAckEvery = 120 * time.Millisecond // BRIDGE_ACK_MIN_MS
+	bridgeAckEvery  = 120 * time.Millisecond // BRIDGE_ACK_MIN_MS
+	bridgeTripsKept = 16
 	// The size the stream is dialled at; the view offers its own once open.
 	bridgeDialW, bridgeDialH = 1280, 800
 )
@@ -98,6 +99,8 @@ type bridgeLine struct {
 	patience   *time.Timer
 	retryTimer *time.Timer
 	posts      map[*int]context.CancelFunc
+	trips      []time.Duration // how long the last POSTs took, their answers the machine's own
+	tripsVia   string          // the line they were timed on
 }
 
 // castStreamPath is browser-stream.ts · streamPath with no desktop token: the Mac
@@ -253,17 +256,23 @@ type CastRemote interface {
 // Remote says this line goes through the relay.
 func (b *bridgeLine) Remote() bool { return true }
 
-// Via names the direct line this line's requests ride now, as its transport
-// says it (console · Relay.ViaOf); "" through the relay.
-func (b *bridgeLine) Via() string {
-	if b.api == nil || b.api.HTTP == nil {
+// Via names the direct line this line's requests ride now (viaOf); "" through the relay.
+func (b *bridgeLine) Via() string { return viaOf(b.api) }
+
+// Via names the direct line this machine's session rides now (viaOf); "" through the relay.
+func (r *Remote) Via() string { return viaOf(r.API) }
+
+// viaOf is the direct line a client's requests ride, as its transport says it (console ·
+// Relay.ViaOf); "" through the relay, and on a transport that names none.
+func viaOf(c *api.Client) string {
+	if c == nil || c.HTTP == nil {
 		return ""
 	}
-	teller, ok := b.api.HTTP.Transport.(interface{ ViaOf(string) string })
+	teller, ok := c.HTTP.Transport.(interface{ ViaOf(string) string })
 	if !ok {
 		return ""
 	}
-	u, err := b.api.URL("/")
+	u, err := c.URL("/")
 	if err != nil {
 		return ""
 	}
@@ -495,9 +504,24 @@ func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch, ackAlone bool
 		case answer == postedRetry:
 			b.again(batch)
 		default:
+			if via := b.Via(); via != b.tripsVia {
+				b.trips, b.tripsVia = nil, via // the other line's say nothing of this one
+			}
+			b.trips = append(b.trips[max(0, len(b.trips)-bridgeTripsKept+1):], time.Duration(nowMS()-postedAt)*time.Millisecond)
 			b.pump()
 		}
 	}()
+}
+
+// RoundTrip is the line's round trip lately: the fastest of the last POSTs, as the others waited
+// for something; 0 before one was answered.
+func (b *bridgeLine) RoundTrip() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.trips) == 0 {
+		return 0
+	}
+	return max(slices.Min(b.trips), time.Millisecond)
 }
 
 func (b *bridgeLine) again(batch *bridgeBatch) {

@@ -121,7 +121,7 @@ func (s *Store) chatSideAgent(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetA
 		s.chatFace(c, k, a, status, size, open)
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
-				name := ui.Text(c, a.Name).Font(k.face()).FontSize(nameSize).LineHeight(1.2).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+				name := ui.Text(c, a.Name).Tooltip(a.Name).Font(k.face()).FontSize(nameSize).LineHeight(1.2).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 				if k.sorbet != nil {
 					name.Font(sorbetHeavy)
 				}

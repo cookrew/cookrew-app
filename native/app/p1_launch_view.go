@@ -28,15 +28,19 @@ func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 	inner := pw - 50
 	ui.Box(c).Absolute().Left(0).Top(0).Size(w, h).ZIndex(110).Background(k.Scrim).
 		AlignItems(ui.Center).Justify(ui.Center).OnClick(closeIt).Children(func() {
-		k.Panel(ui.Scroll(c).Width(pw).MaxHeight(h*0.9).Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
+		k.Panel(ui.Column(c).Width(pw).MaxHeight(h*0.9).Clip().Background(k.Card).Border(1, k.Hair2).Radius(k.R(12)).
 			Shadow(0, 1, 2, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.06))).Shadow(0, 10, 28, 0, k.shadow(ui.RGB(40, 30, 15).Alpha(.1))), "sheet").
 			OnClick(func() {}).Label("Launch settings").Children(func() {
-			ui.Column(c).Width(pw-2).Padding(22, 24, 0, 24).Children(func() {
+			// The head and what is not saved yet stand still, the settings scroll between them: Save was
+			// under the fold, and a change closed on was lost with nothing said.
+			ui.Column(c).Width(pw-2).Shrink(0).Padding(22, 24, 0, 24).Children(func() {
 				ui.Row(c).Width(inner).MinHeight(27).AlignItems(ui.Center).Children(func() {
 					p1HeadTitle(c, k, "Launch settings")
 					ui.Spacer(c)
 					p1Close(c, k, closeIt)
 				})
+			})
+			ui.Scroll(c.Key("launch-scroll")).Width(pw-2).Shrink(1).MinHeight(0).Padding(0, 24, 0, 24).Children(func() {
 				p1LsSec(c, k, "This computer", "On next start", false, inner)
 				p1LsGroup(c, k, inner, func(rw float32) { l.hostRow(c, k, rw) }, func(rw float32) {
 					l.toggleRow(c, k, "multiInstance", "Run workspaces independently", &l.draft.MultiInstance,
@@ -53,8 +57,8 @@ func (s *Store) launchSettingsView(c *ui.Context, k Ink, w, h float32) {
 				p1LsSec(c, k, "Magpie", "Right away", true, inner)
 				s.magpieSheetSwitches(c, k, l, inner)
 				s.sheetDevicesView(c, k, l, inner)
-				l.foot(c, k, s, inner)
 			})
+			ui.Column(c).Width(pw-2).Shrink(0).Padding(0, 24, 14, 24).Children(func() { l.foot(c, k, s, inner) })
 		})
 	})
 }

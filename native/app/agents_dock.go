@@ -21,6 +21,7 @@ const (
 	dockWide  = 400.0 // opened: the table
 	dockInset = 10.0  // from the stage's edge
 	dockHead  = 30.0  // a machine's line
+	dockHead2 = 50.0  // a machine's line with what it says under it
 	dockRow   = 50.0  // a workspace's line
 	dockFoot  = 44.0  // new workspace, hide
 	dockIcon  = 40.0  // a workspace's square
@@ -78,7 +79,7 @@ func (s *Store) dockZ() int {
 }
 
 // dockRows is how tall the dock's content is, for its place at the middle.
-func (s *Store) dockRows() float64 {
+func (s *Store) dockRows(wide bool) float64 {
 	h := 2*6 + dockFoot
 	if s.dockWantsSandbox() {
 		h += dockHead
@@ -91,7 +92,7 @@ func (s *Store) dockRows() float64 {
 		}
 	}
 	for _, m := range s.dockMachines() {
-		h += dockHead
+		h += s.dockMachineTall(m, wide)
 		if m.Snapshot != nil && m.Says() == "" {
 			h += float64(len(m.Snapshot.Workspaces)) * dockRow
 		}
@@ -149,7 +150,7 @@ func (s *Store) agentsDockView(c *ui.Context, k Ink, w, h float64) {
 	}
 	// It ends above the composer: under it, its last rows could not be reached (owner 12-20, phone).
 	floor := h - max(dockInset, float64(chatFoot(w)))
-	H := min(s.dockRows(), floor-dockInset)
+	H := min(s.dockRows(wide), floor-dockInset)
 	if d.room != nil {
 		// Its head, a row a place (one of them open with its fields), and a little room after.
 		places := 1
@@ -264,12 +265,53 @@ func (s *Store) dockMachineRows(c *ui.Context, k Ink, m *Machine, wide bool, foc
 	}
 }
 
+// dockMachineSays is what a machine's line says of it: its credit (in its tone) and the rest: why
+// it cannot be read, or what it has left and its load.
+func (s *Store) dockMachineSays(m *Machine) (credit, tone, words string) {
+	if m.Snapshot == nil || m.Says() != "" {
+		words = m.Says()
+	} else {
+		words = dockGaugeWords(m)
+		if credit, tone = creditWords(creditOf(m)); tone == "hot" {
+			words = "" // out of credit: the line says that, whole
+		}
+	}
+	// A cloud sandbox ends on its server's clock, and its work with it: how long it has, always in sight.
+	if left := s.dockSandboxLeft(m); left != "" {
+		words = strings.TrimSuffix(left+" · "+words, " · ")
+	}
+	return credit, tone, words
+}
+
+// dockMachineUnder is whether what a machine says stands on a second line: beside the name and its
+// tag there is room for its load alone, and more cut them all ("San… · CPU 15% · MEM 0.9/1.…").
+func (s *Store) dockMachineUnder(m *Machine) bool {
+	credit, _, words := s.dockMachineSays(m)
+	return credit != "" || len([]rune(words)) > 24
+}
+
+// dockMachineTall is how tall a machine's line stands in the opened dock (wide), or at rest.
+func (s *Store) dockMachineTall(m *Machine, wide bool) float64 {
+	if wide && s.dockMachineUnder(m) {
+		return dockHead2
+	}
+	return dockHead
+}
+
 // dockMachine is a machine's line: its light, and opened, its name and what it
 // reads. A press on another machine's line goes into it.
 func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, focus dockFocus) {
-	row := ui.Row(c.Key("dock-m-"+m.ID)).FillWidth().Height(dockHead).Padding(0, 14).Gap(8).AlignItems(ui.Center)
+	under := wide && s.dockMachineUnder(m)
+	row := ui.Row(c.Key("dock-m-"+m.ID)).FillWidth().Height(float32(s.dockMachineTall(m, wide))).Padding(0, 14).Gap(8).AlignItems(ui.Center)
 	if !wide {
 		row.Justify(ui.Center)
+	}
+	credit, tone, words := s.dockMachineSays(m)
+	saying := func() {
+		if credit != "" {
+			ui.Text(c, credit).Font(Mono).FontSize(9.5).TextColor(creditInk(k, tone)).SingleLine().Shrink(0)
+		}
+		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0).Tooltip(words)
 	}
 	if !m.Local && !m.Online {
 		row.Opacity(0.6)
@@ -288,43 +330,46 @@ func (s *Store) dockMachine(c *ui.Context, k Ink, m *Machine, wide, read bool, f
 			ui.Box(c).Size(18, 1).Background(k.Hair2)
 			return
 		}
+		if under {
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, m.nameOf()).Font(k.face()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
+					s.dockMachineTag(c, k, m, here)
+				})
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(saying)
+			})
+			s.dockMachineActs(c, k, m, focus)
+			return
+		}
 		name := ui.Text(c, m.nameOf()).Font(k.face()).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
 		if read {
 			name.Shrink(1).MinWidth(0)
 		} else {
 			name.Shrink(0) // a folded machine keeps its name; what it says is cut instead
 		}
-		switch {
-		case here:
-			fleetTag(c, k, "you are here")
-		case m.Local && s.PathRelayed:
-			fleetTag(c, k, "you are here") // reached from a phone or the console: not this device
-		case m.Local:
-			fleetTag(c, k, "this device")
-		case m.notResponding():
-			fleetTag(c, k, "not responding")
-		case s.sandboxReadyFor(m):
-			fleetTag(c, k, "ready · open") // the one it was ordered for, ready while the person was elsewhere
-		case m.sandboxDevice:
-			fleetTag(c, k, "recommended")
-		}
+		s.dockMachineTag(c, k, m, here)
 		ui.Box(c).Grow(1).Height(1)
-		words := dockGaugeWords(m)
-		if !read {
-			words = m.Says()
-		} else if credit, tone := creditWords(creditOf(m)); credit != "" {
-			ui.Text(c, credit).Font(Mono).FontSize(9.5).TextColor(creditInk(k, tone)).SingleLine().Shrink(0)
-			if tone == "hot" {
-				words = "" // out of credit: the line says that, whole
-			}
-		}
-		// A cloud sandbox ends on its server's clock, and its work with it: how long it has, always in sight.
-		if left := s.dockSandboxLeft(m); left != "" {
-			words = strings.TrimPrefix(words+" · "+left, " · ")
-		}
-		ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().Shrink(1).MinWidth(0)
+		saying()
 		s.dockMachineActs(c, k, m, focus)
 	})
+}
+
+// dockMachineTag is the word after a machine's name: which one it is to the person.
+func (s *Store) dockMachineTag(c *ui.Context, k Ink, m *Machine, here bool) {
+	switch {
+	case here:
+		fleetTag(c, k, "you are here")
+	case m.Local && s.PathRelayed:
+		fleetTag(c, k, "you are here") // reached from a phone or the console: not this device
+	case m.Local:
+		fleetTag(c, k, "this device")
+	case m.notResponding():
+		fleetTag(c, k, "not responding")
+	case s.sandboxReadyFor(m):
+		fleetTag(c, k, "ready · open") // the one it was ordered for, ready while the person was elsewhere
+	case m.sandboxDevice:
+		fleetTag(c, k, "recommended")
+	}
 }
 
 // dockInto goes into another machine, the dock closed behind.

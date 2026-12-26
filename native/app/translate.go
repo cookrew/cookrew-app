@@ -265,6 +265,7 @@ func (s *Store) translate(t *translation, index int, prompt, reply, language str
 	}()
 }
 
+// translateStripH is the strip with its words on one line.
 const translateStripH = 31 // styles.css · .popout-translation: 5 + the 20 button + 5, and its 1.5 rule (one row at ×1)
 
 // translationStrip says which words these are (popout-translation): drawn when draw, its height either way.
@@ -272,9 +273,6 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 	t := s.deep.tr
 	if t == nil || t.agent != agent || !(t.working || t.err != "" || t.showing != nil) {
 		return 0
-	}
-	if !draw {
-		return translateStripH
 	}
 	// transcript-paper.css · .lod-overlay: inside the zoomed terminal the phosphor tokens are the
 	// paper's own (--phos-bg the card, --phos the ink, --phos-dim the muted), whatever the skin.
@@ -308,25 +306,45 @@ func (s *Store) translationStrip(c *ui.Context, k Ink, agent string, w float32, 
 			say += " Translated by " + *t.host + "."
 		}
 	}
+	// What it has to say is read whole: past one line the strip grows (a failure's reason stopped at "so nothin…").
+	word := ""
+	switch {
+	case t.working:
+		word = "STOP"
+	case t.showing != nil:
+		word = "SHOW ORIGINAL"
+	case t.err != "":
+		word = "DISMISS"
+	}
+	tall := float32(translateStripH)
+	room := w - 24 - 1.5
+	if word != "" {
+		room -= wordsWidth(c, word, Mono, 8.5, 400) + 0.68*float32(len(word)) + 18 + 10
+	}
+	spaced := func(width float32) float32 { // the words' own .4 between letters, which measuring leaves out
+		_, h := c.MeasureText(max(60, width), ui.Span{Text: say, Font: Mono, Size: 10.7})
+		return h
+	}
+	if wordsWidth(c, say, Mono, 10.7, 400) > room {
+		tall = max(tall, min(spaced(room), 5*15)+14)
+	}
+	if !draw {
+		return tall
+	}
 	button := func(word string) {
 		// .cr-btn.sm, as the full view's other buttons (p2OpenTerminal).
 		tapFeel(ui.Box(c).Height(20).Padding(0, 8).Background(k.Card).Border(1, k.Rule).Radius(k.R(5)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 			ui.Text(c, word).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
 		}).Key("tr-"+strings.ToLower(word)).Label(word).OnClick(t.clear), k.Ink, k.R(5))
 	}
-	ui.Row(c).Absolute().Left(0).Top(0).Size(w, translateStripH).Padding(5, 12).Gap(10).AlignItems(ui.Center).Background(bg).
+	ui.Row(c).Absolute().Left(0).Top(0).Size(w, tall).Padding(5, 12).Gap(10).AlignItems(ui.Center).Background(bg).
 		BorderWidth(0, 0, 1, 0).BorderColor(dim).Key("translation").Children(func() {
-		ui.Text(c, say).Font(Mono).FontSize(10).LetterSpacing(0.4).TextColor(fg).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		switch {
-		case t.working:
-			button("STOP")
-		case t.showing != nil:
-			button("SHOW ORIGINAL")
-		case t.err != "":
-			button("DISMISS")
+		ui.Text(c, say).Font(Mono).FontSize(10).LetterSpacing(0.4).TextColor(fg).MaxLines(5).Grow(1).Shrink(1).MinWidth(0)
+		if word != "" {
+			button(word)
 		}
 	})
-	return translateStripH
+	return tall
 }
 
 const translateSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"><path d="M1.8 3.4 H7.2"/><path d="M4.5 2.2 V3.4"/><path d="M6.2 3.4 C6.2 6.6 4.2 8.6 1.8 9.4"/><path d="M2.9 5.9 C3.4 7.7 5.0 9.0 6.7 9.4"/><path d="M8.6 13.8 L11.4 6.4 L14.2 13.8"/><path d="M9.7 11.4 H13.1"/></g></svg>`

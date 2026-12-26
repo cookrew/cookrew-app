@@ -42,14 +42,17 @@ func (s *Store) tuneRail(c *ui.Context, k Ink, p *tuneProps) {
 
 // tuneChip is a dial's chip: its label, value and flags. tone is "", "pending" or "refused".
 func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []string, tone string, open bool, click func()) {
-	b := ui.Row(c).FillWidth().Padding(7, 8).Gap(8).AlignItems(ui.Center).Radius(k.R(4)).Border(1, k.Hair2).Background(k.Paper2.Alpha(0.5))
+	b := ui.Column(c).FillWidth().Padding(7, 8).Gap(2).Radius(k.R(4)).Border(1, k.Hair2).Background(k.Paper2.Alpha(0.5))
 	if open {
 		b.Border(1, k.InkSoft)
 	}
 	tapButton(b.Key(key).Label(title), k.Ink, k.R(4), false, click)
 	b.Children(func() {
-		ui.Text(c, label).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(k.Muted).Width(30).NoWrap()
-		ui.Text(c, value).Font(Mono).FontSize(12).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, label).Font(Mono).FontSize(8).LetterSpacing(0.5).TextColor(k.Muted).Width(30).Shrink(0).NoWrap()
+			ui.Text(c, value).Font(Mono).FontSize(12).TextColor(k.Ink).MaxLines(2).Grow(1).Shrink(1).MinWidth(0)
+		})
+		// What else there is to say stands under the value: beside it, it left the value an ellipsis.
 		for _, f := range flags {
 			col := k.Muted
 			switch tone {
@@ -58,7 +61,7 @@ func tuneChip(c *ui.Context, k Ink, key, label, title, value string, flags []str
 			case "refused":
 				col = k.Wait
 			}
-			ui.Text(c, f).Font(Mono).FontSize(7).LetterSpacing(0.3).TextColor(col).SingleLine().Shrink(1).MinWidth(0)
+			ui.Text(c, f).Font(Mono).FontSize(9).LetterSpacing(0.2).TextColor(col).MaxLines(2).FillWidth().Padding(0, 0, 0, tuneChipLead)
 		}
 	})
 }
@@ -80,7 +83,7 @@ func tuneRow(c *ui.Context, k Ink, key, text, title, state string, group, disabl
 		r.InsetShadow(0, 0, 0, 1, k.Seal)
 	}
 	r.Children(func() {
-		ui.Text(c, text).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).SingleLine().FillWidth()
+		ui.Text(c, text).Font(Mono).FontSize(11).FontWeight(weight).TextColor(col).MaxLines(3).FillWidth() // whole: models differ at their ends
 	}).Key(key).Label(title)
 	if disabled {
 		r.Opacity(0.55)

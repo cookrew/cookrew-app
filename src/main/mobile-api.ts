@@ -113,6 +113,7 @@ import type { Surface as SousSurface } from "../shared/sous-intent";
 import type { UiCommandEvent } from "../shared/sous-ui";
 import { HEAR_MAX_BYTES, type Heard } from "./hear-file";
 import type { RtcBind } from "../shared/rtc-bind";
+import type { RtcRefusal } from "./rtc-links-log";
 import { SpeakError, type LocalVoice } from "./local-voice";
 import type { EventEmitter } from "node:events";
 import { SECRET_NAME_RULE, SECRET_NEEDS_VALUE, type SecretsStore } from "./secrets-store";
@@ -400,6 +401,8 @@ export interface MobileApiDeps {
     answer: (offerSdp: string, options?: { readonly turn?: boolean; readonly stun?: boolean }) => Promise<string | null>;
     /** What binds the answer to this Mac against the relay (shared/rtc-bind.ts). */
     bind?: (offerSdp: string, answerSdp: string) => RtcBind | null;
+    /** A knock turned away here, for the record of direct lines (rtc-links-log.ts). */
+    refused?: (why: RtcRefusal) => void;
   };
   /** The browser card's socket over plain HTTP, for the relay (socket-bridge.ts). */
   socketBridge?: SocketBridge;
@@ -979,6 +982,8 @@ export async function handleMobileApi(
   }
 
   if (method !== "GET" && deps.pairingToken && !hasPairing) {
+    // Only one that came sealed is recorded: a stranger at the port cannot fill the file.
+    if (p === "/api/rtc/offer" && sealedV2Of(request)) deps.rtc?.refused?.("no key");
     respondJson(response, 401, {
       error: hasReadOnly
         ? "Unauthorized — this token is read-only."
@@ -1360,6 +1365,7 @@ export async function handleMobileApi(
   // not proof of the terminus's per-process seal proof.
   if (method === "POST" && p === "/api/rtc/offer" && deps.rtc) {
     if (!ownerPairing || !sealedV2Of(request)) {
+      deps.rtc.refused?.(ownerPairing ? "not sealed" : "no key");
       respondJson(response, 403, { error: "sealed session required" });
       return true;
     }
@@ -1369,6 +1375,7 @@ export async function handleMobileApi(
     // a TURN allocation at this Mac's relay node.
     const offer = readRtcOfferBody(await readJson<unknown>(request));
     if (offer === null) {
+      deps.rtc.refused?.("no offer");
       respondJson(response, 400, { error: "sdp is required" });
       return true;
     }

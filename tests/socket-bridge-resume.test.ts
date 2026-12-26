@@ -72,10 +72,10 @@ describe('the socket dialled is told its viewer\'s line', () => {
     return headers
   }
 
-  it('bridged and on the relay by default, on the direct link when the sealed session rides it', () => {
+  it('bridged; acknowledging in batches on the relay, and on the direct link, when the sealed session rides it, not', () => {
     for (const v of [1, 2]) {
       expect(dialled({ v })).toEqual({ [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1' })
-      expect(dialled({ v, direct: true })).toEqual({ [RELAY_MARKER]: '1', [CAST_ACK_POST_MARKER]: '1', [DIRECT_LINE_MARKER]: '1' })
+      expect(dialled({ v, direct: true })).toEqual({ [RELAY_MARKER]: '1', [DIRECT_LINE_MARKER]: '1' })
     }
   })
 })

@@ -925,6 +925,10 @@ ul.me-list li .btn.sm+.btn.sm{margin-left:6px}
 }
 /* the authenticator's scan-then-verify panel on /me */
 .totp-panel{border:1px solid var(--hair);background:var(--cream-hi);padding:14px;margin:10px 0;max-width:420px}
+/* Opened as a dialog it stands in the middle: the panel's own margin put it over the logo. */
+dialog.totp-panel{margin:auto;width:min(420px,calc(100vw - 32px));color:var(--ink)}
+dialog.totp-panel::backdrop{background:rgba(20,17,10,.55)}
+#me-delete .row input{flex:1 1 260px;min-width:0;max-width:420px;font:inherit;color:var(--ink);background:var(--cream-hi);border:1px solid var(--hair);border-radius:10px;padding:9px 12px}
 .totp-panel svg{display:block;margin:8px 0;border:1px solid var(--hair);background:#fff}
 .totp-secret{font:13px var(--font-mono);letter-spacing:.08em;background:var(--cream-md);padding:2px 6px;user-select:all}
 .totp-link{display:block;font:11px var(--font-mono);word-break:break-all;color:var(--muted);margin:6px 0 10px}

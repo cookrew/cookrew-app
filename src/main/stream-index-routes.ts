@@ -31,8 +31,9 @@ import {
   type StreamIndexRow
 } from '../shared/stream-turns'
 import { indexPageLimit, pageByIdentity, type IndexPage } from '../shared/stream-paging'
+import type { StreamBlock } from './stream'
 import type { StreamService } from './stream-service'
-import { openingWindowWithinBudget, streamOpeningWindow } from './stream-opening-window'
+import { lightOpening, openingWindowWithinBudget, streamOpeningWindow } from './stream-opening-window'
 import type { CheckpointsResult } from './stream-marks'
 import type { TranscriptSource } from './transcript-source'
 import type { TurnRecord } from '../shared/turn'
@@ -47,6 +48,9 @@ export interface StreamIndexRouteDeps {
 function cursor(raw: string | null): string | undefined {
   return raw !== null && raw.length > 0 && raw.length <= 200 ? raw : undefined
 }
+
+/** `light=1`: blocks without the words of their steps (shared/stream-light.ts). */
+export const isLight = (url: URL): boolean => url.searchParams.get('light') === '1'
 
 /** Does this request ask for a PAGE of the index rather than the whole list? */
 export function hasIndexCursor(url: URL): boolean {
@@ -152,6 +156,9 @@ export async function serveStreamIndex(
  * is what to pass as `?before=` to walk up from it, and `tail` is the same
  * frame /stream/live sends — so a client draws the rail, shows the current
  * exchange, and subscribes, without a second fetch or a join.
+ *
+ * `light=1` leaves out the words of the steps (shared/stream-light.ts) and, beside
+ * a window, sends the newest turn once (`tail.held` names it).
  */
 export async function serveStreamOpen(
   response: http.ServerResponse,
@@ -174,14 +181,15 @@ export async function serveStreamOpen(
     tailFrame(terminalId, source, openingDeps, service)
   ])
   const window = await openingWindowWithinBudget(reading)
+  const opening = isLight(url) ? lightOpening(tail, window) : { tail, window }
   const page = pageByIdentity(rows, { limit: indexPageLimit(url.searchParams.get('limit')) })
   respondJson(response, 200, {
     index: page.rows,
     nextCursor: page.nextCursor,
     backwardsCursor: page.backwardsCursor,
     total: page.total,
-    tail,
-    ...(window === undefined ? {} : { window }),
+    tail: opening.tail,
+    ...(opening.window === undefined ? {} : { window: opening.window }),
     ...evidence(result, source)
   })
 }
@@ -193,7 +201,7 @@ async function tailFrame(
   source: TranscriptSource,
   deps: StreamIndexRouteDeps,
   service: StreamService
-): Promise<{ block: unknown; final: boolean; ordinal: number | null; total: number }> {
+): Promise<{ block: StreamBlock | null; final: boolean; ordinal: number | null; total: number }> {
   if (source === 'file') {
     const state = await service.tailState(terminalId)
     return {
@@ -206,6 +214,6 @@ async function tailFrame(
   const history = (await deps.turnHistory?.(terminalId)) ?? []
   const last = history[history.length - 1]
   if (last === undefined) return { block: null, final: false, ordinal: null, total: 0 }
-  const block = blockOfRecord(last)
+  const block = blockOfRecord(last) as StreamBlock
   return { block, final: last.final === true, ordinal: block.ordinal, total: history.length }
 }

@@ -196,14 +196,26 @@ func (r *Relay) carry(machine string, req *http.Request) (*http.Response, error)
 	return r.plain(req)
 }
 
-// knockThrough is the knock of a machine: the offer posted through its sealed session.
+// knockThrough is the knock of a machine: the offer posted through its sealed
+// session, with the key this device holds for the machine. Every other request
+// of the session gets that key from the API's client (core/api · Client.Token);
+// the knock is made here, below it, and went without one. The machine answers a
+// knock to its owner alone (mobile-api.ts · /api/rtc/offer, as rtc-offer.ts sent
+// authHeaders with it), so each one was refused before an answer was made and
+// no direct line opened.
+//
+// It is marked CodeSealed: the key and this device's addresses leave inside the
+// session the connect code seals, or the knock is not sent.
 func (r *Relay) knockThrough(machine string) DirectKnock {
 	return func(ctx context.Context, body []byte) (int, []byte, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, r.Base(machine)+"/api/rtc/offer", bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(CodeSealed(ctx), http.MethodPost, r.Base(machine)+"/api/rtc/offer", bytes.NewReader(body))
 		if err != nil {
 			return 0, nil, err
 		}
 		req.Header.Set("content-type", "application/json")
+		if key, held := r.Kept.Get(TokenKey(machine)); held && key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
 		res, err := r.RoundTrip(req)
 		if err != nil {
 			return 0, nil, err

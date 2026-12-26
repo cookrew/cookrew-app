@@ -137,7 +137,9 @@ func (ac agentCard) window(sw, sh float64, g fullGeo) cardWindow {
 	f := func(v float64) float32 { return float32(v) }
 	// On narrow desk sheets the activity word needs the space below the tools; a phone's
 	// head keeps it under the name, cut at the tools (full-views.css @media 700 · .zv-fv-who small).
-	activityBelowTools := !g.phone && sw < fullHeadNarrowW && len(s.monsOf(a.ID)) > 0
+	// The flat look's narrow head has its own line for the state, beside the model's (head): put
+	// below the tools as well, the word lay over the model's.
+	activityBelowTools := k.sorbet == nil && !g.phone && sw < fullHeadNarrowW && len(s.monsOf(a.ID)) > 0
 	return cardWindow{
 		key: "full-sheet", g: g, headBand: 65,
 		head: func(look fullCardLook) { ac.head(look, sw, g, activityBelowTools) },
@@ -181,7 +183,14 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 		// The head's name renames in place (NameHost · menu: ⋯ → Rename lands here too).
 		name := func(w float32) {
 			s.nameHostWith(c, head, nameAtFull, a.ID, a.Name, nameLook{faceFont, g.title, 600, titleInk, whoW}, nil, func(shown string) ui.Element {
-				t := ui.Text(c, shown).Font(faceFont).FontSize(g.title).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
+				size := g.title
+				if k.sorbet != nil {
+					size = sizeToFit(c, shown, sorbetHeavy, g.title, headNameLeast, 600, w-1-float32(len([]rune(shown)))*g.title/100)
+				}
+				t := ui.Text(c, shown).Font(faceFont).FontSize(size).FontWeight(600).LetterSpacing(g.title / 100).LineHeight(1.15).TextColor(titleInk).SingleLine()
+				if size < g.title && wordsWidth(c, shown, sorbetHeavy, size, 600) > w {
+					t.Tooltip(shown) // cut all the same: the pointer reads it
+				}
 				if k.sorbet != nil {
 					return t.Font(sorbetHeavy).MaxWidth(w)
 				}
@@ -189,12 +198,19 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 			})
 		}
 		if k.sorbet != nil {
+			// The state word is as wide as what it says ("MONITORING · 1"); beside a name it leaves
+			// no room for, it stands on the line under, as on a narrow card.
+			word, _ := s.shownWord(a.ID, status, agentWord(*a, status))
+			stateW := wordsWidth(c, Caps(word), k.Face, g.state, 700) + 9
+			if g.phone && !s.recordless(a) && wordsWidth(c, a.Name, sorbetHeavy, headNameLeast, 600) > whoW-stateW {
+				narrow = true
+			}
 			ui.Row(c).AlignItems(ui.Center).Gap(7).Children(func() {
 				if narrow {
 					name(whoW)
 					return
 				}
-				name(max(1, whoW-70))
+				name(max(1, whoW-stateW))
 				if !activityBelowTools && !s.recordless(a) {
 					s.stateWordSized(c, head, a, status, g.state)
 				}

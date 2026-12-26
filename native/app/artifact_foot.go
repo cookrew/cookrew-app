@@ -18,6 +18,9 @@ import (
 //	narrow  Atlas needs you · read v2                                                  ‹ 1 / 3 ›  [Decline]
 //	        ‹ v2 / 3 ›                                                     [Feedback · 2] [Hand back to read]
 //
+// What the agent asks is read whole: on a wide card whose keys leave it no room, it stands on a line
+// of its own over them, as on a narrow one (owner 12-27: it read "Claude n…").
+//
 // With several cards waiting, ‹ 1 / 3 › steps through them, and handing one back shows the next.
 
 const (
@@ -204,7 +207,8 @@ func (s *Store) artifactFoot(c *ui.Context, k Ink, card Card, w, h float32) floa
 		ui.Text(c, words).Font(Sans).FontSize(12.5).FontWeight(weight).TextColor(p.ink).MaxLines(lines).Grow(1).Shrink(1).MinWidth(0)
 	}
 
-	if !narrow {
+	stacked := narrow || ask != nil && wordsWidth(c, words, Sans, 12.5, 600) > w-s.footKeysWidth(c, card, det, ask)
+	if !stacked {
 		bar := ui.Row(c.Key("artifact-foot-"+id)).Absolute().Left(0).Top(h-footRowH).Size(w, footRowH).Padding(0, 10, 0, 14).Gap(8).
 			AlignItems(ui.Center).Background(p.bg).Label(words)
 		if ask == nil {
@@ -220,9 +224,16 @@ func (s *Store) artifactFoot(c *ui.Context, k Ink, card Card, w, h float32) floa
 		})
 		return footRowH
 	}
-	tall := float32(footRowH)
+	tall, wordsH, wordLines := float32(footRowH), float32(0), 1
 	if ask != nil {
-		tall += footWordsH
+		room := w - 8 - 12 - wordsWidth(c, "Decline", Sans, 12, 600) - 22 - 8
+		if _, n := s.handoffAt(id); n > 1 {
+			room -= 2*stepD + 50
+		}
+		_, textH := c.MeasureText(max(80, room), ui.Span{Text: words, Font: Sans, Size: 12.5, Weight: 600})
+		wordLines = max(2, min(5, int(textH/14)))
+		wordsH = max(footWordsH, min(textH, 5*17)+10)
+		tall += wordsH
 	}
 	col := ui.Column(c.Key("artifact-foot-"+id)).Absolute().Left(0).Top(h-tall).Size(w, tall).Background(p.bg).Label(words)
 	if ask == nil {
@@ -230,8 +241,8 @@ func (s *Store) artifactFoot(c *ui.Context, k Ink, card Card, w, h float32) floa
 	}
 	col.Children(func() {
 		if ask != nil {
-			ui.Row(c).Size(w, footWordsH).Padding(4, 8, 0, 12).Gap(4).AlignItems(ui.Center).Children(func() {
-				say(2)
+			ui.Row(c).Size(w, wordsH).Padding(4, 8, 0, 12).Gap(4).AlignItems(ui.Center).Children(func() {
+				say(wordLines)
 				line()
 				decline()
 			})
@@ -244,4 +255,37 @@ func (s *Store) artifactFoot(c *ui.Context, k Ink, card Card, w, h float32) floa
 		})
 	})
 	return tall
+}
+
+// footKeysWidth is the room a wide bar's keys take beside the words, their gaps and insets with it.
+func (s *Store) footKeysWidth(c *ui.Context, card Card, det *deskDetail, ask *handoff) float32 {
+	key := func(label string) float32 { return wordsWidth(c, label, Sans, 12, 600) + 22 + 8 }
+	taken := float32(14 + 10 + 8)
+	if at, n := s.handoffAt(card.ID); at >= 0 && n > 1 {
+		taken += 2*(24+8) + wordsWidth(c, "00 / 00", Mono, 11.5, 600) + 8
+	}
+	if ask != nil {
+		back := "Done, hand back"
+		if card.Artifact != nil {
+			back = "Hand back to read"
+		}
+		taken += key("Decline") + key(back)
+	}
+	if det == nil {
+		return taken
+	}
+	said := "v" + strconv.Itoa(card.Artifact.Version) + " of " + strconv.Itoa(det.Head)
+	if card.Artifact.Version < det.Head {
+		said += " · older, read only"
+	}
+	taken += 2*(24+8) + wordsWidth(c, said, Mono, 11.5, 600) + 8 + wordsWidth(c, "00 open", Sans, 11.5, 400) + 8
+	taken += key("Comment")
+	if s.pageMarks(card) && !s.artDesk.marking[card.ID] {
+		taken += key("Mark")
+	}
+	label := "Feedback"
+	if s.artDesk.open[card.ID] {
+		label = "Hide feedback"
+	}
+	return taken + key(label)
 }

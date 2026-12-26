@@ -117,7 +117,7 @@ func (d *deepSource) StreamIndex(_ context.Context, id string, c source.Cursor) 
 	return json.Marshal(map[string]any{"checkpoints": rows, "backwardsCursor": back, "total": deepTurns})
 }
 
-func (d *deepSource) FollowTail(ctx context.Context, id string, fn func(json.RawMessage)) {
+func (d *deepSource) FollowTail(ctx context.Context, id string, light bool, fn func(json.RawMessage)) {
 	<-ctx.Done()
 }
 

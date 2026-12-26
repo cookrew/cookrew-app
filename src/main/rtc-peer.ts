@@ -40,6 +40,7 @@ import type { RtcTurnServers } from './rtc-turn'
 import { releaseTurnAllocations } from './rtc-turn-release'
 import { ipv4Class, isPublicIpv4 } from './rtc-address'
 import { gatherReflexive, quietDefaultStun } from './rtc-gather'
+import { countCandidates, linkKind, type RtcLinkStep, type RtcRefusal, type RtcStage } from './rtc-links-log'
 import { trustedStunAddress, type RtcNodeLine } from './rtc-trusted-node'
 import { werift } from './werift-lazy'
 
@@ -286,6 +287,8 @@ export interface RtcHostDeps {
   readonly socket?: (deps: LoopbackSocketDeps) => LoopbackSocket
   /** One line per link opened and closed, with why. */
   readonly log?: (message: string) => void
+  /** Each step of each knock, in kinds and counts (rtc-links-log.ts). */
+  readonly record?: (step: RtcLinkStep & { readonly knock?: number }) => void
   readonly graceMs?: number
   readonly silentMs?: number
   /** This Mac's account device key, to sign the binding with; null without an account. */
@@ -344,6 +347,8 @@ export interface RtcHost {
    * it arrived and the answer as sent. Null with no account or no key.
    */
   readonly bind: (offerSdp: string, answerSdp: string) => RtcBind | null
+  /** A knock the route turned away before it reached here, for the record. */
+  readonly refused: (why: RtcRefusal) => void
   readonly open: () => number
   readonly close: () => void
 }
@@ -374,6 +379,9 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
   const graceMs = deps.graceMs ?? RTC_DISCONNECT_GRACE_MS
   const silentMs = deps.silentMs ?? RTC_SILENT_MS
   const log = deps.log ?? ((): void => undefined)
+  const record = deps.record ?? ((): void => undefined)
+  /** Numbers the knocks in the record. */
+  let knocks = 0
 
   /**
    * What this link is called, from the pair ICE settled on (`rtcPairName`):
@@ -552,8 +560,15 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
   }
 
   const answer = async (offerSdp: string, options: RtcAnswerOptions = {}): Promise<string | null> => {
+    const askedAt = Date.now()
+    const knock = (knocks += 1)
+    const stage: RtcStage = options.turn === true ? 'turn' : options.stun === true ? 'stun' : 'plain'
+    const refuse = (why: RtcRefusal): null => {
+      record({ knock, step: 'refused', why, stage })
+      return null
+    }
     const hosts = deps.hosts()
-    if (deps.deviceId() === null || max <= 0) return null
+    if (deps.deviceId() === null || max <= 0) return refuse('no account')
     // THE SECOND STAGE, and only when the console says so: the phone reaches
     // this Mac at its node's TURN server, and the relay candidate is offered
     // beside the hosts. Any other knock allocates nothing; neither does one
@@ -562,7 +577,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     // THE FIRST STAGE: the hosts and their public addresses, by the trusted
     // node's STUN server alone. No TURN credential is asked for.
     const stun = stunFor(options)
-    if (hosts.length === 0 && !wantsTurn) return null
+    if (hosts.length === 0 && !wantsTurn) return refuse('no address')
     if (wantsTurn) turnPending += 1
     let turn: RtcTurnServers | null
     try {
@@ -570,7 +585,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     } finally {
       if (wantsTurn) turnPending -= 1
     }
-    if (hosts.length === 0 && turn === null) return null
+    if (hosts.length === 0 && turn === null) return refuse('no address')
     // Loaded by the first offer (werift-lazy.ts), and before the count below: nothing waits between it and the new peer.
     const { RTCPeerConnection: Peer } = await werift()
     // Full: the one heard from longest ago goes. A phone that slept or
@@ -586,6 +601,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     let expiry: ReturnType<typeof setTimeout> | undefined
     let grace: ReturnType<typeof setTimeout> | undefined
     let silence: ReturnType<typeof setTimeout> | undefined
+    let answeredAt: number | null = null
     let openedAt: number | null = null
     let via: string | null = null
     const outbox = createRtcOutbox()
@@ -595,6 +611,10 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
       clearTimeout(silence)
       outbox.close()
       if (!peers.delete(pc)) return
+      if (answeredAt !== null) {
+        const s = Math.round((Date.now() - (openedAt ?? answeredAt)) / 1000)
+        record({ knock, step: 'ended', why: reason, s, ice: pc.iceConnectionState, connection: pc.connectionState })
+      }
       // A TURN peer gives its allocation back first: werift's close does not.
       const closing = turn === null ? Promise.resolve() : release(pc).catch(() => undefined)
       void closing.then(() => pc.close()).catch(() => undefined)
@@ -616,6 +636,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
           clearTimeout(expiry)
           openedAt = Date.now()
           via = name
+          record({ knock, step: 'opened', via: linkKind(name), ms: openedAt - (answeredAt ?? openedAt) })
           state.lastSeen = openedAt
           silence = setTimeout(() => done('silent'), silentMs)
           silence.unref?.()
@@ -657,11 +678,14 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
       // Only the relay candidate could have been offered, and the node gave none.
       if (!/^a=candidate:/m.test(offered)) {
         done('no candidate')
-        return null
+        return refuse('no address')
       }
+      answeredAt = Date.now()
+      record({ knock, step: 'answered', stage, ms: answeredAt - askedAt, theirs: countCandidates(offerSdp), ours: countCandidates(offered) })
       return offered
     } catch (error) {
       done('bad offer')
+      refuse('bad offer')
       throw error
     }
   }
@@ -675,6 +699,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
   return {
     answer,
     bind,
+    refused: (why) => record({ step: 'refused', why }),
     open: () => peers.size,
     close: () => {
       for (const state of [...peers.values()]) state.end('host closed')

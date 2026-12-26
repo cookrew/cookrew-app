@@ -139,14 +139,15 @@ describe('GET /stream/live', () => {
   /** Open the live route and collect frames until `until` is satisfied. */
   async function open(
     service: ReturnType<typeof bed>['service'],
-    options: { pollMs: number; heartbeatMs: number; since?: number }
+    options: { pollMs: number; heartbeatMs: number; since?: number; light?: boolean }
   ) {
     const server = http.createServer((request, response) => {
       handleStreamLive(request, response, 't-live', 'file', {
         stream: service,
         pollMs: options.pollMs,
         heartbeatMs: options.heartbeatMs,
-        ...(options.since !== undefined ? { since: options.since } : {})
+        ...(options.since !== undefined ? { since: options.since } : {}),
+        ...(options.light === true ? { light: true } : {})
       })
     })
     cleanup.push(() => server.close())
@@ -244,6 +245,27 @@ describe('GET /stream/live', () => {
     const read = await live.until((f) => tails(f).length === 3)
     expect(tails(read)[2].queued).toBeUndefined()
     expect(tails(read)[2].added?.map((a) => a.text)).toEqual(['also this'])
+  })
+
+  it('light, says a result landed without sending it', async () => {
+    const call = JSON.stringify({
+      type: 'assistant',
+      timestamp: iso(T0 + 1),
+      message: { role: 'assistant', content: [{ type: 'tool_use', id: 'c1', name: 'Read', input: { file_path: '/x' } }], stop_reason: 'tool_use' }
+    })
+    const { file, service } = bed([prompt('u1', 'ask', T0), call])
+    const live = await open(service, { pollMs: 20, heartbeatMs: 10_000, light: true })
+    const tails = (f: Frame[]) => f.filter((frame) => frame.event === 'tail').map((frame) => frame.data.block)
+    const first = await live.until((f) => tails(f).length === 1)
+    // Its newest step is what a closed fold names while the agent works.
+    expect(tails(first)[0]).toMatchObject({ light: true, results: 0, activity: [{ tool: 'Read', args: '/x' }] })
+    appendFileSync(
+      file,
+      `${JSON.stringify({ type: 'user', timestamp: iso(T0 + 2), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'printed' }] } })}\n`
+    )
+    const landed = await live.until((f) => tails(f).length === 2)
+    expect(tails(landed)[1]).toMatchObject({ light: true, results: 1 })
+    expect(JSON.stringify(tails(landed))).not.toContain('printed')
   })
 
   it('reports final when the harness ends the turn — the rule T1 left open', async () => {

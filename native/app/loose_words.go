@@ -421,12 +421,12 @@ func (s *Store) looseBubble(c *ui.Context, k Ink, w source.LooseWord, width floa
 			}
 			bubble.Children(func() {
 				k := k.onPastel()
-				text := ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1)
+				text := ui.Text(c, w.Text).FontSize(chatBubbleFontSize).TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0) // a word longer than the bubble breaks inside it
 				if k.sorbet != nil {
 					text.FontSize(sorbetBody).LineHeight(1.35).TextColor(k.sorbet.black)
 				}
 				if droppable {
-					tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(9)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+					tapFeel(ui.Box(c).Size(18, 18).Shrink(0).Radius(k.R(9)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, "×").Font(Mono).FontSize(12).TextColor(k.Muted).PassThrough()
 					}).Key(key+"-x").Label("Take back: "+oneLine(w.Text)).Tooltip("Take it back").OnClick(func() { s.looseDrop(w.ID) }), k.Ink, k.R(9))
 				}

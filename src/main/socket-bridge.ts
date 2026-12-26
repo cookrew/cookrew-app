@@ -151,11 +151,14 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     waiting[0]?.end()
   }
 
-  /** What the socket dialled is told about its viewer: bridged, acknowledged by POSTs, and whether on the direct link. */
+  /**
+   * What the socket dialled is told about its viewer: bridged, and on which line. On the direct link an
+   * acknowledgement comes with each chunk, a few ms a POST (bridge_line.go · ackMayGo): only the relay's come in
+   * batches, and its window of at least 800 ms would stand as a queue in front of the finger here.
+   */
   const dialHeaders = (direct: boolean): Record<string, string> => ({
     [RELAY_MARKER]: '1',
-    [CAST_ACK_POST_MARKER]: '1',
-    ...(direct ? { [DIRECT_LINE_MARKER]: '1' } : {})
+    [direct ? DIRECT_LINE_MARKER : CAST_ACK_POST_MARKER]: '1'
   })
 
   const openResumable = (path: string, response: http.ServerResponse, credential: string | null | undefined, direct: boolean): boolean => {

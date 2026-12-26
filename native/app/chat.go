@@ -55,10 +55,8 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	strip := s.translationStrip(c, k, a.ID, w, false)
 	ui.Box(c).Size(w, h).Background(k.Inner()).Children(func() {
 		switch {
-		case !m.loaded && len(m.blocks) == 0:
-			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case m.err != "":
-			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case !m.loaded && len(m.blocks) == 0, m.err != "":
+			s.chatWaiting(c, k, m, w, h)
 		case len(m.blocks) == 0 && len(m.index) == 0 && len(before) == 0:
 			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
 				s.chatEmpty(c, k, w, h)
@@ -86,6 +84,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 						})
 					}
 					s.chatRows(c, k, a, m, w-2*pad, rooms)
+					s.chatLate(c, k, m, w)
 				})
 			})
 			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
@@ -105,8 +104,8 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
-	return tapFeel(ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).Translate(0, -1) // MyGo's mono sits a pixel low
+	return tapFeel(ui.Box(c).Height(20).Shrink(0).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).NoWrap().Translate(0, -1) // MyGo's mono sits a pixel low
 	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5))
 }
 
@@ -127,7 +126,7 @@ func (s *Store) chatTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b Tr
 
 func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b TraceBlock, w float32, last bool, room p7RowRoom) {
 	if s.lookOf(a) == LookLog {
-		s.p2LogTurn(c, k, a, b, w, last, room)
+		s.p2LogTurn(c, k, a, m, b, w, last, room)
 		return
 	}
 	turn := ui.Column(c).Width(w).Padding(14, 0, 10, 0).Gap(8)
@@ -198,7 +197,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			if translated && i == closing && tReply != nil {
 				fold.Answer, mark = *tReply, true
 			}
-			s.agentLeg(c, k, a, m, b.ID+"/"+itoa(i), fold, w, mark)
+			s.agentLeg(c, k, a, m, &b, b.ID+"/"+itoa(i), fold, w, mark)
 		}
 		if last {
 			for _, q := range b.Queued {
@@ -211,7 +210,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 
 // agentLeg is the agent's side (TranscriptRow.tsx · AgentLeg): its face, and
 // one bubble with what it ran, folded, and what it said.
-func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key string, fold ChatFold, w float32, translated bool) {
+func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b *TraceBlock, key string, fold ChatFold, w float32, translated bool) {
 	if len(fold.Steps) == 0 && fold.Answer == "" {
 		return
 	}
@@ -249,6 +248,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, key 
 					}
 				}).Key("fold-"+key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] }), k.Ink, k.R(6))
 				if unfolded {
+					s.stepsNote(c, k, m, b, bubbleMax-26)
 					s.steps(c, k, fold.Steps, bubbleMax-26)
 				}
 			}
@@ -285,6 +285,9 @@ func (s *Store) steps(c *ui.Context, k Ink, steps []ChatStep, w float32) {
 		for _, st := range steps {
 			switch st.Kind {
 			case "thought":
+				if st.Text == "" {
+					continue // not read yet (chat_steps.go)
+				}
 				ui.Text(c, st.Text).Font(k.face()).FontSize(12.5).Italic().TextColor(k.Muted).Wrap().Width(w)
 			case "said":
 				Markdown(c, k, st.Text, w)
@@ -322,13 +325,13 @@ func (s *Store) chatStatus(c *ui.Context, k Ink, a *FleetAgent, act *Activity, p
 		left, sw = (w-860)/2, 860
 	}
 	ui.Row(c).Absolute().Left(left).Top(y).Size(sw, 31.5).Padding(0, 12).Gap(8).AlignItems(ui.Center).Background(k.Card).Children(func() {
-		ui.Box(c).Size(8, 8).Radius(k.R(4)).Background(dot).Opacity(0.55)
+		ui.Box(c).Size(8, 8).Shrink(0).Radius(k.R(4)).Background(dot).Opacity(0.55)
 		// A phone sets the line in the transcript's mono, the tool taking what is left (full_phone.go).
 		face, toolMax := Sans, sw*0.5
 		if s.geo().phone {
 			face, toolMax = Mono, sw-24-16
 		}
-		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).NoWrap()
+		ui.Text(c, text).Font(face).FontSize(12.5).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(min(120, sw*0.4))
 		if tool != "" {
 			ui.Text(c, tool).Font(Mono).FontSize(11).TextColor(k.Muted).SingleLine().MaxWidth(toolMax).Shrink(1).MinWidth(0)
 		}

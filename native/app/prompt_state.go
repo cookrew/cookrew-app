@@ -38,6 +38,7 @@ type promptBox struct {
 	boxRef ui.Ref
 	// tuneX is the new agent's tune chip's left, from the box's, as last drawn: its menu rises from there.
 	tuneX, boxX float32
+	tuneDrawn   bool // tuneX is known: on a phone the chip stands left of the box, where it is negative
 	// pinned: an agent in the box (or its full view) held it open; once it can fold again it starts folded.
 	pinned bool
 	// trayUp: a phone's tray floats over the pill, as the last frame drew it (the bar card's floor).

@@ -16,6 +16,7 @@ const (
 	chatSideMinW     = 180
 	chatActiveMinW   = 240
 	chatSplitMin     = 0.15
+	shelfOwnerMin    = 34 // under this an agent's name on a Shelf row says nothing
 )
 
 // chatSideWidth is the panel's width on a page this wide: the owner's, kept to half the page.
@@ -283,10 +284,22 @@ func shelfRing(row ui.Element, k Ink) {
 // up to its pin.
 func (s *Store) shelfRowFace(c *ui.Context, k Ink, ws *FleetWorkspace, it chatShelfItem, w float32) {
 	s.coin(c, k, it.t, 18)
-	ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-	if a := agentIn(ws, it.owner); a != nil {
-		ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(w * 0.4).Shrink(0)
+	a := agentIn(ws, it.owner)
+	title := ui.Text(c, it.t.Title).Font(k.face()).FontSize(12.5).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+	if a == nil {
+		return
 	}
+	// The artifact is what the row is for: its title is whole first, and its agent's name has what is left.
+	room := w - 18 - pinSize - 3*7
+	left := room - wordsWidth(c, it.t.Title, k.face(), 12.5, 0) - 2
+	if left < shelfOwnerMin {
+		left = 0
+		if room*0.6 >= shelfOwnerMin {
+			left = min(room*0.25, w*0.4) // neither fits: the title keeps three quarters
+		}
+	}
+	title.MinWidth(max(0, min(room-left, room)))
+	ui.Text(c, a.Name).Font(Mono).FontSize(9.5).TextColor(k.Muted).SingleLine().MaxWidth(min(left, w*0.4)).Shrink(0)
 }
 
 // benchTitle is the bench's caption: "BENCH · 62 AGENTS", the count the sheet's Agents box shows

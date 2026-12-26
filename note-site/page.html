@@ -54,16 +54,18 @@ button,input,select{font:inherit}
 ::selection{background:var(--gold);color:#1d1a16}
 
 /* ---- the head: what this is, who is here, and the few tools ---- */
-.top{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:10px;padding:12px 2px 8px;background:linear-gradient(var(--paper) 80%,transparent)}
+/* Its name keeps its width and the tools go under it where both do not fit (the panel beside a chat):
+   the agents' faces lay over the name. Paper to its foot, so a row scrolled under it does not show through. */
+.top{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:12px 2px 8px;background:linear-gradient(var(--paper) calc(100% - 6px),transparent)}
 .mark{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--ink);color:var(--card);font-size:15px;box-shadow:var(--lift)}
-.titles{min-width:0;flex:1}
+.titles{min-width:min(170px,60%);flex:1}
 h1{font:650 20px/1.1 var(--face);margin:0;letter-spacing:-.015em}
 .host{display:flex;align-items:center;flex-wrap:nowrap;gap:6px;margin-top:4px;font:10.5px/1 var(--mono);letter-spacing:.03em;color:var(--muted);white-space:nowrap;overflow:hidden}
 .host .doc{color:var(--seal-text);text-transform:uppercase;letter-spacing:.07em;overflow:hidden;text-overflow:ellipsis}
 .live{display:inline-flex;align-items:center;gap:5px}
 .live::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--dim)}
 .live.on::before{background:var(--moss);box-shadow:0 0 0 3px color-mix(in srgb,var(--moss) 18%,transparent)}
-.tools{display:flex;gap:6px;flex:0 0 auto;align-items:center}
+.tools{display:flex;gap:6px;flex:0 0 auto;align-items:center;margin-left:auto}
 .tool{font:600 11.5px/1 var(--face);color:var(--ink-soft);text-decoration:none;padding:7px 10px;border:1px solid var(--hair-2);border-radius:8px;background:var(--card);cursor:pointer;white-space:nowrap}
 .tool:hover{border-color:var(--rule);color:var(--ink)}
 .tool:disabled{opacity:.55;cursor:default}
@@ -88,7 +90,7 @@ h1{font:650 20px/1.1 var(--face);margin:0;letter-spacing:-.015em}
 .stat{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;row-gap:1px;padding:10px 12px;border:1px solid var(--hair-2);border-radius:12px;background:var(--card);box-shadow:var(--lift);cursor:pointer;text-align:left;color:var(--ink)}
 .stat b{grid-row:1/3;font:700 26px/1 var(--face);letter-spacing:-.03em;color:var(--k);min-width:1ch}
 .stat span{font:650 12px/1.15 var(--face);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stat small{font:500 10.5px/1.15 var(--face);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat small{font:500 10.5px/1.2 var(--face);color:var(--muted)}
 .stat:hover{border-color:var(--rule)}
 .stat.on{border-color:var(--k);box-shadow:inset 0 0 0 1.5px var(--k),var(--lift)}
 .stat.zero b{color:var(--dim)}
@@ -105,6 +107,7 @@ h1{font:650 20px/1.1 var(--face);margin:0;letter-spacing:-.015em}
 .add{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--hair-2);background:color-mix(in srgb,var(--seal) 5%,var(--card))}
 .add .plus{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1.6px dashed var(--seal);color:var(--seal);display:grid;place-items:center;font:600 14px/1 var(--face)}
 .add input{flex:1;min-width:0;font:14px/1.4 var(--face);color:var(--ink);background:transparent;border:0;outline:0;padding:3px 0}
+.add input{text-overflow:ellipsis}
 .add input::placeholder{color:var(--dim)}
 .add .hold{flex:0 0 auto;font:600 10.5px/1 var(--face);color:var(--seal-text);white-space:nowrap}
 .add select{flex:0 1 230px;min-width:0;font:12px/1.2 var(--face);color:var(--ink);background:var(--card);border:1px solid var(--hair-2);border-radius:8px;padding:6px 8px}
