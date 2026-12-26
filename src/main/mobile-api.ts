@@ -345,6 +345,9 @@ export interface FileArtifactMade {
   readonly existed: boolean;
 }
 
+/** What ownerBus carries, as the stream names each (MobileApiDeps.ownerBus). */
+export const OWNER_TOLD = ["launch-live", "serving-moved"] as const;
+
 export interface MobileApiDeps {
   store: WorkspaceStore;
   /**
@@ -550,6 +553,13 @@ export interface MobileApiDeps {
     hold: () => () => void;
   };
   routeBus?: EventEmitter;
+  /**
+   * What the machine tells its owner as it happens, beyond its canvas: 'launch-live' (the
+   * Magpie switches as they stand, when one moved) and 'serving-moved' (a served door another
+   * machine took: {slug, team, by}). The machine's own window hears them on its link
+   * (webContents.send); the owner's other devices hear them on the stream, by these names.
+   */
+  ownerBus?: EventEmitter;
   /**
    * 'changed' once the registry has taken a reach card that differs from the
    * last one it took (reach.ts · onChanged). The stream relays it as `reach`
@@ -3069,6 +3079,17 @@ export async function handleMobileApi(
       deps.routeBus?.removeListener("card-route", onCardRoute);
       releaseRoute?.();
     });
+    // What the machine tells its owner as it happens (deps.ownerBus): a Magpie switch that
+    // moved, a served door another machine took. Its own window hears them on its link; the
+    // owner's other devices hear them here, so a sheet or a notice that shows them follows
+    // on every one. The owner's alone, as their routes are (owner-routes.ts).
+    for (const told of OWNER_TOLD) {
+      const onTold = (payload: unknown): void => {
+        if (ownerPairingNow() || fromOwnerDoor(request)) send(told, payload);
+      };
+      deps.ownerBus?.on(told, onTold);
+      onClose(() => deps.ownerBus?.removeListener(told, onTold));
+    }
     // The Mac's addresses moved and the zone knows the new names: look now.
     const onReach = (): void => send("reach", { at: Date.now() });
     deps.reachBus?.on("changed", onReach);

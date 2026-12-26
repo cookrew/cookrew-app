@@ -1226,6 +1226,12 @@ const grants = serviceGrants(sessionsBase)
 // phone and every spawn read it. Its emitter fans out to the renderer and
 // the phone stream (routeBus) exactly like the dials' tuningBus.
 const routeBus = new EventEmitter()
+/**
+ * What this machine tells its owner as it happens, for the owner's other devices' streams
+ * (mobile-api.ts · ownerBus): each is said to the machine's own window on its link in the
+ * same breath, so a notice or a switch reads the same on every device.
+ */
+const ownerBus = new EventEmitter()
 /** The owner's live Magpie switches (launch settings), set once the store exists; until then nothing routes. */
 let launchLive: (() => LiveValues) | null = null
 /** The live launch values' setter, once registerIpc has made the store: a sandbox's boot switches Magpie on with it. */
@@ -1638,6 +1644,7 @@ const relayServing = RELAY_ORIGIN
           if (mainWindow && !mainWindow.webContents.isDestroyed()) {
             mainWindow.webContents.send('serving:moved', { slug: door.slug, team: door.team, by: door.by })
           }
+          ownerBus.emit('serving-moved', { slug: door.slug, team: door.team, by: door.by })
           showNotification(sentence)
           console.error(`[cookrew] ${sentence}`)
         },
@@ -11087,6 +11094,7 @@ app.whenReady().then(async () => {
       hold: () => routeService.hold()
     },
     routeBus,
+    ownerBus,
     // Folders this computer shares with its devices beyond the workspace's own
     // (shared-roots.ts): a phone or console reads them the way a NAS is read.
     sharedFolders: () => {
@@ -12122,6 +12130,7 @@ function registerIpc(handlers: RestoreHandlers): void {
   launchSettings.onLive((values) => {
     routeService.emit('route', routeService.state())
     if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send('launch-live', values)
+    ownerBus.emit('launch-live', values)
     if (!values.magpie) magpieWeb.stop()
   })
   // Magpie's settings page in a card: main signs that card's own browser session in, and the

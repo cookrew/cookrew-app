@@ -146,48 +146,9 @@ func (o *Owner) Dispatch(channel string, args []any) {
 	if o.dispatchPty(channel, args) || o.dispatchPort(channel, args) || o.dispatchLatest(channel, args) {
 		return
 	}
-	var kind Kind
-	switch channel {
-	case "workspace:state":
-		kind = WorkspaceChanged
-	case "workspace:list":
-		kind = WorkspacesChanged
-	case "skin:changed":
-		kind = SkinChanged
-	case "zoom-fleet:event":
-		kind = FleetChanged
-	case "terminal:activity":
-		kind = ActivityChanged
-	case "cable:signal":
-		kind = CableSignalChanged
-	case "first-run:changed":
-		kind = FirstRunChanged
-	case "route":
-		kind = RouteChanged
-	case "account:changed", "account:locked":
-		kind = AccountChanged
-	case "account:requests":
-		kind = AccountRequestsChanged
-	case "account:event":
-		kind = AccountEvent
-	case "launch-live":
-		kind = MagpieLiveChanged
-	case "card-route":
-		kind = CardRouteChanged
-	case "terminal:tuning":
-		kind = TuningChanged
-	case "chat:event":
-		kind = ChatEventChanged // room.go
-	case "browser:step-frame":
-		kind = BrowserStepFrame
-	case "browser:handoffs":
-		kind = HandoffsChanged
-	default:
-		k, ok := watchKind(channel)
-		if !ok {
-			return
-		}
-		kind = k
+	kind, ok := linkKind(channel)
+	if !ok {
+		return
 	}
 	var payload any
 	if len(args) > 0 {
@@ -478,6 +439,88 @@ func (r *Remote) streamList(raw json.RawMessage, seat string) json.RawMessage {
 	return raw
 }
 
+// THE TWO FEEDS. What a machine tells as it happens reaches its own window on the owner
+// link (main · webContents.send) and every other device on its stream (/api/events). The
+// two are named apart in the daemon and here, so a change told to one is easily not told
+// to the other: until 2026-12-26 a device was never told a new row of the event log, and
+// its bar read the log once and did not follow it, where the window's did. linkKind and
+// streamKind are the two readings; feed_test.go holds every change one of them carries
+// and the other does not to a reason.
+
+// linkKind is the change one of the daemon's events to its own window carries, if it is one.
+func linkKind(channel string) (Kind, bool) {
+	switch channel {
+	case "workspace:state":
+		return WorkspaceChanged, true
+	case "workspace:list":
+		return WorkspacesChanged, true
+	case "skin:changed":
+		return SkinChanged, true
+	case "zoom-fleet:event":
+		return FleetChanged, true
+	case "terminal:activity":
+		return ActivityChanged, true
+	case "cable:signal":
+		return CableSignalChanged, true
+	case "first-run:changed":
+		return FirstRunChanged, true
+	case "route":
+		return RouteChanged, true
+	case "account:changed", "account:locked":
+		return AccountChanged, true
+	case "account:requests":
+		return AccountRequestsChanged, true
+	case "account:event":
+		return AccountEvent, true
+	case "launch-live":
+		return MagpieLiveChanged, true
+	case "card-route":
+		return CardRouteChanged, true
+	case "terminal:tuning":
+		return TuningChanged, true
+	case "chat:event":
+		return ChatEventChanged, true // room.go
+	case "browser:step-frame":
+		return BrowserStepFrame, true
+	case "browser:handoffs":
+		return HandoffsChanged, true
+	}
+	return watchKind(channel)
+}
+
+// streamKind is the change an event of a machine's stream carries, if it is one.
+func streamKind(name string) (Kind, bool) {
+	switch name {
+	case "workspace":
+		return WorkspaceChanged, true
+	case "workspaces":
+		return WorkspacesChanged, true
+	case "activity":
+		return ActivityChanged, true
+	case "signal":
+		return CableSignalChanged, true
+	case "route":
+		return RouteChanged, true
+	case "card-route":
+		return CardRouteChanged, true
+	case "tuning":
+		return TuningChanged, true
+	case "build":
+		return BuildChanged, true
+	case "handoffs":
+		return HandoffsChanged, true
+	case "skin":
+		return SkinChanged, true
+	case "event":
+		return EventLogged, true
+	case "launch-live":
+		return MagpieLiveChanged, true
+	case "serving-moved":
+		return DoorMoved, true
+	}
+	return watchKind(name)
+}
+
 func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 	go r.followFleet(ctx, fn)
 	first := true
@@ -494,35 +537,23 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 				if streamCtx.Err() != nil {
 					return
 				}
-				switch e.Name {
-				case "workspace":
-					fn(Change{Kind: WorkspaceChanged, Payload: e.Data})
-				case "workspaces":
-					fn(Change{Kind: WorkspacesChanged, Payload: r.streamList(e.Data, seat)})
-				case "activity":
-					fn(Change{Kind: ActivityChanged, Payload: e.Data})
-				case "signal":
-					fn(Change{Kind: CableSignalChanged, Payload: e.Data})
-				case "route":
-					fn(Change{Kind: RouteChanged, Payload: e.Data})
-				case "card-route":
-					fn(Change{Kind: CardRouteChanged, Payload: e.Data})
-				case "tuning":
-					fn(Change{Kind: TuningChanged, Payload: e.Data})
-				case "build":
-					fn(Change{Kind: BuildChanged, Payload: e.Data})
-				case "handoffs":
-					fn(Change{Kind: HandoffsChanged, Payload: e.Data})
-				case "skin":
-					var payload struct{ Skin json.RawMessage }
-					if json.Unmarshal(e.Data, &payload) == nil && len(payload.Skin) > 0 {
-						fn(Change{Kind: SkinChanged, Payload: payload.Skin})
-					}
-				default:
-					if k, ok := watchKind(e.Name); ok {
-						fn(Change{Kind: k, Payload: e.Data})
-					}
+				kind, ok := streamKind(e.Name)
+				if !ok {
+					return
 				}
+				payload := e.Data
+				switch kind {
+				case WorkspacesChanged:
+					payload = r.streamList(e.Data, seat)
+				case SkinChanged:
+					// The stream says {skin}; the change carries the skin itself, as the link's does.
+					var said struct{ Skin json.RawMessage }
+					if json.Unmarshal(e.Data, &said) != nil || len(said.Skin) == 0 {
+						return
+					}
+					payload = said.Skin
+				}
+				fn(Change{Kind: kind, Payload: payload})
 			},
 			OnState: func(s api.StreamState) {
 				if streamCtx.Err() == nil {

@@ -28,8 +28,9 @@ const (
 	// The live feed. The window hears the daemon's events on the link and reads what stands
 	// beside them (the canvas bare, every card's subagents and monitors once, the full view's
 	// pages and its push); a device follows the event stream, which opens with what it would
-	// have read, and the canvas route carries each card's git. The kinds a machine serves are
-	// the same on both; the two move together, when the window follows the stream. Measured on
+	// have read, and the canvas route carries each card's git. The changes the two feeds
+	// carry are held to one set (feed_test.go: a change told on one and not the other has
+	// its reason there); the two move together, when the window follows the stream. Measured on
 	// a real daemon (own_door_bench_e2e_test.go): an ask through the door is 0.4 to 0.7 ms
 	// where a device's on loopback is 0.3 to 0.5, and an answer of 360 KB is 4 ms through
 	// the door (the link carries bytes as base64) where loopback's is 1.3.
