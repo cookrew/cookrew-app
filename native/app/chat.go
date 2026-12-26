@@ -55,10 +55,8 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 	strip := s.translationStrip(c, k, a.ID, w, false)
 	ui.Box(c).Size(w, h).Background(k.Inner()).Children(func() {
 		switch {
-		case !m.loaded && len(m.blocks) == 0:
-			ui.Text(c, "Reading the conversation…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
-		case m.err != "":
-			ui.Text(c, "The conversation cannot be read: "+m.err).Font(Mono).FontSize(12).TextColor(k.Muted).Wrap().MaxWidth(w-80).Attach(ui.AnchorCenter, ui.AnchorCenter)
+		case !m.loaded && len(m.blocks) == 0, m.err != "":
+			s.chatWaiting(c, k, m, w, h)
 		case len(m.blocks) == 0 && len(m.index) == 0 && len(before) == 0:
 			if phase != "thinking" && s.p2FailureOf(a) == nil { // a failure says why instead (p2_failure.go)
 				s.chatEmpty(c, k, w, h)
@@ -86,6 +84,7 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 						})
 					}
 					s.chatRows(c, k, a, m, w-2*pad, rooms)
+					s.chatLate(c, k, m, w)
 				})
 			})
 			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):

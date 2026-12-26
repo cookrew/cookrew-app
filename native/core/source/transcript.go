@@ -39,13 +39,16 @@ func (o *Owner) StreamOpen(ctx context.Context, id string) (json.RawMessage, err
 	return o.invoke(ctx, "stream:open", id)
 }
 
-// TranscriptOpening is an optional opening that also asks for the newest page, its turns light.
+// TranscriptOpening is an optional opening that also asks for the newest page, its turns light. Asked
+// with the tag of the opening held, a machine whose conversation did not move sends nothing again.
 type TranscriptOpening interface {
-	StreamOpenWithWindow(context.Context, string) (json.RawMessage, error)
+	StreamOpenWithWindow(ctx context.Context, terminalID, tag string) (api.Tagged, error)
 }
 
-func (o *Owner) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
-	return o.invoke(ctx, "stream:open", id, true, true)
+// The machine's own window asks over no line: its opening is whole each time.
+func (o *Owner) StreamOpenWithWindow(ctx context.Context, id, _ string) (api.Tagged, error) {
+	raw, err := o.invoke(ctx, "stream:open", id, true, true)
+	return api.Tagged{Body: raw}, err
 }
 
 func (o *Owner) StreamBlocks(ctx context.Context, id string, c Cursor) (json.RawMessage, error) {
@@ -89,8 +92,8 @@ func (r *Remote) StreamOpen(ctx context.Context, id string) (json.RawMessage, er
 	return r.get(ctx, streamPath(id, "/open"))
 }
 
-func (r *Remote) StreamOpenWithWindow(ctx context.Context, id string) (json.RawMessage, error) {
-	return r.get(ctx, streamPath(id, "/open?window=1&light=1"))
+func (r *Remote) StreamOpenWithWindow(ctx context.Context, id, tag string) (api.Tagged, error) {
+	return r.API.GetTagged(ctx, r.seatedPath(streamPath(id, "/open?window=1&light=1")), tag)
 }
 
 // StreamBlocks always sends a limit: GET /stream without one is the pane's mirror (stream-http.ts · query).

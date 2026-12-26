@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -50,8 +51,8 @@ type rejectedOpening struct {
 	legacy int
 }
 
-func (*rejectedOpening) StreamOpenWithWindow(context.Context, string) (json.RawMessage, error) {
-	return nil, errors.New("bundled response too large")
+func (*rejectedOpening) StreamOpenWithWindow(context.Context, string, string) (api.Tagged, error) {
+	return api.Tagged{}, errors.New("bundled response too large")
 }
 
 func (r *rejectedOpening) StreamOpen(context.Context, string) (json.RawMessage, error) {
@@ -61,7 +62,7 @@ func (r *rejectedOpening) StreamOpen(context.Context, string) (json.RawMessage, 
 
 func TestChatOpeningFallsBackAfterBundledFailure(t *testing.T) {
 	src := &rejectedOpening{}
-	opened, err := openChatStream(context.Background(), src, "a1")
+	opened, err := openChatStream(context.Background(), src, "a1", "")
 	if err != nil || src.legacy != 1 || len(opened.Index) != 1 || opened.Index[0].Identity != "legacy" {
 		t.Fatalf("legacy open = %+v (calls %d), err %v", opened, src.legacy, err)
 	}

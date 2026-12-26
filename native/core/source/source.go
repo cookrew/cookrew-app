@@ -251,10 +251,7 @@ type Remote struct {
 
 func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) {
 	var out json.RawMessage
-	r.mu.Lock()
-	path = seated(path, r.seat)
-	r.mu.Unlock()
-	err := r.API.Get(ctx, path, &out)
+	err := r.API.Get(ctx, r.seatedPath(path), &out)
 	return out, err
 }
 

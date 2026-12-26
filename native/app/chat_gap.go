@@ -22,7 +22,7 @@ import (
 
 // takeLive is a frame of the follower.
 func (s *Store) takeLive(ctx context.Context, m *chatModel, t streamTail) {
-	again := m.rewound(t)
+	back := m.rewound(t)
 	if n := len(m.blocks); n > 0 && t.Block != nil && !m.ahead {
 		if last := m.blocks[n-1]; t.Block.Ordinal > last.Ordinal && !m.final && m.unsure == 0 {
 			m.unsure = last.Ordinal
@@ -34,9 +34,12 @@ func (s *Store) takeLive(ctx context.Context, m *chatModel, t streamTail) {
 	}
 	if t.Block != nil {
 		m.live = t.Block.ID
+		m.err = ""
 	}
-	if again {
+	if back {
 		m.dropAfter(t)
+	}
+	if back || m.unopened { // or the line is back after an opening that failed
 		s.readAgain(ctx, m)
 		return
 	}
@@ -186,7 +189,7 @@ func (s *Store) readAgain(ctx context.Context, m *chatModel) {
 	m.catching = true
 	src, id := s.src, m.id
 	go func() {
-		open, err := openChatStream(ctx, src, id)
+		open, err := openChatStream(ctx, src, id, "")
 		if err == nil && ctx.Err() == nil {
 			s.readChatWindow(ctx, m, open)
 		}

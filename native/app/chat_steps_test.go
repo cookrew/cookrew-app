@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -58,13 +59,14 @@ func (d *stepsSource) turn(light bool) map[string]any {
 	return d.whole
 }
 
-func (d *stepsSource) StreamOpenWithWindow(context.Context, string) (json.RawMessage, error) {
+func (d *stepsSource) StreamOpenWithWindow(context.Context, string, string) (api.Tagged, error) {
 	tail := map[string]any{"block": d.whole, "final": true, "total": 1}
 	if !d.old {
 		tail = map[string]any{"block": nil, "held": "u1", "final": true, "total": 1}
 	}
-	return json.Marshal(map[string]any{"index": []any{map[string]any{"identity": "u1", "ordinal": 1, "promptHead": "Fix the build"}},
+	raw, err := json.Marshal(map[string]any{"index": []any{map[string]any{"identity": "u1", "ordinal": 1, "promptHead": "Fix the build"}},
 		"tail": tail, "window": map[string]any{"blocks": []any{d.turn(true)}, "total": 1}})
+	return api.Tagged{Body: raw}, err
 }
 
 func (d *stepsSource) StreamBlocks(ctx context.Context, _ string, c source.Cursor) (json.RawMessage, error) {

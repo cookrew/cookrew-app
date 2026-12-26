@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -19,6 +21,7 @@ type gapSource struct {
 	mu     sync.Mutex
 	turns  []TraceBlock
 	opened int
+	sent   int // bytes of openings
 	asked  []source.Cursor
 	fails  int // so many pages fail first
 	tails  chan json.RawMessage
@@ -49,7 +52,10 @@ func (d *gapSource) look() {
 	d.tails <- raw
 }
 
-func (d *gapSource) StreamOpenWithWindow(context.Context, string) (json.RawMessage, error) {
+func (d *gapSource) StreamOpenWithWindow(_ context.Context, id, tag string) (api.Tagged, error) {
+	if id != "rr-reviewer" {
+		return api.Tagged{Body: json.RawMessage(`{"index":[],"tail":null}`)}, nil
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.opened++
@@ -57,8 +63,13 @@ func (d *gapSource) StreamOpenWithWindow(context.Context, string) (json.RawMessa
 	for _, b := range d.turns[max(0, len(d.turns)-100):] {
 		index = append(index, railRow(b))
 	}
-	return json.Marshal(map[string]any{"index": index, "tail": d.tail(),
+	raw, err := json.Marshal(map[string]any{"index": index, "tail": d.tail(),
 		"window": map[string]any{"blocks": d.turns[max(0, len(d.turns)-traceWindow):], "total": len(d.turns)}})
+	if name := fmt.Sprintf("%x", sha256.Sum256(raw)); name != tag {
+		d.sent += len(raw)
+		return api.Tagged{Body: raw, Tag: name}, err
+	}
+	return api.Tagged{Tag: tag, Unchanged: true}, nil
 }
 
 func (d *gapSource) StreamBlocks(_ context.Context, _ string, c source.Cursor) (json.RawMessage, error) {

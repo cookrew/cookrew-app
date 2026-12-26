@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -275,6 +276,45 @@ func (c *Client) Bytes(ctx context.Context, path string) ([]byte, error) {
 		return nil, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	return io.ReadAll(io.LimitReader(res.Body, 16<<20))
+}
+
+// Tagged is a JSON answer and the tag that names it.
+type Tagged struct {
+	Body json.RawMessage
+	Tag  string
+	// Unchanged: the answer is the one the tag asked with names, and was not sent again.
+	Unchanged bool
+}
+
+// GetTagged is Get for an answer the caller may hold: asked with the tag it came with, the machine
+// answers that nothing changed. The tag goes in the address (http-compress.ts · etagParamOf): a
+// browser's page may not send it as a header across origins.
+func (c *Client) GetTagged(ctx context.Context, path, tag string) (Tagged, error) {
+	if tag != "" {
+		sep := "?"
+		if strings.Contains(path, "?") {
+			sep = "&"
+		}
+		path += sep + "etag=" + url.QueryEscape(tag)
+	}
+	req, err := c.request(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return Tagged{}, err
+	}
+	res, err := c.HTTP.Do(req)
+	if err != nil {
+		return Tagged{}, err
+	}
+	defer res.Body.Close()
+	if tag != "" && res.StatusCode == http.StatusNotModified {
+		return Tagged{Tag: tag, Unchanged: true}, nil
+	}
+	if res.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		return Tagged{}, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
+	}
+	out := Tagged{Tag: res.Header.Get("ETag")}
+	return out, json.NewDecoder(res.Body).Decode(&out.Body)
 }
 
 // Get is Do with GET.
