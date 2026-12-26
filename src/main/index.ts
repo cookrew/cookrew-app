@@ -5083,7 +5083,7 @@ function bootsTerminalsFor(workspaceId: string): boolean {
 function reportWorkspaceBinding(): void {
   const focused = store.focusedMeta()
   if (!focused) return
-  multiplexer()?.reportWorkspace?.({
+  void multiplexer()?.reportWorkspace?.({
     label: focused.name,
     tokens: { cookrew_workspace: focused.id, cookrew_dir: focused.dir }
   })

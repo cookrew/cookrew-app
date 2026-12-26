@@ -1476,45 +1476,184 @@ describe('the card binding — Cookrew names in herdr chrome', () => {
     expect(reports(runner)).toHaveLength(0)
     expect(runner.calls.some((c) => c.args[1] === 'split')).toBe(false)
   })
+})
 
-  it('reportWorkspace renames a stale label and reports the identity tokens', () => {
-    const runner = fakeRunner({
-      'pane list': PANE_LIST([{ pane_id: 'w1:p1', label: 'cookrew_abc', workspace_id: 'w1' }]),
-      'workspace list': JSON.stringify({
-        result: { workspaces: [{ workspace_id: 'w1', label: 'old-name' }] }
-      })
-    })
-    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
-      .reportWorkspace({ label: 'cookrew-dev', tokens: { cookrew_workspace: 'ws-1' } })
-    expect(runner.calls.some(
-      (c) => c.args[0] === 'workspace' && c.args[1] === 'rename' &&
-        c.args[2] === 'w1' && c.args[3] === 'cookrew-dev'
-    )).toBe(true)
-    const report = runner.calls.find(
-      (c) => c.args[0] === 'workspace' && c.args[1] === 'report-metadata'
-    )
-    expect(report?.args).toContain('cookrew_workspace=ws-1')
+describe('reportWorkspace — the herdr workspace is told beside the main thread', () => {
+  const WORDS = { label: 'cookrew-dev', tokens: { cookrew_workspace: 'ws-1' } }
+  const ONE_PANE = PANE_LIST([{ pane_id: 'w1:p1', label: 'cookrew_abc', workspace_id: 'w1' }])
+  const WORKSPACES = (label: string): string =>
+    JSON.stringify({ result: { workspaces: [{ workspace_id: 'w1', label }] } })
+
+  /**
+   * herdr as the telling meets it: `answers` says what each call prints (a
+   * thrown error is a call herdr refused), `hold` keeps calls open until
+   * `letGo`, and `most` is how many ran at one time.
+   */
+  function backend(answers: (args: string[]) => string, options: { hold?: boolean; installed?: boolean } = {}) {
+    const recorded = fakeRunner({})
+    const sync: CommandRunner & { calls: Call[] } = {
+      ...recorded,
+      probe: (file, args) => {
+        recorded.calls.push({ file, args })
+        return options.installed ?? true
+      }
+    }
+    const asked: string[][] = []
+    const held: Array<() => void> = []
+    let running = 0
+    let most = 0
+    const asyncRunner: AsyncCliRunner = async (args) => {
+      asked.push(args)
+      running += 1
+      most = Math.max(most, running)
+      try {
+        if (options.hold) await new Promise<void>((resolve) => held.push(resolve))
+        return answers(args)
+      } finally {
+        running -= 1
+      }
+    }
+    const mux = new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner: sync, asyncRunner })
+    const of = (noun: string, verb: string): string[][] => asked.filter((a) => a[0] === noun && a[1] === verb)
+    /** Every call open now ends, and what follows from it has run. */
+    const letGo = async (): Promise<void> => {
+      for (const end of held.splice(0)) end()
+      for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+    }
+    return { mux, sync, asked, of, letGo, most: () => most }
+  }
+
+  const herdr = (label: string, refuse: string[] = []) => (args: string[]): string => {
+    const call = args.slice(0, 2).join(' ')
+    if (refuse.includes(call)) throw new Error(`herdr refused ${call}`)
+    if (call === 'pane list') return ONE_PANE
+    if (call === 'workspace list') return WORKSPACES(label)
+    return '{"result":{}}'
+  }
+
+  const tokensTold = (asked: string[][]): string[] =>
+    asked
+      .filter((a) => a[0] === 'workspace' && a[1] === 'report-metadata')
+      .map((a) => a[a.indexOf('--token') + 1])
+
+  it('renames a stale label and reports the identity tokens, in that order', async () => {
+    const { mux, asked } = backend(herdr('old-name'))
+    await mux.reportWorkspace(WORDS)
+    expect(asked).toEqual([
+      ['pane', 'list'],
+      ['workspace', 'list'],
+      ['workspace', 'rename', 'w1', 'cookrew-dev'],
+      ['workspace', 'report-metadata', 'w1', '--source', 'cookrew', '--token', 'cookrew_workspace=ws-1']
+    ])
   })
 
-  it('reportWorkspace does NOT rename when the label already matches', () => {
-    const runner = fakeRunner({
-      'pane list': PANE_LIST([{ pane_id: 'w1:p1', label: 'cookrew_abc', workspace_id: 'w1' }]),
-      'workspace list': JSON.stringify({
-        result: { workspaces: [{ workspace_id: 'w1', label: 'cookrew-dev' }] }
-      })
-    })
-    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
-      .reportWorkspace({ label: 'cookrew-dev', tokens: { cookrew_workspace: 'ws-1' } })
-    expect(runner.calls.some((c) => c.args[1] === 'rename')).toBe(false)
+  it('does NOT rename when the label already matches', async () => {
+    const { mux, of } = backend(herdr('cookrew-dev'))
+    await mux.reportWorkspace(WORDS)
+    expect(of('workspace', 'rename')).toEqual([])
     // The tokens still re-report — they are not durable either.
-    expect(runner.calls.some((c) => c.args[1] === 'report-metadata')).toBe(true)
+    expect(of('workspace', 'report-metadata')).toHaveLength(1)
   })
 
-  it('reportWorkspace no-ops with no panes — nothing created the workspace yet', () => {
-    const runner = fakeRunner({ 'pane list': PANE_LIST([]) })
-    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
-      .reportWorkspace({ label: 'cookrew-dev', tokens: { cookrew_workspace: 'ws-1' } })
-    expect(runner.calls.some((c) => c.args[0] === 'workspace')).toBe(false)
+  it('does not rename to an empty name, and reports nothing without tokens', async () => {
+    const { mux, asked } = backend(herdr('old-name'))
+    await mux.reportWorkspace({ label: '', tokens: {} })
+    expect(asked).toEqual([['pane', 'list'], ['workspace', 'list']])
+  })
+
+  it('no-ops with no panes — nothing created the workspace yet', async () => {
+    const { mux, asked } = backend((args) => (args.join(' ') === 'pane list' ? PANE_LIST([]) : '{"result":{}}'))
+    await mux.reportWorkspace(WORDS)
+    expect(asked).toEqual([['pane', 'list']])
+  })
+
+  it('asks herdr nothing on the main thread, and nothing at all in the turn that asked', async () => {
+    const { mux, sync, asked } = backend(herdr('old-name'))
+    // What the daemon's start has long done by the time it reports: herdr is there.
+    expect(mux.available()).toBe(true)
+    const before = sync.calls.length
+    const told = mux.reportWorkspace(WORDS)
+    expect(asked).toEqual([])
+    await told
+    expect(asked).toHaveLength(4)
+    expect(sync.calls).toHaveLength(before)
+  })
+
+  it('asked again while it tells: the newest words after it, never the ones between, one herdr call at a time', async () => {
+    const { mux, asked, letGo, most } = backend(herdr('cookrew-dev'), { hold: true })
+    const words = (id: string) => ({ label: 'cookrew-dev', tokens: { cookrew_workspace: id } })
+    const first = mux.reportWorkspace(words('ws-1'))
+    await letGo()
+    const second = mux.reportWorkspace(words('ws-2'))
+    const third = mux.reportWorkspace(words('ws-3'))
+    let over = false
+    void Promise.all([first, second, third]).then(() => {
+      over = true
+    })
+    for (let step = 0; step < 12 && !over; step += 1) await letGo()
+    expect(over).toBe(true)
+    expect(tokensTold(asked)).toEqual(['cookrew_workspace=ws-1', 'cookrew_workspace=ws-3'])
+    expect(most()).toBe(1)
+  })
+
+  it.each([
+    ['the pane listing', 'pane list', 0],
+    ['the workspace listing', 'workspace list', 0],
+    ['the report', 'workspace report-metadata', 1]
+  ])('herdr refusing %s ends the telling without an error, and the next one is told', async (_what, call, reports) => {
+    let refuse = [call]
+    const { mux, asked, of } = backend((args) => herdr('cookrew-dev', refuse)(args))
+    await expect(mux.reportWorkspace(WORDS)).resolves.toBeUndefined()
+    expect(of('workspace', 'report-metadata')).toHaveLength(reports)
+    // Nothing is told on what herdr did not say: no name is set from a listing that failed.
+    expect(of('workspace', 'rename')).toEqual([])
+
+    refuse = []
+    await mux.reportWorkspace({ label: 'cookrew-dev', tokens: { cookrew_workspace: 'ws-2' } })
+    expect(tokensTold(asked).at(-1)).toBe('cookrew_workspace=ws-2')
+  })
+
+  it('a rename herdr refused still reports the tokens', async () => {
+    const { mux, of } = backend(herdr('old-name', ['workspace rename']))
+    await mux.reportWorkspace(WORDS)
+    expect(of('workspace', 'rename')).toHaveLength(1)
+    expect(of('workspace', 'report-metadata')).toHaveLength(1)
+  })
+
+  it('a workspace listing that is not an answer renames nothing and still reports the tokens', async () => {
+    const { mux, of } = backend((args) => (args.join(' ') === 'workspace list' ? 'not json' : herdr('old-name')(args)))
+    await mux.reportWorkspace(WORDS)
+    expect(of('workspace', 'rename')).toEqual([])
+    expect(of('workspace', 'report-metadata')).toHaveLength(1)
+  })
+
+  it('starts nothing once the backend was shut down', async () => {
+    const { mux, asked } = backend(herdr('old-name'))
+    await mux.cancelAllHerdrOperations(50)
+    await expect(mux.reportWorkspace(WORDS)).resolves.toBeUndefined()
+    expect(asked).toEqual([])
+  })
+
+  it.each([
+    ['the pane listing', [['pane', 'list']]],
+    ['the workspace listing', [['pane', 'list'], ['workspace', 'list']]]
+  ])('a shutdown while %s is open starts no further herdr call', async (_what, open) => {
+    const { mux, asked, letGo } = backend(herdr('old-name'), { hold: true })
+    const told = mux.reportWorkspace(WORDS)
+    for (let step = 0; step < open.length; step += 1) await letGo()
+    expect(asked).toEqual(open)
+    const shut = mux.cancelAllHerdrOperations(50)
+    // The call that was open answers all the same: what it says is not acted on.
+    await letGo()
+    await shut
+    await expect(told).resolves.toBeUndefined()
+    expect(asked).toEqual(open)
+  })
+
+  it('asks nothing where herdr is not installed', async () => {
+    const { mux, asked } = backend(herdr('old-name'), { installed: false })
+    await expect(mux.reportWorkspace(WORDS)).resolves.toBeUndefined()
+    expect(asked).toEqual([])
   })
 })
 

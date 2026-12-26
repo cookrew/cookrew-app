@@ -476,9 +476,10 @@ export interface Multiplexer {
    * The workspace-level half of the binding: the backend's workspace wears
    * the ACTIVE Cookrew workspace's name, with tokens carrying the identity
    * (Cookrew's workspace id, primary dir). Same display-only, best-effort
-   * contract as reportPaneCard.
+   * contract as reportPaneCard, and told beside the main thread: it resolves
+   * once the newest words asked for so far were told or given up, never rejects.
    */
-  reportWorkspace?(info: { label: string; tokens: Record<string, string> }): void
+  reportWorkspace?(info: { label: string; tokens: Record<string, string> }): Promise<void>
 }
 
 /**
