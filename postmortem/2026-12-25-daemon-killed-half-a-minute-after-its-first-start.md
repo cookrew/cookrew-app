@@ -38,16 +38,16 @@ image name floats: nobody chose Xcode 26. The first crash was blamed on the tria
 | `a0206ac05` | the sweep's worker is made with `trackUnmanagedFds: false`: Node closes nothing at its end | 0.8.337 |
 | `c026cc2ec` | the Apple silicon Mac ships nodejs.org's Node again: 9 MB more of a download | 0.8.338 |
 | `9cae83e87` | the runtime's workflow builds the Macs on `macos-15`, with the two checks below | |
+| `b89f9969a` | our own build again for Apple silicon, made on `macos-15`; its flavor name is its own (`icu-en-zh-2`), so no cache keeps the faulty one | 0.8.343 |
 
-Still open: our own build for Apple silicon. `gh workflow run "Node runtime" -f only=darwin-arm64`
-makes it on one Mac, and `scripts/node-runtime.cjs` then pins it under a flavor name of its own, so
-that no cache keeps the faulty one. Two runs made none: one was cancelled, one got no Mac.
+As installed in 0.8.344: SDK 15.5, no descriptor closed twice in 2000 opens, 45.4 MB (54.9 before).
 
 ## What holds it now
 
 - `tests/storage-gc-worker.test.ts` · "ends its worker without closing a descriptor the worker had
   opened". It holds the option, on any Node. It does not see a faulty runtime.
-- `tests/mygo-linux-build.test.ts` · "does not pin the Apple silicon build …": its checksum.
+- `tests/mygo-linux-build.test.ts` · "does not pin the Apple silicon build …": its checksum; "takes
+  the Apple silicon Mac's second build …": the release and the cache folder the new one comes from.
 - `node-runtime.yml` · "The library's own hash for int" compiles ten lines with the image's
   compiler before the build, and a line of `CHECKS` opens and closes a file in a worker of the
   built binary. Both were tried on the faulty compiler and binary, and fail there.

@@ -854,7 +854,7 @@ describe('SessionTurnSync incremental observation', () => {
     sync.dispose()
   })
 
-  it('still reads a parked file whole when it shrank, or is as long with another time on it', () => {
+  it('still reads a parked file whole when it shrank, and goes on from one that is as long with another time on it', () => {
     for (const change of ['shrank', 'touched'] as const) {
       const { file, tracker, sync } = fixture()
       const { parse, feeds } = instrumented()
@@ -867,10 +867,15 @@ describe('SessionTurnSync incremental observation', () => {
       const feedsBefore = feeds.length
 
       sync.watch('term-1', file, parse)
-      // A fresh accumulator from the first line: 'turn one' is fed again.
-      expect(feeds.slice(feedsBefore).flat().some((line) => line.includes('turn one')), change).toBe(true)
+      // Shrunk: a fresh accumulator from the first line. Touched: the file holds nothing that was not read
+      // (session-sync-end-stands.test.ts), so nothing of it is fed again.
+      expect(feeds.slice(feedsBefore).flat().some((line) => line.includes('turn one')), change).toBe(change === 'shrank')
       expect(tracker.history('term-1').map((r) => r.prompt), change).toEqual(change === 'shrank' ? ['turn one'] : ['turn one', 'turn two'])
-      expect(sync.stats(), change).toMatchObject({ wholeReads: 2, parkedWholeReads: 1, resumedReads: 0 })
+      expect(sync.stats(), change).toMatchObject(
+        change === 'shrank'
+          ? { wholeReads: 2, parkedWholeReads: 1, resumedReads: 0 }
+          : { wholeReads: 1, parkedWholeReads: 0, resumedReads: 1, resumedBytes: 0 }
+      )
       sync.dispose()
     }
   })
@@ -904,7 +909,11 @@ describe('SessionTurnSync incremental observation', () => {
       parkedWholeBytes: 0,
       resumedReads: 1,
       resumedBytes: Buffer.byteLength(third),
-      resumedSkippedBytes: Buffer.byteLength(first + second)
+      resumedSkippedBytes: Buffer.byteLength(first + second),
+      wholeWhy: { first: 1, lost: 0, replaced: 0, shrunk: 0, rewritten: 0 },
+      touches: 0,
+      freshWatches: 1,
+      rebinds: 0
     })
     sync.dispose()
   })

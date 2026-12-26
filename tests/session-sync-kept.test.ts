@@ -9,7 +9,7 @@
 // done to the file between them, the next daemon's tracker must say what one
 // read of the whole file says, and it must not be fed a line it need not be.
 
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdtempSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -226,19 +226,18 @@ describe("the next daemon's first read of a session file", () => {
     third.sync.dispose()
   })
 
-  it('reads the file whole when it is shorter, as long with another time on it, or another file', () => {
-    for (const change of ['shorter', 'touched', 'replaced', 'another path'] as const) {
+  it('reads the file whole when it is shorter or another file, and says what left the kept state unread', () => {
+    for (const [change, why] of [['shorter', 'sight'], ['replaced', 'sight'], ['another path', 'file']] as const) {
       const { dir, file } = place()
       writeFileSync(file, text([...turn(1), ...turn(2)]))
       ranOnce(dir, file)
       let watched = file
       if (change === 'shorter') writeFileSync(file, text(turn(1)))
-      if (change === 'touched') utimesSync(file, new Date(T0), new Date(T0))
       if (change === 'replaced') {
-        // The same words at the same path, in a file of its own: a rotation writes one like it.
+        // The same words and more, in a file of its own, moved onto the path: a rotation writes one like it.
         const other = `${file}.new`
         writeFileSync(other, text([...turn(1), ...turn(2), ...turn(3)]))
-        watched = other
+        renameSync(other, file)
       }
       if (change === 'another path') {
         watched = `${file}.moved`
@@ -249,9 +248,27 @@ describe("the next daemon's first read of a session file", () => {
       next.sync.watch('t', watched, next.parse)
       expect(fedWords(next.feeds, 'turn 1'), change).toBe(true)
       expect(next.says(), change).toBe(wholeSays(watched))
-      expect(next.sync.stats(), change).toMatchObject({ wholeReads: 1, resumedReads: 0 })
+      expect(next.sync.stats(), change).toMatchObject({ wholeReads: 1, resumedReads: 0, wholeWhy: { first: 1 } })
+      expect(next.kept.stats().refused, change).toEqual({ head: 0, file: 0, sight: 0, edge: 0, state: 0, [why]: 1 })
       next.sync.dispose()
     }
+  })
+
+  // A STAT CANNOT TELL A TOUCHED FILE FROM ONE WRITTEN OVER; WHAT IT HOLDS WHERE THE READ ENDED
+  // CAN (session-sync-end-stands.test.ts). The state says what the file says: nothing is read again.
+  it('goes on from the state of a file that is as long as it was with another time on it', () => {
+    const { dir, file } = place()
+    writeFileSync(file, text([...turn(1), ...turn(2)]))
+    ranOnce(dir, file)
+    utimesSync(file, new Date(T0), new Date(T0))
+
+    const next = daemon(dir)
+    next.sync.watch('t', file, next.parse)
+    expect(next.feeds).toEqual([])
+    expect(next.says()).toBe(wholeSays(file))
+    expect(next.sync.stats()).toMatchObject({ wholeReads: 0, resumedReads: 1, resumedBytes: 0 })
+    expect(next.kept.stats()).toMatchObject({ loads: 1, refused: { head: 0, file: 0, sight: 0, edge: 0, state: 0 } })
+    next.sync.dispose()
   })
 
   it('reads the file whole when the state was kept by other parsers', () => {

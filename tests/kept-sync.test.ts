@@ -94,8 +94,11 @@ describe('a kept state of the session sync', () => {
     const snapshot = written(file, TURN_1)
     store.changed('t1', () => snapshot, true)
 
-    expect(statSync(dir).mode & 0o777).toBe(0o700)
-    expect(statSync(path.join(dir, 't1.jsonl')).mode & 0o777).toBe(0o600)
+    // Windows keeps no such bits: a folder there reads 0o666 whatever it was made with.
+    if (process.platform !== 'win32') {
+      expect(statSync(dir).mode & 0o777).toBe(0o700)
+      expect(statSync(path.join(dir, 't1.jsonl')).mode & 0o777).toBe(0o600)
+    }
     expect(readdirSync(dir)).toEqual(['t1.jsonl'])
     expect(headOf(dir, 't1')).toMatchObject({ version: KEPT_SYNC_VERSION, parsers: 'source', file, offset: snapshot.offset, size: snapshot.size })
 
