@@ -11129,6 +11129,7 @@ app.whenReady().then(async () => {
     ...{ setupLines },
     // The main thread's pulse (loop-health.ts) for GET /api/health.
     health: () => loopHealth.snapshot(),
+    fleetBuilt: (ms) => loopHealth.observe('fleetBuild', ms),
     countRoute: (label, ms) => routeLedger.note(label, ms),
     // The route program's four endpoints, the stream's two frames, and the
     // `route` field on /api/health (mobile-api.ts).

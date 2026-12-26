@@ -5,6 +5,9 @@
 // throws, and stop() leaves nothing running. The delay numbers themselves
 // are the machine's to decide, so they are only checked for shape.
 
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cpuShare, createLoopHealth, type CpuTime, type LoopHealth } from '../src/main/loop-health'
 
@@ -103,6 +106,18 @@ describe('loop health', () => {
     h.observe('boardProbe', 1)
     expect(h.snapshot().loops.boardProbe.count).toBe(1)
     expect(h.snapshot().loops.boardProbe.max).toBe(1)
+  })
+
+  it('counts the fleet’s builds under their own name, handed from the daemon to the fleet service', () => {
+    const h = make()
+    h.observe('fleetBuild', 576) // the cold one, in the loop's first turn
+    h.observe('fleetBuild', 3)
+    expect(h.snapshot().loops.fleetBuild).toMatchObject({ count: 2, max: 576, lastMs: 3 })
+    // Three hands pass it on, and no unit test can make the daemon's main file.
+    const source = (file: string): string => readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main', file), 'utf8')
+    expect(source('index.ts')).toContain("fleetBuilt: (ms) => loopHealth.observe('fleetBuild', ms)")
+    expect(source('mobile-server.ts')).toContain('observe: (ms) => deps.fleetBuilt?.(ms)')
+    expect(source(path.join('fleet', 'mount.ts'))).toContain('observe: options.observe')
   })
 
   it('timed() records the tick and re-throws what it threw', () => {

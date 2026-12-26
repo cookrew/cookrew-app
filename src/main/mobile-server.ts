@@ -102,7 +102,8 @@ const levelsOptions = (deps: MobileServerDeps): FleetMountOptions => ({
   appVersion: () => deps.appVersion?.() ?? null,
   tokens: () => [activePairingToken ?? deps.pairingToken],
   display: () => readMachineDisplay(() => screen),
-  credit: () => deps.credit?.() ?? null
+  credit: () => deps.credit?.() ?? null,
+  observe: (ms) => deps.fleetBuilt?.(ms)
 })
 
 /** The deps the companion server was started with: the window's zoom fleet feed shares its fleet service. */
@@ -283,6 +284,8 @@ export interface MobileServerDeps {
   board?: BoardSources
   /** Event-loop health (loop-health.ts); absent = /api/health answers 503. */
   health?: () => LoopHealthSnapshot
+  /** How long a build of the fleet snapshot held the main thread, for that health readout. */
+  fleetBuilt?: (ms: number) => void
   /** Told each answered request's route and how long its answer took (route-ledger.ts); absent, nothing is counted. */
   countRoute?: (label: string, ms: number) => void
   /** Importing a served team from the phone (mobile-api ServeOps). */

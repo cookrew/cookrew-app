@@ -61,6 +61,8 @@ export interface FleetMountOptions {
   display?: () => MachineDisplay | null
   /** Today's model credit (fleet/machine-credit.ts); absent, the feed says none. */
   credit?: () => MachineCredit | null
+  /** Told how long each build held the main thread (loop-health.ts · fleetBuild). */
+  observe?: (ms: number) => void
 }
 
 export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions): FleetService | null {
@@ -90,7 +92,8 @@ export function fleetServiceFor(deps: FleetMountDeps, options: FleetMountOptions
         profileListeners.add(listener)
         return () => void profileListeners.delete(listener)
       },
-      scrub: createScrubber({ tokens: options.tokens })
+      scrub: createScrubber({ tokens: options.tokens }),
+      observe: options.observe
     })
   )
   services.set(deps, service)
