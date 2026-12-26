@@ -3374,10 +3374,25 @@ const loopHealth = createLoopHealth({
       syncResumedReads: sync.resumedReads,
       syncResumedBytes: sync.resumedBytes,
       syncResumedSkippedBytes: sync.resumedSkippedBytes,
+      // Why files were read from their first byte again, and what was not (session-sync.ts · WholeReadWhy).
+      syncWholeFirst: sync.wholeWhy.first,
+      syncWholeLost: sync.wholeWhy.lost,
+      syncWholeReplaced: sync.wholeWhy.replaced,
+      syncWholeShrunk: sync.wholeWhy.shrunk,
+      syncWholeRewritten: sync.wholeWhy.rewritten,
+      syncTouches: sync.touches,
+      syncFreshWatches: sync.freshWatches,
+      syncRebinds: sync.rebinds,
       syncKeptLoads: syncKept?.loads ?? 0,
       syncKeptLoadBytes: syncKept?.loadBytes ?? 0,
       syncKeptWrites: syncKept?.writes ?? 0,
-      syncKeptWriteBytes: syncKept?.writeBytes ?? 0
+      syncKeptWriteBytes: syncKept?.writeBytes ?? 0,
+      // Kept states that were there and were not gone on from (kept-sync.ts · KeptRefusal).
+      syncKeptRefusedHead: syncKept?.refused.head ?? 0,
+      syncKeptRefusedFile: syncKept?.refused.file ?? 0,
+      syncKeptRefusedSight: syncKept?.refused.sight ?? 0,
+      syncKeptRefusedEdge: syncKept?.refused.edge ?? 0,
+      syncKeptRefusedState: syncKept?.refused.state ?? 0
     }
   },
   // The Sous breaker, so a loaded machine's silent titles are explained.

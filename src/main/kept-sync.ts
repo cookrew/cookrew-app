@@ -102,12 +102,24 @@ export interface KeptSyncStats {
   readonly loadBytes: number
   readonly writes: number
   readonly writeBytes: number
+  /** States that were there and were not gone on from, by what refused them (KeptRefusal). */
+  readonly refused: Readonly<Record<KeptRefusal, number>>
 }
+
+/**
+ * Why a kept state was not gone on from, and its file read from the first byte instead.
+ * - head: not written by these parsers, or by this version, or not whole;
+ * - file: it is of another transcript than the terminal follows now;
+ * - sight: the transcript is another file, or shorter than it was read;
+ * - edge: the transcript does not hold, where the read ended, what was read there;
+ * - state: the accumulator would not take what was kept of it.
+ */
+export type KeptRefusal = 'head' | 'file' | 'sight' | 'edge' | 'state'
 
 export interface KeptSyncStore {
   /**
    * The kept state of a terminal's file, when the file still begins as it did.
-   * `goesOn` is the sync's own rule about a file that was only added to;
+   * `goesOn` is the sync's own rule about a file that is the same and no shorter;
    * `resume` makes an accumulator of a state, or refuses it. Synchronous, as
    * the reconcile that asks is. Never throws.
    */
@@ -227,8 +239,18 @@ export function createKeptSync(deps: KeptSyncDeps): KeptSyncStore {
   const owed = new Map<string, Owed>()
   /** What each terminal's file on disk was written from (sightKey). */
   const written = new Map<string, string>()
-  let counts: KeptSyncStats = { loads: 0, loadBytes: 0, writes: 0, writeBytes: 0 }
+  let counts: KeptSyncStats = {
+    loads: 0,
+    loadBytes: 0,
+    writes: 0,
+    writeBytes: 0,
+    refused: { head: 0, file: 0, sight: 0, edge: 0, state: 0 }
+  }
   let sweepAsked = false
+  const refuse = (why: KeptRefusal): null => {
+    counts = { ...counts, refused: { ...counts.refused, [why]: counts.refused[why] + 1 } }
+    return null
+  }
 
   /** Written beside the file and moved over it, so a reader never sees half of one. */
   const write = (terminalId: string, snapshot: KeptSyncSnapshot): void => {
@@ -290,19 +312,21 @@ export function createKeptSync(deps: KeptSyncDeps): KeptSyncStore {
         }
         const cut = text.indexOf('\n')
         const head = cut < 0 ? null : headOf(text.slice(0, cut), parsers)
-        if (head === null || head.file !== file || !goesOn(head)) return null
+        if (head === null) return refuse('head')
+        if (head.file !== file) return refuse('file')
+        if (!goesOn(head)) return refuse('sight')
         // The end it was fed to is still there: it was not cut back and written on again.
         const edge = edgeBefore(file, head.offset)
-        if (edge === null || digestOf(edge) !== head.edge) return null
+        if (edge === null || digestOf(edge) !== head.edge) return refuse('edge')
         const acc = resume(JSON.parse(text.slice(cut + 1)))
-        if (acc === null) return null
+        if (acc === null) return refuse('state')
         // What is on disk is this: an unchanged file is not written again.
         written.set(terminalId, sightKey(file, head))
         counts = { ...counts, loads: counts.loads + 1, loadBytes: counts.loadBytes + head.offset }
         return { acc, offset: head.offset, edge }
       } catch (error) {
         console.error('kept sync: could not read a kept state, reading the transcript:', error)
-        return null
+        return refuse('state')
       }
     },
 

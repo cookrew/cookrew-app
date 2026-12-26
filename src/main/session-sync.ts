@@ -4,13 +4,15 @@
 // a Codex rollout, a Pi per-node session — the harness's `parseTurns` picks
 // the shape) is polled with a debounced mtime+size check; on growth ONLY the
 // appended bytes are read and fed to a resumable accumulator, so a live
-// fleet's poll cost is O(Δbytes), never O(file). A shrink, a same-size
-// rewrite, or a dev/ino change (rotation) resets the accumulator and pays
+// fleet's poll cost is O(Δbytes), never O(file). A shrink, a file that no
+// longer ends as it was read (written over, or cut back and written on:
+// endStands), or a dev/ino change (rotation) resets the accumulator and pays
 // one full re-parse — that is the rewind/rotation path and is allowed to be
-// O(S). A daemon's first read of a file is not: it goes on from what the
-// daemon before it kept of that file (kept-sync.ts), when the file still
-// begins as it did. The PTY tracker keeps owning the live phase; this owns
-// the durable record.
+// O(S). A file that was only touched is not read at all (`claude --resume`
+// touches the one it opens). A daemon's first read of a file goes on from
+// what the daemon before it kept of that file (kept-sync.ts), when the file
+// still begins as it did. The PTY tracker keeps owning the live phase; this
+// owns the durable record.
 //
 // Owning it also means DECLARING it (step 4, checkpoint-as-identity): this is
 // the only place that takes a terminal off the tracker's scrape path, and it
@@ -267,7 +269,26 @@ export interface SessionSyncStats {
   readonly resumedReads: number
   readonly resumedBytes: number
   readonly resumedSkippedBytes: number
+  /** The reads from a first byte again, by what made them so (WholeReadWhy). */
+  readonly wholeWhy: Readonly<Record<WholeReadWhy, number>>
+  /** Files found as long as they were with another time on them, still ending as they did: not read. */
+  readonly touches: number
+  /** Watches begun with nothing in memory to go on from, and rebinds onto another file. */
+  readonly freshWatches: number
+  readonly rebinds: number
 }
+
+/**
+ * Why a read began at a file's first byte. Counted since a transcript of 86 MB
+ * was read whole again in the middle of an ordinary turn, twice in two hours
+ * (owner's Mac, 2026-12-26), and nothing the daemon said told which of these it was.
+ * - first: nothing of the file was in memory, and nothing kept of it could be gone on from;
+ * - lost: its records were held, the accumulator that made them was not;
+ * - replaced: another file is at the path;
+ * - shrunk: it is shorter than it was read;
+ * - rewritten: it is as long or longer, and no longer holds what was read last (endStands).
+ */
+export type WholeReadWhy = 'first' | 'lost' | 'replaced' | 'shrunk' | 'rewritten'
 
 const NO_READS: SessionSyncStats = {
   wholeReads: 0,
@@ -278,7 +299,11 @@ const NO_READS: SessionSyncStats = {
   parkedWholeBytes: 0,
   resumedReads: 0,
   resumedBytes: 0,
-  resumedSkippedBytes: 0
+  resumedSkippedBytes: 0,
+  wholeWhy: { first: 0, lost: 0, replaced: 0, shrunk: 0, rewritten: 0 },
+  touches: 0,
+  freshWatches: 0,
+  rebinds: 0
 }
 
 /** A file as one stat sees it. */
@@ -290,15 +315,22 @@ interface FileSight {
 }
 
 /**
- * Whether a file still begins with what an accumulator was fed up to `held`:
- * the same file, and longer, or the same to the byte. A file as long as it
- * was with another time on it was written over, or only touched; nothing
- * tells the two apart, so it is read from its first byte.
+ * Whether a file can still begin with what an accumulator was fed up to
+ * `held`: the same file, and no shorter. That is all a stat can say. A file
+ * as long as it was with another time on it was written over, or only
+ * touched, and one that is longer may have been cut back first: what it
+ * holds where the read ended tells them apart (SessionTurnSync.endStands,
+ * and the kept store's own edge), so whoever asks this looks there next.
  */
 const goesOn = (held: FileSight, now: FileSight): boolean =>
-  now.dev === held.dev &&
-  now.ino === held.ino &&
-  (now.size > held.size || (now.size === held.size && now.mtimeMs === held.mtimeMs))
+  now.dev === held.dev && now.ino === held.ino && now.size >= held.size
+
+/** Why a read of `watched` that nothing could be gone on from begins at the file's first byte. */
+function whyWhole(watched: Pick<WatchedFile, 'acc' | 'history' | 'dev' | 'ino' | 'size'>, now: FileSight): WholeReadWhy {
+  if (watched.acc === null) return watched.history === null ? 'first' : 'lost'
+  if (now.dev !== watched.dev || now.ino !== watched.ino) return 'replaced'
+  return now.size < watched.size ? 'shrunk' : 'rewritten'
+}
 
 /** What a read goes on from, when it does not begin at the file's first byte. */
 interface ReadBase {
@@ -434,7 +466,9 @@ export class SessionTurnSync {
         // still says what the file said up to its offset: the reconcile goes on
         // from it, reads what the file gained, and hands the tracker the whole
         // of its records, as a first read does. Nothing else is trusted that
-        // growth did not trust already.
+        // growth did not trust already: the reconcile looks at where the read
+        // ended before it goes on (endStands), for a file that is longer and
+        // for one that is only as long with another time on it.
         if (prior.acc !== null && goesOn(prior, stat)) {
           this.watched.set(terminalId, {
             ...prior,
@@ -476,6 +510,7 @@ export class SessionTurnSync {
       staleTicks: 0,
       staleReported: false
     })
+    this.counts = { ...this.counts, freshWatches: this.counts.freshWatches + 1 }
     // This file has not proven anything yet — a fresh --session-id boot writes
     // nothing for seconds, and a restore rebinds to a file that may not exist.
     // The scrape covers the window LIVE ('awaiting': nothing saved, since the
@@ -628,6 +663,7 @@ export class SessionTurnSync {
       staleTicks: 0,
       staleReported: false
     })
+    this.counts = { ...this.counts, rebinds: this.counts.rebinds + 1 }
     // THE LEDGER CONTINUES ACROSS THIS SEAM. A rotation is the same
     // conversation in a new file, and a compact's successor shares no turn
     // with what came before it — so without this, the first reconcile of the
@@ -854,13 +890,37 @@ export class SessionTurnSync {
         this.hooks.onQuiet?.(terminalId)
         return
       }
-      // Pure growth resumes the accumulator over the appended span only, and
-      // so does a read that has an accumulator to go on from (baseOf).
-      // Everything else — shrink (/rewind), same-size rewrite with a moved
-      // mtime, rotation, a first contact with nothing kept of the file —
-      // resets and re-parses whole: the one allowed O(S) path.
-      const grown = known && watched.acc !== null && stat.size > watched.size
-      base = this.baseOf(terminalId, watched, stat, grown)
+      // AS LONG AS IT WAS, WITH ANOTHER TIME ON IT: touched, or written over.
+      // A stat cannot tell the two apart, and this used to read the file from
+      // its first byte for either: 207 ms of this thread at every touch of a
+      // transcript of 84 MiB (measured 2026-12-26), and `claude --resume`
+      // touches the file it opens. What the last read found at its end does
+      // tell them apart: still there, the file holds nothing that was not
+      // read (0.04 ms). Only its time is taken, and the clocks run as they do
+      // for any look that found no more bytes.
+      if (known && watched.acc !== null && stat.size === watched.size && this.endStands(watched)) {
+        this.counts = { ...this.counts, touches: this.counts.touches + 1 }
+        this.watched.set(terminalId, {
+          ...watched,
+          mtimeMs: stat.mtimeMs,
+          drainTicks: watched.drainTicks + 1,
+          staleTicks: watched.staleTicks + 1,
+          staleReported: false
+        })
+        this.settle(terminalId)
+        return
+      }
+      // Growth resumes the accumulator over the appended span only, and so
+      // does a read that has an accumulator to go on from (baseOf): both
+      // after a look at where the last read ended. Everything else — shrink
+      // (/rewind), a file that no longer ends as it was read, rotation, a
+      // first contact with nothing kept of the file — resets and re-parses
+      // whole: the one allowed O(S) path.
+      const longer = known && watched.acc !== null && stat.size > watched.size
+      base = this.baseOf(terminalId, watched, stat, longer)
+      // Longer and gone on from. Longer and cut back first is a whole read.
+      const grown = longer && base !== null
+      const why = base === null ? whyWhole(watched, stat) : null
       const acc = base?.acc ?? accumulatorFor(watched.parse)
       const from = base?.from ?? 0
       // Feed only newline-terminated lines, a span at a time (feedSpans): a
@@ -874,7 +934,7 @@ export class SessionTurnSync {
       )
       const carry = fed.carry
       const edge = edgeAfter(base?.edge ?? EMPTY, fed.edge)
-      this.count(grown ? 'grown' : base !== null ? 'resumed' : 'whole', fed.at - from, from)
+      this.count(grown ? 'grown' : why ?? 'resumed', fed.at - from, from)
       // GROWTH hands downstream the DELTA, not the whole history (Sol r4 P1:
       // an appended turn must cost O(appended) end to end — replaceHistory
       // re-maps, re-dedupes and re-schedules the complete array). Both sides
@@ -941,17 +1001,7 @@ export class SessionTurnSync {
       // reconcile that brings it will replace whatever is here anyway.
       this.turns.setHistorySource(terminalId, 'file')
       this.keep(terminalId, false)
-      // A drain can come due on this path too: an mtime that moves while the
-      // size stands still is a touch, not work, and must not watch forever.
-      const updated = this.watched.get(terminalId)
-      if (
-        updated?.draining &&
-        updated.drainTicks >= DRAIN_TICKS &&
-        !this.held(terminalId, updated.drainTicks)
-      ) {
-        this.suspend(terminalId)
-      }
-      this.fireStaleIfDue(terminalId)
+      this.settle(terminalId)
     } catch (error) {
       // Session file not written yet (fresh --session-id boot) — keep polling,
       // and leave the terminal on the scrape so the turns it takes meanwhile
@@ -982,12 +1032,48 @@ export class SessionTurnSync {
     if (watched.acc !== null) {
       const parked = watched.history === null && goesOn(watched, stat)
       if (!grown && !parked) return null
+      // No shorter is not the same file still: one cut back and written on
+      // past its old length (a /rewind and a longer prompt, inside one poll)
+      // has other words where this would begin.
+      if (!this.endStands(watched)) return null
       return { acc: watched.acc, from: watched.size, carry: watched.carry, edge: watched.edge, kept: false }
     }
     const resume = (watched.parse as Partial<StreamingTurnParser>).resumeAccumulator
     if (watched.history !== null || this.kept === null || resume === undefined) return null
     const kept = this.kept.read(terminalId, watched.file, (held) => goesOn(held, stat), resume)
     return kept === null ? null : { acc: kept.acc, from: kept.offset, carry: EMPTY, edge: kept.edge, kept: true }
+  }
+
+  /**
+   * Whether the file still holds, where the last read of it ended, what that
+   * read found there: the end of what the accumulator was fed (edge) and the
+   * line begun after it (carry). A few hundred bytes, read beside the stat.
+   * The same rule the kept store reads a state back by (kept-sync.ts), and
+   * the other kept reads of a transcript (file-mark.ts). A file written over
+   * somewhere before that, to the same length, is not seen: growth never saw
+   * that either.
+   */
+  private endStands(watched: WatchedFile): boolean {
+    const read = watched.carry.length === 0 ? watched.edge : Buffer.concat([watched.edge, watched.carry])
+    if (read.length === 0) return true
+    return this.readSpan(watched.file, watched.size - read.length, watched.size).equals(read)
+  }
+
+  /**
+   * After a look that found something: a drain can come due on it (an mtime
+   * that moves while the size stands still is a touch, not work, and must not
+   * watch forever), and so can a stale report.
+   */
+  private settle(terminalId: string): void {
+    const updated = this.watched.get(terminalId)
+    if (
+      updated?.draining &&
+      updated.drainTicks >= DRAIN_TICKS &&
+      !this.held(terminalId, updated.drainTicks)
+    ) {
+      this.suspend(terminalId)
+    }
+    this.fireStaleIfDue(terminalId)
   }
 
   /** What is made of a terminal's file is to be kept: soon, or `now` (kept-sync.ts). */
@@ -1016,8 +1102,11 @@ export class SessionTurnSync {
     }
   }
 
-  /** One read of `bytes` from `from`, counted by what it went on from. A whole read or growth of no bytes is not one. */
-  private count(kind: 'whole' | 'grown' | 'resumed', bytes: number, from: number): void {
+  /**
+   * One read of `bytes` from `from`, counted by what it went on from, or by why it went on
+   * from nothing. A whole read or growth of no bytes is not one.
+   */
+  private count(kind: 'grown' | 'resumed' | WholeReadWhy, bytes: number, from: number): void {
     const counts = this.counts
     if (kind === 'resumed') {
       this.counts = {
@@ -1026,10 +1115,18 @@ export class SessionTurnSync {
         resumedBytes: counts.resumedBytes + bytes,
         resumedSkippedBytes: counts.resumedSkippedBytes + from
       }
-    } else if (bytes > 0 && kind === 'grown') {
+      return
+    }
+    if (bytes <= 0) return
+    if (kind === 'grown') {
       this.counts = { ...counts, grownReads: counts.grownReads + 1, grownBytes: counts.grownBytes + bytes }
-    } else if (bytes > 0) {
-      this.counts = { ...counts, wholeReads: counts.wholeReads + 1, wholeReadBytes: counts.wholeReadBytes + bytes }
+      return
+    }
+    this.counts = {
+      ...counts,
+      wholeReads: counts.wholeReads + 1,
+      wholeReadBytes: counts.wholeReadBytes + bytes,
+      wholeWhy: { ...counts.wholeWhy, [kind]: counts.wholeWhy[kind] + 1 }
     }
   }
 
