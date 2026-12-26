@@ -1,0 +1,165 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/cookrew/cookrew-app/native/core/source"
+)
+
+// A SLIP READS THE END OF ITS AGENT'S LEDGER, NOT THE LEDGER.
+//
+// WHAT WAS MEASURED (2026-12-26, one Mac, 176 agents). Every agent gone offline was asked for
+// all its turns, to learn whether its last reply was read, and every slip again each time its
+// turn moved on. The machine's own page, opened in a browser, asked for 252 ledgers in its
+// first twenty seconds: 20.0 MB of answers. One step of the agent with the longest ledger was
+// 2.83 MB. A slip draws its round, and an agent at rest needs its last reply: on the same
+// ledgers the newest turn of each is 0.61 MB in all, and the longest one's newest eight 19 KB.
+//
+// THE RUNGS. An agent at rest is asked for its newest turn; a slip for its newest eight, then
+// thirty-two, then all of them. A longer tail is asked for only while the one held does not
+// say what is read from it (slipReplyHeld, slipRoundHeld), so what is drawn from the end of a
+// ledger is what the whole ledger draws: slip_tail_test.go holds the two against each other.
+// The daemon has answered a tail since 2026-07 (GET /turns?limit=), so nothing of it changed.
+
+const (
+	// slipTailAll is the whole ledger: what a slipHist made without a tail holds.
+	slipTailAll = 0
+	// slipTailRest is what an agent at rest is asked for: whether its last reply was read.
+	slipTailRest = 1
+	// slipTailRound is what a slip is asked for: the round it stands in.
+	slipTailRound = 8
+	// slipTailMore is the next tail, for a round longer than that.
+	slipTailMore = 32
+	// slipTailNone: no answer is held yet.
+	slipTailNone = -1
+)
+
+// slipHist is the end of an agent's ledger as a slip reads it (turn:list), and the turn it was read at.
+type slipHist struct {
+	records []source.TurnRecord
+	at      string
+	// tail is how many of the newest turns were last asked for, and got how many `records`
+	// answers (slipTailAll: every one); more says the ledger holds turns before them.
+	tail, got int
+	more      bool
+}
+
+// slipTailCovers is whether a tail of `have` turns holds a tail of `need`.
+func slipTailCovers(have, need int) bool {
+	return have == slipTailAll || need != slipTailAll && have >= need
+}
+
+// slipTailAfter is the tail asked for when `tail` was not enough.
+func slipTailAfter(tail int) int {
+	switch {
+	case tail == slipTailAll || tail >= slipTailMore:
+		return slipTailAll
+	case tail >= slipTailRound:
+		return slipTailMore
+	}
+	return slipTailRound
+}
+
+// slipAt names the turn a stands in: the ledger is read again when it changes.
+func (s *Store) slipAt(a FleetAgent) string {
+	if act := s.activityOf(a); act != nil {
+		return fmt.Sprint(act.TurnCount, act.Phase, s.slipSince(a))
+	}
+	return a.Phase
+}
+
+// slipTurns is the end of a's ledger that holds its round, read when the slip first shows and
+// again each time its turn moves on (another turn, or this one ending).
+func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
+	return s.slipTail(a, slipTailRound, func(recs []source.TurnRecord) bool { return s.slipRoundHeld(a, recs) })
+}
+
+// slipLastTurns is the end of a's ledger that holds its newest reply: all an agent at rest is asked for.
+func (s *Store) slipLastTurns(a FleetAgent) []source.TurnRecord {
+	return s.slipTail(a, slipTailRest, slipReplyHeld)
+}
+
+// slipTail is the newest turns of a's ledger: at least `least` of them, and more while the
+// ledger has more and `enough` says those held do not hold what the caller reads.
+func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecord) bool) []source.TurnRecord {
+	if s.slips.hist == nil {
+		s.slips.hist = map[string]*slipHist{}
+	}
+	h := s.slips.hist[a.ID]
+	if h == nil {
+		h = &slipHist{at: "-", tail: least, got: slipTailNone}
+		s.slips.hist[a.ID] = h
+	}
+	turns, ok := s.src.(source.Turns)
+	tails, tailed := s.src.(source.TurnTails)
+	want := h.tail
+	switch {
+	case !tailed:
+		want = slipTailAll // a source with no tails to give answers the ledger, once
+	case !slipTailCovers(h.tail, least):
+		want = least
+	case h.got == h.tail && h.more && !enough(h.records):
+		want = slipTailAfter(h.tail)
+	}
+	at := s.slipAt(a)
+	if !ok || h.at == at && h.tail == want {
+		return h.records
+	}
+	h.at, h.tail = at, want
+	id := a.ID
+	cardCall(s, func(ctx context.Context) (source.TurnTail, error) {
+		if want != slipTailAll {
+			return tails.ListTurnTail(ctx, id, want)
+		}
+		list, err := turns.ListTurns(ctx, id)
+		return source.TurnTail{Turns: list, Total: len(list)}, err
+	}, func(tail source.TurnTail, err error) {
+		if err == nil && h.at == at && h.tail == want {
+			h.records, h.got, h.more = tail.Turns, want, tail.Total > len(tail.Turns)
+		}
+	})
+	return h.records
+}
+
+// slipReplied is a turn that was answered with words.
+func slipReplied(r source.TurnRecord) bool { return strings.TrimSpace(r.Reply) != "" }
+
+// slipReplyHeld is whether recs hold the ledger's newest reply (slipUnreadOffline reads its mark).
+func slipReplyHeld(recs []source.TurnRecord) bool {
+	for _, r := range recs {
+		if slipReplied(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// slipRoundHeld is whether recs, the end of a's ledger, hold everything a slip reads from the
+// whole of it: the round a stands in and the turn answered before it.
+//
+// Two answered prompts, not counting a last turn still open: the later is where the round just
+// answered ends (slipRoundFrom) and where a round rebuilt from the ledger begins after
+// (chatRoundRecords); the earlier is where that one begins. A round heard live begins at its
+// own first prompt, so the turn before that prompt has to be among them too.
+func (s *Store) slipRoundHeld(a FleetAgent, recs []source.TurnRecord) bool {
+	if len(recs) == 0 {
+		return false
+	}
+	if h := s.slips.heard[a.ID]; h != nil && h.roundKnown && h.roundStart > 0 {
+		if first := recs[0]; first.StartedAt >= h.roundStart || first.EndedAt > h.roundStart {
+			return false
+		}
+	}
+	answered := 0
+	for i, r := range recs {
+		if i == len(recs)-1 && turnRecordOpen(r) {
+			continue
+		}
+		if realPrompt(r.Prompt) && slipReplied(r) {
+			answered++
+		}
+	}
+	return answered >= 2
+}

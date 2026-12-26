@@ -137,6 +137,11 @@ exec sleep 600
 	if turns[0].Reply != "one" || turns[1].Reply != "two" || !turns[1].Final || turns[2].Final || turns[1].SeenAt != nil {
 		t.Fatalf("the turns: %+v", turns)
 	}
+	// The end of the ledger alone, as a line of the feed asks for it: the newest two of the three.
+	tail, err := owner.ListTurnTail(ctx, card.ID, 2)
+	if err != nil || tail.Total != 3 || len(tail.Turns) != 2 || tail.Turns[0].UUID != turns[1].UUID || tail.Turns[1].UUID != turns[2].UUID {
+		t.Fatalf("the newest two turns: %+v, %v", tail, err)
+	}
 
 	// The second reply is marked read by the window, by name: it and no other.
 	if err := owner.ReplySeen(ctx, card.ID, turns[1]); err != nil {
