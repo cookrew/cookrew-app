@@ -71,13 +71,13 @@ export interface LineResult {
   readonly gotKBps: number
 }
 
-const CTX = { displayScale: 2, viewportWidth: 390, viewportHeight: 700 }
+const CTX = { displayScale: 1, viewportWidth: 368, viewportHeight: 638 }
 const picture = (seq: number): OutboundFrame => ({
   seq,
   base64: `pic${seq}`,
   bytes: Buffer.from(`pic${seq}`),
-  size: { width: 780, height: 1400 },
-  meta: { displayScale: 2, pageScaleFactor: 1, mobile: true, revision: 1 }
+  size: { width: 368, height: 638 },
+  meta: { displayScale: 1, pageScaleFactor: 1, mobile: true, revision: 1 }
 })
 
 /** A small fixed-seed generator: the same jitter every run. */

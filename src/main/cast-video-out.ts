@@ -123,6 +123,13 @@ export interface VideoOutDeps {
  */
 export const VIDEO_RATE_SHARE = 0.7
 export const VIDEO_RATE_MIN_BPS = 250_000
+/**
+ * A phone's page is small enough for less: 368x638 of text scrolling at 150 kbps loses 2 dB to 250 and no
+ * picture (VideoToolbox, 2026-12-27; at 100, 7 dB), and a 20 KB/s line draws 8 pictures a second of it, not 4.
+ * In bits a second for each pixel, as VIDEO_SHARP_ON: a larger page would have pictures dropped, and keeps the 250.
+ */
+export const VIDEO_RATE_SMALL_MIN_BPS = 150_000
+export const VIDEO_RATE_MIN_PER_PIXEL = 0.64
 export const VIDEO_RATE_EVERY_MS = 1000
 export const VIDEO_RATE_STEP = 0.2
 /** Below this aim, frames are fewer and sharper: 15 a second, not 30. */
@@ -147,9 +154,10 @@ export function carriedScale(width: number, height: number, bitrate: number): nu
   return Math.max(1, Math.floor(Math.sqrt(bitrate / VIDEO_SHARP_ON / (width * height)) * 2) / 2)
 }
 
-/** The aim for a line of this speed (bytes a second), for an encoder opened at `aim`. */
-export function aimFor(bytesPerSecond: number, aim: { bitrate: number; framerate: number }): { bitrate: number; framerate: number } {
-  const bitrate = Math.round(Math.min(aim.bitrate, Math.max(VIDEO_RATE_MIN_BPS, bytesPerSecond * 8 * VIDEO_RATE_SHARE)))
+/** The aim for a line of this speed (bytes a second), for an encoder opened at `aim` and pictures of `pixels`. */
+export function aimFor(bytesPerSecond: number, aim: { bitrate: number; framerate: number }, pixels = Infinity): { bitrate: number; framerate: number } {
+  const least = Math.min(VIDEO_RATE_MIN_BPS, Math.max(VIDEO_RATE_SMALL_MIN_BPS, pixels * VIDEO_RATE_MIN_PER_PIXEL))
+  const bitrate = Math.round(Math.min(aim.bitrate, Math.max(least, bytesPerSecond * 8 * VIDEO_RATE_SHARE)))
   return { bitrate, framerate: bitrate < VIDEO_RATE_SLOW_BPS ? Math.min(aim.framerate, 15) : aim.framerate }
 }
 
@@ -215,6 +223,8 @@ export class VideoOut {
   private aimedAt = Number.NEGATIVE_INFINITY
   /** Pictures go at the page's own size: the aim cannot carry them sharp (VIDEO_SHARP_OFF). */
   private coarse = false
+  /** The pixels of the last picture sent, as it was encoded; no small page until one went. */
+  private madePixels = Infinity
 
   /** The aim the encoder has now: the one it was opened with until the line changed it. */
   get aimNow(): { bitrate: number; framerate: number } | null {
@@ -228,7 +238,7 @@ export class VideoOut {
     if (!aim || !session.rate || now - this.aimedAt < VIDEO_RATE_EVERY_MS) return
     const speed = this.line.bytesPerSecond
     if (!(speed > 0)) return
-    const next = aimFor(speed, aim)
+    const next = aimFor(speed, aim, this.madePixels)
     const current = this.aimed ?? aim
     if (Math.abs(next.bitrate - current.bitrate) / current.bitrate < VIDEO_RATE_STEP && next.framerate === current.framerate) return
     this.aimed = next
@@ -643,6 +653,7 @@ export class VideoOut {
       data: chunk.data,
       meta: frame.meta
     })
+    this.madePixels = made.width * made.height
     this.deps.delivered(frame, picture.context, bytes, made)
     const repeat = this.last !== null && this.last.frame.base64 === frame.base64
     if (!repeat) this.refreshes = 0
