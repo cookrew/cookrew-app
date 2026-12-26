@@ -14,11 +14,16 @@
  * function names and lines of the bundle, no argument and no value. The asking file is
  * removed before the profiler starts, so one file is one start, and a start that fails is
  * not profiled again.
+ *
+ * THE PROFILE IS UNDER ITS NAME ONLY ONCE IT IS WHOLE (atomic-file.ts): whoever asked waits
+ * for the file to be there and reads it then. Written straight under its name it was there,
+ * and empty, from the moment it was made until its body was down: 2026-12-26 this file's
+ * own test read it in that time on a Windows runner, and found no JSON.
  */
 import { readFileSync, rmSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
 import { Session } from 'node:inspector'
 import path from 'node:path'
+import { writeFileAtomicAsync } from '../atomic-file'
 
 export const BOOT_PROFILE_ASK = 'boot-profile'
 export const BOOT_PROFILE_OUT = 'boot-profile.cpuprofile'
@@ -93,7 +98,7 @@ export async function profileBootIfAsked(deps: BootProfileDeps): Promise<boolean
     return false
   }
   const out = path.join(deps.home, BOOT_PROFILE_OUT)
-  const write = deps.write ?? ((file: string, body: string) => writeFile(file, body, { mode: 0o600 }))
+  const write = deps.write ?? writeFileAtomicAsync
   const stop = (): void => {
     void post(session, 'Profiler.stop')
       .then((result) => write(out, JSON.stringify((result as { profile?: unknown }).profile ?? null)))
