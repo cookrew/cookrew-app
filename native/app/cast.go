@@ -310,6 +310,14 @@ func num(m map[string]any, key string) (float64, bool) {
 	return v, ok && !math.IsNaN(v) && !math.IsInf(v, 0)
 }
 
+// receipt tells the cast a frame was drawn or passed over. A picture that came as an H.264 chunk
+// has none: its chunk was acknowledged as it arrived (cast_video.go), and the Mac paces by that alone.
+func receipt(line source.CastLine, m map[string]any, seq int) {
+	if m["$picture"] == nil {
+		line.Send(map[string]any{"t": "painted", "seq": seq})
+	}
+}
+
 // passOver answers, off the UI thread, a message of the stream that changes
 // nothing the view draws, reporting whether it did: a "same" (the page did not
 // change), or a frame while the system's web view draws the page (nativeOn).
@@ -335,7 +343,7 @@ func (v *castView) passOver(m map[string]any) bool {
 		v.passed.Store(&m)
 		seq, _ := num(m, "seq")
 		v.meter.paint(int(seq), nowMs())
-		out.line.Send(map[string]any{"t": "painted", "seq": int(seq)})
+		receipt(out.line, m, int(seq))
 		return true
 	}
 	return false
@@ -405,7 +413,7 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		if v.meter != nil {
 			v.meter.paint(int(seq), nowMs())
 		}
-		v.line.Send(map[string]any{"t": "painted", "seq": int(seq)}) // drawn or passed over, the cast is paced by it
+		receipt(v.line, m, int(seq)) // drawn or passed over, the cast is paced by it
 	case "same":
 		if seq, ok := num(m, "seq"); ok {
 			v.line.Send(map[string]any{"t": "painted", "seq": int(seq)})

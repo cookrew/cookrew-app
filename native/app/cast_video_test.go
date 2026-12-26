@@ -52,8 +52,8 @@ func TestCastVideoFollowsTheConsolesDecoder(t *testing.T) {
 	if cv.push(chunk(1, false)) != nil {
 		t.Fatal("a delta with no key before it was decoded")
 	}
-	if got := log.kinds(); len(got) != 2 || got[0] != "vkey" || got[1] != "vack" {
-		t.Fatalf("sent %v, want vkey then vack", got)
+	if got := log.kinds(); len(got) != 2 || got[0] != "vack" || got[1] != "vkey" {
+		t.Fatalf("sent %v, want vack then vkey", got)
 	}
 	if cv.push(chunk(2, true)) == nil {
 		t.Fatal("a key frame made no picture")
@@ -66,7 +66,7 @@ func TestCastVideoFollowsTheConsolesDecoder(t *testing.T) {
 	if cv.push(chunk(5, false)) != nil {
 		t.Fatal("a delta after a gap was decoded")
 	}
-	if got := log.kinds(); got[0] != "vkey" {
+	if got := log.kinds(); len(got) != 2 || got[1] != "vkey" {
 		t.Fatalf("a gap sent %v", got)
 	}
 	log.msgs = nil
@@ -77,7 +77,7 @@ func TestCastVideoFollowsTheConsolesDecoder(t *testing.T) {
 	clock = clock.Add(castVideoKeyReask)
 	log.msgs = nil
 	cv.push(chunk(7, false))
-	if got := log.kinds(); got[0] != "vkey" {
+	if got := log.kinds(); len(got) != 2 || got[1] != "vkey" {
 		t.Fatalf("after the re-ask time: %v", got)
 	}
 	// Late and duplicate chunks are acknowledged, never decoded.
