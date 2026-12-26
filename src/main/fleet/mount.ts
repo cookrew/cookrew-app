@@ -14,6 +14,7 @@ import type { WorkspaceStore } from '../store'
 import type { StreamService } from '../stream-service'
 import { createLastSaidBook, lastSaidReader } from './last-said'
 import { createRestReplyBook, restReplyReader, type RestReplyBook } from './rest-reply'
+import { restReplyKeeper } from './rest-reply-kept'
 import { runAtIdle } from './prewarm'
 import { createFleetService, type FleetService } from './service'
 import { levelsSourcesFrom, type FleetRuntime } from './sources'
@@ -72,12 +73,23 @@ export interface FleetMountOptions {
   turnsOf?: (terminalId: string) => Promise<readonly TurnRecord[]>
   /** Subscribe to the marks written (a read is one): the card's newest reply is read again. Returns the unlisten. */
   onMarkWrite?: (listener: (terminalId: string) => void) => () => void
+  /**
+   * The file what is known of those replies is kept in between starts (rest-reply-kept.ts): the first snapshot
+   * after a start says what the run before knew. Absent, nothing is kept.
+   */
+  restKeptFile?: string
 }
 
-/** The book of offline agents' newest replies, told of every mark written; none without a way to a card's turns. */
-export function restReplyBookFor(options: Pick<FleetMountOptions, 'turnsOf' | 'onMarkWrite'>): RestReplyBook | undefined {
+/**
+ * The book of offline agents' newest replies, told of every mark written and kept in its file between starts;
+ * none without a way to a card's turns.
+ */
+export function restReplyBookFor(
+  options: Pick<FleetMountOptions, 'turnsOf' | 'onMarkWrite' | 'restKeptFile'>
+): RestReplyBook | undefined {
   if (!options.turnsOf) return undefined
-  const book = createRestReplyBook(restReplyReader(options.turnsOf))
+  const kept = options.restKeptFile ? { kept: restReplyKeeper(options.restKeptFile) } : {}
+  const book = createRestReplyBook(restReplyReader(options.turnsOf), kept)
   options.onMarkWrite?.((terminalId) => book.touch(terminalId))
   return book
 }
