@@ -10,6 +10,7 @@ import {
   parsePaneList,
   parsePaneListStrict,
   toScrollState,
+  wearsCard,
   type AsyncCliRunner
 } from '../src/main/herdr-host-multiplexer'
 import { selectMultiplexers } from '../src/main/multiplexer-select'
@@ -1373,6 +1374,107 @@ describe('the card binding — Cookrew names in herdr chrome', () => {
     new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
       .reportPaneCard('cookrew_abc', CARD)
     expect(runner.calls.some((c) => c.args[1] === 'report-metadata')).toBe(false)
+  })
+
+  /** The pane as `pane list` gives it back once CARD was reported on it. */
+  const WORN = {
+    pane_id: 'w1:p1',
+    label: 'cookrew_abc',
+    workspace_id: 'w1',
+    title: 'reviewer',
+    display_agent: 'claude',
+    tokens: { cookrew_terminal: 'abc-123', cookrew_workspace: 'cookrew-dev', cookrew_cwd: '/work/repo' }
+  }
+  const reports = (runner: { calls: Call[] }): Call[] =>
+    runner.calls.filter((c) => c.args[0] === 'pane' && c.args[1] === 'report-metadata')
+  const titleOf = (call: Call): string => call.args[call.args.indexOf('--title') + 1]
+  /** `count` cards of one fleet, and the panes wearing them. */
+  const fleet = (count: number): { cards: (typeof CARD)[]; panes: (typeof WORN)[] } => {
+    const cards = Array.from({ length: count }, (_, i) => ({ ...CARD, terminalId: `t${i}`, title: `agent ${i}`, agent: `agent ${i}` }))
+    const panes = cards.map((card, i) => ({
+      ...WORN,
+      pane_id: `w1:p${i}`,
+      label: `cookrew_t${i}`,
+      title: card.title,
+      display_agent: card.agent,
+      tokens: { ...WORN.tokens, cookrew_terminal: card.terminalId }
+    }))
+    return { cards, panes }
+  }
+
+  it('tells nothing to a pane the listing shows wearing its card', () => {
+    const runner = fakeRunner({ 'pane list': PANE_LIST([WORN]) })
+    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+      .reportPaneCard('cookrew_abc', CARD)
+    expect(reports(runner)).toHaveLength(0)
+  })
+
+  it.each([
+    ['the title', { title: 'old name' }],
+    ['the shown name', { display_agent: 'codex' }],
+    ['the terminal token', { tokens: { ...WORN.tokens, cookrew_terminal: 'other' } }],
+    ['the workspace token', { tokens: { ...WORN.tokens, cookrew_workspace: 'elsewhere' } }],
+    ['the folder token', { tokens: { ...WORN.tokens, cookrew_cwd: '/work/other' } }],
+    ['everything, as after the server was replaced', { title: null, display_agent: null, tokens: {} }]
+  ])('tells a pane whose listing differs in %s', (_what, differs) => {
+    const runner = fakeRunner({ 'pane list': PANE_LIST([{ ...WORN, ...differs }]) })
+    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+      .reportPaneCard('cookrew_abc', CARD)
+    expect(reports(runner)).toHaveLength(1)
+    expect(titleOf(reports(runner)[0])).toBe('reviewer')
+  })
+
+  it('wearsCard asks no title of a card that has none, and reads no tokens out of a wrong shape', () => {
+    expect(wearsCard(WORN, CARD)).toBe(true)
+    expect(wearsCard({ ...WORN, title: 'whatever the shell set' }, { ...CARD, title: '' })).toBe(true)
+    expect(wearsCard({ ...WORN, title: 'whatever the shell set' }, CARD)).toBe(false)
+    expect(wearsCard({ ...WORN, tokens: null }, CARD)).toBe(false)
+    expect(wearsCard({ pane_id: 'w1:p1', label: 'cookrew_abc' }, CARD)).toBe(false)
+    expect(wearsCard({ ...WORN, tokens: 'cookrew_terminal=abc-123' as unknown as Record<string, unknown> }, CARD)).toBe(false)
+  })
+
+  it('a sweep over a fleet that wears its cards costs the one listing and no report', () => {
+    const { cards, panes } = fleet(57)
+    const runner = fakeRunner({ 'pane list': PANE_LIST(panes) })
+    const backend = new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+    backend.beginAttachBatch()
+    const afterListing = runner.calls.length
+    cards.forEach((card, i) => backend.reportPaneCard(`cookrew_t${i}`, card))
+    backend.endAttachBatch()
+    expect(runner.calls).toHaveLength(afterListing)
+  })
+
+  it('a sweep tells only the panes that do not wear their cards', () => {
+    const { cards, panes } = fleet(57)
+    const lost = new Set([5, 20, 41])
+    const listed = panes.map((pane, i) => (lost.has(i) ? { ...pane, title: null, display_agent: null, tokens: {} } : pane))
+    const runner = fakeRunner({ 'pane list': PANE_LIST(listed) })
+    const backend = new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+    backend.beginAttachBatch()
+    cards.forEach((card, i) => backend.reportPaneCard(`cookrew_t${i}`, card))
+    backend.endAttachBatch()
+    expect(reports(runner).map((call) => call.args[2])).toEqual(['w1:p5', 'w1:p20', 'w1:p41'])
+  })
+
+  it('what a sweep told a pane is what the pane wears for the rest of the sweep', () => {
+    const runner = fakeRunner({ 'pane list': PANE_LIST([WORN]) })
+    const backend = new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+    const renamed = { ...CARD, title: 'auditor' }
+    backend.beginAttachBatch()
+    backend.reportPaneCard('cookrew_abc', renamed)
+    backend.reportPaneCard('cookrew_abc', renamed)
+    // The listing's first words are no longer what herdr holds: the old card is told again.
+    backend.reportPaneCard('cookrew_abc', CARD)
+    backend.endAttachBatch()
+    expect(reports(runner).map(titleOf)).toEqual(['auditor', 'reviewer'])
+  })
+
+  it('reattaching a pane that wears its card reports no card', () => {
+    const runner = fakeRunner({ ...LIVE_REPLIES, 'pane list': PANE_LIST([WORN]) })
+    new HerdrHostMultiplexer({ session: 'cookrewtest', configPath: '/c', runner })
+      .ensureSession(SPEC_WITH_CARD)
+    expect(reports(runner)).toHaveLength(0)
+    expect(runner.calls.some((c) => c.args[1] === 'split')).toBe(false)
   })
 
   it('reportWorkspace renames a stale label and reports the identity tokens', () => {
