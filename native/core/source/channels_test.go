@@ -32,7 +32,7 @@ var unaskedChannels = map[string]string{
 	// From before the window was this app: their sheets are not drawn here yet, and no route
 	// serves them either. Wire one, or take its channel out with its sheet's code.
 	"grant:list":         "the grants' roster has no sheet in this app yet",
-	"phone:invite":       "the phone's join code is asked through the watch's routes; this channel is its older door",
+	"phone:invite":       "the join code the native phone app scanned: that app is gone, and no sheet here asks for one",
 	"room-invite:accept": "a room's invite is taken in the console; the window has no sheet for one yet",
 	"room-invite:lookup": "a room's invite is taken in the console; the window has no sheet for one yet",
 	"serving:callers":    "who is at each served door has no sheet in this app yet",

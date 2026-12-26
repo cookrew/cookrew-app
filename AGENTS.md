@@ -91,6 +91,9 @@ paths are known and which test holds each one.
   anywhere but `Host.Wire`. What the owner's window must have differently is asked once, in
   the route (`fromOwnerDoor`, `src/main/owner-door.ts`). A route answers and does nothing on
   the screen: what must open for the person (a page, a sheet) the app opens, where they are.
+  What a machine tells as it happens goes to its own window (`webContents.send`) and to
+  every other device's stream (`mobile-api.ts`) in the same change: `feed_test.go` fails on
+  a change only one of the two carries.
 - **CI's machines are not a person's machine.** Windows runners are elevated, no runner has
   anybody signed in, and their clock is UTC.
 

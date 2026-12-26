@@ -267,6 +267,7 @@ export interface MobileServerDeps {
   /** The route program's endpoints and stream frames — see MobileApiDeps; passed through as-is. */
   route?: MobileApiDeps['route']
   routeBus?: MobileApiDeps['routeBus']
+  ownerBus?: MobileApiDeps['ownerBus']
   /** Folders shared beyond the workspace's own, for GET /api/files/* — see MobileApiDeps. */
   sharedFolders?: MobileApiDeps['sharedFolders']
   /** The owner's own list, changed from the owner's pairing — see MobileApiDeps. */
