@@ -72,11 +72,17 @@ func (s *Store) memberMark(id string) (memberRead, bool) {
 // turnSeen is whether the reader of this app has read r: the ledger's seenAt for the owner, the
 // member's own mark in a room.
 func (s *Store) turnSeen(a FleetAgent, r source.TurnRecord) bool {
+	return s.replySeen(a, r.SeenAt != nil, r.EndedAt)
+}
+
+// replySeen is turnSeen for a reply known by its end and by whether the ledger keeps a read of it:
+// a ledger's record, or what the agent's machine said of its newest reply (FleetLastReply).
+func (s *Store) replySeen(a FleetAgent, kept bool, endedAt float64) bool {
 	if s.member == nil {
-		return r.SeenAt != nil
+		return kept
 	}
 	m, ok := s.memberMark(a.ID)
-	return ok && m.Ended > 0 && r.EndedAt > 0 && r.EndedAt <= m.Ended
+	return ok && m.Ended > 0 && endedAt > 0 && endedAt <= m.Ended
 }
 
 // memberReadCurrent is a member's read of the turn a stands in now (it outlives a restart, as the

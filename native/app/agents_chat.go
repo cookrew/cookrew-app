@@ -172,8 +172,12 @@ func (s *Store) chatUnread(a FleetAgent) bool {
 	if s.slipUnreadOffline(a) {
 		return true
 	}
-	// A block that stood in the timeline stays until its last reply is read.
+	// A block that stood in the timeline stays until its last reply is read: by its machine's word
+	// of an agent at rest when that is newer than the tail held (slip_told.go), else by the tail.
 	if s.chatShown[a.ID] {
+		if s.slipTold(a) == slipToldRead {
+			return false
+		}
 		reply := s.latestChatReply(a)
 		return reply != nil && !s.turnSeen(a, *reply)
 	}
