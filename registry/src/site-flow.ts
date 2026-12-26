@@ -394,8 +394,10 @@ export const FLOW_STYLE = `
 .tf-hero p,.tf-head p,.tf-final p{margin-left:auto;margin-right:auto}
 .tf-hero,.tf-band,.tf-ch,.tf-start,.tf-final{border:0}
 .tf-hero{padding:56px 0 30px;text-align:center}
-.tf-hero h1{font:800 clamp(42px,7.4vw,92px)/1.04 var(--font-display);letter-spacing:-.03em;margin:18px 0 0;max-width:none}
+.tf-hero h1{font:800 clamp(42px,7.4vw,92px)/1.2 var(--font-display);letter-spacing:-.03em;margin:18px 0 0;max-width:none}
 .tf-hero h1 em,.tf-final h2 em{font-style:normal;white-space:nowrap;background:var(--lilac-a);border-radius:.2em;padding:0 .12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* The lilac under the highlighted words stands behind the line over it: it hid the feet of that line's letters. */
+.tf-hero h1,.tf-final h2{isolation:isolate}.tf-hero h1 em,.tf-final h2 em{position:relative;z-index:-1}
 .tf-sub{font:600 clamp(18px,2.2vw,24px)/1.45 var(--font-display);color:var(--ink-soft);margin:24px auto 0;max-width:30em}
 .tf-pills{display:inline-flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:26px 0 0}
 .tf-pills span{display:inline-flex;align-items:center;gap:8px;font:700 14px var(--font-body);padding:6px 14px 6px 7px;border-radius:999px;border:1px solid var(--hair);background:var(--cream-hi)}
