@@ -113,7 +113,7 @@ import type { Surface as SousSurface } from "../shared/sous-intent";
 import type { UiCommandEvent } from "../shared/sous-ui";
 import { HEAR_MAX_BYTES, type Heard } from "./hear-file";
 import type { RtcBind } from "../shared/rtc-bind";
-import type { RtcRefusal } from "./rtc-links-log";
+import { readRtcReport, RTC_REPORT_BYTES_MAX, type RtcRefusal, type RtcViewerStep } from "./rtc-links-log";
 import { SpeakError, type LocalVoice } from "./local-voice";
 import type { EventEmitter } from "node:events";
 import { SECRET_NAME_RULE, SECRET_NEEDS_VALUE, type SecretsStore } from "./secrets-store";
@@ -403,6 +403,8 @@ export interface MobileApiDeps {
     bind?: (offerSdp: string, answerSdp: string) => RtcBind | null;
     /** A knock turned away here, for the record of direct lines (rtc-links-log.ts). */
     refused?: (why: RtcRefusal) => void;
+    /** What a device saw of its own knocks, for the same record. */
+    reported?: (steps: readonly RtcViewerStep[]) => void;
   };
   /** The browser card's socket over plain HTTP, for the relay (socket-bridge.ts). */
   socketBridge?: SocketBridge;
@@ -1394,6 +1396,22 @@ export async function handleMobileApi(
     } catch {
       respondJson(response, 400, { error: "offer not accepted" });
     }
+    return true;
+  }
+  // THE DEVICE'S OWN HALF OF THE RECORD OF DIRECT LINES (rtc-links-log.ts): the offer's
+  // gate, and a body of known words and counts or none.
+  if (method === "POST" && p === "/api/rtc/report" && deps.rtc?.reported) {
+    if (!ownerPairing || !sealedV2Of(request)) {
+      respondJson(response, 403, { error: "sealed session required" });
+      return true;
+    }
+    const steps = readRtcReport(await readJson<unknown>(request, RTC_REPORT_BYTES_MAX).catch(() => null));
+    if (steps === null) {
+      respondJson(response, 400, { error: "that was not a report" });
+      return true;
+    }
+    deps.rtc.reported(steps);
+    respondJson(response, 204, {});
     return true;
   }
   // THE BROWSER CARD'S SOCKET OVER PLAIN HTTP (socket-bridge.ts): down as an

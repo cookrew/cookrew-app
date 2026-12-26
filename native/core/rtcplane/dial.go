@@ -69,6 +69,16 @@ var ErrNoAnswer = errors.New("rtcplane: no answer")
 // open in time: no pair of addresses reached, on this stage.
 var ErrNeverOpened = errors.New("rtcplane: the link never opened")
 
+// NeverOpenedError is ErrNeverOpened with where the link stuck: the states of
+// ICE, the connection and the channel (ICE and Connection "" when the peer ended
+// first), and how many candidates of each kind the offer held.
+type NeverOpenedError struct{ ICE, Connection, Stuck, Offer string }
+
+func (e *NeverOpenedError) Error() string {
+	return fmt.Sprintf("%v (%s; offer %s)", ErrNeverOpened, e.Stuck, e.Offer)
+}
+func (e *NeverOpenedError) Unwrap() error { return ErrNeverOpened }
+
 // peerChannel is the bridge's channel on a peer connection it owns: closing it closes the peer.
 type peerChannel struct {
 	pc   *webrtc.PeerConnection
@@ -179,11 +189,12 @@ func Dial(ctx context.Context, opts Options) (*Bridge, error) {
 	case <-ctx.Done():
 		return fail("never opened", ctx.Err())
 	case <-bridge.Done():
-		return nil, fmt.Errorf("%w (%s; offer %s)", ErrNeverOpened, bridge.Err().(*ClosedError).Reason, kindsText(offerSDP))
+		return nil, &NeverOpenedError{Stuck: bridge.Err().(*ClosedError).Reason, Offer: kindsText(offerSDP)}
 	case <-open.C:
 		// Read before the peer is closed, which would make every state "closed".
-		stuck := fmt.Sprintf("ice %s, conn %s, ch %s", pc.ICEConnectionState(), pc.ConnectionState(), dc.ReadyState())
-		return fail("never opened", fmt.Errorf("%w (%s; offer %s)", ErrNeverOpened, stuck, kindsText(offerSDP)))
+		stuck := &NeverOpenedError{ICE: pc.ICEConnectionState().String(), Connection: pc.ConnectionState().String(), Offer: kindsText(offerSDP)}
+		stuck.Stuck = fmt.Sprintf("ice %s, conn %s, ch %s", stuck.ICE, stuck.Connection, dc.ReadyState())
+		return fail("never opened", stuck)
 	}
 }
 

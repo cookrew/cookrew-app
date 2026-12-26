@@ -9,11 +9,9 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RTCPeerConnection } from 'werift'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { appendRtcLink, countCandidates, linkKind, RTC_LINKS_MAX_BYTES, type RtcLinkStep } from '../src/main/rtc-links-log'
+import { appendRtcLink, countCandidates, linkKind, readRtcReport, RTC_LINKS_MAX_BYTES, RTC_REPORT_STEPS_MAX, type RtcLinkEntry, viewerEntry } from '../src/main/rtc-links-log'
 import { createRtcHost, RTC_BRIDGE_LABEL, type RtcHostDeps } from '../src/main/rtc-peer'
 import { sealProofHeaders, SEALED_V2_HEADER } from '../src/main/seal-proof'
-
-type Step = RtcLinkStep & { readonly knock?: number }
 
 const cleanup: Array<() => unknown> = []
 afterEach(async () => {
@@ -25,7 +23,7 @@ const until = async (what: () => boolean): Promise<void> => {
 }
 
 const hostWith = (deps: Partial<RtcHostDeps> = {}) => {
-  const steps: Step[] = []
+  const steps: RtcLinkEntry[] = []
   const host = createRtcHost({ hosts: () => ['127.0.0.1'], deviceId: () => 'mac-1', record: (step) => void steps.push(step), ...deps })
   cleanup.push(() => host.close())
   return { host, steps }
@@ -91,18 +89,22 @@ describe('the steps of a knock', () => {
   })
 })
 
+const sealed = { ...sealProofHeaders(), [SEALED_V2_HEADER]: '1' }
+const key = { authorization: 'Bearer the-key' }
+/** The machine's API with this WebRTC end: posts to one of its paths, the status back. */
+const route = async (rtc: object, at: string): Promise<(headers: Record<string, string>, body: unknown) => Promise<number>> => {
+  const deps = { pairingToken: 'the-key', turns: { list: () => [] }, rtc } as unknown as MobileApiDeps
+  const server = http.createServer((req, res) => void handleMobileApi(req, res, new URL(req.url ?? '/', 'http://localhost'), deps))
+  cleanup.push(() => new Promise((resolve) => server.close(resolve)))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${at}`
+  return async (headers, body) => (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', connection: 'close', ...headers }, body: JSON.stringify(body) })).status
+}
+
 describe('a knock the route turns away', () => {
   it('is recorded when it came sealed or from the owner, and never for a stranger', async () => {
     const refused: string[] = []
-    const deps = { pairingToken: 'the-key', turns: { list: () => [] }, rtc: { answer: async () => 'v=0', refused: (why: string) => void refused.push(why) } } as unknown as MobileApiDeps
-    const server = http.createServer((req, res) => void handleMobileApi(req, res, new URL(req.url ?? '/', 'http://localhost'), deps))
-    cleanup.push(() => new Promise((resolve) => server.close(resolve)))
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/rtc/offer`
-    const sealed = { ...sealProofHeaders(), [SEALED_V2_HEADER]: '1' }
-    const key = { authorization: 'Bearer the-key' }
-    const post = async (headers: Record<string, string>, body: unknown): Promise<number> =>
-      (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', connection: 'close', ...headers }, body: JSON.stringify(body) })).status
+    const post = await route({ answer: async () => 'v=0', refused: (why: string) => void refused.push(why) }, '/api/rtc/offer')
     // What every Go client did.
     expect(await post(sealed, { sdp: 'v=0' })).toBe(401)
     expect(await post(key, { sdp: 'v=0' })).toBe(403)
@@ -111,6 +113,39 @@ describe('a knock the route turns away', () => {
     expect(await post({}, { sdp: 'v=0' })).toBe(401)
     expect(await post({ ...sealed, ...key }, { sdp: 'v=0' })).toBe(200)
     expect(refused).toHaveLength(3)
+  })
+})
+
+describe('what the device that knocked says', () => {
+  const missed = { step: 'missed', ago: 3, stage: 'stun', why: 'ice', ms: 6200, ice: 'checking', connection: 'connecting' }
+  const open = { step: 'open', ago: 0, via: 'lan', s: 60, rtt50: 4, rttMax: 31 }
+  const ended = { step: 'ended', ago: 1, why: 'silent', via: 'tailnet', s: 900 }
+
+  it('is known words and whole numbers, or refused whole', () => {
+    expect(readRtcReport({ steps: [missed, open, ended] })).toEqual([missed, open, ended])
+    const wrong: unknown[] = [
+      { ...missed, why: '192.168.2.40' }, { ...ended, why: 'ice' }, { ...open, why: 'silent' }, { ...open, via: '192.168.2.40' }, { ...missed, note: 'x' },
+      { ...missed, constructor: 'x' }, { ...missed, ms: 1.5 }, { ...missed, ms: '12' }, { ...missed, ago: -1 }, { step: 'missed' }, { ...missed, step: 'answered' }, { ...missed, ice: ['new'] }, null, 'missed', [missed]
+    ]
+    for (const step of wrong) expect(readRtcReport({ steps: [missed, step] }), JSON.stringify(step)).toBeNull()
+    for (const body of [null, [], {}, { steps: [] }, { steps: 'x' }, { steps: Array.from({ length: RTC_REPORT_STEPS_MAX + 1 }, () => open) }]) expect(readRtcReport(body)).toBeNull()
+  })
+
+  it('is written at the time it happened', () => {
+    expect(viewerEntry({ step: 'missed', ago: 3, why: 'ice' }, 10_000)).toEqual({ at: '1970-01-01T00:00:07.000Z', from: 'viewer', step: 'missed', why: 'ice' })
+  })
+
+  it('goes in at the offer\'s gate: the owner\'s key, inside a sealed session', async () => {
+    const told: unknown[] = []
+    const post = await route({ answer: async () => 'v=0', reported: (steps: unknown) => void told.push(steps) }, '/api/rtc/report')
+    expect(await post(sealed, { steps: [open] })).toBe(401)
+    expect(await post(key, { steps: [open] })).toBe(403)
+    expect(await post({ ...sealed, ...key }, { steps: [{ ...open, via: '10.0.0.1' }] })).toBe(400)
+    // Too long to be a report: cut off, or refused.
+    expect(await post({ ...sealed, ...key }, { steps: [open], pad: 'x'.repeat(20_000) }).catch(() => 'cut off')).not.toBe(204)
+    expect(told).toEqual([])
+    expect(await post({ ...sealed, ...key }, { steps: [open] })).toBe(204)
+    expect(told).toEqual([[open]])
   })
 })
 

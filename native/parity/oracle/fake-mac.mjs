@@ -15,6 +15,7 @@
 // own whose id is printed as "rtcDevice", and the link's requests dialled to this Mac's own door.
 // GET /__log answers what the machine was asked: [{path, sealed, auth, direct}] (direct: the terminus
 // said the request's session rides the direct link, seal-proof.ts · DIRECT_LINE_MARKER).
+// GET /__links answers its record of direct lines (rtc-links-log.ts), its own steps and the devices'.
 // GET /api/notes/stream is the REAL line of notifications (note-line.ts); the test tells it with
 // POST /__note {agentId, name, words} and ends one with POST /__settle {tag}.
 // cast: { chunkBytes, everyMs } gives it a browser card "page" streamed as main streams one: the REAL bridge
@@ -57,6 +58,7 @@ async function rtcEnd(port) {
 export { createRtcHost } from './src/main/rtc-peer.ts'
 export { deviceIdOfKey } from './src/shared/rtc-bind.ts'
 export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
+export { readRtcReport } from './src/main/rtc-links-log.ts'
 `
   const { outputFiles: [built] } = await build({
     absWorkingDir: repo, stdin: { contents: source, resolveDir: repo, loader: 'ts' }, bundle: true, format: 'esm',
@@ -74,8 +76,9 @@ export { readRtcOfferBody } from './src/shared/rtc-offer-body.ts'
     signer: () => ({ jwk, sign: (message) => sign(null, Buffer.from(message, 'utf8'), privateKey).toString('base64url') }),
     dial: v.loopbackDialer(port, '127.0.0.1'),
     log: (line) => process.stderr.write(`mac rtc: ${line}\n`),
+    record: (entry) => links.push({ at: new Date().toISOString(), ...entry }),
   })
-  return { host, device: id, read: r.readRtcOfferBody }
+  return { host, device: id, read: r.readRtcOfferBody, report: r.readRtcReport }
 }
 
 // The browser card "page" (config.cast), once the machine's own door is listening.
@@ -113,6 +116,8 @@ async function castEnd(server) {
 const code = Buffer.from(config.code, 'base64url')
 const notes = v.createNoteLine({ served: () => false, now: Date.now })
 const log = []
+/** The record of direct lines (rtc-links-log.ts), which GET /__links answers. */
+const links = []
 const tokens = new Set(Array.isArray(config.tokens) ? config.tokens : [])
 const challenges = new Map()
 /** The direct link's host, once the door it dials is listening (config.rtc). */
@@ -213,6 +218,15 @@ const machine = async (req, res, sealed) => {
       return json(res, 400, { error: 'offer not accepted' })
     }
   }
+  // What the device saw of its own knocks (mobile-api.ts · /api/rtc/report), at the offer's gate.
+  if (url.pathname === '/api/rtc/report' && req.method === 'POST' && rtc) {
+    if (!tokens.has(auth.replace(/^Bearer /, ''))) return json(res, 401, { error: 'unauthorized' })
+    if (!sealed) return json(res, 403, { error: 'sealed session required' })
+    const steps = rtc.report(await readJson(req))
+    if (steps === null) return json(res, 400, { error: 'that was not a report' })
+    rtc.host.reported(steps)
+    return void res.writeHead(204).end()
+  }
   // Bodies of the test's own, sent as the machine sends its answers (http-compress.ts · sendBody):
   // config.bodies is {path: {type, body, raw?}}; raw is base64 sent as it is, already gzip.
   const kept = config.bodies?.[url.pathname]
@@ -295,6 +309,7 @@ const terminus = v.createSealTerminus({
 const outer = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://mac.invalid').pathname
   if (path === '/__log') return json(res, 200, log)
+  if (path === '/__links') return json(res, 200, links)
   if (path === '/__cast') {
     const { readFileSync, existsSync } = await import('node:fs')
     const file = v.castStatsFile()

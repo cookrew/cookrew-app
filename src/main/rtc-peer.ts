@@ -40,7 +40,7 @@ import type { RtcTurnServers } from './rtc-turn'
 import { releaseTurnAllocations } from './rtc-turn-release'
 import { ipv4Class, isPublicIpv4 } from './rtc-address'
 import { gatherReflexive, quietDefaultStun } from './rtc-gather'
-import { countCandidates, linkKind, type RtcLinkStep, type RtcRefusal, type RtcStage } from './rtc-links-log'
+import { countCandidates, linkKind, type RtcLinkEntry, type RtcRefusal, type RtcStage, type RtcViewerStep, viewerEntry } from './rtc-links-log'
 import { trustedStunAddress, type RtcNodeLine } from './rtc-trusted-node'
 import { werift } from './werift-lazy'
 
@@ -288,7 +288,7 @@ export interface RtcHostDeps {
   /** One line per link opened and closed, with why. */
   readonly log?: (message: string) => void
   /** Each step of each knock, in kinds and counts (rtc-links-log.ts). */
-  readonly record?: (step: RtcLinkStep & { readonly knock?: number }) => void
+  readonly record?: (entry: RtcLinkEntry) => void
   readonly graceMs?: number
   readonly silentMs?: number
   /** This Mac's account device key, to sign the binding with; null without an account. */
@@ -349,6 +349,8 @@ export interface RtcHost {
   readonly bind: (offerSdp: string, answerSdp: string) => RtcBind | null
   /** A knock the route turned away before it reached here, for the record. */
   readonly refused: (why: RtcRefusal) => void
+  /** What a device saw of its own knocks (rtc-links-log.ts · readRtcReport), for the same record. */
+  readonly reported: (steps: readonly RtcViewerStep[]) => void
   readonly open: () => number
   readonly close: () => void
 }
@@ -700,6 +702,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
     answer,
     bind,
     refused: (why) => record({ step: 'refused', why }),
+    reported: (steps) => steps.forEach((step) => record(viewerEntry(step))),
     open: () => peers.size,
     close: () => {
       for (const state of [...peers.values()]) state.end('host closed')
