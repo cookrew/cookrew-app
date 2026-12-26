@@ -279,6 +279,7 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       'api/terminal/t1/stream?limit=20',
       'api/terminal/t1/stream/open',
       'api/terminal/t1/stream/live',
+      'api/terminal/t1/stream/index?before=u1&limit=100',
       'api/terminal/t1/turns',
       'api/terminal/t1/turns?limit=50',
       'api/terminal/t1/trace?afterIndex=3',
@@ -299,6 +300,8 @@ describe('M3 · a guest speaks only the member’s routes (shared/room-guest-rou
       // terminals and LIVE
       'api/terminal/t1/output',
       'api/terminal/t1/stream/index',
+      'api/terminal/t1/stream/index?limit=500',
+      'api/terminal/t1/stream/index?before=u1&limit=5000',
       'api/events?board=1',
       'api/events?route=2',
       'api/terminal/t1.x/turns',
