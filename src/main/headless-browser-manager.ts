@@ -49,6 +49,8 @@ export interface HeadlessBrowserManagerDeps {
   profileRoot: () => string
   /** One store for installation-scope Chrome data shared by every profile. */
   sharedInstallationRoot?: () => string
+  /** A Chrome is about to be started on this card's profile (browser-ran.ts · noteProfileRan). */
+  noteProfileRan?: (browserId: string) => void
   /** Where each card's downloads directory goes. Absent: ~/.cookrew/downloads. */
   downloadsRoot?: () => string
   /** Each card page keeps its image bodies for a phone's layout stream (headless-chrome.ts · keepPageBodies). */
@@ -308,6 +310,7 @@ export class HeadlessBrowserManager {
       ...(this.deps.sharedInstallationRoot
         ? { sharedInstallationDir: this.deps.sharedInstallationRoot() }
         : {}),
+      ...(this.deps.noteProfileRan ? { onProfileUse: () => this.deps.noteProfileRan?.(browserId) } : {}),
       width: clampSize(node.size.width, 800),
       height: clampSize(node.size.height, 600),
       tabs: browserTabs(node),

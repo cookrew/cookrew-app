@@ -506,7 +506,8 @@ import { PtyViewers } from './pty-viewers'
 import { reasonAwake, sleepReport, writeSleepReport } from './sleep-report'
 import { AgentWaker } from './agent-wake'
 import { cronArmedIn, gatherSleepEvidence, paneHolder, quietSince, readProcTable, sessionMoved } from './agent-sleep-evidence'
-import { purgeRegenerableProfileData, reapOrphanPartitions } from './browser-storage-gc'
+import { reapOrphanPartitions } from './browser-storage-gc'
+import { RAN_DIR, noteProfileRan, purgeProfilesThatRan } from './browser-ran'
 
 import { TraceReader, type SessionWatchSpec } from './trace'
 import { createKeptDocuments, keptDocumentsEnabled } from './kept-documents'
@@ -9296,6 +9297,9 @@ function recordHeadlessTabClosed(browserId: string, tabId: string): void {
 const browserProfileRoot = (): string =>
   path.join(app.getPath('userData'), 'interactive-browser')
 
+/** The profiles that got a Chrome since their caches were last purged (browser-ran.ts). */
+const browserRanDir = (): string => path.join(app.getPath('userData'), RAN_DIR)
+
 /**
  * Every card's cookies, session ones included, kept sealed beside its profile
  * across a Chrome restart (card-cookie-vault.ts). The owner wants it on for
@@ -9712,6 +9716,7 @@ const browserManager = new HeadlessBrowserManager({
   // beside the profiles rather than inside each one. Cookrew gives every card a
   // whole user-data-dir, so without this every card downloads its own copy.
   sharedInstallationRoot: () => path.join(app.getPath('userData'), 'browser-shared'),
+  noteProfileRan: (browserId) => void noteProfileRan(browserRanDir(), browserId),
   deleteProfile: (browserId) => {
     // BOTH halves. macOS Chrome splits a profile across Application Support and
     // Caches; removing one left 110 orphaned cache directories behind.
@@ -11313,10 +11318,9 @@ app.whenReady().then(async () => {
     // flags say otherwise, so they are deleted rather than argued with. Safe
     // here specifically because startup has not spawned a browser yet: nothing
     // holds these files open. Site state is never touched.
-    let freed = 0
-    for (const id of owned) {
-      freed += purgeRegenerableProfileData(path.join(browserProfileRoot(), id))
-    }
+    // Only the profiles that got a Chrome since the last purge are looked at,
+    // and every one of them once a week (browser-ran.ts): the rest hold nothing new.
+    const { freed } = purgeProfilesThatRan({ ranDir: browserRanDir(), profileRoot: browserProfileRoot(), owned })
     if (freed > 0) {
       console.error(`Browser caches: reclaimed ${(freed / 1024 ** 3).toFixed(2)}GB`)
     }

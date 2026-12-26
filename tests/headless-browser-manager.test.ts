@@ -100,6 +100,31 @@ describe('HeadlessBrowserManager node ownership', () => {
     expect(makeInstance.mock.calls[0][0].launcher).toBe('/res/cr-disclaim')
   })
 
+  it("hands each Chrome the mark of its own card's profile, written when the Chrome starts and not when it is made", async () => {
+    const makeInstance = vi.fn((_options: HeadlessOptions) => fakeInstance())
+    const ran: string[] = []
+    const nodes = new Map([[browser().id, browser()]])
+    const manager = new HeadlessBrowserManager({
+      enabled: () => true,
+      chromePath: () => '/fake/chrome',
+      profileRoot: () => '/profiles',
+      resolveNode: (id) => nodes.get(id) ?? null,
+      onPageState: vi.fn(),
+      onTabOpened: vi.fn(),
+      onTabClosed: vi.fn(),
+      makeInstance,
+      noteProfileRan: (browserId) => void ran.push(browserId)
+    })
+    await manager.get('browser-1')
+    expect(ran).toEqual([])
+    makeInstance.mock.calls[0][0].onProfileUse?.()
+    expect(ran).toEqual(['browser-1'])
+
+    const plain = vi.fn((_options: HeadlessOptions) => fakeInstance())
+    await managerWith(plain).get('browser-1')
+    expect('onProfileUse' in plain.mock.calls[0][0]).toBe(false)
+  })
+
   it('launches Chrome directly when no launcher is wired', async () => {
     const makeInstance = vi.fn((_options: HeadlessOptions) => fakeInstance())
     const manager = managerWith(makeInstance)
