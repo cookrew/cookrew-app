@@ -30,7 +30,23 @@ const (
 	downTries  = 8
 	tickEvery  = 5 * time.Second
 	upBatch    = 1024 * 1024
-	upSeqSpan  = 768
+
+	// POSTs on the line at once (http-link.ts · UP_IN_FLIGHT). Only a record a
+	// request or an answer waits for (Conn's urgent) opens one beside others: an
+	// ACK, a CREDIT or a PING rides the next POST out, or opens one on an empty line.
+	upInFlight = 8
+	// How far past the oldest record not yet answered a POST may reach, in
+	// sequence numbers (UP_SEQ_SPAN): the far end's inbox holds Window (1024) past
+	// the record it waits for, so a POST that overtakes another is held there and
+	// never answered "ahead".
+	upSeqSpan = 768
+	// Bytes on the line at once, all POSTs together (UP_BYTES_IN_FLIGHT): the relay
+	// buffers each POST whole. A record larger than the room left goes when it is alone.
+	upBytesInFlight = 2 * 1024 * 1024
+	// How long a record waits for the ones sealed with it (UP_GATHER_MS). The goroutine
+	// that sends a record seals it, so no queue of records is still being sealed when
+	// this is over, which is what the other end's longer wait (UP_GATHER_MAX_MS) is for.
+	upGather = 4 * time.Millisecond
 )
 
 // Carrier is how the link reaches the machine's ~seal routes.
@@ -135,6 +151,19 @@ func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMe
 	return done, nil
 }
 
+// upRecord is a sealed record waiting for the line.
+type upRecord struct {
+	wire   []byte
+	seq    uint64
+	urgent bool
+}
+
+// upPost is one POST's records, from first on.
+type upPost struct {
+	first uint64
+	body  []byte
+}
+
 // Link is a running session over the carrier (http-link.ts · runSeal2Link).
 type Link struct {
 	Conn *Conn
@@ -143,12 +172,18 @@ type Link struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu       sync.Mutex
-	outgoing [][]byte
-	firstSeq uint64
+	mu sync.Mutex
+	// Sealed and not yet on the line, in sequence, and how many of those are urgent.
+	outgoing      []upRecord
+	urgentWaiting int
+	// Every byte sealed and not yet taken by the far end, waiting and on the line alike.
 	bytesOut int
-	wake     chan struct{}
-	failed   bool
+	// The POSTs not yet answered, retries included, and their bytes.
+	inFlight      map[*upPost]struct{}
+	bytesInFlight int
+	gathering     bool
+	// The far end refused or is gone: what is still waiting would only be refused too.
+	failed bool
 	// The answer being read down, and whether it was ended to be asked again elsewhere (Rehome).
 	downCancel context.CancelFunc
 	rehomed    bool
@@ -157,23 +192,11 @@ type Link struct {
 // RunLink carries a finished handshake's session until it ends or Close.
 func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
 	ctx, cancel := context.WithCancel(context.Background())
-	l := &Link{k: k, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1)}
+	l := &Link{k: k, ctx: ctx, cancel: cancel, inFlight: map[*upPost]struct{}{}}
 	l.Conn = NewConn(ConnOptions{
 		Session:   started.Session,
 		Initiator: true,
-		Send: func(wire []byte, seq uint64, urgent bool) {
-			l.mu.Lock()
-			if len(l.outgoing) == 0 {
-				l.firstSeq = seq
-			}
-			l.outgoing = append(l.outgoing, wire)
-			l.bytesOut += len(wire)
-			l.mu.Unlock()
-			select {
-			case l.wake <- struct{}{}:
-			default:
-			}
-		},
+		Send:      l.send,
 		Backlog: func() int {
 			l.mu.Lock()
 			defer l.mu.Unlock()
@@ -185,7 +208,7 @@ func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
 				deadline := time.Now().Add(k.retry())
 				for time.Now().Before(deadline) {
 					l.mu.Lock()
-					empty := len(l.outgoing) == 0 || l.failed
+					empty := len(l.outgoing)+len(l.inFlight) == 0 || l.failed
 					l.mu.Unlock()
 					if empty {
 						break
@@ -199,7 +222,6 @@ func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
 			}
 		},
 	})
-	go l.up()
 	go l.listen()
 	go func() {
 		t := time.NewTicker(tickEvery)
@@ -266,50 +288,97 @@ func (l *Link) fail(why string) {
 	l.Conn.Close(why)
 }
 
-// take is the next batch: whole records, a megabyte at most, within the sequence span.
-func (l *Link) take() ([]byte, int) {
+// send takes a sealed record off the connection, in sequence.
+func (l *Link) send(wire []byte, seq uint64, urgent bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.outgoing = append(l.outgoing, upRecord{wire, seq, urgent})
+	l.bytesOut += len(wire)
+	if urgent {
+		l.urgentWaiting++
+	}
+	// Any other record behind a POST on the line leaves when that one is answered (carry's end).
+	if !l.gathering && (urgent || len(l.inFlight) == 0) {
+		l.gathering = true
+		time.AfterFunc(upGather, func() {
+			l.mu.Lock()
+			l.gathering = false
+			l.mu.Unlock()
+			l.flush()
+		})
+	}
+}
+
+// flush puts what is waiting on the line. Records leave in sequence, each in one
+// POST; the far end puts POSTs that overtook each other back in order.
+func (l *Link) flush() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for l.mayPost() {
+		post := l.take()
+		if post == nil {
+			return
+		}
+		l.inFlight[post] = struct{}{}
+		l.bytesInFlight += len(post.body)
+		go func() {
+			taken := l.carry(post.body)
+			l.mu.Lock()
+			delete(l.inFlight, post)
+			l.bytesInFlight -= len(post.body)
+			if taken {
+				l.bytesOut -= len(post.body)
+			}
+			l.mu.Unlock()
+			if taken {
+				l.Conn.Drained()
+			}
+			l.flush()
+		}()
+	}
+}
+
+// mayPost says whether a POST may open now, under mu: always onto an empty line,
+// beside others only for what a request or an answer waits for.
+func (l *Link) mayPost() bool {
+	if l.failed || l.ctx.Err() != nil || len(l.outgoing) == 0 {
+		return false
+	}
+	return len(l.inFlight) == 0 || l.urgentWaiting > 0 && len(l.inFlight) < upInFlight
+}
+
+// take is the next POST off the queue, under mu: whole records, within a POST's
+// size, the bytes on the line and the span. Nil when none may go yet.
+func (l *Link) take() *upPost {
+	oldest := l.outgoing[0].seq
+	for post := range l.inFlight {
+		oldest = min(oldest, post.first)
+	}
+	room := min(upBatch, upBytesInFlight-l.bytesInFlight)
 	size, n := 0, 0
 	for ; n < len(l.outgoing); n++ {
-		if uint64(n) >= upSeqSpan || (size+len(l.outgoing[n]) > upBatch && n > 0) {
+		next := l.outgoing[n]
+		alone := n == 0 && len(l.inFlight) == 0
+		if next.seq >= oldest+upSeqSpan || size+len(next.wire) > room && !alone {
 			break
 		}
-		size += len(l.outgoing[n])
+		size += len(next.wire)
 	}
 	if n == 0 {
-		return nil, 0
+		return nil
 	}
-	body := bytes.Join(l.outgoing[:n], nil)
+	post := &upPost{first: l.outgoing[0].seq, body: make([]byte, 0, size)}
+	for _, r := range l.outgoing[:n] {
+		post.body = append(post.body, r.wire...)
+		if r.urgent {
+			l.urgentWaiting--
+		}
+	}
 	l.outgoing = l.outgoing[n:]
-	l.firstSeq += uint64(n)
-	return body, len(body)
+	return post
 }
 
-func (l *Link) up() {
-	for {
-		select {
-		case <-l.ctx.Done():
-			return
-		case <-l.wake:
-		}
-		time.Sleep(4 * time.Millisecond) // gather what is sent together (UP_GATHER_MS)
-		for {
-			body, size := l.take()
-			if body == nil {
-				break
-			}
-			if !l.carry(body) {
-				return
-			}
-			l.mu.Lock()
-			l.bytesOut -= size
-			l.mu.Unlock()
-			l.Conn.Drained()
-		}
-	}
-}
-
+// carry posts one body until the far end took it, the same bytes each time; false when the link is over.
 func (l *Link) carry(body []byte) bool {
 	for tries := 0; l.ctx.Err() == nil; {
 		status := l.postBatch(body)
