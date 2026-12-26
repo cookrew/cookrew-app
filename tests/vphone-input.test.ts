@@ -205,6 +205,17 @@ describe('a live drag (a device with a real pointer)', () => {
     expect(m.mapLive(touch('touchEnd', []))).toEqual([])
   })
 
+  it("a phone's two-finger scroll, as it comes: the first finger's press is withdrawn, the wheels scroll, the lift clicks nothing", () => {
+    const m = new VphoneGestureMapper(() => 0, { width: 1000, height: 800 }, { liveDrag: true, wheelAsScroll: true, clickRows: true })
+    const two = [{ x: 50, y: 50 }, { x: 200, y: 50 }]
+    expect(m.mapLive(touch('touchStart', [two[0]]))).toEqual([])
+    expect(m.mapLive(touch('touchStart', two))).toEqual([])
+    expect(m.mapLive(mouse('mouseWheel', 125, 50, { deltaX: 0, deltaY: 40 }))).toEqual([{ method: 'input.scroll', params: { x: 125, y: 50, dx: 0, dy: 40 } }])
+    expect(m.mapLive(touch('touchEnd', []))).toEqual([])
+    // A flick's wheels come after the lift.
+    expect(m.mapLive(mouse('mouseWheel', 125, 50, { deltaX: 0, deltaY: 9 }))).toEqual([{ method: 'input.scroll', params: { x: 125, y: 50, dx: 0, dy: 9 } }])
+  })
+
   it('a mapper not told to drag live says a swipe after the release, as a phone needs', () => {
     const m = new VphoneGestureMapper(() => 0)
     m.mapLive(mouse('mousePressed', 100, 100, { button: 'left' }))

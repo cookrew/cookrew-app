@@ -302,6 +302,8 @@ export class PixelInstance {
   private mapper: VphoneGestureMapper
   /** The newest move of a live drag still waiting its turn in the input queue. */
   private waitingMove: { latest: PointerCall } | null = null
+  /** The viewer's scroll the device has not been handed yet: the next one on the same spot is added to it. */
+  private waitingScroll: { latest: Gesture } | null = null
   private dragRelease: ReturnType<typeof setTimeout> | null = null
   private points: ScreenPoints = FALLBACK_POINTS
   private cancel: (() => void) | null = null
@@ -627,6 +629,7 @@ export class PixelInstance {
     const device = this.opts.device
     if (!device.pointer || calls.length === 0) return
     this.lastInputAt = this.now()
+    this.waitingScroll = null
     const hand = (take: () => PointerCall): void => {
       this.inputQueue = this.inputQueue
         .then(() => {
@@ -807,10 +810,19 @@ export class PixelInstance {
     // An agent aims at what it saw, which a viewer's frame may have moved on from.
     const aimedAt = surface ? (this.seen?.subject ?? undefined) : undefined
     let failure: unknown = null
+    // Scrolls are a way to go, not a backlog: those that wait behind a slow hand are one
+    // scroll of their sum, however many messages a line delivered at once.
+    if (!surface && this.addToWaitingScroll(gestures)) return this.inputQueue
     // Serialised: a tap must never overtake the swipe before it. Called ON
     // the device: a class's perform reads its own fields (adb's serial).
     for (const gesture of gestures) {
-      this.inputQueue = this.inputQueue.then(() => (stillAllowed && !stillAllowed() ? undefined : device.perform?.(gesture, aimedAt))).then(
+      const waiting = { latest: gesture }
+      this.waitingScroll = !surface && gesture.method === 'input.scroll' ? waiting : null
+      const hand = (): Promise<void> | undefined => {
+        if (this.waitingScroll === waiting) this.waitingScroll = null
+        return stillAllowed && !stillAllowed() ? undefined : device.perform?.(waiting.latest, aimedAt)
+      }
+      this.inputQueue = this.inputQueue.then(hand).then(
         () => undefined,
         (error: unknown) => {
           failure = failure ?? error
@@ -832,6 +844,18 @@ export class PixelInstance {
     return queued.then(() => {
       if (surface && failure !== null) throw failure instanceof Error ? failure : new Error(String(failure))
     })
+  }
+
+  /** Adds a lone scroll to the one still waiting on the same spot; false when there is none to add to. */
+  private addToWaitingScroll(gestures: readonly Gesture[]): boolean {
+    const waiting = this.waitingScroll
+    const [next] = gestures
+    if (!waiting || gestures.length !== 1 || next.method !== 'input.scroll') return false
+    const before = waiting.latest.params
+    const p = next.params
+    if (p.x !== before.x || p.y !== before.y) return false
+    waiting.latest = { ...next, params: { ...p, dx: Number(before.dx) + Number(p.dx), dy: Number(before.dy) + Number(p.dy) } }
+    return true
   }
 
   private lookAfterInput(landed: Promise<void>, pace: PixelPace): void {
