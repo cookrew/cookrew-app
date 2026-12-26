@@ -17,9 +17,9 @@
 // ONE LINE AN AGENT, so a line that does not parse costs that agent a read of
 // its ledger and nobody else anything.
 
-import { promises as fsp, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { TurnRecord } from '../shared/turn'
-import { PRIVATE_FILE_MODE } from './atomic-file'
+import { writeFileAtomicAsync } from './atomic-file'
 
 /**
  * How many of an agent's newest turns a row may read: the fleet's task line
@@ -142,17 +142,9 @@ export function keptTailsText(tails: Iterable<KeptTail>): string {
 
 /**
  * Write the file whole beside itself, then into place: a reader finds the old
- * one or the new one. One name beside it, so a write that died leaves one file
- * the next write replaces; two writers at once cost nothing either, every line
- * being taken only by the stat it carries.
+ * one or the new one. Two writers at once cost nothing either, every line being
+ * taken only by the stat it carries.
  */
-export async function writeKeptTails(file: string, text: string): Promise<void> {
-  const temp = `${file}.tmp`
-  try {
-    await fsp.writeFile(temp, text, { encoding: 'utf8', mode: PRIVATE_FILE_MODE })
-    await fsp.rename(temp, file)
-  } catch (error) {
-    await fsp.rm(temp, { force: true }).catch(() => undefined)
-    throw error
-  }
+export function writeKeptTails(file: string, text: string): Promise<void> {
+  return writeFileAtomicAsync(file, text)
 }

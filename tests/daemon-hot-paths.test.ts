@@ -304,7 +304,7 @@ describe('finding where claude filed a session', () => {
 describe('the fleet’s dials', () => {
   it('reads only agents that have a card', () => {
     const asked: string[] = []
-    const cache = { of: ({ id }: { id: string }) => (asked.push(id), null) } as unknown as TuningCache
+    const cache = { of: ({ id }: { id: string }) => (asked.push(id), null), settle: () => undefined } as unknown as TuningCache
     const entries = ['gone', 'here'].map((id) => ({ id, command: 'claude', cwd: '/work', sessionRef: null }))
     expect(fleetTuning(entries, cache, (id) => id === 'here')).toEqual({})
     expect(asked).toEqual(['here'])

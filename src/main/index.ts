@@ -325,6 +325,7 @@ import {
   tuningStateOf,
   type TuneDeps
 } from './agent-tuning'
+import { KEPT_DIALS_FILE } from './kept-dials'
 import type { AgentTuning, TuneKnob } from '../shared/agent-tuning'
 import { relaunchInPlace, type RelaunchDeps } from './agent-relaunch'
 import { MAC_VIEWER, type RemoteBuild, type ViewerWho } from '../shared/remote-access'
@@ -890,8 +891,8 @@ const gitCache = new GitInfoCache()
 const agents = new AgentRegistry()
 /** Dial turns typed into a pane but not yet confirmed by a reply. */
 const tuneAsks = new TuneAsks()
-/** Size+mtime-gated readout, so dozens of cards cost dozens of stats. */
-const tuningCache = new TuningCache()
+/** Size+mtime-gated readout, so dozens of cards cost dozens of stats; kept between starts (kept-dials.ts). */
+const tuningCache = new TuningCache({ keptFile: path.join(cookrewHome(), KEPT_DIALS_FILE) })
 /** What each card was last TOLD, so an unchanged readout sends nothing. */
 const tuningAnnounced = new Map<string, string>()
 /** The same change-gated announcement the renderer gets, for phone streams. */

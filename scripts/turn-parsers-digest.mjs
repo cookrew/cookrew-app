@@ -32,6 +32,22 @@ export const TURN_PARSERS = [
 ]
 
 /**
+ * The code an agent's dials are read by (src/main/kept-dials.ts): the scan of a
+ * session file and each harness's reader of a record. A reading is kept beside
+ * the file it was read from for as long as that file rests, a restart
+ * included; these and everything they import make another digest
+ * (daemon-build.mjs · __COOKREW_DIAL_READERS__), and one kept under another is
+ * not taken. Its own digest, so a change to a reader does not send every kept
+ * turn record back to its transcripts.
+ */
+export const DIAL_READERS = [
+  'src/main/tuning-scan.ts',
+  'src/main/claude-tuning.ts',
+  'src/main/codex-tuning.ts',
+  'src/main/pi-tuning.ts'
+]
+
+/**
  * @param {string} root the repository
  * @param {readonly string[]} [entries] modules, relative to `root`
  * @returns {Promise<string>} forty hex digits

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bundledResources, isolationProblems, liveUserDataOf } from '../src/main/daemon/isolation'
 import { windowsHandFor } from '../src/main/windows-input'
-import { turnParsersDigest } from '../scripts/turn-parsers-digest.mjs'
+import { DIAL_READERS, turnParsersDigest } from '../scripts/turn-parsers-digest.mjs'
 
 /**
  * cookrewd's `electron` (src/main/daemon/electron-shim.ts) and its boot guard
@@ -832,6 +832,9 @@ describe('cookrewd build', () => {
       // What a kept turn record was made by is built in, not left for the daemon to look for (src/main/kept-turns.ts).
       expect(bundle).toContain(JSON.stringify(await turnParsersDigest(root)))
       expect(bundle).not.toContain('__COOKREW_TURN_PARSERS__')
+      // And what a kept dial was read by (src/main/kept-dials.ts).
+      expect(bundle).toContain(JSON.stringify(await turnParsersDigest(root, DIAL_READERS)))
+      expect(bundle).not.toContain('__COOKREW_DIAL_READERS__')
       // Behaviour, not text order: started without isolation, the bundle
       // refuses before the main process does anything, and leaves no trace.
       const home = mkdtempSync(path.join(tmpdir(), 'cookrewd-refuse-home-'))
