@@ -16,11 +16,11 @@
 //   L4  migration: a node at the old cap gains a spill of what it has, and
 //       nothing is rewritten destructively
 
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LineageSpill } from '../src/main/lineage-spill'
+import { LineageSpill, SPILLS_KEPT } from '../src/main/lineage-spill'
 import { withSessionLineage } from '../src/main/session-lineage'
 import { unionLineage } from '../src/shared/lineage-spill-format.mjs'
 
@@ -192,5 +192,146 @@ describe('L4 — migration seeds the spill from what the node already has', () =
 
     expect(spill.reachable(TERMINAL, node)).toEqual([sid(90), sid(91), sid(19), sid(20)])
     expect(spill.idsOf(TERMINAL)).toEqual([sid(90), sid(91), sid(19), sid(20)])
+  })
+})
+
+// The rail asks for a card's chain with every answer. Each ask read and parsed the record twice;
+// 245 asks in a row, one for every agent at rest as a window opens, were 104 ms of the daemon's
+// thread (2026-12-26). The claim is structural: the SAME record while the file is the same, a new
+// one the moment it is not, whichever of the three things a file says of itself has moved.
+describe('L5 — a record is parsed once while its file stands as it was', () => {
+  const fileOf = (dir: string, id: string = TERMINAL): string => path.join(dir, `${id}.json`)
+  /** One moment for a file's time, so that a test moves one thing at a time. */
+  const AT = new Date('2026-01-01T00:00:00.000Z')
+
+  it('answers the same record while nothing wrote, and a new one after an append', () => {
+    const spill = new LineageSpill(freshDir())
+    spill.record(TERMINAL, [sid(1), sid(2)])
+    const first = spill.read(TERMINAL)
+    expect(first?.ids).toEqual([sid(1), sid(2)])
+    // Identity, not equality: equal records could have been parsed twice.
+    expect(spill.read(TERMINAL)).toBe(first)
+    expect(spill.idsOf(TERMINAL)).toBe(first?.ids)
+
+    expect(spill.record(TERMINAL, [sid(3)]).appended).toEqual([sid(3)])
+    const second = spill.read(TERMINAL)
+    expect(second).not.toBe(first)
+    expect(second?.ids).toEqual([sid(1), sid(2), sid(3)])
+    // What a caller still holds is what it read.
+    expect(first?.ids).toEqual([sid(1), sid(2)])
+  })
+
+  it('the chain asked for right after a rebind holds the new id', () => {
+    const spill = new LineageSpill(freshDir())
+    expect(spill.reachable(TERMINAL, { claudeSessionId: sid(1), sessionLineage: [] })).toEqual([sid(1)])
+    expect(spill.reachable(TERMINAL, { claudeSessionId: sid(2), sessionLineage: [sid(1)] })).toEqual([sid(1), sid(2)])
+    expect(spill.reachable(TERMINAL, { claudeSessionId: sid(2), sessionLineage: [sid(1)] })).toEqual([sid(1), sid(2)])
+  })
+
+  it('is shared and cannot be written into: a reader that tries fails loudly', () => {
+    const spill = new LineageSpill(freshDir())
+    spill.record(TERMINAL, [sid(1)])
+    const record = spill.read(TERMINAL)
+    expect(Object.isFrozen(record)).toBe(true)
+    expect(() => record?.ids.push(sid(9))).toThrow(TypeError)
+    expect(() => {
+      ;(record as { boundAt: Record<string, string> }).boundAt[sid(9)] = 'now'
+    }).toThrow(TypeError)
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1)])
+  })
+
+  it('a card with no record reads as none every time, and has one from its first write', () => {
+    const spill = new LineageSpill(freshDir())
+    expect(spill.read(TERMINAL)).toBeNull()
+    expect(spill.read(TERMINAL)).toBeNull()
+    spill.record(TERMINAL, [sid(1)])
+    expect(spill.read(TERMINAL)?.ids).toEqual([sid(1)])
+  })
+
+  it('sees another writer: a file put in its place with the same size and the same time', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    spill.record(TERMINAL, [sid(1), sid(2)])
+    utimesSync(fileOf(dir), AT, AT)
+    const before = spill.read(TERMINAL)
+    const other = readFileSync(fileOf(dir), 'utf8').replaceAll(sid(2), sid(9))
+    writeFileSync(`${fileOf(dir)}.other`, other)
+    utimesSync(`${fileOf(dir)}.other`, AT, AT)
+    renameSync(`${fileOf(dir)}.other`, fileOf(dir))
+    expect(spill.read(TERMINAL)).not.toBe(before)
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1), sid(9)])
+  })
+
+  it('sees a write in place that changed the size and put the time back', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    spill.record(TERMINAL, [sid(1)])
+    utimesSync(fileOf(dir), AT, AT)
+    spill.read(TERMINAL)
+    writeFileSync(fileOf(dir), JSON.stringify({ version: 1, terminalId: TERMINAL, ids: [sid(1), sid(2)], boundAt: {} }))
+    utimesSync(fileOf(dir), AT, AT)
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1), sid(2)])
+  })
+
+  it('sees a write in place of the same size at another time', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    spill.record(TERMINAL, [sid(1), sid(2)])
+    utimesSync(fileOf(dir), AT, AT)
+    spill.read(TERMINAL)
+    writeFileSync(fileOf(dir), readFileSync(fileOf(dir), 'utf8').replaceAll(sid(2), sid(9)))
+    utimesSync(fileOf(dir), AT, new Date(AT.getTime() + 1_000))
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1), sid(9)])
+  })
+
+  it('takes the stat before it reads: a write that lands after the read is read the next time', () => {
+    const dir = freshDir()
+    let between: (() => void) | null = null
+    const spill = new LineageSpill(dir, { afterRead: () => between?.() })
+    spill.record(TERMINAL, [sid(1)])
+    // Another writer lands after this read took the file and before it keeps the record. Kept
+    // beside a stat taken AFTER the read, the old record would stand as what the new file says.
+    const writer = new LineageSpill(dir)
+    between = () => {
+      between = null
+      writer.record(TERMINAL, [sid(2)])
+    }
+    expect(spill.read(TERMINAL)?.ids).toEqual([sid(1)])
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1), sid(2)])
+  })
+
+  it('a record that went is none, not the one remembered', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    spill.record(TERMINAL, [sid(1)])
+    expect(spill.read(TERMINAL)?.ids).toEqual([sid(1)])
+    renameSync(fileOf(dir), `${fileOf(dir)}.gone`)
+    expect(spill.read(TERMINAL)).toBeNull()
+  })
+
+  it('a corrupt file reads as the empty record, and the write that repairs it is read afresh', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    writeFileSync(fileOf(dir), '{ torn')
+    expect(spill.read(TERMINAL)?.ids).toEqual([])
+    spill.record(TERMINAL, [sid(1)])
+    expect(spill.idsOf(TERMINAL)).toEqual([sid(1)])
+  })
+
+  it('keeps a bounded number of records: the one kept longest is parsed again', () => {
+    const dir = freshDir()
+    const spill = new LineageSpill(dir)
+    const card = (n: number): string => `card-${n}`
+    for (let n = 0; n <= SPILLS_KEPT; n += 1) {
+      writeFileSync(fileOf(dir, card(n)), JSON.stringify({ version: 1, terminalId: card(n), ids: [sid(n)], boundAt: {} }))
+    }
+    const first = spill.read(card(0))
+    const second = spill.read(card(1))
+    for (let n = 2; n <= SPILLS_KEPT; n += 1) spill.read(card(n))
+    // One more than it keeps was read since: the first is gone, the second still held.
+    expect(spill.read(card(1))).toBe(second)
+    const again = spill.read(card(0))
+    expect(again).not.toBe(first)
+    expect(again).toEqual(first)
   })
 })
