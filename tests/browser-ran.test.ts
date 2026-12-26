@@ -56,6 +56,9 @@ function ranChrome(profileRoot: string, id: string): void {
   }
 }
 
+/** The profile a listed directory is, or is under: the first name below the profiles' root, by the platform's own separator. */
+const profileOf = (root: string, dir: string, paths: path.PlatformPath = path): string => paths.relative(root, dir).split(paths.sep)[0]
+
 /** One start's purge, with the directories it listed. */
 function start(box: { ranDir: string; profileRoot: string }, owned: readonly string[], now: number): { freed: number; looked: number; whole: boolean; listed: string[] } {
   disk.listed.length = 0
@@ -153,6 +156,15 @@ describe('purgeDone: the book forgets what was purged', () => {
 })
 
 describe("a start's purge", () => {
+  it('names the profile of a listed directory on Windows paths as on the others', () => {
+    // The check below read a "/" after the profile's name, and failed on every Windows run for what the code did right.
+    expect(profileOf('C:\\box\\interactive-browser', 'C:\\box\\interactive-browser\\card-7\\Default\\Cache', path.win32)).toBe('card-7')
+    expect(profileOf('C:\\box\\interactive-browser', 'C:\\box\\interactive-browser\\card-31', path.win32)).toBe('card-31')
+    expect(profileOf('/box/interactive-browser', '/box/interactive-browser/card-7/Default/Cache', path.posix)).toBe('card-7')
+    expect(profileOf('/box/interactive-browser', '/box/interactive-browser/card-71', path.posix)).toBe('card-71')
+    expect(profileOf('/box/interactive-browser', '/box/interactive-browser', path.posix)).toBe('')
+  })
+
   it('lists every profile, and its Default, once when the book is new, and only the book after', () => {
     const box = machine(40)
     const first = start(box, box.ids, T0)
@@ -177,7 +189,7 @@ describe("a start's purge", () => {
     expect(next.freed).toBe(400)
     expect(next.listed.filter((dir) => dir === path.join(box.profileRoot, 'card-7') || dir === path.join(box.profileRoot, 'card-31'))).toHaveLength(2)
     // Nothing of the other 38 profiles was listed.
-    const others = next.listed.filter((dir) => dir.startsWith(box.profileRoot) && !/card-(7|31)(\/|$)/.test(dir.slice(box.profileRoot.length + 1)))
+    const others = next.listed.filter((dir) => dir.startsWith(box.profileRoot) && !['card-7', 'card-31'].includes(profileOf(box.profileRoot, dir)))
     expect(others).toEqual([])
     for (const id of ['card-7', 'card-31']) {
       expect(existsSync(path.join(box.profileRoot, id, 'GrShaderCache'))).toBe(false)
