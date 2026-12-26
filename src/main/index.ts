@@ -10165,7 +10165,7 @@ app.whenReady().then(async () => {
           return localNoteOrigin && url.startsWith(`${localNoteOrigin}/d/`) && boardApi(url) ? [{ card, workspaceId: hit.workspaceId }] : []
         }),
         measure: (card, script) => browserManager.peek(card)?.evaluate(script) ?? null,
-        agentOf: (workspaceId, name) => boardAgentIds(workspaceId).get(name) ?? null,
+        agentsOf: (workspaceId) => boardAgentIds(workspaceId),
         emit: (signal) => void useSignals.emit(signal)
       })
       setInterval(() => void holds.tick(), BOARD_HOLDS_EVERY_MS).unref()

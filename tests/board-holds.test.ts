@@ -19,7 +19,7 @@ function harness(pages: Record<string, unknown>, names: Record<string, string> =
   const deps: BoardHoldsDeps = {
     boards: () => Object.keys(pages).map((card) => ({ card, workspaceId: 'w1' })),
     measure: vi.fn((card: string) => (pages[card] === null ? null : Promise.resolve(pages[card]))),
-    agentOf: (_w, name) => names[name] ?? null,
+    agentsOf: vi.fn(() => new Map(Object.entries(names))),
     emit: (signal) => emitted.push(signal),
     now: () => now
   }
@@ -43,6 +43,21 @@ describe('the board’s holds, as hold signals', () => {
     h.later(BOARD_HOLDS_REFRESH_MS)
     await h.holds.tick()
     expect(h.emitted).toHaveLength(4)
+  })
+
+  it('names the workspace\u2019s agents once for a card, however many hold a line, and not at all when nobody does', async () => {
+    const names = Object.fromEntries(Array.from({ length: 30 }, (_, n) => [`Agent ${n}`, `term-${n}`]))
+    const pages: Record<string, unknown> = {
+      board: { viewport: { width: 1000, height: 800 }, holds: Object.keys(names).map((name, n) => row(name, 40 * n, `L${n} \u00b7 work`)) }
+    }
+    const h = harness(pages, names)
+    await h.holds.tick()
+    expect(h.emitted).toHaveLength(30)
+    expect(h.deps.agentsOf).toHaveBeenCalledTimes(1)
+    pages.board = { viewport: { width: 1000, height: 800 }, holds: [] }
+    await h.holds.tick()
+    expect(h.deps.agentsOf).toHaveBeenCalledTimes(1)
+    expect(h.emitted).toHaveLength(60)
   })
 
   it('says a moved line, and a line let go as a hold with no point', async () => {
