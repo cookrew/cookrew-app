@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BOOT_DELAY_MS, CHECK_EVERY_MS, RETRY_MS, createUpdateCheck, shellInstallsUpdates } from '../src/main/update-check'
-import { isNewer, readRelease } from '../src/shared/update-check'
+import { isNewer, readLatestPage, readRelease } from '../src/shared/update-check'
 
 const page = (tag: string): string => `https://github.com/cookrew/cookrew-app/releases/tag/${tag}`
 const release = (tag: string): Record<string, unknown> => ({ tag_name: tag, html_url: page(tag), draft: false, prerelease: false })
@@ -201,6 +201,28 @@ describe('createUpdateCheck', () => {
   it('a broken file reads as a fresh start', () => {
     writeFileSync(file, 'not json')
     expect(make(answer(release('v0.4.0'))).status()).toMatchObject({ on: true, available: null })
+  })
+
+  it('an API answer refused for the address is asked of the releases page, which is not counted', async () => {
+    const sent = (to: string | null): Response => new Response(null, { status: 302, headers: to === null ? {} : { location: to } })
+    const fetcher = vi.fn(async (url: string) => (url.includes('api.github.com') ? new Response('{"message":"API rate limit exceeded"}', { status: 403 }) : sent(page('v0.5.0'))))
+    const check = make(fetcher as unknown as typeof fetch)
+    check.start()
+    await pass(BOOT_DELAY_MS)
+    expect(check.status().available).toEqual({ version: '0.5.0', url: page('v0.5.0') })
+    const [url, init] = fetcher.mock.calls[1] as unknown as [string, RequestInit]
+    expect(url).toBe('https://github.com/cookrew/cookrew-app/releases/latest')
+    expect(init.redirect).toBe('manual')
+    expect(Object.keys(init.headers as Record<string, string>)).toEqual(['User-Agent'])
+    expect(timers.map((t) => t.at - now)).toEqual([CHECK_EVERY_MS])
+  })
+
+  it('a page that sends elsewhere, or nowhere, is no release', () => {
+    expect(readLatestPage(page('v0.5.0'))).toEqual({ version: '0.5.0', url: page('v0.5.0') })
+    expect(readLatestPage('https://github.com/cookrew/cookrew-app/releases')).toBeNull()
+    expect(readLatestPage('https://github.com/other/repo/releases/tag/v9.9.9')).toBeNull()
+    expect(readLatestPage('https://github.com/cookrew/cookrew-app/releases/tag/v0.5.0-beta.1')).toBeNull()
+    expect(readLatestPage(null)).toBeNull()
   })
 
   it('sends no identity: no cookie, no token, only what GitHub requires', async () => {

@@ -8,6 +8,8 @@
 
 export const RELEASES_API = 'https://api.github.com/repos/cookrew/cookrew-app/releases/latest'
 const RELEASE_PAGES = 'https://github.com/cookrew/cookrew-app/releases/'
+/** The page that sends a browser on to the newest published release: no draft, no prerelease. */
+export const LATEST_PAGE = `${RELEASE_PAGES}latest`
 
 export interface UpdateRelease {
   readonly version: string
@@ -39,6 +41,12 @@ export function parseUpdateRelease(raw: unknown): UpdateRelease | null {
   if (typeof r?.version !== 'string' || typeof r.url !== 'string') return null
   // Only this repo's pages: the answer never picks where the browser goes.
   return parts(r.version) !== null && r.url.startsWith(RELEASE_PAGES) ? { version: r.version, url: r.url } : null
+}
+
+/** Where the latest page sent us, as a release, or null: only `…/releases/tag/v1.2.3` of this repo. */
+export function readLatestPage(location: string | null): UpdateRelease | null {
+  const tag = location?.startsWith(`${RELEASE_PAGES}tag/v`) ? location.slice(`${RELEASE_PAGES}tag/v`.length) : null
+  return tag === null ? null : parseUpdateRelease({ version: tag, url: location })
 }
 
 /** A GitHub answer as a release, or null. */

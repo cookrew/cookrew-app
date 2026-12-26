@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { isNewer, parseUpdateRelease, readRelease, RELEASES_API, type UpdateRelease, type UpdateStatus } from '../shared/update-check'
+import { isNewer, LATEST_PAGE, parseUpdateRelease, readLatestPage, readRelease, RELEASES_API, type UpdateRelease, type UpdateStatus } from '../shared/update-check'
 import { writeFileAtomic } from './atomic-file'
 
 /**
@@ -10,6 +10,11 @@ import { writeFileAtomic } from './atomic-file'
  * nothing. A failure is never news: the row stays as it was and the next try
  * comes sooner. The last check is remembered so a day of restarts stays a few
  * reads, and Off is remembered so it holds across them.
+ *
+ * GitHub counts unauthenticated API reads by address, 60 an hour, and an office or
+ * a proxy is one address for everybody behind it. So an API answer that is refused
+ * is asked of the releases page instead, which is not counted: it sends a browser
+ * on to the newest release, and where it sends is the answer.
  *
  * It only looks. The native shell downloads and installs what is found
  * (native/core/update), when the owner presses.
@@ -78,9 +83,20 @@ async function askGitHub(fetcher: UpdateCheckDeps['fetch']): Promise<UpdateRelea
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Cookrew-update-check' },
     signal: AbortSignal.timeout(ANSWER_DEADLINE_MS)
   })
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}`)
+  if (!response.ok) return askThePage(fetcher, response.status)
   const release = readRelease(await response.json())
   if (release === null) throw new Error('GitHub answered with no readable release')
+  return release
+}
+
+async function askThePage(fetcher: UpdateCheckDeps['fetch'], refused: number): Promise<UpdateRelease> {
+  const response = await fetcher(LATEST_PAGE, {
+    headers: { 'User-Agent': 'Cookrew-update-check' },
+    redirect: 'manual',
+    signal: AbortSignal.timeout(ANSWER_DEADLINE_MS)
+  })
+  const release = readLatestPage(response.headers.get('location'))
+  if (release === null) throw new Error(`GitHub answered ${refused}, and its releases page ${response.status} with no release`)
   return release
 }
 
