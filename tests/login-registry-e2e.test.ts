@@ -306,6 +306,9 @@ const piped = (box: Box, wrapper: readonly string[]) =>
     let err = ''
     child.stdout.on('data', (chunk) => (out += chunk))
     child.stderr.on('data', (chunk) => (err += chunk))
+    // A command that refuses before it reads leaves its input unread, and the write may land on a closed
+    // pipe: that is not what is tested, and unheard it ended the whole run as an unhandled error.
+    child.stdin.on('error', () => undefined)
     child.stdin.end(`${PASSWORD}\n`)
     child.on('exit', (code) => resolve({ code, out, err }))
   })
