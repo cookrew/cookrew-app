@@ -25,7 +25,7 @@
  * browser card's live view) on a channel of its own.
  */
 
-import { RTCPeerConnection, type RTCDataChannel } from 'werift'
+import type { RTCDataChannel, RTCPeerConnection } from 'werift'
 import { BRIDGE_BODY_MAX, createCanvasBridge, loopbackDialer, RELAY_MARKER, type BridgeDialer } from './canvas-bridge'
 import { dialLoopbackSocket, type LoopbackSocket, type LoopbackSocketDeps } from './ws-client'
 import { createJoiner, socketPathOf, splitMessage } from '../shared/rtc-socket-chunks'
@@ -41,6 +41,7 @@ import { releaseTurnAllocations } from './rtc-turn-release'
 import { ipv4Class, isPublicIpv4 } from './rtc-address'
 import { gatherReflexive, quietDefaultStun } from './rtc-gather'
 import { trustedStunAddress, type RtcNodeLine } from './rtc-trusted-node'
+import { werift } from './werift-lazy'
 
 export type { RtcTurnServers } from './rtc-turn'
 
@@ -570,6 +571,8 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
       if (wantsTurn) turnPending -= 1
     }
     if (hosts.length === 0 && turn === null) return null
+    // Loaded by the first offer (werift-lazy.ts), and before the count below: nothing waits between it and the new peer.
+    const { RTCPeerConnection: Peer } = await werift()
     // Full: the one heard from longest ago goes. A phone that slept or
     // reloaded never said goodbye, and its next offer must not be the one
     // refused — nor may it cost a page that is still talking its link.
@@ -579,7 +582,7 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
       quietest?.end('closed to make room for a new link')
     }
     // A phone's public address may be checked against only when this answer got TURN or STUN.
-    const pc = new RTCPeerConnection(rtcPeerConfig(hosts, turn, { publicPeers: publicPeersFor(turn, stun) }))
+    const pc = new Peer(rtcPeerConfig(hosts, turn, { publicPeers: publicPeersFor(turn, stun) }))
     let expiry: ReturnType<typeof setTimeout> | undefined
     let grace: ReturnType<typeof setTimeout> | undefined
     let silence: ReturnType<typeof setTimeout> | undefined
