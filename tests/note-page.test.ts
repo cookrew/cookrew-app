@@ -45,7 +45,8 @@ describe('a page an agent can drive', () => {
 
   it('exposes the whole document as JSON, readable off-screen', () => {
     expect(page).toContain('id="ax-state"')
-    expect(page).toContain('JSON.stringify({')
+    // In parts under each other, each line's JSON its own element (tests/note-sheet-draw.test.ts): still that JSON.
+    expect(page).toContain("putKeyed('ax-state', documentParts({")
     // Off-screen, never display:none: innerText of a hidden element is empty.
     expect(page).toMatch(/\.ax-state\{position:absolute;left:-9999px/)
     expect(page).not.toMatch(/\.ax-state\{[^}]*display:none/)
