@@ -430,7 +430,7 @@ a.art:hover{border-color:var(--watch);color:var(--ink)}
 <script type="module">
 import { applyOp, emptyDoc } from '/note-assets/board.mjs'
 import { agentRules } from '/note-assets/rules.mjs'
-import { snapshotOf, cursorsOf, hueOf } from '/note-assets/local.mjs'
+import { snapshotOf, cursorsOf, hueOf, linesBy, redrawKeyed, documentParts } from '/note-assets/local.mjs'
 
 // A static host (cookrew.dev/app/note) names the sheet and its rules on <body>; the sheet servers use the path.
 const doc = /^\/d\/([a-z0-9][a-z0-9-]{0,63})$/.exec(location.pathname)?.[1] ?? document.body.dataset.doc ?? 'demo'
@@ -492,6 +492,38 @@ function putEach(id, parts) {
   const kids = [...el.children]
   parts.forEach((html, i) => { if (html !== was[i]) kids[i].outerHTML = html })
 }
+/**
+ * Draws an element's children from keyed parts, [key, body] with one element each: a part that reads as it did
+ * keeps its element, and only what changed is made anew or moved (local.mjs · redrawKeyed). One command of one
+ * agent draws its own line: making all 890 lines of a sheet anew, and laying them out, held the page a quarter
+ * of a second at every command. A part's body is its element's HTML, or with `said` the text of a block.
+ */
+const drawnPart = new WeakMap()
+const mould = document.createElement('template')
+const drawnOf = (html) => { mould.innerHTML = html; return mould.content.firstElementChild ?? document.createElement('span') }
+const saidOf = (text) => Object.assign(document.createElement('div'), { textContent: text })
+function putKeyed(id, parts, said = false) {
+  const el = $(id)
+  const drawn = [...el.children].map((child) => ({ el: child, part: drawnPart.get(child) ?? null }))
+  // Nothing there is of this drawing (the first one, or another view's rows): the whole list at once.
+  if (!drawn.some((d) => d.part)) {
+    if (said) {
+      const all = document.createDocumentFragment()
+      for (const [, text] of parts) all.append(saidOf(text))
+      el.replaceChildren(all)
+    } else el.innerHTML = parts.map(([, html]) => html).join('')
+    if (el.children.length === parts.length) [...el.children].forEach((child, i) => drawnPart.set(child, parts[i]))
+    return
+  }
+  const now = redrawKeyed(drawn, parts, {
+    make: said ? saidOf : drawnOf,
+    insertBefore: (child, next) => el.insertBefore(child, next),
+    remove: (child) => child.remove()
+  })
+  for (const d of now) drawnPart.set(d.el, d.part)
+}
+/** An element changed where it stands (a flash, its color) is made anew at the next draw. */
+const redrawn = (el) => drawnPart.delete(el)
 function agoOf(at) {
   if (!at) return ''
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))
@@ -536,6 +568,13 @@ function atOf(id, log = state.log) {
 function whenOf(id) {
   return agoOf(atOf(id)) || '—'
 }
+/** Every row's "3m", written where the row stands: an age that moved on is no reason to draw its row again. */
+function ageRows() {
+  for (const when of $('board').querySelectorAll('.row[data-line] > .c-when')) {
+    const said = whenOf(when.parentElement.dataset.line)
+    if (when.textContent !== said) when.textContent = said
+  }
+}
 
 function row(l, child, off) {
   const holder = l.claim
@@ -570,7 +609,7 @@ function row(l, child, off) {
     <span class="c-id"><span class="glyph" aria-hidden="true"></span>${l.id}</span>
     <span class="c-task">${esc(l.text)}${l.via === 'cookrew' ? ' <span class="auto" title="Kept by Cookrew from this agent\'s turn">AUTO</span>' : ''}${cursors}</span>
     ${who}
-    <span class="c-when">${whenOf(l.id)}</span>
+    <span class="c-when"></span>
     ${result}
     <span class="c-cmd"><span class="caret" aria-hidden="true">›</span><input class="cmd" id="act-${l.id}" data-input="${l.id}" data-use-label="${label}" autocomplete="off" spellcheck="false" placeholder="${NEXT[l.status] ?? 'Name: claim'}" aria-label="Command for ${l.id}: ${NEXT[l.status] ?? 'claim'}"></span>
     <span class="c-msg${m && !m.ok ? ' bad' : ''}" id="msg-${l.id}" role="status">${m ? esc(m.msg) : ''}</span>
@@ -581,8 +620,10 @@ function render() {
   loadRules()
   const lines = state.lines
   const tops = lines.filter((l) => l.lane === 'work' && !l.parent)
-  const kids = (t) => lines.filter((c) => c.parent === t.id)
-  const busy = (t) => t.claim || lines.some((c) => c.parent === t.id && c.claim)
+  // Every task's sub-tasks, read once for the sheet: asking the sheet for each task read every line 800 times over.
+  const under = linesBy(lines, (c) => c.parent)
+  const kids = (t) => under.get(t.id) ?? []
+  const busy = (t) => t.claim || kids(t).some((c) => c.claim)
   // What needs the person, first: work up for review, and work whose holder waits on them.
   const needs = [...tops.filter((t) => t.status === 'review'), ...tops.filter((t) => t.status === 'waiting')]
   const doing = tops.filter((t) => bucketOf(t.status) !== 'needs' && t.status !== 'done' && busy(t))
@@ -601,39 +642,41 @@ function render() {
   const off = (l) => (view.filter !== null && bucketOf(l.status) !== view.filter) || folded.has(l.id)
   const tree = (section) => section.flatMap((t) => [[t, false], ...kids(t).map((c) => [c, true])])
   const flat = (section) => section.map((l) => [l, false])
-  const group = (key, title, entries, who = '', more = '') => {
-    if (!entries.length) return ''
+  // The sheet in parts, one element each under its own key: a title, a line, the fold, the word that nothing matches.
+  const group = (key, title, entries, who = '', more = []) => {
+    if (!entries.length) return []
     const shown = entries.filter(([l]) => !off(l)).length
     // The count beside a title is the count at the top: the tasks in that state (a sub-task in another state is under its parent, and counted where its state is).
     const n = STATS.some((x) => x.id === key) ? entries.filter(([l]) => bucketOf(l.status) === key).length : entries.length
-    return `<div class="group${shown ? '' : ' off'}" role="row" data-group="${key}" style="--k:${LANE[key] ?? 'var(--dim)'}">
-    <span class="dot" aria-hidden="true"></span><b>${title}</b><span class="n">${n}</span><span class="rule"></span>${who ? `<span class="who">${who}</span>` : ''}</div>
-    ${entries.map(([l, child]) => row(l, child, off(l))).join('')}${more}`
+    return [[`group-${key}`, `<div class="group${shown ? '' : ' off'}" role="row" data-group="${key}" style="--k:${LANE[key] ?? 'var(--dim)'}">
+    <span class="dot" aria-hidden="true"></span><b>${title}</b><span class="n">${n}</span><span class="rule"></span>${who ? `<span class="who">${who}</span>` : ''}</div>`],
+    ...entries.map(([l, child]) => [l.id, row(l, child, off(l))]), ...more]
   }
   const earlier = folded.size && view.filter === null
-    ? `<button type="button" class="fold" id="fold-done" data-fold="done">Show ${done.length - DONE_SHOWN} earlier finished ${done.length - DONE_SHOWN === 1 ? 'task' : 'tasks'}</button>`
-    : view.doneAll && done.length > DONE_SHOWN && view.filter === null ? '<button type="button" class="fold" id="fold-done" data-fold="done">Show only the newest finished tasks</button>' : ''
+    ? [['fold-done', `<button type="button" class="fold" id="fold-done" data-fold="done">Show ${done.length - DONE_SHOWN} earlier finished ${done.length - DONE_SHOWN === 1 ? 'task' : 'tasks'}</button>`]]
+    : view.doneAll && done.length > DONE_SHOWN && view.filter === null ? [['fold-done', '<button type="button" class="fold" id="fold-done" data-fold="done">Show only the newest finished tasks</button>']] : []
 
   const focus = document.activeElement
   const kept = focus && focus.tagName === 'INPUT' ? { id: focus.id, value: focus.value, at: focus.selectionStart } : null
 
   const nothing = view.filter !== null && counts[view.filter] === 0
-    ? `<div class="blank" role="row"><b>Nothing ${{ needs: 'needs you', doing: 'is in progress', open: 'is waiting to be taken', done: 'is finished yet' }[view.filter]}.</b>Tap the count again to see every task.</div>`
-    : ''
-  $('board').innerHTML = lines.length === 0
-    ? '<div class="blank" role="row"><b>No tasks yet.</b>Write one above and press Enter, or let an agent add its own: every agent puts its task here before it starts.</div>'
-    : nothing +
-      group('needs', 'Needs you', tree(needs), 'accept or reopen · answer who waits') +
-      group('doing', 'In progress', tree(doing)) +
-      group('open', 'To do', tree(open)) +
-      group('test', 'Test plan', flat(test), '◆ test manager') +
-      group('release', 'Release plan', flat(release), '◆ release manager') +
-      group('done', 'Done', tree(done), '', earlier)
+    ? [['blank', `<div class="blank" role="row"><b>Nothing ${{ needs: 'needs you', doing: 'is in progress', open: 'is waiting to be taken', done: 'is finished yet' }[view.filter]}.</b>Tap the count again to see every task.</div>`]]
+    : []
+  putKeyed('board', lines.length === 0
+    ? [['blank', '<div class="blank" role="row"><b>No tasks yet.</b>Write one above and press Enter, or let an agent add its own: every agent puts its task here before it starts.</div>']]
+    : [...nothing,
+      ...group('needs', 'Needs you', tree(needs), 'accept or reopen · answer who waits'),
+      ...group('doing', 'In progress', tree(doing)),
+      ...group('open', 'To do', tree(open)),
+      ...group('test', 'Test plan', flat(test), '◆ test manager'),
+      ...group('release', 'Release plan', flat(release), '◆ release manager'),
+      ...group('done', 'Done', tree(done), '', earlier)])
+  ageRows()
 
-  $('roster').innerHTML = Object.entries(state.roster).filter(([n]) => !(state.agents ?? []).some((a) => a.name === n)).map(([n, r]) =>
-    `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join('')
+  put('roster', Object.entries(state.roster).filter(([n]) => !(state.agents ?? []).some((a) => a.name === n)).map(([n, r]) =>
+    `<span class="agent" style="--c:${colorOf(n)};--k:${r.kind === 'coordinator' ? 'var(--watch)' : r.kind === 'orchestrator' ? 'var(--seal-text)' : 'var(--muted)'}">${esc(n)}<span class="kind"><i>${r.kind === 'coordinator' ? '◆' : r.kind === 'orchestrator' ? '▲' : '●'}</i> ${esc(r.kind)}${r.lane ? ` · ${esc(r.lane)}` : ''}</span></span>`).join(''))
 
-  $('log').innerHTML = state.log.slice(0, 8).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join('')
+  put('log', state.log.slice(0, 8).map((e) => `<li class="${e.ok ? '' : 'bad'}"><span class="t">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span><span><b class="who">${esc(e.by)}</b>${e.via === 'cookrew' ? ' <span class="via">via Cookrew</span>' : ''} · ${esc(e.msg)}${e.ok ? '' : ` <b>[${e.code ?? '4xx'}]</b>`}</span></li>`).join(''))
 
   const nm = msgs.get('new') ?? msgs.get('join')
   $('msg-new').textContent = nm ? `${nm.ok ? '' : `[${nm.code ?? '4xx'}] `}${nm.msg}` : ''
@@ -641,15 +684,18 @@ function render() {
   $('rev').textContent = `rev ${state.rev}`
   $('count').textContent = `${lines.length} ${lines.length === 1 ? 'row' : 'rows'} · ${Object.keys(state.roster).length} on the sheet`
 
-  $('ax-state').textContent = JSON.stringify({
+  // The whole document as JSON, in parts under each other (local.mjs · documentParts): a command lays out its own
+  // line's text again. As one text, a sheet of 890 lines was 320 KB laid out anew at every draw, 100 ms of the page.
+  putKeyed('ax-state', documentParts({
     doc, rev: state.rev, asOf: Date.now(),
     ids: { add: '#new', join: '#join', act: '#act-L<n>', msg: '#msg-L<n>', sheet: '#board', state: '#ax-state' },
     groups: ['needs', 'doing', 'open', 'test', 'release', 'done'],
-    verbs: ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume'],
-    roster: state.roster, lines
-  })
+    verbs: ['claim', 'release', 'edit', 'done', 'sub', 'assign', 'follow', 'reopen', 'wait', 'resume']
+  }, state.roster, lines), true)
 
-  if (kept && kept.id && $(kept.id)) {
+  // The box a person is in: one that stayed where it was has their words, their caret and the word they are
+  // composing; one made anew is given the first two back.
+  if (kept && kept.id && $(kept.id) && $(kept.id) !== document.activeElement) {
     const el = $(kept.id)
     el.value = kept.value
     el.focus()
@@ -686,10 +732,17 @@ const stateOf = (id) => STATES.find((x) => x.id === id) ?? STATES[3]
 // along, needs-you and replied wait for the person to look, idle hides it): the line it works on, the line it
 // waits on, the line up for review.
 const LINE_STATUS = { working: ['doing', 'waiting'], waiting: ['waiting', 'doing'], replied: ['review'] }
+// The lines each name holds are read once for the sheet as it stands (local.mjs · linesBy), not once for every
+// agent: with 176 agents on 890 lines that reading, at every draw of the crew, was most of what the page did at rest.
+let claims = { lines: null, by: new Map() }
+function claimedBy(name) {
+  if (claims.lines !== state.lines) claims = { lines: state.lines, by: linesBy(state.lines, (l) => l.claim) }
+  return claims.by.get(name) ?? []
+}
 /** The line an agent holds now (for a state, the lines that state sits on): the one it last acted on, else the newest. */
 function heldBy(name, agentState = null) {
   const statuses = LINE_STATUS[agentState] ?? ['doing', 'waiting', 'review']
-  const mine = state.lines.filter((l) => l.claim === name && statuses.includes(l.status))
+  const mine = claimedBy(name).filter((l) => statuses.includes(l.status))
   if (mine.length < 2) return mine[0] ?? null
   const last = (state.log ?? []).find((e) => e.by === name && e.ok && mine.some((l) => l.id === e.line))
   return mine.find((l) => l.id === last?.line) ?? mine.reduce((a, b) => (Number(b.id.slice(1)) > Number(a.id.slice(1)) ? b : a))
@@ -857,20 +910,14 @@ $('crew-list').addEventListener('click', (ev) => {
   const shown = $(id)
   shown.scrollIntoView({ block: 'center', behavior: 'smooth' })
   shown.classList.remove('flash'); void shown.offsetWidth; shown.classList.add('flash')
+  redrawn(shown)
 })
 new ResizeObserver(() => placeCursors()).observe($('sheet'))
 addEventListener('resize', placeCursors)
 // A cursor that acted comes back to its line; "3m" ages.
 setInterval(() => { if (scope === 'sheet' && state && crewNow().length) { placeCursors(); renderCrew() } }, 2000)
 // The rows' "3m" ages too, with no redraw of the sheet.
-setInterval(() => {
-  if (scope !== 'sheet' || !state) return
-  for (const row of $('board').querySelectorAll('.row[data-line]')) {
-    const when = row.querySelector('.c-when')
-    const said = whenOf(row.dataset.line)
-    if (when && when.textContent !== said) when.textContent = said
-  }
-}, 30_000)
+setInterval(() => { if (scope === 'sheet' && state) ageRows() }, 30_000)
 
 function flashLast() {
   const e = state.last
@@ -880,6 +927,7 @@ function flashLast() {
   if (!el) return
   el.style.setProperty('--c', e.ok ? colorOf(e.by) : 'var(--wait)')
   el.classList.add('flash')
+  redrawn(el)
 }
 
 /** "Name: …", as the board's grammar reads the head of a command (board.mjs · splitCommand). */
