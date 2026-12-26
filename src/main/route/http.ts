@@ -9,8 +9,8 @@ import type { RouteService } from './service'
 
 type RouteHttpService = Pick<RouteService, 'state' | 'setDefault' | 'setSharedMcp'> & {
   endpointInventory?: () => string[] | null
-  /** One probe now (service.ts · refresh): what the owner's own window reads, as its channel did. */
-  refresh?: RouteService['refresh']
+  /** One probe now, not held for a list that is slow (service.ts · glance): what the owner's own window reads. */
+  refresh?: () => Promise<RouteState>
 }
 
 /** A URL, or a host/address with a numeric port: never a model id written as `provider/model`. */
@@ -79,8 +79,8 @@ export async function handleRouteHttp(
   }
   const fullView = () => mayReadRouteDiagnostics(request, ownerPairingNow)
   // The window's read probes now, as its channel did; a device reads what the held monitor last saw.
-  const probes = fromOwnerDoor(request) && route.refresh !== undefined
-  let update: () => RouteState | Promise<RouteState> = () => (probes ? (route.refresh as RouteService['refresh'])() : route.state())
+  const probe = fromOwnerDoor(request) ? route.refresh : undefined
+  let update: () => RouteState | Promise<RouteState> = () => (probe ? probe() : route.state())
   if (action !== 'read') {
     const body = await readJson<{ model?: unknown; on?: unknown } | null>(request).catch(() => null)
     if (response.destroyed) return

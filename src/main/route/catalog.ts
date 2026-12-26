@@ -202,24 +202,35 @@ export function toQuotas(body: unknown): RouteQuota[] {
   return plainRemotes(rows.map(toQuota).filter((q): q is RouteQuota => q !== null))
 }
 
+/** How long one list is waited for. */
+export const LIST_TIMEOUT_MS = 4000
+
+/**
+ * One list read. Rejects when no answer came: no connection, none within the bound, or a body
+ * that stopped on the way. What was read before still stands then (service.ts · onProbe). Null
+ * is an answer that lists nothing: a refusal, or a body that is not JSON.
+ */
 async function getJson(fetchFn: CatalogFetch, url: string, key: string, timeoutMs: number): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const res = await fetchFn(url, { headers: { authorization: `Bearer ${key}`, 'user-agent': 'cookrew' }, signal: controller.signal })
     if (!res.ok) return null
-    return await res.json()
-  } catch {
-    return null
+    return await res.json().catch((error: unknown) => {
+      if (error instanceof SyntaxError) return null
+      throw error
+    })
   } finally {
     clearTimeout(timer)
   }
 }
 
-export async function fetchCatalog(fetchFn: CatalogFetch, v1: string, key: string, timeoutMs = 4000): Promise<RouteModel[]> {
+/** The gateway's models. Rejects when it gave no answer (getJson). */
+export async function fetchCatalog(fetchFn: CatalogFetch, v1: string, key: string, timeoutMs = LIST_TIMEOUT_MS): Promise<RouteModel[]> {
   return toCatalog(await getJson(fetchFn, `${v1}/models`, key, timeoutMs))
 }
 
-export async function fetchQuotas(fetchFn: CatalogFetch, url: string, key: string, timeoutMs = 4000): Promise<RouteQuota[]> {
+/** The gateway's allowances. Rejects when it gave no answer (getJson). */
+export async function fetchQuotas(fetchFn: CatalogFetch, url: string, key: string, timeoutMs = LIST_TIMEOUT_MS): Promise<RouteQuota[]> {
   return toQuotas(await getJson(fetchFn, `${url}/v1/magpie/quotas`, key, timeoutMs))
 }

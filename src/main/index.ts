@@ -11139,7 +11139,7 @@ app.whenReady().then(async () => {
     // `route` field on /api/health (mobile-api.ts).
     route: {
       state: () => routeService.state(),
-      refresh: () => routeService.refresh(),
+      refresh: () => routeService.glance(),
       endpointInventory: () => routeService.endpointInventory(),
       setDefault: (model) => routeService.setDefault(model),
       setSharedMcp: (on) => routeService.setSharedMcp(on),
