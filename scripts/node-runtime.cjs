@@ -11,14 +11,14 @@
 // against the pinned SHA-256 below, cached, then `strip -x` (local symbols only:
 // the napi_* exports node-pty binds to stay).
 //
-// THE INTEL MAC'S AND LINUX x64's ARE OUR OWN BUILD of nodejs.org's source
+// THE MACS' AND LINUX x64's ARE OUR OWN BUILD of nodejs.org's source
 // (.github/workflows/node-runtime.yml): the same version with English and Chinese
 // ICU only, 10 MB less of a download. The rest are nodejs.org's own files;
 // Windows' stays theirs because it carries their signature.
 //
-// THE APPLE SILICON MAC'S IS nodejs.org's AGAIN. Our build of it, made with Xcode 26,
-// closed every descriptor a worker thread had opened once more when the thread ended
-// (the workflow says why). It is ours again when a build made on macos-15 is pinned here.
+// THE APPLE SILICON MAC'S IS OUR SECOND BUILD OF IT, made on macos-15. The first, made
+// with Xcode 26, closed every descriptor a worker thread had opened once more when the
+// thread ended (the workflow says why), and nodejs.org's stood in for it meanwhile.
 
 const { execFileSync } = require('node:child_process')
 const crypto = require('node:crypto')
@@ -31,15 +31,21 @@ const NODE_VERSION = '24.19.0'
 /** What our own build is called: its release is node-runtime-v<version>-<flavor>. */
 const FLAVOR = 'icu-en-zh'
 
+/**
+ * The Apple silicon Mac's second build has a flavor of its own, so a release and a cache
+ * folder of its own: a machine that fetched the first build does not go on using it.
+ */
+const OWN_FLAVOR = { arm64: 'icu-en-zh-2' }
+
 /** Our own build's tarballs (SHASUMS256.txt on that release). */
 const OWN_SHA256 = {
+  arm64: '609eee24cc1bcf15ea22e0c2dfd2d4ac372b53a6662551dd83b53d77fd9ae7c6',
   x64: 'c0a21679ba231a256292944bd693d33565bc4b33998f5f3b045e128b0ed34f35',
   'linux-x64': '79ddc4b6998dd9dc8c06a40d8c9fc38154a8342a2a91af9e0e286ab2428d4b08'
 }
 
 /** nodejs.org's SHASUMS256.txt for v24.19.0. */
 const SHA256 = {
-  arm64: '3f1cf157479c1480352083105e13faf9d008ede98e7e157746b6df940d197b94',
   'linux-arm64': '01443c1e1a29e531ccad5a46fefa6df490d2189c49f7955904aecdbb0fe86fdc',
   'win-x64': '57f71ab3652e797d84acddc79c81cc9ff1c6ddb2a1974cdb83f00fee9bff4c73',
   'win-arm64': '8502f4a50b458d4cc38ed8f2001556c2cd239d464920f74017926ccb1e1c157f'
@@ -64,21 +70,30 @@ function cacheDir() {
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 
+/** Where one build is fetched from, what its tarball must hash to, and the cache folder that is its alone. */
+function sourceOf(arch, platform = 'darwin') {
+  const id = platform === 'darwin' ? arch : `${platform}-${arch}`
+  const own = OWN_SHA256[id]
+  const want = own ?? SHA256[id]
+  if (!want) throw new Error(`no pinned Node for ${platform}-${arch}`)
+  const flavor = OWN_FLAVOR[id] ?? FLAVOR
+  return {
+    want,
+    from: own
+      ? `https://github.com/cookrew/cookrew-app/releases/download/node-runtime-v${NODE_VERSION}-${flavor}`
+      : `https://nodejs.org/dist/v${NODE_VERSION}`,
+    // Kept apart: a cache may still hold nodejs.org's build of the same version, or an earlier build of ours.
+    dir: path.join(cacheDir(), own ? `${id}-${flavor}` : id)
+  }
+}
+
 /**
  * The checked, stripped node for one arch ('arm64' | 'x64') of one system ('darwin' |
  * 'linux'), downloading it the first time. Each build has a cache
  * folder of its own.
  */
 function nodeFor(arch, platform = 'darwin') {
-  const id = platform === 'darwin' ? arch : `${platform}-${arch}`
-  const own = OWN_SHA256[id]
-  const want = own ?? SHA256[id]
-  if (!want) throw new Error(`no pinned Node for ${platform}-${arch}`)
-  const from = own
-    ? `https://github.com/cookrew/cookrew-app/releases/download/node-runtime-v${NODE_VERSION}-${FLAVOR}`
-    : `https://nodejs.org/dist/v${NODE_VERSION}`
-  // Kept apart: a cache may still hold nodejs.org's build of the same version.
-  const dir = path.join(cacheDir(), own ? `${id}-${FLAVOR}` : id)
+  const { want, from, dir } = sourceOf(arch, platform)
   const bin = path.join(dir, 'node')
   if (fs.existsSync(bin)) return bin
   fs.mkdirSync(dir, { recursive: true })
@@ -148,4 +163,4 @@ function windowsNode(arch) {
   return { exe, license }
 }
 
-module.exports = { NODE_VERSION, SHA256, OWN_SHA256, NODE_EXE_SHA256, nodeFor, windowsNode }
+module.exports = { NODE_VERSION, SHA256, OWN_SHA256, NODE_EXE_SHA256, sourceOf, nodeFor, windowsNode }

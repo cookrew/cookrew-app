@@ -24,7 +24,12 @@ const { graftLinux, mygoFiles } = require('../scripts/mygo-graft-linux.cjs') as 
   graftLinux: (appOutDir: string, mygo: { dir: string; files: string[] }, node: string) => void
   mygoFiles: (dir: string) => string[]
 }
-const runtime = require('../scripts/node-runtime.cjs') as { SHA256: Record<string, string>; OWN_SHA256: Record<string, string>; nodeFor: (arch: string, platform?: string) => string }
+const runtime = require('../scripts/node-runtime.cjs') as {
+  SHA256: Record<string, string>
+  OWN_SHA256: Record<string, string>
+  sourceOf: (arch: string, platform?: string) => { want: string; from: string; dir: string }
+  nodeFor: (arch: string, platform?: string) => string
+}
 
 /** An ELF header for x86-64 (0x3e) or AArch64 (0xb7), then what follows. */
 const elf = (machine: number, rest = ''): Buffer => {
@@ -209,10 +214,23 @@ describe('check-mygo-linux', () => {
 })
 
 describe('node-runtime: the Linux node', () => {
-  it('pins our own build for the Intel Mac and Linux x64, and nodejs.org\'s for the Apple silicon Mac and Linux arm64', () => {
-    for (const id of ['x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
-    for (const id of ['arm64', 'linux-arm64']) expect(runtime.SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+  it('pins our own build for the Macs and Linux x64, and nodejs.org\'s for Linux arm64', () => {
+    for (const id of ['arm64', 'x64', 'linux-x64']) expect(runtime.OWN_SHA256[id]).toMatch(/^[0-9a-f]{64}$/)
+    expect(runtime.SHA256.arm64).toBeUndefined()
+    expect(runtime.SHA256['linux-arm64']).toMatch(/^[0-9a-f]{64}$/)
+    expect(runtime.sourceOf('arm64', 'linux').from).toBe('https://nodejs.org/dist/v24.19.0')
     expect(() => runtime.nodeFor('x64', 'win32')).toThrow(/no pinned Node for win32-x64/)
+  })
+
+  // The first build stays in the caches of the machines that fetched it, under the first flavor's folder.
+  it('takes the Apple silicon Mac\'s second build from a release and a cache folder of its own', () => {
+    const second = runtime.sourceOf('arm64')
+    const first = runtime.sourceOf('x64')
+    expect(second.want).toBe(runtime.OWN_SHA256.arm64)
+    expect(second.from).toMatch(/\/releases\/download\/node-runtime-v24\.19\.0-icu-en-zh-2$/)
+    expect(path.basename(second.dir)).toBe('arm64-icu-en-zh-2')
+    expect(first.from).toMatch(/\/releases\/download\/node-runtime-v24\.19\.0-icu-en-zh$/)
+    expect(path.basename(first.dir)).toBe('x64-icu-en-zh')
   })
 
   // See postmortem/2026-12-25-daemon-killed-half-a-minute-after-its-first-start.md.
