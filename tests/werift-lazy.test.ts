@@ -22,7 +22,7 @@ function sourcesUnder(dir: string): string[] {
   })
 }
 
-/** A bundle of `entry` made as the daemon's is, with a werift that says when its module ran. */
+/** The address of a bundle of `entry` made as the daemon's is, with a werift that says when its module ran. */
 async function bundled(entry: string): Promise<string> {
   const result = await build({
     stdin: { contents: entry, resolveDir: root, loader: 'ts' },
@@ -49,10 +49,18 @@ async function bundled(entry: string): Promise<string> {
       }
     ]
   })
-  const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-werift-lazy-')), 'bundle.mjs')
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-werift~1-lazy-')), 'bundle.mjs')
   writeFileSync(file, result.outputFiles[0].text)
-  return file
+  return importable(file)
 }
+
+/**
+ * The address a bundle in the temp directory is imported by. Node writes the tilde of a file URL as %7E, and the
+ * test runner's loader takes that for the name and finds no file. A Windows runner's temp directory is a short
+ * name with a tilde (RUNNER~1), so both bundle tests failed on every Windows run. The folder made above has a
+ * tilde in its name: this is held on every platform.
+ */
+const importable = (file: string): string => pathToFileURL(file).href.replace(/%7E/gi, '~')
 
 const ran = (): number => (globalThis as { __weriftRan?: number }).__weriftRan ?? 0
 
@@ -72,8 +80,8 @@ describe('werift is loaded by the first call that needs it', () => {
 
   it('a bundle of the peer does not run werift as it loads, and runs it once when a call asks', async () => {
     const before = ran()
-    const file = await bundled("export { createRtcHost } from './src/main/rtc-peer'\nexport { releaseTurnAllocations } from './src/main/rtc-turn-release'\nexport { werift } from './src/main/werift-lazy'\n")
-    const loaded = (await import(pathToFileURL(file).href)) as { createRtcHost: unknown; werift: () => Promise<{ RTCPeerConnection: unknown }> }
+    const address = await bundled("export { createRtcHost } from './src/main/rtc-peer'\nexport { releaseTurnAllocations } from './src/main/rtc-turn-release'\nexport { werift } from './src/main/werift-lazy'\n")
+    const loaded = (await import(address)) as { createRtcHost: unknown; werift: () => Promise<{ RTCPeerConnection: unknown }> }
     expect(typeof loaded.createRtcHost).toBe('function')
     expect(ran()).toBe(before)
     const first = await loaded.werift()
@@ -85,8 +93,8 @@ describe('werift is loaded by the first call that needs it', () => {
 
   it('the same bundle with one static import of its values runs it as it loads: what the first test guards against', async () => {
     const before = ran()
-    const file = await bundled("import { RTCPeerConnection } from 'werift'\nexport const peer = RTCPeerConnection\nexport { createRtcHost } from './src/main/rtc-peer'\n")
-    await import(pathToFileURL(file).href)
+    const address = await bundled("import { RTCPeerConnection } from 'werift'\nexport const peer = RTCPeerConnection\nexport { createRtcHost } from './src/main/rtc-peer'\n")
+    await import(address)
     expect(ran()).toBe(before + 1)
   }, 60_000)
 
