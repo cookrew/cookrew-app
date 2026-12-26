@@ -691,7 +691,7 @@ export class RouteService extends EventEmitter {
     const mine = (): boolean => this.catalogFor === key
     // EACH LIST LANDS WHEN THE GATEWAY ANSWERS IT. One can take seconds where the other takes
     // milliseconds: the allowances are asked of every provider, another computer's Magpie among them.
-    // Held for both, a read waited out the slower one's bound, 4 s after 10 of 13 starts (2026-12-26).
+    // Held for both, a read waited out the slower one's bound, 4 s after 9 of 13 starts (2026-12-26).
     // And a list that did not come says nothing: what was read before stands until an answer replaces it.
     const models = fetchCatalog(this.deps.fetch, probe.gateway.v1, probe.key).then((read) => {
       if (!mine()) return
