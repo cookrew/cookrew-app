@@ -242,6 +242,8 @@ export interface HeadlessOptions {
    * otherwise download for itself. Absent means each profile keeps its own.
    */
   sharedInstallationDir?: string
+  /** Called once a Chrome is about to be started on the profile, before it is (browser-ran.ts). */
+  onProfileUse?: () => void
   /** Where this card's files land (browser-downloads.ts). Absent: Chrome's default, ~/Downloads. */
   downloadDir?: string
   width: number
@@ -506,6 +508,12 @@ export class HeadlessInstance {
       } catch {
         // Best effort. Profile data itself is never removed.
       }
+    }
+    // Written down before Chrome can grow a cache in it: the next start purges the profiles that ran.
+    try {
+      this.opts.onProfileUse?.()
+    } catch {
+      // A mark that fails is a cache that waits for the weekly look; the browser still starts.
     }
     // Installation-scope state belongs to the installation. Done HERE because
     // this is the one moment the profile is provably unattached — the same
