@@ -13,7 +13,7 @@ import { LineEstimate, type SentChunk } from './cast-line-estimate'
  * stale reference first; the next chunk then starts a key frame. Chunks already
  * handed to the transport keep their credit, so recovery never floods the line.
  *
- * Flight is capped by one measured round trip of bytes (floor VIDEO_WINDOW_MIN,
+ * Flight is capped by one measured round trip of bytes, the wait for its acknowledgement included (floor VIDEO_WINDOW_MIN,
  * ceiling VIDEO_WINDOW_MAX). A key or a chunk larger than the cap goes alone.
  * The HTTP relay's batched acknowledgement POSTs need its older, larger pacing
  * window for passive motion; input and sharpening always use the tight cap.
@@ -367,11 +367,16 @@ export class VideoOut {
    * measure more than it already allows. It locked the direct link at its 16 KB floor and 1-3 fps on CMHK
    * (owner, 2026-11-30), slower than the relay. 1.25 (BBR's probe gain) finds the line with ~0.1 s of queue
    * in the line simulator; 2 drew no more frames there and kept ~0.3 s queued.
+   *
+   * The round trip is the fastest one, and the typical acknowledgement comes later by the gap between two: on the
+   * relay they leave one POST at a time. Left out, a finger's window came to less than one such round and the
+   * speed measured under it fell to 14 KB/s on a relay that took a 59 KB key frame in under a second (12-25).
    */
   get windowBytes(): number {
     if (!this.tightBudget(this.now())) return this.relayWindow
     const gain = Math.max(TIGHT_CWND_GAIN, this.line.gain)
-    const bytes = Math.floor(this.line.bytesPerSecond * gain * this.freshnessMs() / 1000)
+    const roundMs = Math.min(MAX_INFLIGHT_MS, this.freshnessMs() + this.line.ackGapMs(this.now()))
+    const bytes = Math.floor(this.line.bytesPerSecond * gain * roundMs / 1000)
     return Math.min(VIDEO_WINDOW_MAX, Math.max(VIDEO_WINDOW_MIN, bytes))
   }
 
