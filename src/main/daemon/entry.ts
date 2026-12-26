@@ -15,6 +15,8 @@ import { holdLeash } from './leash'
 import { EXIT_REFUSED } from './exit-refused'
 import { refuseSelfHostedLaunch } from '../self-host-guard'
 import { HERDR_SESSION } from '../herdr-session'
+import { cookrewHome } from '../cookrew-home'
+import { profileBootIfAsked } from './boot-profile'
 
 const problems = [
   ...currentInspectorProblems(),
@@ -60,6 +62,9 @@ const ownerPipeLost = (error: Error): void => {
   process.exit(0)
 }
 ownerPipe?.once('error', ownerPipeLost)
+
+// A start that was asked to profile itself does, from before main loads (boot-profile.ts).
+await profileBootIfAsked({ home: cookrewHome() })
 
 await import('../index')
 
