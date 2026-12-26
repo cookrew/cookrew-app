@@ -192,8 +192,9 @@ func TestSideRunsWithoutHerdr(t *testing.T) {
 // The shipped daemon runs on a plain node, which has no fuses: what would run code in it
 // before its own is not handed down from the person's environment.
 func TestScrubbed(t *testing.T) {
-	got := scrubbed([]string{"PATH=/bin", "NODE_OPTIONS=--require /tmp/x.js", "NODE_PATH=/tmp", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem", "NODE_REPL_EXTERNAL_MODULE=/m"})
-	want := []string{"PATH=/bin", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem"}
+	got := scrubbed([]string{"PATH=/bin", "NODE_OPTIONS=--require /tmp/x.js", "NODE_PATH=/tmp", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem", "NODE_REPL_EXTERNAL_MODULE=/m",
+		"NODE_COMPILE_CACHE=/tmp/cache", "NODE_COMPILE_CACHE_PORTABLE=1"})
+	want := []string{"PATH=/bin", "NODE_OPTIONSX=1", "NODE_EXTRA_CA_CERTS=/ca.pem", "NODE_COMPILE_CACHE_PORTABLE=1"}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("scrubbed %q", got)
 	}
