@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"math"
 	"regexp"
 	"strconv"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
+	"github.com/cookrew/cookrew-app/native/core/rtcplane"
+	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -350,11 +353,14 @@ func p7PathPill(c *ui.Context, k Ink, v p7PathView) ui.Element {
 	})
 }
 
-// pathView is this app's badge (path-link.ts · currentPathBadge): the console
-// reaches its machine through the relay and nothing else, so a machine page
-// is relayed on the relay's plane; the link's health outranks it.
+// pathView is this app's badge (path-link.ts · currentPathBadge), in the header, in More and in
+// the corner of a page watched live (cast_line_mark.go). A machine away is reached through the
+// relay until its session rides a direct line (lineVia); the link's health outranks it.
 func (s *Store) pathView() p7PathView {
 	in := p7PathInput{origin: s.PathOrigin, relayed: s.PathRelayed, desktopName: s.PathDesktop}
+	if in.relayed {
+		in.plane = p7PlaneOf(s.lineVia())
+	}
 	if in.origin == "" {
 		in.origin = p7PageOrigin()
 	}
@@ -368,11 +374,85 @@ func (s *Store) pathView() p7PathView {
 	default:
 		in.link, in.probing = "live", true
 	}
-	in.latencyMs = s.PathLatency
+	if in.latencyMs = s.PathLatency; in.latencyMs == nil {
+		in.latencyMs = s.lineTrip()
+	}
 	if s.PathMachines {
 		in.machinesURL = "/" // the account's machines are one level out
 	}
 	return p7PathBadgeView(in)
+}
+
+// p7PlaneOf is the badge's plane for a direct line by its name; "" (the relay) for none, and for
+// a name that says no path.
+func p7PlaneOf(via string) string {
+	switch rtcplane.Classify(via) {
+	case rtcplane.LAN:
+		return "LAN"
+	case rtcplane.Tailnet:
+		return "TAILNET"
+	case rtcplane.STUN:
+		return "STUN"
+	case rtcplane.TURN:
+		return "TURN"
+	}
+	return ""
+}
+
+// lineVia names the direct line the machine's session rides now; "" on the relay.
+func (s *Store) lineVia() string { return viaOfSource(s.src) }
+
+func viaOfSource(src source.Source) string {
+	if line, ok := src.(interface{ Via() string }); ok {
+		return line.Via()
+	}
+	return ""
+}
+
+// lineTrip is the round trip a live view last timed on the line the session rides now, in ms;
+// nil before one did.
+func (s *Store) lineTrip() *float64 {
+	via := s.lineVia()
+	if v := s.cast; v != nil {
+		if line, ok := v.line.(interface{ RoundTrip() time.Duration }); ok {
+			if trip := line.RoundTrip(); trip > 0 {
+				s.pathTrip = pathTrip{via, float64(trip.Milliseconds())}
+			}
+		}
+	}
+	if s.pathTrip.ms == 0 || s.pathTrip.via != via {
+		return nil
+	}
+	ms := s.pathTrip.ms
+	return &ms
+}
+
+// pathTrip is a round trip and the line it was timed on.
+type pathTrip struct {
+	via string
+	ms  float64
+}
+
+// pathLook is how often a machine away is looked at for the line its session rides.
+var pathLook = 2 * time.Second
+
+// followPath draws the window again when the session moves between the relay and a direct line:
+// nothing else tells the badge.
+func followPath(ctx context.Context, src source.Source, update Updater) {
+	was := viaOfSource(src)
+	tick := time.NewTicker(pathLook)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if via := viaOfSource(src); via != was {
+				was = via
+				update(func() {})
+			}
+		}
+	}
 }
 
 // p7PathPulse is the probing dot's phase clock (cr-path-pulse, 1.2s); tests pin it.

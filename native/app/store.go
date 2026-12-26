@@ -162,6 +162,7 @@ type Store struct {
 	// PathLatency is the measured round trip, nil until measured; PathMachines: the console, whose
 	// account machines are one level out (path-link.ts · machinesUrl).
 	PathLatency  *float64
+	pathTrip     pathTrip // the round trip last timed on the line (p7_path_badge.go · lineTrip)
 	PathMachines bool
 	// p7CompanionOpen is CompanionAvatar's sheet (p7_companion.go).
 	p7CompanionOpen bool
@@ -525,6 +526,9 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 		s.startUse()
 	}
 	go s.runFaceClock(ctx)
+	if s.PathRelayed {
+		go followPath(ctx, src, update)
+	}
 	go s.runShell(ctx)
 	go s.readHandoffs(ctx)
 	go src.Follow(ctx, func(c source.Change) {

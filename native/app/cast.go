@@ -84,6 +84,9 @@ type castView struct {
 	video atomic.Pointer[castVideo]
 	// meter keeps the line's numbers for the Mac's cast-stats log (cast_stats.go).
 	meter *castMeter
+	mark  castMark // the corner that tells the line (cast_line_mark.go)
+	// path is the badge of the line this page is watched over (pathView), set by the store.
+	path func() p7PathView
 }
 
 type castOut struct{ line source.CastLine }
@@ -160,7 +163,9 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id))}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
+	v.path = s.pathView
 	if prev != nil {
+		v.mark = prev.mark // a view opened again because its line moved says the move
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
 		v.err = prev.err // the reason stays up while the line is dialled again
@@ -572,6 +577,7 @@ func (v *castView) view(c *ui.Context, k Ink, label string, w, h float32) {
 func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, actions func()) {
 	ui.Box(c).Size(w, h).Children(func() {
 		v.pageView(c, k, label, w, h)
+		v.lineMark(c, k)
 		// The frame's buttons stand over the page, beside it in the tree rather than in it: the
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
@@ -658,10 +664,13 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			})
 		}
 		// The live dot keeps the corner to itself (.browser-frame-live).
-		if state == "live" && v.device == nil {
+		if state == "live" && v.device == nil && castStatsLine(v.line) == "port" { // from afar, it tells the line (lineMark)
 			ui.Box(c).Absolute().Top(8).Right(8).Size(9, 9).Radius(k.R(4.5)).Background(p6LiveDot).ZIndex(2)
 		}
 	}).HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind == ui.InputPointerDown {
+			v.mark.opened = time.Time{} // back to the page: the corner closes, the press goes on
+		}
 		if !macPointer && v.fingerInput(ev) {
 			return true // a finger is a touch on the page (touches below), not a mouse or a wheel
 		}

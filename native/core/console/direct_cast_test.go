@@ -114,6 +114,9 @@ func TestALiveViewOnTheDirectLinkIsPacedAsOne(t *testing.T) {
 	}
 	mayDial.Store(true)
 	waitFor(t, "the direct link", func() bool { return relay.DirectVia(id) != "" })
+	if from.Via() != relay.DirectVia(id) {
+		t.Fatalf("the machine's source names its line %q, the session rides %q", from.Via(), relay.DirectVia(id))
+	}
 	time.Sleep(500 * time.Millisecond) // the session's long read moves over
 	onLink := watch("link")
 	v := onLink.Video
