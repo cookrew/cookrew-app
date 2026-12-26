@@ -17,8 +17,7 @@ import (
 //   - more of them than a page, a record that got shorter (/rewind), another turn in the place of
 //     one held: the newest page is opened again.
 //
-// It reads the state, not the event: a read that failed is made again at the next frame, and a
-// line that comes back always sends one.
+// It reads the state, not the event: a read that failed is made again, after a rest (chat_rest.go).
 
 // takeLive is a frame of the follower.
 func (s *Store) takeLive(ctx context.Context, m *chatModel, t streamTail) {
@@ -39,11 +38,19 @@ func (s *Store) takeLive(ctx context.Context, m *chatModel, t streamTail) {
 	if back {
 		m.dropAfter(t)
 	}
-	if back || m.unopened { // or the line is back after an opening that failed
+	m.stale = m.stale || back || m.unopened // or the line is back after an opening that failed
+	s.mend(ctx, m)
+}
+
+// mend reads what a frame showed to be missing: the newest page again, or the turns before it.
+func (s *Store) mend(ctx context.Context, m *chatModel) {
+	switch {
+	case m.catching || m.mendRest.resting():
+	case m.stale:
 		s.readAgain(ctx, m)
-		return
+	default:
+		s.catchUp(ctx, m)
 	}
-	s.catchUp(ctx, m)
 }
 
 // rewound is whether a frame says the record is not the one held any more. A record taken back
@@ -146,7 +153,7 @@ func (m *chatModel) missing() (from, to int) {
 // catchUp reads what is missing before the newest turn, one read at a time.
 func (s *Store) catchUp(ctx context.Context, m *chatModel) {
 	from, to := m.missing()
-	if from == 0 || m.catching || !m.loaded {
+	if from == 0 || !m.loaded {
 		return
 	}
 	after := m.nameOf(from - 1)
@@ -164,9 +171,14 @@ func (s *Store) catchUp(ctx context.Context, m *chatModel) {
 		}
 		s.update(func() {
 			m.catching = false
-			if ctx.Err() != nil || err != nil {
-				return // the next frame asks again
+			if ctx.Err() != nil {
+				return
 			}
+			if err != nil {
+				s.mendLater(ctx, m)
+				return
+			}
+			m.mendRest.answered()
 			m.unsure = 0
 			if page.UnknownAfter {
 				s.readAgain(ctx, m)
@@ -176,17 +188,14 @@ func (s *Store) catchUp(ctx context.Context, m *chatModel) {
 			if left, _ := m.missing(); left == from || left == from+1 {
 				m.gaveUp = left // the machine has not got it either
 			}
-			s.catchUp(ctx, m) // another gap opened meanwhile
+			s.mend(ctx, m) // another gap opened meanwhile
 		})
 	}()
 }
 
 // readAgain opens the newest page again, over what is held. What it leaves missing is not asked for again.
 func (s *Store) readAgain(ctx context.Context, m *chatModel) {
-	if m.catching {
-		return
-	}
-	m.catching = true
+	m.catching, m.stale = true, true
 	src, id := s.src, m.id
 	go func() {
 		open, err := openChatStream(ctx, src, id, "")
@@ -195,10 +204,17 @@ func (s *Store) readAgain(ctx context.Context, m *chatModel) {
 		}
 		s.update(func() {
 			m.catching = false
-			if err == nil && ctx.Err() == nil {
-				if from, _ := m.missing(); from != m.unsure {
-					m.gaveUp = from
-				}
+			if ctx.Err() != nil {
+				return
+			}
+			if err != nil || m.unopened {
+				s.mendLater(ctx, m)
+				return
+			}
+			m.mendRest.answered()
+			m.stale = false
+			if from, _ := m.missing(); from != m.unsure {
+				m.gaveUp = from
 			}
 		})
 	}()
