@@ -141,6 +141,11 @@ export interface SpawnRoute {
 
 const DEFAULT_FILE = 'route.json'
 const ANNOUNCE_MS = 1000
+/**
+ * How long the owner's window waits for the gateway's lists when it reads the route. They answer
+ * within tens of milliseconds; one that takes longer is not what a window is held for.
+ */
+export const LISTS_WAIT_MS = 300
 
 const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
   const id = setTimeout(fn, ms)
@@ -175,6 +180,12 @@ export class RouteService extends EventEmitter {
   private announceTimer: (() => void) | null = null
   private announcePending = false
   private catalogFor = ''
+  /** The allowances as the gateway told them: `quotas` is these and a row for each provider it said nothing of. */
+  private quotasTold: RouteQuota[] = []
+  /** The two lists of the probe `catalogFor` names, on their way. */
+  private landing: Promise<void> = Promise.resolve()
+  /** The gateway, and the key to it, the lists held were read from. */
+  private listsOf = ''
 
   constructor(private readonly deps: RouteServiceDeps) {
     super()
@@ -373,11 +384,34 @@ export class RouteService extends EventEmitter {
     }
   }
 
-  /** One probe now, whoever is or is not looking. */
+  /** One probe now, whoever is or is not looking, and its lists with it. */
   async refresh(): Promise<RouteState> {
     const probe = await this.deps.monitor.refresh()
     await this.onProbe(probe)
     return this.state()
+  }
+
+  /**
+   * One probe now, and the state as soon as its lists came or after `waitMs` without them: what the
+   * owner's own window reads. A list still on its way is announced ('route') when it lands, and the
+   * window takes it from there.
+   */
+  async glance(waitMs: number = LISTS_WAIT_MS): Promise<RouteState> {
+    const probe = await this.deps.monitor.refresh()
+    await this.within(this.onProbe(probe), waitMs)
+    return this.state()
+  }
+
+  /** Over when `landing` is, or after `ms` without it. */
+  private within(landing: Promise<void>, ms: number): Promise<void> {
+    return new Promise((over) => {
+      const cancel = (this.deps.schedule ?? defaultSchedule)(over, ms)
+      const landed = (): void => {
+        cancel()
+        over()
+      }
+      void landing.then(landed, landed)
+    })
   }
 
   // ---- one card
@@ -632,31 +666,50 @@ export class RouteService extends EventEmitter {
     this.inventory(this.inventoryCacheStarted)
     // The library changes in Magpie's own window; each probe (the panel opening, the held clock) reads it again.
     this.mcpServers = this.readLibrary()
-    try {
-      if (probe.status !== 'online' || !probe.gateway) {
-        this.models = []
-        this.quotas = []
-        this.catalogFor = ''
-        this.announce()
-        return
-      }
-      const key = `${probe.gateway.url}|${probe.key}|${probe.checkedAt}`
-      if (key === this.catalogFor) return
-      this.catalogFor = key
-      const [models, quotas] = await Promise.all([
-        fetchCatalog(this.deps.fetch, probe.gateway.v1, probe.key),
-        fetchQuotas(this.deps.fetch, probe.gateway.url, probe.key)
-      ])
-      // A later probe (including an offline transition) owns the catalog now.
-      // Never let an older HTTP answer put a disconnected provider back.
-      if (this.catalogFor !== key) return
-      this.inventory()
-      this.models = models
-      this.quotas = withLocalRows(quotas, models)
+    if (probe.status !== 'online' || !probe.gateway) {
+      this.models = []
+      this.quotasTold = []
+      this.quotas = []
+      this.catalogFor = ''
       this.announce()
-    } catch {
-      // A probe that could not be followed up leaves the last catalog in place; nothing rejects upward.
+      return
     }
+    const gateway = `${probe.gateway.url}|${probe.key}`
+    const key = `${gateway}|${probe.checkedAt}`
+    // Asked for already: whoever waits, waits for the same two answers.
+    if (key === this.catalogFor) return this.landing
+    this.catalogFor = key
+    // Another gateway, or another key to it: nothing read from the last one is its.
+    if (gateway !== this.listsOf) {
+      this.listsOf = gateway
+      this.models = []
+      this.quotasTold = []
+      this.quotas = []
+    }
+    // A later probe (including an offline transition) owns the lists now.
+    // Never let an older HTTP answer put a disconnected provider back.
+    const mine = (): boolean => this.catalogFor === key
+    // EACH LIST LANDS WHEN THE GATEWAY ANSWERS IT. One can take seconds where the other takes
+    // milliseconds: the allowances are asked of every provider, another computer's Magpie among them.
+    // Held for both, a read waited out the slower one's bound, 4 s after 9 of 13 starts (2026-12-26).
+    // And a list that did not come says nothing: what was read before stands until an answer replaces it.
+    const models = fetchCatalog(this.deps.fetch, probe.gateway.v1, probe.key).then((read) => {
+      if (!mine()) return
+      this.inventory()
+      this.models = read
+      this.quotas = withLocalRows(this.quotasTold, read)
+      this.announce()
+    })
+    const quotas = fetchQuotas(this.deps.fetch, probe.gateway.url, probe.key).then((told) => {
+      if (!mine()) return
+      this.inventory()
+      this.quotasTold = told
+      this.quotas = withLocalRows(told, this.models)
+      this.announce()
+    })
+    // Nothing rejects upward: a list that could not be read leaves the last one in place.
+    this.landing = Promise.allSettled([models, quotas]).then(() => undefined)
+    return this.landing
   }
 
   private announce(): void {
