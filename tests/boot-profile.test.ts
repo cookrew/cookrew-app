@@ -1,7 +1,7 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, promises as fsp, readFileSync, readdirSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BOOT_PROFILE_ASK,
   BOOT_PROFILE_OUT,
@@ -169,6 +169,82 @@ describe('profileBootIfAsked', () => {
       if (process.platform !== 'win32') expect(statSync(out).mode & 0o777).toBe(0o600)
       // The second start finds no asking file.
       expect(await profileBootIfAsked({ home, later: () => undefined })).toBe(false)
+    })
+  })
+
+  describe('the file it writes, in a real home', () => {
+    const PROFILE = JSON.stringify({ nodes: [{ id: 1 }], samples: [1], timeDeltas: [1000] })
+    let home: string | null = null
+    afterEach(() => {
+      vi.restoreAllMocks()
+      if (home !== null) rmSync(home, { recursive: true, force: true })
+      home = null
+    })
+
+    /** Asks for a profile in a new home, starts it on a session that answers at once, and returns what ends it. */
+    async function started(log: (message: string) => void, before: (home: string) => void = () => undefined): Promise<{ home: string; stop: () => void }> {
+      const dir = mkdtempSync(path.join(tmpdir(), 'cookrew-boot-profile-'))
+      home = dir
+      writeFileSync(path.join(dir, BOOT_PROFILE_ASK), '1')
+      before(dir)
+      let stop: (() => void) | null = null
+      await profileBootIfAsked({ home: dir, session: () => fakeSession([]), later: (run) => void (stop = run), log })
+      return { home: dir, stop: stop as unknown as () => void }
+    }
+
+    it('is under its name only once it is whole: the body is down under another name beside it, then moved in', async () => {
+      const said: string[] = []
+      const run = await started((message) => void said.push(message))
+      const out = path.join(run.home, BOOT_PROFILE_OUT)
+      const moved: { from: string; held: string; there: boolean }[] = []
+      let done: () => void = () => undefined
+      const movedIn = new Promise<void>((resolve) => {
+        done = resolve
+      })
+      const rename = fsp.rename.bind(fsp)
+      vi.spyOn(fsp, 'rename').mockImplementation(async (from, to) => {
+        if (String(to) === out) moved.push({ from: String(from), held: readFileSync(String(from), 'utf8'), there: existsSync(out) })
+        await rename(from, to)
+        done()
+      })
+      // Whoever waits for the name finds it only after the move: a body written straight under it never moves.
+      const named = (async (): Promise<boolean> => {
+        for (let tries = 0; tries < 200 && !existsSync(out); tries += 1) await new Promise((resolve) => setTimeout(resolve, 5))
+        return existsSync(out)
+      })()
+      run.stop()
+      expect(await named).toBe(true)
+      expect(moved).toHaveLength(1)
+      await movedIn
+      expect(path.dirname(moved[0].from)).toBe(run.home)
+      expect(moved[0].from).not.toBe(out)
+      expect(moved[0].held).toBe(PROFILE)
+      expect(moved[0].there).toBe(false)
+      expect(readFileSync(out, 'utf8')).toBe(PROFILE)
+      expect(readdirSync(run.home)).toEqual([BOOT_PROFILE_OUT])
+      expect(said).toEqual([])
+    })
+
+    it('that cannot be written is said, and nothing half-written is left beside it', async () => {
+      let done: () => void = () => undefined
+      const told = new Promise<void>((resolve) => {
+        done = resolve
+      })
+      const said: string[] = []
+      // A folder stands where the profile goes: nothing can be moved in over it.
+      const run = await started(
+        (message) => {
+          said.push(message)
+          done()
+        },
+        (dir) => mkdirSync(path.join(dir, BOOT_PROFILE_OUT))
+      )
+      run.stop()
+      await told
+      expect(said).toHaveLength(1)
+      expect(said[0]).toContain('was not written')
+      expect(readdirSync(run.home)).toEqual([BOOT_PROFILE_OUT])
+      expect(statSync(path.join(run.home, BOOT_PROFILE_OUT)).isDirectory()).toBe(true)
     })
   })
 })
