@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 )
@@ -97,6 +98,19 @@ type Turns interface {
 	ForkTerminal(ctx context.Context, id string, index *int) error
 }
 
+// TurnTail is the newest turns of an agent's ledger, and how many turns the ledger holds.
+type TurnTail struct {
+	Turns []TurnRecord `json:"turns"`
+	Total int          `json:"total"`
+}
+
+// TurnTails answers the end of an agent's ledger alone: what a line of the feed draws, and
+// not every turn the agent ever took.
+type TurnTails interface {
+	// ListTurnTail is the newest n turns, oldest first (GET /turns?limit=: shared/turn.ts · pageTurns).
+	ListTurnTail(ctx context.Context, id string, n int) (TurnTail, error)
+}
+
 type Roles interface {
 	SaveRole(ctx context.Context, in RoleSave) error
 }
@@ -154,6 +168,11 @@ func (r *Remote) RenameNode(ctx context.Context, id, name string) (RenameOutcome
 func (r *Remote) ListTurns(ctx context.Context, id string) ([]TurnRecord, error) {
 	var out []TurnRecord
 	err := r.API.Get(ctx, terminalPath(id, "/turns"), &out)
+	return out, err
+}
+func (r *Remote) ListTurnTail(ctx context.Context, id string, n int) (TurnTail, error) {
+	var out TurnTail
+	err := r.API.Get(ctx, terminalPath(id, "/turns")+"?limit="+strconv.Itoa(n), &out)
 	return out, err
 }
 func (r *Remote) ForkTerminal(ctx context.Context, id string, index *int) error {

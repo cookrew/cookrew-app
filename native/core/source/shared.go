@@ -63,6 +63,7 @@ type Shared interface {
 	Translator
 	Tuning
 	TurnSearch
+	TurnTails
 	Turns
 	Watch
 	Wiring

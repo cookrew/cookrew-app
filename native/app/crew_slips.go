@@ -1,9 +1,7 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
 	"regexp"
 	"slices"
 	"sort"
@@ -29,14 +27,8 @@ type crewSlips struct {
 	asks map[string][]askMark
 	// heard is the prompts each agent was sent since its reply was last read, as they came.
 	heard map[string]*slipHeard
-	// hist is each slip's turns from the ledger, read again when its turn moves on.
+	// hist is the end of each slip's ledger, read again when its turn moves on (slip_tail.go).
 	hist map[string]*slipHist
-}
-
-// slipHist is an agent's ledger of turns as a slip reads it (turn:list), and the turn it was read at.
-type slipHist struct {
-	records []source.TurnRecord
-	at      string
 }
 
 // slipHeard is one agent's prompts heard live this round, the last one, and its phase.
@@ -176,10 +168,11 @@ func (s *Store) slipUnreadOffline(a FleetAgent) bool {
 		return false
 	}
 	// The ledger says whether its last reply was read; the dead terminal's last report cannot
-	// learn it (owner 12-09: Alma x Poteto's read would not close).
-	recs := s.slipTurns(a)
+	// learn it (owner 12-09: Alma x Poteto's read would not close). Its newest reply is all that
+	// is asked of an agent at rest (slip_tail.go).
+	recs := s.slipLastTurns(a)
 	for i := len(recs) - 1; i >= 0; i-- {
-		if strings.TrimSpace(recs[i].Reply) != "" {
+		if slipReplied(recs[i]) {
 			return !s.turnSeen(a, recs[i])
 		}
 	}
@@ -346,33 +339,6 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 	})
 	s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), func() { s.chatPick(a, true) })
 	return said
-}
-
-// slipTurns is a's turns from its ledger, read when the slip first shows and again each time its
-// turn moves on (another turn, or this one ending).
-func (s *Store) slipTurns(a FleetAgent) []source.TurnRecord {
-	if s.slips.hist == nil {
-		s.slips.hist = map[string]*slipHist{}
-	}
-	h := s.slips.hist[a.ID]
-	if h == nil {
-		h = &slipHist{at: "-"}
-		s.slips.hist[a.ID] = h
-	}
-	at := a.Phase
-	if act := s.activityOf(a); act != nil {
-		at = fmt.Sprint(act.TurnCount, act.Phase, s.slipSince(a))
-	}
-	if src, ok := s.src.(source.Turns); ok && h.at != at {
-		h.at = at
-		id := a.ID
-		cardCall(s, func(ctx context.Context) ([]source.TurnRecord, error) { return src.ListTurns(ctx, id) }, func(list []source.TurnRecord, err error) {
-			if err == nil && h.at == at {
-				h.records = list
-			}
-		})
-	}
-	return h.records
 }
 
 // A file-backed tail can still be open. A scrape enters the ledger after it ends.
