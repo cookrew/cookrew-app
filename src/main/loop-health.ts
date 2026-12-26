@@ -34,6 +34,7 @@ import { monitorEventLoopDelay, performance, type EventLoopUtilization } from 'n
 import { latencyStats } from '../shared/stats'
 import type { SousBreakerState } from './sous-breaker'
 import type { ProbeStats } from './board-index'
+import type { BootTimeline } from './boot-timeline'
 
 /** Window length; the read route reports the last COMPLETE window first. */
 export const LOOP_WINDOW_MS = 60_000
@@ -102,6 +103,8 @@ export interface LoopHealthSnapshot {
   sous?: SousBreakerState | null
   /** The board probe's cadence: subscribers, current rung, passes and listings per minute. */
   probe?: ProbeStats
+  /** Where the synchronous stretch before the loop's first turn went (boot-timeline.ts). */
+  boot?: BootTimeline
 }
 
 /** CPU time used so far, in microseconds, as process.cpuUsage() gives it. */
@@ -118,6 +121,7 @@ export interface LoopHealthDeps {
   residency?: () => Record<string, number>
   sous?: () => SousBreakerState
   probe?: () => ProbeStats
+  boot?: () => BootTimeline
   now?: () => number
   windowMs?: number
   keep?: number
@@ -270,7 +274,8 @@ export function createLoopHealth(deps: LoopHealthDeps = {}): LoopHealth {
         loops,
         residency: deps.residency?.() ?? {},
         sous: deps.sous?.() ?? null,
-        ...(deps.probe ? { probe: deps.probe() } : {})
+        ...(deps.probe ? { probe: deps.probe() } : {}),
+        ...(deps.boot ? { boot: deps.boot() } : {})
       }
       memo = { at: now(), snapshot }
       return snapshot

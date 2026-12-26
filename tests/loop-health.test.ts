@@ -39,6 +39,12 @@ describe('loop health', () => {
     expect(s.uptimeMs).toBeGreaterThanOrEqual(0)
   })
 
+  it('carries the boot timeline it is given, and none when it is given none', () => {
+    const boot = { marks: [{ name: 'modules', atMs: 120 }], firstTurn: { atMs: 900, cpuMs: 700 } }
+    expect(make({ boot: () => boot }).snapshot().boot).toEqual(boot)
+    expect('boot' in make().snapshot()).toBe(false)
+  })
+
   it('rolls windows on the interval and keeps at most `keep` of them', async () => {
     const h = make({ windowMs: 15, keep: 3 })
     await sleep(120)

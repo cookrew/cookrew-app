@@ -88,6 +88,7 @@ import { createRemoteRevalidation } from './remote-revalidate'
 import type { RemoteMachineCall } from '../shared/remote-machine-calls'
 import { setAnswerObserver, setShellObserver } from './multiplexer'
 import { createLoopHealth } from './loop-health'
+import { createBootTimeline } from './boot-timeline'
 import { loadOrCreateReadOnlyToken } from './readonly-token'
 import { loadOrCreatePairingToken } from './pairing-token'
 import { searchHeads, searchTurns } from '../shared/turn-search'
@@ -633,6 +634,14 @@ import { sweepStorageInWorker } from './storage-gc-worker'
 import { markSweepStarted, sweepDue } from './storage-gc-cadence'
 import { mainTreesOf, trimRepoWorktrees } from './worktree-trim'
 
+/**
+ * Where the boot's one synchronous stretch went (boot-timeline.ts), on GET /api/health. Made before
+ * anything else here runs; a timer cannot fire before the loop turns, and that turn is the stretch's end.
+ */
+const bootTimeline = createBootTimeline()
+setTimeout(() => bootTimeline.turned(), 0)
+bootTimeline.mark('modules')
+
 // The loose words' door (loose-words.ts), made with the IPC handlers; the phone's /api/loose reads it.
 let looseWordsDoor: LooseDoor | null = null
 
@@ -698,6 +707,7 @@ const store = bootStep(() => new WorkspaceStore(undefined, {
   parkedRecheckMs: PARKED_RECHECK_MS,
   ...(sandboxBootDir ? { seed: sandboxSeedOf(fsBootDir(sandboxBootDir)) } : {})
 }), bootFailed)
+bootTimeline.mark('store')
 /** Version pins per terminal (§10) — what the rail's third marker class draws. */
 const pinStore = new PinStore()
 
@@ -3336,6 +3346,7 @@ async function attachServedLine(conductorId: string): Promise<LinePtyView | null
  * of the residency loops can be checked against what is actually held.
  */
 const loopHealth = createLoopHealth({
+  boot: () => bootTimeline.read(),
   residency: () => {
     // What the trace reader keeps of transcripts, and what its misses cost (trace-memo.ts).
     const memo = traces.memoStats()
@@ -10119,6 +10130,8 @@ refuseSelfHostedLaunch(process.env, HERDR_SESSION, (code) => app.exit(code))
 let cliSocket: SocketServerHandle | null = null
 
 app.whenReady().then(async () => {
+  // Everything above this line, the module's own body, has run.
+  bootTimeline.mark('services')
   // The FTP door: loopback, FTPS only (ftp/ftp-door.ts). A machine with no certificate keeps working without it.
   void ftpDoor.start().catch((error) => console.error(`[cookrew] ftp door did not start: ${error instanceof Error ? error.message : String(error)}`))
   // Load role bindings before panes attach. Only sweep on a strict read of every
@@ -11265,6 +11278,7 @@ app.whenReady().then(async () => {
     sealMarks: () => sealMarks
   })
   registerIpc({ restoreCheckpoint, undoRestore })
+  bootTimeline.mark('doors')
   // Profiles outlive crashes, but not their browser nodes. Enumerate every
   // workspace strictly so corrupt parked state makes this fail closed.
   try {
@@ -11303,6 +11317,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error('Skipping browser profile reap: could not enumerate all workspace browsers', error)
   }
+  bootTimeline.mark('browser storage')
   // Restore browser cards as cold metadata. replaceNodes preserves any live
   // node-owned instances, but startup does not spend one Chromium process (and
   // profile) per saved reference card; a stream or agent command starts it.
@@ -11331,6 +11346,7 @@ app.whenReady().then(async () => {
   } catch (error) {
     console.error('Skipping orphan reap: could not enumerate all workspace terminals', error)
   }
+  bootTimeline.mark('panes')
   void refreshLaunchBlocks(store.focusedId)
   void listStrayPanes().then((strays) => {
     if (strays.length === 0) return
@@ -11445,6 +11461,8 @@ app.whenReady().then(async () => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+  // The ready handler awaited nothing: the loop has yet to turn once.
+  bootTimeline.mark('ready')
 })
 
 app.on('window-all-closed', () => {
