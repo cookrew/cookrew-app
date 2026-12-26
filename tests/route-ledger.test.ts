@@ -38,8 +38,16 @@ describe('routeLabel', () => {
     expect(routeLabel('net', 'GET', '/api/health?a=1&b=2&c=3&d=4&e=5')).toBe('net GET /api/health ?a&b&c&d&…')
   })
 
+  it("says the sealed line's own words: what a phone or another machine sends rides it", () => {
+    expect(routeLabel('net', 'POST', '/~seal/hello')).toBe('net POST /~seal/hello')
+    expect(routeLabel('net', 'POST', '/~seal/up?s=4f1c9a')).toBe('net POST /~seal/up ?s')
+    expect(routeLabel('net', 'GET', '/~seal/down?s=4f1c9a&from=12')).toBe('net GET /~seal/down ?from&s')
+    expect(routeLabel('net', 'POST', '/~seal/finish')).toBe('net POST /~seal/finish')
+    expect(routeLabel('net', 'GET', '/~seal/version')).toBe('net GET /~seal/version')
+  })
+
   it('says only words the list holds, and the list holds only plain words', () => {
-    for (const word of ROUTE_WORDS) expect(word).toMatch(/^[a-z][a-z-]{0,23}$/)
+    for (const word of ROUTE_WORDS) expect(word).toMatch(/^~?[a-z][a-z-]{0,23}$/)
     for (const word of ['api', 'terminal', 'turns', 'workspace', 'events', 'health', 'browser', 'thumb', 'assets']) {
       expect(ROUTE_WORDS.has(word)).toBe(true)
     }
