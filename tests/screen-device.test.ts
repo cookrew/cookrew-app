@@ -207,6 +207,19 @@ describe('ScreenDevice', () => {
     ])
   })
 
+  it('the count a viewer gave a press goes to the hand, a second or a third and nothing else', async () => {
+    const { device, ops } = bed('window://Simulator/iPhone')
+    await device.open()
+    await device.perform({ method: 'input.tap', params: { x: 0, y: 0, count: 2 } })
+    await device.perform({ method: 'input.tap', params: { x: 0, y: 0, count: 9 } })
+    await device.pointer({ method: 'input.down', params: { x: 0, y: 0, count: 3 } })
+    expect(ops).toEqual([
+      { op: 'click', x: 100, y: 50, count: 2 },
+      { op: 'click', x: 100, y: 50 },
+      { op: 'down', x: 100, y: 50, count: 3 }
+    ])
+  })
+
   it('a live drag: the press goes through the doors, moves and the release are placed in its region with no window list read', async () => {
     let lists = 0
     const { device, ops } = bed('window://Simulator/iPhone', {

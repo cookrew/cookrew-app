@@ -195,6 +195,23 @@ describe('PixelInstance', () => {
     await instance.stop()
   })
 
+  it("a finger's double tap on a computer card is two taps on one spot; on a phone card each is its own", async () => {
+    for (const [url, second] of [['screen://main', 100], ['adb://default', 115]] as const) {
+      const clock = manual()
+      const { state, device } = fakeDevice(url)
+      const instance = new PixelInstance({ url, device, now: clock.now, schedule: clock.schedule })
+      await instance.start()
+      for (const x of [100, 115]) {
+        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 200 }] })
+        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        clock.advance(200)
+      }
+      await new Promise((r) => setTimeout(r, 0))
+      expect(state.gestures.map((g) => g.params.x)).toEqual([100, second])
+      await instance.stop()
+    }
+  })
+
   it('a computer card scrolls its wheel; a phone card swipes it', async () => {
     for (const [url, method] of [
       ['screen://main', 'input.scroll'],

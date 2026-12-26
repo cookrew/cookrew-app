@@ -90,6 +90,69 @@ describe('taps and swipes', () => {
   })
 })
 
+describe('a row of clicks (a computer)', () => {
+  let now = 0
+  const computer = (): VphoneGestureMapper => new VphoneGestureMapper(() => now, { width: 1512, height: 982 }, { liveDrag: true, clickRows: true })
+  const tapAt = (m: VphoneGestureMapper, x: number, y: number): unknown[] => [...m.mapLive(touch('touchStart', [{ x, y }])), ...m.mapLive(touch('touchEnd', []))]
+  const spot = (x: number, y: number) => [{ method: 'input.tap', params: { x, y } }]
+
+  it("a finger's quick second and third tap land where the first did", () => {
+    const m = computer()
+    now = 0
+    expect(tapAt(m, 400, 300)).toEqual(spot(400, 300))
+    now += 250
+    expect(tapAt(m, 425, 318)).toEqual(spot(400, 300))
+    now += 250
+    expect(tapAt(m, 380, 290)).toEqual(spot(400, 300))
+  })
+
+  it('two taps far apart in time or in place are where they are', () => {
+    const m = computer()
+    now = 0
+    tapAt(m, 400, 300)
+    now += 700
+    expect(tapAt(m, 420, 300)).toEqual(spot(420, 300))
+    now += 200
+    expect(tapAt(m, 470, 300)).toEqual(spot(470, 300))
+  })
+
+  it('a finger that taps and then drags holds the button from the spot it tapped; a tap after a drag is its own', () => {
+    const m = computer()
+    now = 0
+    tapAt(m, 400, 300)
+    now += 200
+    m.mapLive(touch('touchStart', [{ x: 410, y: 305 }]))
+    expect(m.mapLive(touch('touchMove', [{ x: 500, y: 305 }]))).toEqual([
+      { method: 'input.down', params: { x: 400, y: 300 } },
+      { method: 'input.move', params: { x: 500, y: 305 } }
+    ])
+    m.mapLive(touch('touchEnd', []))
+    now += 100
+    expect(tapAt(m, 410, 300)).toEqual(spot(410, 300))
+  })
+
+  it("a mouse's count goes with its press, and its second press stays where it is", () => {
+    const m = computer()
+    now = 0
+    const click = (x: number, count: number): unknown[] => [
+      ...m.mapLive(mouse('mousePressed', x, 50, { button: 'left', clickCount: count })),
+      ...m.mapLive(mouse('mouseReleased', x, 50, { button: 'left', clickCount: count }))
+    ]
+    expect(click(100, 1)).toEqual(spot(100, 50))
+    expect(click(103, 2)).toEqual([{ method: 'input.tap', params: { x: 103, y: 50, count: 2 } }])
+    m.mapLive(mouse('mousePressed', 103, 50, { button: 'left', clickCount: 2 }))
+    expect(m.mapLive(mouse('mouseMoved', 160, 50, { button: 'left', buttons: 1 }))[0]).toEqual({ method: 'input.down', params: { x: 103, y: 50, count: 2 } })
+  })
+
+  it('a phone is told neither: its taps are its own', () => {
+    const m = new VphoneGestureMapper(() => 0)
+    m.map(mouse('mousePressed', 100, 50, { button: 'left', clickCount: 2 }))
+    expect(m.map(mouse('mouseReleased', 100, 50, { button: 'left', clickCount: 2 }))).toEqual(spot(100, 50))
+    tapAt(m, 10, 10)
+    expect(tapAt(m, 20, 10)).toEqual(spot(20, 10))
+  })
+})
+
 describe('a live drag (a device with a real pointer)', () => {
   const live = (): VphoneGestureMapper => new VphoneGestureMapper(() => 0, { width: 1000, height: 800 }, { liveDrag: true })
   const held = { button: 'left', buttons: 1 }

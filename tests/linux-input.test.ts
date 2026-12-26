@@ -28,6 +28,10 @@ describe('xdotoolCalls: pointer', () => {
     expect(argv({ method: 'input.tap', params: { x: 0, y: 0 } })).toEqual([['mousemove', '0', '0', 'click', '1']])
   })
 
+  it('the count of a double click changes nothing here: X counts two clicks by itself', () => {
+    expect(argv({ method: 'input.tap', params: { x: 500, y: 250, count: 2 } })).toEqual(argv({ method: 'input.tap', params: { x: 500, y: 250 } }))
+  })
+
   it('a display that is not the first is reached at its own place on the X screen', () => {
     expect(argv({ method: 'input.tap', params: { x: 500, y: 250 } }, right)).toEqual([['mousemove', '2560', '512', 'click', '1']])
   })

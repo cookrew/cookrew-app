@@ -431,7 +431,7 @@ export class ScreenDevice implements PixelDevice {
     let op: MacOp
     switch (gesture.method) {
       case 'input.tap':
-        op = { op: 'click', ...at(p.x, p.y) }
+        op = { op: 'click', ...at(p.x, p.y), ...countOf(p.count) }
         break
       case 'input.swipe': {
         const a = at(p.x1, p.y1)
@@ -483,7 +483,7 @@ export class ScreenDevice implements PixelDevice {
         throw new Error(`The '${this.target.name}' window has changed: take a screenshot first, it may be showing something else`)
       }
       const at = placeIn(region, call.params.x, call.params.y)
-      const op: MacOp = { op: 'down', ...at }
+      const op: MacOp = { op: 'down', ...at, ...countOf(call.params.count) }
       if (region.window) this.confine(region.window, op)
       const late = this.inputRefusal()
       if (late) throw new Error(late)
@@ -656,6 +656,9 @@ const placeIn = (region: { x: number; y: number; width: number; height: number }
   x: region.x + clamp(Number(x), 0, region.width - 1),
   y: region.y + clamp(Number(y), 0, region.height - 1)
 })
+
+/** Which click of a row a press is, when the viewer's mouse said so: the second or the third. */
+const countOf = (count: unknown): { count?: number } => (count === 2 || count === 3 ? { count } : {})
 
 const clamp = (n: number, lo: number, hi: number): number => (Number.isFinite(n) ? Math.min(Math.max(n, lo), hi) : lo)
 

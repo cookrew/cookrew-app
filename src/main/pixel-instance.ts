@@ -361,7 +361,7 @@ export class PixelInstance {
 
   private mapperFor(points: ScreenPoints): VphoneGestureMapper {
     const computer = this.opts.device.target.use === 'computer'
-    return new VphoneGestureMapper(this.now, points, { wheelAsScroll: computer, chords: computer, liveDrag: this.opts.device.pointer !== undefined })
+    return new VphoneGestureMapper(this.now, points, { wheelAsScroll: computer, chords: computer, clickRows: computer, liveDrag: this.opts.device.pointer !== undefined })
   }
 
   private inputAllowed(): boolean {
