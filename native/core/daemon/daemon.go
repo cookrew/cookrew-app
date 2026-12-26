@@ -185,8 +185,11 @@ func (d *Daemon) Stop() {
 }
 
 // scrubbedEnv names the variables a plain node runs code from before the daemon's
-// own: preloads and flags (NODE_OPTIONS), and module paths (NODE_PATH).
-var scrubbedEnv = []string{"NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE"}
+// own: preloads and flags (NODE_OPTIONS), module paths (NODE_PATH), and a folder of
+// compiled code (NODE_COMPILE_CACHE): node runs what an entry there holds in place
+// of compiling the daemon's source, and tells an entry of that source by its
+// length and a checksum alone.
+var scrubbedEnv = []string{"NODE_OPTIONS", "NODE_PATH", "NODE_REPL_EXTERNAL_MODULE", "NODE_COMPILE_CACHE"}
 
 func scrubbed(env []string) []string {
 	out := make([]string, 0, len(env))
