@@ -17,7 +17,7 @@ import { build } from 'esbuild'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { turnParsersDigest } from './turn-parsers-digest.mjs'
+import { DIAL_READERS, turnParsersDigest } from './turn-parsers-digest.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shim = path.join(root, 'src/main/daemon/electron-shim.ts')
@@ -61,8 +61,12 @@ try {
     minifySyntax: true,
     lineLimit: 160,
     plugins: [electronShim],
-    // What a kept turn record was made by (src/main/kept-turns.ts): another digest, and it is read again.
-    define: { __COOKREW_TURN_PARSERS__: JSON.stringify(await turnParsersDigest(root)) },
+    // What a kept turn record was made by (src/main/kept-turns.ts), and what a kept reading of a card's
+    // dials was (src/main/kept-dials.ts): another digest, and it is read again.
+    define: {
+      __COOKREW_TURN_PARSERS__: JSON.stringify(await turnParsersDigest(root)),
+      __COOKREW_DIAL_READERS__: JSON.stringify(await turnParsersDigest(root, DIAL_READERS))
+    },
     sourcemap: 'linked',
     logLevel: 'warning',
     banner: {

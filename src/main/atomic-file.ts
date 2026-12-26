@@ -18,7 +18,7 @@
 // a correctness lock: the merge re-reads inside it, so even a broken (stale)
 // lock degrades to "merge from a slightly older read", never to a lost id.
 
-import { closeSync, mkdirSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, promises as fsp, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 /** File mode for everything written here — the owner's session ids. */
@@ -53,6 +53,23 @@ export function writeFileAtomic(file: string, text: string, deps: AtomicWriteDep
     rename(tmp, file)
   } catch (error) {
     rmSync(tmp, { force: true })
+    throw error instanceof Error ? error : new Error(String(error))
+  }
+}
+
+/**
+ * The same write beside the main thread, for a file that is only a saving of
+ * work (a cache kept between starts): a megabyte written here holds no turn of
+ * the loop. Rejects on failure with the temp file cleaned up.
+ */
+export async function writeFileAtomicAsync(file: string, text: string): Promise<void> {
+  const tmp = `${file}.tmp`
+  try {
+    await fsp.mkdir(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE })
+    await fsp.writeFile(tmp, text, { encoding: 'utf8', mode: PRIVATE_FILE_MODE })
+    await fsp.rename(tmp, file)
+  } catch (error) {
+    await fsp.rm(tmp, { force: true }).catch(() => undefined)
     throw error instanceof Error ? error : new Error(String(error))
   }
 }

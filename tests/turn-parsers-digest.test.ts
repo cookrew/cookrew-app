@@ -5,10 +5,10 @@
 // is how it knows: it must move with the code, a module's imports included,
 // and with nothing else.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TURN_PARSERS, turnParsersDigest } from '../scripts/turn-parsers-digest.mjs'
+import { DIAL_READERS, TURN_PARSERS, turnParsersDigest } from '../scripts/turn-parsers-digest.mjs'
 
 const root = path.join(__dirname, '..')
 const made: string[] = []
@@ -66,5 +66,41 @@ describe('the digest of the turn parsers', () => {
       const without = await turnParsersDigest(root, TURN_PARSERS.filter((entry) => entry !== counted))
       expect(without, counted).not.toBe(digest)
     }
+  })
+})
+
+// THE DIGEST OF THE CODE AN AGENT'S DIALS ARE READ BY (src/main/kept-dials.ts).
+//
+// A reading is kept beside the session file it was read from for as long as that file rests.
+// It must not outlive the scan, or the reader of the harness that wrote the file.
+describe('the digest of the dial readers', () => {
+  it('is taken of modules that are there, and is its own', async () => {
+    expect(DIAL_READERS.filter((entry) => !existsSync(path.join(root, entry)))).toEqual([])
+    const digest = await turnParsersDigest(root, DIAL_READERS)
+    expect(digest).toMatch(/^[0-9a-f]{40}$/)
+    expect(await turnParsersDigest(root, DIAL_READERS)).toBe(digest)
+    // A change to a reader does not send every kept turn record back to its transcripts.
+    expect(digest).not.toBe(await turnParsersDigest(root))
+  })
+
+  it('is another without the scan, or without any harness\'s reader', async () => {
+    expect(DIAL_READERS).toContain('src/main/tuning-scan.ts')
+    const digest = await turnParsersDigest(root, DIAL_READERS)
+    for (const reader of DIAL_READERS) {
+      const without = await turnParsersDigest(root, DIAL_READERS.filter((entry) => entry !== reader))
+      expect(without, reader).not.toBe(digest)
+    }
+  })
+
+  it('covers the reader of every harness that has one', () => {
+    const harness = readFileSync(path.join(root, 'src/main/harness.ts'), 'utf8')
+    // `tuning: claudeTuning` in a harness, and the module that name is imported from.
+    const named = [...harness.matchAll(/^\s*tuning: (\w+)/gm)].map((match) => match[1])
+    expect(named.length).toBeGreaterThanOrEqual(3)
+    const modules = named.map((name) => {
+      const from = new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '\\./([\\w-]+)'`).exec(harness)
+      return from === null ? `no import of ${name}` : `src/main/${from[1]}.ts`
+    })
+    expect(modules.filter((module) => !DIAL_READERS.includes(module))).toEqual([])
   })
 })

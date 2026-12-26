@@ -8,9 +8,8 @@
 // remember the ask, read it back off the record — is exercisable in a test
 // with a temp directory and a fake pane.
 
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import {
-  TUNE_KNOBS,
   inputRefusal,
   isTuneKnob,
   tuneValueOk,
@@ -25,37 +24,10 @@ import type { TerminalNodeData } from '../shared/model'
 import type { RelaunchVerdict } from './agent-relaunch'
 import { launchPick, type LaunchPatch } from './claude-model-route'
 import { harnessFor, type HarnessWatchOptions } from './harness'
+import { keptDialsText, readKeptDials, writeKeptDials, type KeptDial } from './kept-dials'
+import { APPEND_OVERLAP, mergedOver, scanTail, scanWindow } from './tuning-scan'
 
 export type { RelaunchVerdict } from './agent-relaunch'
-
-/**
- * How far back a COLD read looks, in escalating steps.
- *
- * The default suits a harness that stamps every reply: the dials are on the
- * last record, 32 KB reaches past a few ordinary turns, and 256 KB is the
- * retry for a turn with a long tool transcript.
- *
- * It does NOT suit a harness that stamps once per TURN. Codex writes its
- * `turn_context` when a turn STARTS, so the distance from EOF is the whole
- * turn's output — measured on this fleet, three live codex agents had their
- * last one 452 KB, 941 KB and 3.0 MB back in rollouts of 10-64 MB, and all
- * three showed no tag at all. So a harness may declare its own steps
- * (HarnessTuning.tailSteps) and codex declares much larger ones.
- *
- * The escalation is only ever paid ONCE per file: after a cold read the cache
- * below follows the file forward by its appended bytes alone.
- */
-const TAIL_STEPS = [32 * 1024, 256 * 1024] as const
-
-/**
- * How far back a WARM read looks past the last byte it already scanned.
- *
- * A record can straddle the boundary between what was read and what was
- * appended since, so the window starts slightly before the old end. One record
- * is far smaller than this; the overlap is cheap insurance against splitting
- * the very record we are looking for.
- */
-const APPEND_OVERLAP = 64 * 1024
 
 /** Dial turns remembered per terminal — enough to cover both knobs, twice. */
 const ASKS_KEPT = 4
@@ -126,122 +98,6 @@ export function scanSessionFile(file: string, tuning: HarnessTuning): AgentTunin
   return scanTail(file, tuning)
 }
 
-function scanTail(file: string, tuning: HarnessTuning): AgentTuning | null {
-  const records = tuning.records ?? TUNE_KNOBS
-  let best: AgentTuning | null = null
-  for (const step of tuning.tailSteps ?? TAIL_STEPS) {
-    const { lines, from } = tailLines(file, step)
-    // Each larger window is a superset of the last, so the newer result wins
-    // outright; merging only guards the fields it did not restate.
-    best = mergedOver(best, newestIn(lines, tuning))
-    // ESCALATE UNTIL EVERY RECORDED DIAL IS FILLED, not until something is.
-    //
-    // Returning the first non-null answer meant a window that happened to
-    // contain a reply — which every window does — stopped the search with the
-    // model found and the effort still missing. Pi is where that showed:
-    // its level record sits at the START of the session, so the effort read
-    // as unknown on every pi card while the first 64 KB cheerfully answered.
-    if (complete(best, records)) return best
-    // The window already reached byte 0 — a larger step would read the same
-    // bytes again and find the same nothing.
-    if (from === 0) break
-  }
-  return best
-}
-
-/** Every dial this harness records has a value. */
-function complete(tuning: AgentTuning | null, records: readonly TuneKnob[]): boolean {
-  if (tuning === null) return false
-  return records.every((knob) => (knob === 'model' ? tuning.model : tuning.effort) !== null)
-}
-
-/**
- * The newest reading in these lines, scanning backwards and MERGING.
- *
- * Merging, because a record may carry only one dial: claude's acknowledgment
- * of `/model` names a model and says nothing about effort, and taking it whole
- * would blank an effort that is still perfectly well known. Each field is
- * filled from the newest record that states it.
- *
- * The walk stops as soon as every dial the harness RECORDS is filled — which
- * is what keeps it from reading a whole session file for a field that harness
- * never writes (pi records no effort at all).
- */
-function newestIn(lines: readonly string[], tuning: HarnessTuning): AgentTuning | null {
-  const records = tuning.records ?? TUNE_KNOBS
-  let model: string | null = null
-  let effort: string | null = null
-  let at: number | null = null
-  // Newest first: the dials are whatever the most recent record says, and a
-  // forward scan would hand back the settings the session STARTED on.
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i]
-    if (line.length === 0) continue
-    let record: unknown
-    try {
-      record = JSON.parse(line)
-    } catch {
-      // A torn final line (the harness is mid-append) or the partial first
-      // line of the window. Neither is an error; the next line back is fine.
-      continue
-    }
-    const found = tuning.read(record)
-    if (found === null) continue
-    if (model === null && found.model !== null) {
-      model = found.model
-      at ??= found.at
-    }
-    if (effort === null && found.effort !== null) {
-      effort = found.effort
-      at ??= found.at
-    }
-    const wantModel = records.includes('model') ? model !== null : true
-    const wantEffort = records.includes('effort') ? effort !== null : true
-    if (wantModel && wantEffort) break
-  }
-  return model === null && effort === null ? null : { model, effort, at }
-}
-
-/** The newest record carrying dials in [from, EOF), or null if there is none. */
-function scanWindow(file: string, tuning: HarnessTuning, from: number): AgentTuning | null {
-  let fd: number | null = null
-  try {
-    const size = statSync(file).size
-    if (size <= from) return null
-    const buffer = Buffer.allocUnsafe(size - from)
-    fd = openSync(file, 'r')
-    const read = readSync(fd, buffer, 0, size - from, from)
-    const lines = buffer.subarray(0, read).toString('utf8').split('\n')
-    return newestIn(from > 0 ? lines.slice(1) : lines, tuning)
-  } catch {
-    return null
-  } finally {
-    if (fd !== null) closeSync(fd)
-  }
-}
-
-/** The last `window` bytes of a file as lines, minus the partial one in front. */
-function tailLines(file: string, window: number): { lines: string[]; from: number } {
-  let fd: number | null = null
-  try {
-    const size = statSync(file).size
-    const from = Math.max(0, size - window)
-    const length = size - from
-    if (length <= 0) return { lines: [], from: 0 }
-    const buffer = Buffer.allocUnsafe(length)
-    fd = openSync(file, 'r')
-    const read = readSync(fd, buffer, 0, length, from)
-    const lines = buffer.subarray(0, read).toString('utf8').split('\n')
-    // A window that did not start at byte 0 begins mid-record. Dropping it
-    // costs one record of readout and saves a parse of half of one.
-    return { lines: from > 0 ? lines.slice(1) : lines, from }
-  } catch {
-    return { lines: [], from: 0 }
-  } finally {
-    if (fd !== null) closeSync(fd)
-  }
-}
-
 /**
  * The readout for every card at once, without reading every file every time.
  *
@@ -255,30 +111,65 @@ interface CachedRead {
   file: string
   size: number
   mtimeMs: number
+  ino: number
   tuning: AgentTuning | null
 }
 
+/** How long after a reading changed the readings are kept for the next start (kept-dials.ts). */
+export const DIALS_SAVE_MS = 10_000
+
+/**
+ * And how long after a file only grew, saying the same. A running agent's file
+ * grows several times a second and each time is another stat to keep, so kept
+ * at once the disk would be written every ten seconds for as long as anything
+ * runs. Kept this far behind, a start reads of such a file what it gained
+ * since: a reading is only ever taken by the stat it carries.
+ */
+export const DIALS_GROWN_SAVE_MS = 5 * 60_000
+
+export interface TuningCacheOptions {
+  /** Where the readings are kept between starts (kept-dials.ts). Absent: nowhere, and a start reads every session file. */
+  keptFile?: string
+  /** The readers' digest the kept file must carry; this build's by default. */
+  readers?: string
+  /** DIALS_SAVE_MS, for a test. */
+  saveMs?: number
+  /** DIALS_GROWN_SAVE_MS, for a test. */
+  grownSaveMs?: number
+}
+
+const sameDials = (a: AgentTuning | null, b: AgentTuning | null): boolean =>
+  a === b || (a !== null && b !== null && a.model === b.model && a.effort === b.effort)
+
 export class TuningCache {
   private held = new Map<string, CachedRead>()
+  /** What the last run kept, each reading taken once its card is asked about. Null until read. */
+  private kept: Map<string, KeptDial> | null = null
+  private saving: ReturnType<typeof setTimeout> | null = null
+  /** When the pending save is due, epoch ms. */
+  private savingAt = 0
+
+  constructor(private readonly options: TuningCacheOptions = {}) {}
 
   of(subject: TuningSubject, options: HarnessWatchOptions = {}): AgentTuning | null {
     const harness = harnessFor(subject.command)
     const file = tuningFile(subject, options)
     if (file === null || !harness?.tuning) return null
-    let stamp: { size: number; mtimeMs: number }
+    let stamp: { size: number; mtimeMs: number; ino: number }
     try {
       const stat = statSync(file)
-      stamp = { size: stat.size, mtimeMs: stat.mtimeMs }
+      stamp = { size: stat.size, mtimeMs: stat.mtimeMs, ino: stat.ino }
     } catch {
       return null
     }
-    const prior = this.held.get(subject.id)
+    const prior = this.held.get(subject.id) ?? this.keptOf(subject.id, file, stamp.ino)
     if (
       prior !== undefined &&
       prior.file === file &&
       prior.size === stamp.size &&
       prior.mtimeMs === stamp.mtimeMs
     ) {
+      if (!this.held.has(subject.id)) this.held.set(subject.id, prior)
       return prior.tuning
     }
     // THE FILE ONLY GROWS, SO FOLLOW IT FORWARD.
@@ -300,11 +191,63 @@ export class TuningCache {
         )
       : scanTail(file, harness.tuning)
     this.held.set(subject.id, { file, ...stamp, tuning })
+    this.saveSoon(grew && sameDials(prior.tuning, tuning) ? (this.options.grownSaveMs ?? DIALS_GROWN_SAVE_MS) : undefined)
     return tuning
   }
 
+  /**
+   * The last run's reading of this card, once: taken as this run's own when it
+   * was read from this very file (the same name and inode; another file under
+   * the name is read cold), and then held to the rules above.
+   */
+  private keptOf(terminalId: string, file: string, ino: number): CachedRead | undefined {
+    if (this.kept === null) this.kept = this.options.keptFile ? readKeptDials(this.options.keptFile, this.options.readers) : new Map()
+    const kept = this.kept.get(terminalId)
+    this.kept.delete(terminalId)
+    return kept !== undefined && kept.file === file && kept.ino === ino ? kept : undefined
+  }
+
   forget(terminalId: string): void {
-    this.held.delete(terminalId)
+    const held = this.held.delete(terminalId)
+    if (this.kept?.delete(terminalId) || held) this.saveSoon()
+  }
+
+  /**
+   * Every card has been asked about (fleetTuning): what the last run kept of
+   * any other is of a card that is no more, and is not kept on.
+   */
+  settle(): void {
+    if (!this.kept?.size) return
+    this.kept.clear()
+    this.saveSoon()
+  }
+
+  /** Keep the readings `ms` from now, or sooner where a save is already due sooner. */
+  private saveSoon(ms: number = this.options.saveMs ?? DIALS_SAVE_MS): void {
+    if (!this.options.keptFile) return
+    const at = Date.now() + ms
+    if (this.saving !== null && this.savingAt <= at) return
+    if (this.saving !== null) clearTimeout(this.saving)
+    this.savingAt = at
+    this.saving = setTimeout(() => {
+      this.saving = null
+      void this.save()
+    }, ms)
+    this.saving.unref?.()
+  }
+
+  /**
+   * Keep the readings for the next start: this run's, and the last run's of
+   * the cards nobody asked about yet. Never throws: readings that cannot be
+   * kept are a next start that reads the session files.
+   */
+  async save(): Promise<void> {
+    if (!this.options.keptFile) return
+    try {
+      await writeKeptDials(this.options.keptFile, keptDialsText(new Map([...(this.kept ?? []), ...this.held]), this.options.readers))
+    } catch (error) {
+      console.error('Failed to keep the dials:', error)
+    }
   }
 }
 
@@ -319,33 +262,17 @@ export type TuningEntry = Pick<TuningSubject, 'id' | 'command' | 'cwd' | 'sessio
 export function fleetTuning(
   entries: readonly TuningEntry[],
   cache: TuningCache,
-  hasCard: (terminalId: string) => boolean
+  hasCard: (terminalId: string) => boolean,
+  options: HarnessWatchOptions = {}
 ): Record<string, AgentTuning> {
   const rows: Record<string, AgentTuning> = {}
   for (const { id, command, cwd, sessionRef } of entries) {
     if (!hasCard(id)) continue
-    const tuning = cache.of({ id, command, cwd, sessionRef })
+    const tuning = cache.of({ id, command, cwd, sessionRef }, options)
     if (tuning !== null) rows[id] = tuning
   }
+  cache.settle()
   return rows
-}
-
-/**
- * Fresh fields over what was already known.
- *
- * The appended bytes may state only one dial — a `/model` acknowledgment says
- * nothing about effort — so replacing wholesale would blank the other one on
- * every model change. Nothing fresh at all leaves the prior reading standing:
- * no new statement is not the same as a new statement of nothing.
- */
-function mergedOver(prior: AgentTuning | null, fresh: AgentTuning | null): AgentTuning | null {
-  if (fresh === null) return prior
-  if (prior === null) return fresh
-  return {
-    model: fresh.model ?? prior.model,
-    effort: fresh.effort ?? prior.effort,
-    at: fresh.at ?? prior.at
-  }
 }
 
 /**
