@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -786,6 +786,126 @@ describe('SessionTurnSync incremental observation', () => {
     expect(tracker.history('term-1').map((r) => r.prompt)).toEqual(['turn one'])
     // The re-parse fed 'turn one' again — a fresh accumulator, not a resume.
     expect(feeds.flat().filter((line) => line.includes('turn one')).length).toBeGreaterThan(1)
+    sync.dispose()
+  })
+
+  // The tracker replaces its history array for every title and every read mark, and an agent at rest is
+  // parked within half a minute: so a parked file's tracker has nearly always moved on by its next turn.
+  // It was read from its first byte then (parkedWholeReads, counted for one release before this was fixed).
+  it('goes on from a parked accumulator when the tracker moved on meanwhile: only what the file gained is fed', () => {
+    const { file, tracker, sync } = fixture()
+    const { parse, feeds } = instrumented()
+    writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
+    sync.watch('term-1', file, parse)
+    sync.suspend('term-1')
+    // A read mark, as the tracker writes one: the same records in a new array.
+    tracker.replaceHistory('term-1', tracker.history('term-1'), { sessionFile: file })
+
+    appendFileSync(file, TURN_2.join('\n') + '\n', 'utf8')
+    const feedsBefore = feeds.length
+    sync.watch('term-1', file, parse)
+
+    expect(tracker.history('term-1').map((r) => r.prompt)).toEqual(['turn one', 'turn two'])
+    const later = feeds.slice(feedsBefore).flat()
+    expect(later.some((line) => line.includes('turn two'))).toBe(true)
+    expect(later.some((line) => line.includes('turn one'))).toBe(false)
+    expect(sync.isVerified('term-1')).toBe(true)
+    sync.dispose()
+  })
+
+  it('hands the tracker the whole of a parked accumulator, whatever the tracker held meanwhile', () => {
+    const { file, tracker, sync } = fixture()
+    const { parse, feeds } = instrumented()
+    writeFileSync(file, [...TURN_1, ...TURN_2].join('\n') + '\n', 'utf8')
+    sync.watch('term-1', file, parse)
+    sync.suspend('term-1')
+    // What the scrape could have left there while nothing watched the file.
+    tracker.replaceHistory('term-1', [{ index: 1, prompt: 'same count, wrong turn', reply: 'x', startedAt: 1, endedAt: 2 }])
+    const feedsBefore = feeds.length
+
+    // Nothing was written since: not a byte is fed, and the tracker says what the file says again.
+    sync.watch('term-1', file, parse)
+    expect(feeds.length).toBe(feedsBefore)
+    expect(tracker.history('term-1').map((r) => r.prompt)).toEqual(['turn one', 'turn two'])
+    expect(sync.stats()).toMatchObject({ wholeReads: 1, parkedWholeReads: 0, resumedReads: 1, resumedBytes: 0 })
+    sync.dispose()
+  })
+
+  it('goes on from a parked accumulator it adopted and parked again before any poll ran', async () => {
+    vi.useFakeTimers()
+    const { file, tracker, sync } = fixture()
+    const { parse, feeds } = instrumented()
+    writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
+    sync.watch('term-1', file, parse)
+    sync.suspend('term-1')
+    tracker.replaceHistory('term-1', tracker.history('term-1'), { sessionFile: file })
+    // The linger's watch, which leaves the read to the poll, and a park before that poll.
+    sync.watch('term-1', file, parse, { deferInitial: true })
+    expect(sync.isVerified('term-1')).toBe(false)
+    sync.suspend('term-1')
+
+    appendFileSync(file, TURN_2.join('\n') + '\n', 'utf8')
+    const feedsBefore = feeds.length
+    sync.watch('term-1', file, parse, { deferInitial: true })
+    await vi.advanceTimersByTimeAsync(120)
+    expect(tracker.history('term-1').map((r) => r.prompt)).toEqual(['turn one', 'turn two'])
+    expect(feeds.slice(feedsBefore).flat().some((line) => line.includes('turn one'))).toBe(false)
+    expect(sync.isVerified('term-1')).toBe(true)
+    sync.dispose()
+  })
+
+  it('still reads a parked file whole when it shrank, or is as long with another time on it', () => {
+    for (const change of ['shrank', 'touched'] as const) {
+      const { file, tracker, sync } = fixture()
+      const { parse, feeds } = instrumented()
+      writeFileSync(file, [...TURN_1, ...TURN_2].join('\n') + '\n', 'utf8')
+      sync.watch('term-1', file, parse)
+      sync.suspend('term-1')
+      tracker.replaceHistory('term-1', tracker.history('term-1'), { sessionFile: file })
+      if (change === 'shrank') writeFileSync(file, TURN_1.join('\n') + '\n', 'utf8')
+      else utimesSync(file, new Date(1_000_000), new Date(1_000_000))
+      const feedsBefore = feeds.length
+
+      sync.watch('term-1', file, parse)
+      // A fresh accumulator from the first line: 'turn one' is fed again.
+      expect(feeds.slice(feedsBefore).flat().some((line) => line.includes('turn one')), change).toBe(true)
+      expect(tracker.history('term-1').map((r) => r.prompt), change).toEqual(change === 'shrank' ? ['turn one'] : ['turn one', 'turn two'])
+      expect(sync.stats(), change).toMatchObject({ wholeReads: 2, parkedWholeReads: 1, resumedReads: 0 })
+      sync.dispose()
+    }
+  })
+
+  it('counts what its reads cost: a whole file, what it gained, and what a parked one still had to read', async () => {
+    vi.useFakeTimers()
+    const { file, tracker, sync } = fixture()
+    const first = TURN_1.join('\n') + '\n'
+    const second = TURN_2.join('\n') + '\n'
+    writeFileSync(file, first, 'utf8')
+    sync.watch('term-1', file, parseSessionTurns)
+    expect(sync.stats()).toMatchObject({ wholeReads: 1, wholeReadBytes: Buffer.byteLength(first), grownReads: 0 })
+
+    appendFileSync(file, second, 'utf8')
+    await vi.advanceTimersByTimeAsync(200)
+    expect(sync.stats()).toMatchObject({ wholeReads: 1, grownReads: 1, grownBytes: Buffer.byteLength(second) })
+
+    // Parked, and the tracker's history is replaced meanwhile, as a title or a read mark replaces it.
+    sync.suspend('term-1')
+    tracker.replaceHistory('term-1', tracker.history('term-1'), { sessionFile: file })
+    const third = [user('turn three', '2026-07-20T10:02:00Z'), assistant('reply three', '2026-07-20T10:02:10Z')].join('\n') + '\n'
+    appendFileSync(file, third, 'utf8')
+    sync.watch('term-1', file, parseSessionTurns)
+    expect(tracker.history('term-1').map((r) => r.prompt)).toEqual(['turn one', 'turn two', 'turn three'])
+    expect(sync.stats()).toEqual({
+      wholeReads: 1,
+      wholeReadBytes: Buffer.byteLength(first),
+      grownReads: 1,
+      grownBytes: Buffer.byteLength(second),
+      parkedWholeReads: 0,
+      parkedWholeBytes: 0,
+      resumedReads: 1,
+      resumedBytes: Buffer.byteLength(third),
+      resumedSkippedBytes: Buffer.byteLength(first + second)
+    })
     sync.dispose()
   })
 

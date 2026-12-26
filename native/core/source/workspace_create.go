@@ -20,7 +20,7 @@ type WorkspaceCheck struct {
 	SuggestedDir string   `json:"suggestedDir"`
 }
 
-// WorkspaceTemplate is a saved team as team:list / GET /api/teams answers it
+// WorkspaceTemplate is a saved team as GET /api/teams answers it
 // (TeamMeta): its name, its shape, and what templateLabel reads.
 type WorkspaceTemplate struct {
 	Name          string     `json:"name"`

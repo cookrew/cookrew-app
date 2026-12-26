@@ -228,7 +228,7 @@ func visibleModelRows(rows []ModelRow, query string, all bool, keep []string) ([
 	return kept, len(rows) - len(kept)
 }
 
-// CardRouteState is one card's route (shared/route.ts; terminal:route).
+// CardRouteState is one card's route (shared/route.ts).
 type CardRouteState struct {
 	Route     string          `json:"route"`
 	Effective *string         `json:"effective"`

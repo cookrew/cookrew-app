@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
-	mygo "github.com/egoist/mygo"
 )
 
 // THE IMPORT, through the one Gate Sheet (ImportGate.tsx): ask the door what
@@ -237,16 +237,28 @@ func (g *importGate) selected() *serveRail {
 	return nil
 }
 
-// isStripeCheckout: only Stripe's hosted Checkout is ever opened (remote-api.ts).
-func isStripeCheckout(raw string) bool {
+// stripeCheckoutPage is the one page a card payment may open, as it is opened: Stripe's
+// hosted Checkout over https, the host exactly, no credentials and no port
+// (shared/stripe-checkout.ts · isStripeCheckoutUrl). The address comes from a door the
+// buyer has no reason to trust, and the system launches whatever handles the scheme it is
+// handed: "contains the right words" is no check. What is opened is the parsed address
+// written back out, so what was checked is what is opened.
+func stripeCheckoutPage(raw string) (string, bool) {
 	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.Host == "checkout.stripe.com"
+	if err != nil || strings.TrimSpace(raw) != raw || u.Scheme != "https" || u.Host != "checkout.stripe.com" || u.User != nil || u.Opaque != "" {
+		return "", false
+	}
+	return u.String(), true
 }
 
+// openCardPage starts a card payment and opens Stripe's page where the person is: on this
+// device, whichever it is. The machine answers the page's address and opens nothing itself
+// (POST /api/serve/checkout), at its own window as for a phone. While the window asked a
+// channel of its own, main opened the page for it and the window opened none; asked through
+// the route, the page of a payment started at the machine's own window was opened by nobody.
 func (s *Store) openCardPage(g *importGate, paid source.Paid) {
 	serve := s.src.(source.Serve)
 	g.busy = true
-	_, remote := s.src.(*source.Remote)
 	later(s, time.Minute, func(ctx context.Context) (json.RawMessage, error) { return serve.ServeCheckout(ctx, g.link) },
 		func(raw json.RawMessage, err error) {
 			if g.alive.Err() != nil {
@@ -262,14 +274,13 @@ func (s *Store) openCardPage(g *importGate, paid source.Paid) {
 			if err == nil {
 				json.Unmarshal(raw, &r)
 			}
-			if err != nil || !r.OK || (remote && !isStripeCheckout(r.URL)) {
+			page, stripes := stripeCheckoutPage(r.URL)
+			if err != nil || !r.OK || !stripes {
 				g.busy = false
 				g.fault = settleRefusalFault("", r.Detail)
 				return
 			}
-			if remote {
-				go mygo.Shell.OpenExternal(r.URL) // the console opens the page where the person is
-			}
+			externalOpener(page)
 			g.fault = nil
 			started := nowMS()
 			if r.StartedAt != nil {

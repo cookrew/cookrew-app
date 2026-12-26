@@ -15,10 +15,10 @@ import (
 // left rail lists the saved roles (src/shared/role.ts: a distilled prompt plus
 // skills and a kind). A role is dragged:
 //
-//   - onto an agent: that session takes it on (role:give). 4 s to undo first;
+//   - onto an agent: that session takes it on (/api/role/give). 4 s to undo first;
 //     a busy agent gets it when its turn ends; its face then wears a DASHED
 //     badge (this session only).
-//   - onto empty canvas: a new agent is recruited with it (terminal:create
+//   - onto empty canvas: a new agent is recruited with it (POST /api/terminals
 //     roleName), which wears a SOLID badge (started with that role).
 //
 // A click opens the role's detail (prompt AND skills, role_sheet.go), whose

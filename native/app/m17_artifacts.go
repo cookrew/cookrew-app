@@ -187,7 +187,7 @@ func (s *Store) m17Marks(marks []hitlMark) {
 	s.m17WriteMarks(marks)
 }
 
-// m17WriteMarks sends marks to this machine (POST /api/hitl/marks, the shell's hitl:marks).
+// m17WriteMarks sends marks to this machine (POST /api/hitl/marks).
 func (s *Store) m17WriteMarks(marks []hitlMark) {
 	src, ok := s.src.(source.HitlBook)
 	if !ok || s.ctx == nil || len(marks) == 0 {

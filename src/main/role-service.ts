@@ -119,7 +119,7 @@ export class RoleService {
   }
 
   /**
-   * The pre-v2 door (`cookrew role save "Agent" "Role" --prompt`, role:save):
+   * The pre-v2 door (`cookrew role save "Agent" "Role" --prompt`, POST /api/role/save):
    * a hand-written role, prompt only, scanned like any other.
    */
   saveWritten(input: { nodeId: string; name: string; rolePrompt: string }): RoleSaveResult {

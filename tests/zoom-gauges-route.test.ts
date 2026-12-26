@@ -195,18 +195,15 @@ describe('everyone else is refused, and refused before anything is sampled', () 
 })
 
 describe('the desktop window', () => {
-  const channels = (): Map<string, (event: unknown) => unknown> => {
+  it('has no channel of its own for the load: it reads the route the phone reads', () => {
+    // The window's own machine is asked through its own door (owner-door.ts), so the window
+    // and a phone share one sample by sharing one route.
     const handlers = new Map<string, (event: unknown) => unknown>()
     registerZoomFleetIpc((channel, listener) => handlers.set(channel, listener), { service: () => null, authed: async () => ({ ok: false, reason: 'offline' }) as never, deviceId: () => null })
-    return handlers
-  }
-  it('reads the same watch the phone reads, so two readers still share one sample', async () => {
-    await expect(channels().get('zoom-fleet:gauges')?.({})).resolves.toEqual(READING)
-    expect(read).toHaveBeenCalledTimes(1)
-  })
-  it('hears no reading when the sample failed, not a rejected invoke', async () => {
-    read.mockRejectedValue(new Error('no'))
-    await expect(channels().get('zoom-fleet:gauges')?.({})).resolves.toBeNull()
+    expect([...handlers.keys()]).not.toContain('zoom-fleet:gauges')
+    const source = readFileSync('native/core/source/source.go', 'utf8')
+    expect(source).toMatch(/func \(r \*Remote\) Gauges\(/)
+    expect(source).not.toMatch(/func \(o \*Owner\) Gauges\(/)
   })
 })
 

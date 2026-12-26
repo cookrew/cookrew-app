@@ -70,13 +70,12 @@ func TestRealCookrewdMarkReadLeavesReplied(t *testing.T) {
 		stop()
 		t.Fatal(err)
 	}
-	v, err := owner.Link.Invoke(ctx, "terminal:create", map[string]string{"name": "Ledger reply", "preset": "Shell", "command": ""})
+	b, err := owner.CreateTerminal(ctx, map[string]any{"name": "Ledger reply", "preset": "Shell", "command": ""})
 	if err != nil {
 		stop()
 		t.Fatal(err)
 	}
 	var card struct{ ID string }
-	b, _ := json.Marshal(v)
 	if json.Unmarshal(b, &card) != nil || card.ID == "" {
 		stop()
 		t.Fatalf("card: %s", b)

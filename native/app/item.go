@@ -164,7 +164,7 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 	})
 }
 
-// saveNote writes the note's words when they changed (node:update; POST /api/nodes/:id).
+// saveNote writes the note's words when they changed (POST /api/nodes/:id).
 func (s *Store) saveNote(e *noteEdit, was string) {
 	if e.busy {
 		return

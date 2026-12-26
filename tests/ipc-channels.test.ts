@@ -18,6 +18,9 @@ import path from 'node:path'
  * The React preload is gone (2026-12-20): main's handlers are now called by the
  * MyGo app over the owner link (native/core/ownerlink, native/core/source), so
  * that is the caller side checked here.
+ *
+ * The other direction, a channel main registers that the app never asks, is
+ * held where the app's sources are parsed: native/core/source/channels_test.go.
  */
 
 const root = path.join(__dirname, '..')
@@ -110,11 +113,5 @@ describe('every owner-link invoke from the Go app has a main handler', () => {
 
   it('scrapes a non-trivial number of invokes', () => {
     expect(invoked().length).toBeGreaterThan(30)
-  })
-})
-
-describe('the harness preset list keeps its own channel', () => {
-  it('keeps preset:list for harness presets only', () => {
-    expect(handled().filter((c) => c === 'preset:list')).toHaveLength(1)
   })
 })

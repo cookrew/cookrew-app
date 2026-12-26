@@ -237,7 +237,7 @@ export interface MobileOps {
   ) => CanvasNode | undefined;
   /**
    * The owner's rename by hand (main/agent-rename.ts · renameByHand): the
-   * same path as IPC node:rename and `cookrew rename`. Checks its arguments.
+   * same path as `cookrew rename`. Checks its arguments.
    */
   renameNode: (id: string, name: unknown) => RenameOutcome;
   removeNode: (id: string) => CloseOutcome | Promise<CloseOutcome>;
@@ -299,8 +299,8 @@ export interface MobileOps {
   teamPaste: () => Promise<TeamCopyResult>;
   teamList: () => TeamMeta[];
   /**
-   * A saved template imported as a session: one workspace, one orch terminal (the window's
-   * template:import). Remote asked POST /api/templates/import for it and no route ever
+   * A saved template imported as a session: one workspace, one orch terminal (once a channel
+   * of the window's own). Remote asked POST /api/templates/import for it and no route ever
    * answered: an import worked from the machine's own window and nowhere else. Absent answers 501.
    */
   templateImport?: (team: string, position?: { x: number; y: number }) => Promise<WorkspaceMeta>;
@@ -604,14 +604,14 @@ export interface MobileApiDeps {
   /** Whether the terminals' herdr server predates this macOS login (terminal-session.ts). */
   terminalSession?: () => Promise<TerminalSession>;
   /**
-   * RESTART TERMINALS: a terminal host in this login now, mid-turn agents or not (the window's
-   * terminals:restart). The notice was said to every device and its one button worked at the
+   * RESTART TERMINALS: a terminal host in this login now, mid-turn agents or not (once a channel
+   * of the window's own). The notice was said to every device and its one button worked at the
    * machine alone. The owner's devices only.
    */
   terminalRestart?: () => Promise<TerminalSession>;
   /**
    * Checkpoint search (turn-search.ts): the ledger and every agent's stream heads, scanned on the
-   * machine, matches back with a capped snippet. The window's turn:search; no route asked it, so
+   * machine, matches back with a capped snippet. Once a channel of the window's own; no route asked it, so
    * the board's search found words in agents' turns at the machine and names alone elsewhere.
    */
   searchTurns?: (query: string, limit: number) => unknown[];
@@ -1880,7 +1880,7 @@ export async function handleMobileApi(
     }
     return true;
   }
-  // A saved template imported as a session (the window's template:import): one workspace, one
+  // A saved template imported as a session: one workspace, one
   // orch terminal. The same act for every door.
   if (method === "POST" && p === "/api/templates/import") {
     if (!ops.templateImport) {

@@ -7,7 +7,7 @@ import (
 )
 
 // RoutingAgents is a machine's harness inventory: the Agents page of Routing
-// (agents:page; GET /api/machine/agents).
+// (GET /api/machine/agents).
 type RoutingAgents interface {
 	RoutingAgentsPage(context.Context) (json.RawMessage, error)
 }

@@ -23,7 +23,7 @@ type SetupNow struct {
 	Code     *int    `json:"code"`
 }
 
-// SetupStart is setup-line:start's answer.
+// SetupStart is a Setup line started (POST /api/setup-line).
 type SetupStart struct {
 	OK        bool    `json:"ok"`
 	RunID     *string `json:"runId"`
@@ -49,7 +49,7 @@ type SetupLines interface {
 	SetupLineNow(ctx context.Context, terminalID, runID string) (*SetupNow, error)
 }
 
-// Makers make cards: an agent (terminal:create; POST /api/terminals) and a note or browser.
+// Makers make cards: an agent (POST /api/terminals) and a note or browser.
 type Makers interface {
 	CreateTerminal(ctx context.Context, opts map[string]any) (json.RawMessage, error)
 	AddNode(ctx context.Context, node map[string]any) (json.RawMessage, error)

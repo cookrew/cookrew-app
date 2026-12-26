@@ -153,7 +153,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 	})
 }
 
-// removeAgent closes the agent's card for good (node:remove; DELETE /api/nodes/:id).
+// removeAgent closes the agent's card for good (DELETE /api/nodes/:id).
 // The feed then drops it; until it does, the sheet stays, busy.
 func (s *Store) removeAgent(id string) {
 	if s.closeBusy || s.src == nil {

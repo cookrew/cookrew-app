@@ -40,8 +40,7 @@ type SealPeers interface {
 }
 
 // SandboxShare shares a workspace into a sandbox device and brings its
-// changes back (share:start, share:list, share:patch, share:apply;
-// /api/machine/sandbox-share): the owner's, on every door.
+// changes back (/api/machine/sandbox-share): the owner's, on every door.
 type SandboxShare interface {
 	SandboxShareStart(ctx context.Context, workspaceID, deviceID string, options map[string]any) (json.RawMessage, error)
 	SandboxShareList(ctx context.Context, workspaceID string) (json.RawMessage, error)

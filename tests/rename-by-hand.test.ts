@@ -191,8 +191,10 @@ describe('a name set by hand is pinned', () => {
 describe('the shared path is wired to every caller', () => {
   const index = readFileSync('src/main/index.ts', 'utf8')
   // Loose on purpose: quote style and parameter names may change; who calls what may not.
-  it('IPC node:rename and the phone’s ops both run renameByHand; renameCard and Sous run the shared functions', () => {
-    expect(index).toMatch(/ipcMain\.handle\(\s*['"]node:rename['"][^)]*\)\s*=>\s*renameByHand\(renameDeps,/)
+  it('the route every door asks runs renameByHand, and no channel beside it; renameCard and Sous run the shared functions', () => {
+    // The window's own channel for a rename stood beside the route until 2026-12-26: the
+    // window asks the route now, through its own door (native/core/source/shared.go).
+    expect(index).not.toMatch(/['"]node:rename['"]/)
     expect(index).toMatch(/renameNode:[^\n]*renameByHand\(renameDeps,/)
     expect(index).toMatch(/return renameCardIn\(renameDeps,/)
     expect(index).toMatch(/autoNameIn\(\{\s*\.\.\.renameDeps,\s*pick: nameAgent\s*\}/)

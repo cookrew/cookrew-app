@@ -12,8 +12,8 @@ import (
 // over its address, which a press turns into the address field (item_browser_head.go); under it
 // the tab strip, shown with more than one tab, and the live page (cast.go). Full screen is the
 // true one (art_full.go): the page alone over the whole window, edge to edge, and Esc leaves it
-// first. Tab edits change the card at once and go to the Mac as the node:update BrowserHost
-// makes (browser_tabs.go).
+// first. Tab edits change the card at once and go to the Mac as the card's patch BrowserHost
+// makes (POST /api/nodes/:id; browser_tabs.go).
 
 type browserChrome struct {
 	id       string // the card the state below is for
@@ -49,7 +49,7 @@ func (s *Store) chromeFor(card Card) *browserChrome {
 	return b
 }
 
-// patchBrowser applies a tab edit to the card now and sends it (node:update).
+// patchBrowser applies a tab edit to the card now and sends it (POST /api/nodes/:id).
 func (s *Store) patchBrowser(id string, patch map[string]any) {
 	if patch == nil {
 		return

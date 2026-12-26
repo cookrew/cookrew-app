@@ -204,8 +204,14 @@ describe('the wiring', () => {
     expect(main.split('\n')[0]).toBe("import { launchBoot } from './launch-settings-boot'")
   })
 
-  it('only the Mac\'s own window can read or change it', () => {
-    expect(main).toMatch(/'launch-settings:status', \(event\) => \(ownerFrame\(event\)/)
-    expect(main).toMatch(/'launch-settings:save', \(event, input: unknown\) => \(ownerFrame\(event\)/)
+  it('only the owner reads or changes it: the owner’s routes, and no channel beside them', () => {
+    // The owner opened the launch settings to the owner's other devices (2026-12-26): they are
+    // the owner's routes (owner-routes.ts; tests/owner-routes.test.ts drives the gate), which
+    // the machine's own window asks too, through its own door.
+    expect(main).not.toMatch(/'launch-settings:(status|save|live|set-live)'/)
+    expect(main).toMatch(/ownerOps = \{[\s\S]{0,400}save: \(input\) => launchSettings\.save\(input\)/)
+    const routes = readFileSync('src/main/owner-routes.ts', 'utf8')
+    expect(routes).toContain("if (!gate.owner) return respondJson(response, 401, { error: OWNER_ONLY }), true")
+    expect(routes).toContain("if (is('PUT', '/launch')) {")
   })
 })

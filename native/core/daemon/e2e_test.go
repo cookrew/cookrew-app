@@ -161,16 +161,15 @@ func TestRealCookrewd(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Link.Invoke(ctx, "workspace:create", "Parity sample", dir); err != nil {
+	if _, err := owner.CreateWorkspace(ctx, "Parity sample", dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	var scout app.Card
-	createdScout, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": "Board scout", "preset": "Shell", "command": ""})
+	createdScout, err := owner.CreateTerminal(ctx, map[string]any{"name": "Board scout", "preset": "Shell", "command": ""})
 	if err != nil {
 		t.Fatal(err)
 	}
-	scoutJSON, _ := json.Marshal(createdScout)
-	if err := json.Unmarshal(scoutJSON, &scout); err != nil || scout.ID == "" {
+	if err := json.Unmarshal(createdScout, &scout); err != nil || scout.ID == "" {
 		t.Fatalf("scout card: %s (%v)", createdScout, err)
 	}
 	// The live view's history and the record's push are the daemon's to answer over the
@@ -663,12 +662,12 @@ func TestRealCookrewd(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll("saved", func() bool { return view.HasText("Saved. Restart Cookrew to use these.") })
-	saved, err := d.Link.Invoke(ctx, "launch-settings:status")
+	saved, err := owner.LaunchStatus(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values, _ := saved.(map[string]any)["values"].(map[string]any); values == nil || values["multiInstance"] != false {
-		t.Fatalf("main kept %v", saved)
+	if saved == nil || saved.Values.MultiInstance {
+		t.Fatalf("main kept %+v", saved)
 	}
 	view.Key(0, ui.KeyEscape)
 	view.Frame()

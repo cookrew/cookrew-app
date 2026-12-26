@@ -22,7 +22,7 @@ import (
 )
 
 // ownDoorDaemon is the repository's cookrewd, isolated, with the desktop's own
-// source on its owner link: the channels, and the own door beside them.
+// source on its owner link: the machine's own window, as the app holds it.
 func ownDoorDaemon(t *testing.T, port int) (*source.Owner, context.Context, string) {
 	t.Helper()
 	return ownDoorDaemonWith(t, port, nil)
@@ -88,9 +88,38 @@ func sameJSON(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(x, y)
 }
 
+// differingKeys names the keys two objects differ in, each with its two values cut short;
+// nil where either is no object.
+func differingKeys(a, b json.RawMessage) []string {
+	var x, y map[string]json.RawMessage
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil || x == nil || y == nil {
+		return nil
+	}
+	short := func(v json.RawMessage) string {
+		if len(v) > 120 {
+			return string(v[:120]) + "…"
+		}
+		return string(v)
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []map[string]json.RawMessage{x, y} {
+		for key := range m {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			if !sameJSON(x[key], y[key]) {
+				out = append(out, fmt.Sprintf("%s: %s | %s", key, short(x[key]), short(y[key])))
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // TestRealCookrewdOwnDoor: the desktop's own machine answers its window through the door
-// every other device uses (main/owner-door.ts), with no token and on no port, and says there
-// what its channels say.
+// every other device uses (main/owner-door.ts), with no token and on no port.
 //
 //	npm run daemon:build && COOKREW_NATIVE_E2E=1 go test ./core/daemon -run OwnDoor -v
 func TestRealCookrewdOwnDoor(t *testing.T) {
@@ -106,8 +135,8 @@ func TestRealCookrewdOwnDoor(t *testing.T) {
 		t.Fatalf("the door's standing: %+v (%v)", auth, err)
 	}
 
-	// The list of workspaces: the same by the channel and through the door.
-	byChannel, err := owner.Workspaces(ctx)
+	// The list of workspaces: the window's is the door's, and a paired device reads the same.
+	byWindow, err := owner.Workspaces(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +144,15 @@ func TestRealCookrewdOwnDoor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the list through the door: %v", err)
 	}
-	if !sameJSON(byChannel, byDoor) {
-		t.Fatalf("the list differs:\n channel %s\n door    %s", byChannel, byDoor)
+	byDevice, err := pairedDevice(t, base, 18679).Workspaces(ctx)
+	if err != nil {
+		t.Fatalf("the list by a paired device: %v", err)
+	}
+	if !sameJSON(byWindow, byDoor) || !sameJSON(byWindow, byDevice) {
+		t.Fatalf("the list differs:\n window %s\n door   %s\n device %s", byWindow, byDoor, byDevice)
 	}
 
-	// A write through the door is the machine's own: the channel reads it back.
+	// A write through the door is the machine's own: the window reads it back.
 	dir := filepath.Join(base, "sample")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -134,8 +167,8 @@ func TestRealCookrewdOwnDoor(t *testing.T) {
 		Workspaces []struct{ ID, Name string } `json:"workspaces"`
 		ActiveID   string                      `json:"activeId"`
 	}
-	if err := json.Unmarshal(byChannel, &list); err != nil || len(list.Workspaces) == 0 {
-		t.Fatalf("the list: %s (%v)", byChannel, err)
+	if err := json.Unmarshal(byWindow, &list); err != nil || len(list.Workspaces) == 0 {
+		t.Fatalf("the list: %s (%v)", byWindow, err)
 	}
 	first := list.Workspaces[0]
 	if err := own.API.Do(ctx, "POST", "/api/workspaces/rename", map[string]string{"id": first.ID, "name": "Renamed at the door"}, nil); err != nil {
@@ -146,7 +179,7 @@ func TestRealCookrewdOwnDoor(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(after, &list); err != nil || len(list.Workspaces) == 0 || list.Workspaces[0].Name != "Renamed at the door" {
-		t.Fatalf("the channel does not read the door's rename: %s", after)
+		t.Fatalf("the window does not read the door's rename: %s", after)
 	}
 
 	// A stream stays open through it: the fleet feed opens on a snapshot.
@@ -178,24 +211,36 @@ func TestRealCookrewdOwnDoor(t *testing.T) {
 	}
 }
 
-// viaChannel asks the daemon's channel directly and reads the answer as T: what Owner's own
-// method for the operation did, before the operation was served through the door.
-func viaChannel[T any](t *testing.T, ctx context.Context, owner *source.Owner, channel string, args ...any) (T, error) {
+// pairedDevice is a device paired with the machine, on the machine's own listener with the
+// pairing's token: what its page is in a browser, and the code a phone and the console run
+// (source.Remote over api.Client). Nothing of it is sealed: a plain line.
+func pairedDevice(t *testing.T, base string, port int) *source.Remote {
 	t.Helper()
-	var out T
-	v, err := owner.Link.Invoke(ctx, channel, args...)
-	if err != nil {
-		return out, err
-	}
-	raw, err := json.Marshal(v)
+	token, err := os.ReadFile(filepath.Join(base, "home", ".cookrew", "pairing-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out, json.Unmarshal(raw, &out)
+	said := strings.TrimSpace(string(token))
+	client := api.NewConsole(func() string { return said })
+	client.Enter(api.Scope{Base: fmt.Sprintf("http://127.0.0.1:%d", port)})
+	return &source.Remote{API: client}
 }
 
-// errWords is an error as a person reads it: through the door a refusal is the machine's
-// words alone, as its channel said them.
+// readAs reads a raw answer as T.
+func readAs[T any](t *testing.T, raw json.RawMessage, err error) T {
+	t.Helper()
+	var out T
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("%v in %s", err, raw)
+	}
+	return out
+}
+
+// errWords is an error as a person reads it: a refusal is the machine's words alone, at its
+// own window and on every other device.
 func errWords(err error) string {
 	if err == nil {
 		return ""
@@ -203,24 +248,32 @@ func errWords(err error) string {
 	return err.Error()
 }
 
-// TestRealCookrewdSharedOperations: every operation served through one implementation
-// (source.Shared) says, on a real daemon, what its channel says. The channel is still
-// answered by the daemon, so each is asked both ways and the two answers compared: a route
-// that drifts from its channel fails here before the window's own machine reads differently.
+// TestRealCookrewdWindowAndDevice: the same machine is the same from its own window and from
+// a paired device, on a real daemon. Every operation the two share is asked both ways: by the
+// window (the app's own source: its own door) and by a device on the machine's listener, and
+// the answers and the refusals' words are compared. What the window alone may do is asked
+// both ways too, and the device's refusal is named: each difference is written here.
+// See postmortem/2026-12-25-the-same-machine-is-a-different-app-from-each-device.md.
 //
-//	npm run daemon:build && COOKREW_NATIVE_E2E=1 go test ./core/daemon -run SharedOperations -v
-func TestRealCookrewdSharedOperations(t *testing.T) {
-	owner, ctx, base := ownDoorDaemon(t, 18689)
+//	npm run daemon:build && COOKREW_NATIVE_E2E=1 go test ./core/daemon -run WindowAndDevice -v
+func TestRealCookrewdWindowAndDevice(t *testing.T) {
+	const port = 18689
+	owner, ctx, base := ownDoorDaemon(t, port)
+	device := pairedDevice(t, base, port)
 	same := func(what string, a, b any, errA, errB error) {
 		t.Helper()
 		if (errA == nil) != (errB == nil) || errWords(errA) != errWords(errB) {
-			t.Errorf("%s: the channel said %v, the door %v", what, errA, errB)
+			t.Errorf("%s: a device was told %v, the window %v", what, errA, errB)
 			return
 		}
 		ja, _ := json.Marshal(a)
 		jb, _ := json.Marshal(b)
 		if !sameJSON(ja, jb) {
-			t.Errorf("%s differs:\n channel %s\n door    %s", what, ja, jb)
+			if keys := differingKeys(ja, jb); keys != nil {
+				t.Errorf("%s differs (a device | the window) in:\n  %s", what, strings.Join(keys, "\n  "))
+			} else {
+				t.Errorf("%s differs:\n device %s\n window %s", what, ja, jb)
+			}
 		}
 		said := string(jb)
 		if len(said) > 160 {
@@ -228,20 +281,40 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		}
 		t.Logf("%s: %s %s", what, said, errWords(errB))
 	}
-	raw := func(channel string, args ...any) (json.RawMessage, error) {
-		return viaChannel[json.RawMessage](t, ctx, owner, channel, args...)
+	type listed struct {
+		Workspaces []struct {
+			ID, Name, Dir, Brief, Icon string
+			Dirs                       []string
+		} `json:"workspaces"`
+		ActiveID string `json:"activeId"`
+	}
+	// The workspaces, and the canvas of the one in front, as a device reads them.
+	list := func() listed {
+		t.Helper()
+		raw, err := device.Workspaces(ctx)
+		return readAs[listed](t, raw, err)
+	}
+	type canvasRead struct {
+		Nodes       []struct{ ID, Kind, Name, Content string } `json:"nodes"`
+		Connections []struct{ A, B string }                    `json:"connections"`
+	}
+	canvas := func() canvasRead {
+		t.Helper()
+		raw, err := device.Workspace(ctx)
+		return readAs[canvasRead](t, raw, err)
 	}
 
-	// Two shells to work on, made by the channel (not served through the door yet).
+	// Two shells to work on, made at the window.
 	dir := filepath.Join(base, "sample")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	card := func(name string) string {
 		t.Helper()
-		made, err := viaChannel[struct{ ID string }](t, ctx, owner, "terminal:create", map[string]string{"name": name, "preset": "Shell", "command": ""})
-		if err != nil || made.ID == "" {
-			t.Fatalf("a shell named %s: %+v %v", name, made, err)
+		raw, err := owner.CreateTerminal(ctx, map[string]any{"name": name, "preset": "Shell", "command": ""})
+		made := readAs[struct{ ID string }](t, raw, err)
+		if made.ID == "" {
+			t.Fatalf("a shell named %s: %s", name, raw)
 		}
 		return made.ID
 	}
@@ -249,145 +322,140 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 
 	// Roster.
 	{
-		want, errA := viaChannel[[]source.RosterAgent](t, ctx, owner, "agents:list")
+		want, errA := device.Roster(ctx)
 		got, errB := owner.Roster(ctx)
 		same("the roster", want, got, errA, errB)
 		if len(got) < 2 {
-			t.Errorf("the roster through the door holds %d agents", len(got))
+			t.Errorf("the window's roster holds %d agents", len(got))
 		}
-		wantR, errA := viaChannel[source.AgentRecovery](t, ctx, owner, "agent:recover", "no-such-agent")
+		wantR, errA := device.RecoverAgent(ctx, "no-such-agent")
 		gotR, errB := owner.RecoverAgent(ctx, "no-such-agent")
 		same("recovering an agent that is not there", wantR, gotR, errA, errB)
 	}
 	// Strays.
 	{
-		want, errA := viaChannel[[]source.StrayPane](t, ctx, owner, "strays:list")
+		want, errA := device.StrayPanes(ctx)
 		got, errB := owner.StrayPanes(ctx)
 		same("the stray panes", want, got, errA, errB)
-		wantE, errA := viaChannel[source.ActionResult](t, ctx, owner, "strays:end", "no-such-session")
+		wantE, errA := device.EndStrayPane(ctx, "no-such-session")
 		gotE, errB := owner.EndStrayPane(ctx, "no-such-session")
 		same("ending a stray that is not there", wantE, gotE, errA, errB)
 	}
 	// Git and lanes, of a folder that is no repository and of one that is not there.
 	for _, at := range []string{dir, filepath.Join(base, "nowhere")} {
-		want, errA := viaChannel[*source.GitInfo](t, ctx, owner, "git:info", at)
+		want, errA := device.GitInfo(ctx, at)
 		got, errB := owner.GitInfo(ctx, at)
 		same("git of "+at, want, got, errA, errB)
-		wantL, errA := viaChannel[[]source.LaneInfo](t, ctx, owner, "lane:list", at)
+		wantL, errA := device.ListLanes(ctx, at)
 		gotL, errB := owner.ListLanes(ctx, at)
 		same("the lanes of "+at, wantL, gotL, errA, errB)
 	}
 	{
-		_, errA := raw("lane:open", a, "side")
+		errA := device.OpenLane(ctx, a, "side")
 		errB := owner.OpenLane(ctx, a, "side")
 		same("a lane opened where there is no repository", nil, nil, errA, errB)
-		_, errA = raw("lane:auto", "no-such-card", true)
+		errA = device.AutoLand(ctx, "no-such-card", true)
 		errB = owner.AutoLand(ctx, "no-such-card", true)
 		same("auto-land on a card that is not there", nil, nil, errA, errB)
-		wantLand, errA := viaChannel[source.LandResult](t, ctx, owner, "lane:land", a, map[string]bool{"close": false})
+		wantLand, errA := device.LandLane(ctx, a, false)
 		gotLand, errB := owner.LandLane(ctx, a, false)
 		same("landing a card with no lane", wantLand, gotLand, errA, errB)
-		_, errA = raw("lane:close", a, false)
+		errA = device.CloseLane(ctx, a)
 		errB = owner.CloseLane(ctx, a)
 		same("closing a lane a card does not have", nil, nil, errA, errB)
 	}
 	// A Stop where no turn runs: a shell at rest, and a card that is not there.
 	for _, id := range []string{a, "no-such-card"} {
-		want, errA := viaChannel[source.StopAnswer](t, ctx, owner, "turn:stop", id)
+		want, errA := device.StopTurn(ctx, id)
 		got, errB := owner.StopTurn(ctx, id)
 		same("a Stop on "+id, want, got, errA, errB)
 		if got != source.NotRunning {
-			t.Errorf("a Stop on %s through the door said %q, want %q", id, got, source.NotRunning)
+			t.Errorf("a Stop on %s at the window said %q, want %q", id, got, source.NotRunning)
 		}
 	}
 	// The dials.
 	{
-		want, errA := raw("tuning:list")
+		want, errA := device.ListTuning(ctx)
 		got, errB := owner.ListTuning(ctx)
 		same("every card's dials", want, got, errA, errB)
-		want, errA = raw("terminal:tuning", a)
+		want, errA = device.TerminalTuning(ctx, a)
 		got, errB = owner.TerminalTuning(ctx, a)
 		same("a card's dials", want, got, errA, errB)
-		wantT, errA := viaChannel[source.TuneAnswer](t, ctx, owner, "terminal:tune", a, "model", "no-such-model")
+		wantT, errA := device.TuneTerminal(ctx, a, "model", "no-such-model")
 		gotT, errB := owner.TuneTerminal(ctx, a, "model", "no-such-model")
 		same("a dial a shell does not have", wantT, gotT, errA, errB)
 	}
 	// Translation.
 	{
-		want, errA := raw("sous:host")
+		want, errA := device.TranslateHost(ctx)
 		got, errB := owner.TranslateHost(ctx)
 		same("the translator's host", want, got, errA, errB)
 		long := strings.Repeat("字", 40_001)
-		want, errA = raw("sous:translate", long, "English")
+		want, errA = device.Translate(ctx, long, "English")
 		got, errB = owner.Translate(ctx, long, "English")
 		same("a text too long to translate", want, got, errA, errB)
 	}
-	// A cable between the two, through the door; the channel's canvas shows it.
+	// A cable between the two, drawn at the window; a device's canvas shows it.
 	{
 		if err := owner.ConnectNodes(ctx, a, b); err != nil {
-			t.Fatalf("connecting through the door: %v", err)
-		}
-		canvas, err := viaChannel[struct {
-			Connections []struct{ A, B string } `json:"connections"`
-		}](t, ctx, owner, "workspace:get")
-		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("connecting at the window: %v", err)
 		}
 		found := false
-		for _, c := range canvas.Connections {
+		drawn := canvas()
+		for _, c := range drawn.Connections {
 			if (c.A == a && c.B == b) || (c.A == b && c.B == a) {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("the canvas has no cable between the two: %+v", canvas.Connections)
+			t.Errorf("a device's canvas has no cable between the two: %+v", drawn.Connections)
 		}
-		_, errA := raw("node:connect", a, "no-such-card")
+		errA := device.ConnectNodes(ctx, a, "no-such-card")
 		errB := owner.ConnectNodes(ctx, a, "no-such-card")
 		same("a cable to a card that is not there", nil, nil, errA, errB)
 	}
 	// A card's route, its launch check and its folder's trust.
 	{
-		want, errA := raw("terminal:route", a)
+		want, errA := device.TerminalRoute(ctx, a)
 		got, errB := owner.TerminalRoute(ctx, a)
 		same("a card's route", want, got, errA, errB)
-		want, errA = raw("terminal:route-set", "no-such-card", "direct")
+		want, errA = device.TerminalRouteSet(ctx, "no-such-card", "direct")
 		got, errB = owner.TerminalRouteSet(ctx, "no-such-card", "direct")
 		same("a route set on a card that is not there", want, got, errA, errB)
-		want, errA = raw("agents:launch-check", a)
+		want, errA = device.LaunchCheck(ctx, a)
 		got, errB = owner.LaunchCheck(ctx, a)
 		same("a card's launch check", want, got, errA, errB)
 		// The first yes trusts the folder; from then on both say it already is.
-		if _, err := raw("agents:trust-folder", a); err != nil {
-			t.Errorf("trusting a shell's folder by the channel: %v", err)
+		if _, err := device.TrustFolder(ctx, a); err != nil {
+			t.Errorf("trusting a shell's folder from a device: %v", err)
 		}
-		want, errA = raw("agents:trust-folder", a)
+		want, errA = device.TrustFolder(ctx, a)
 		got, errB = owner.TrustFolder(ctx, a)
 		same("trusting a folder already trusted", want, got, errA, errB)
 	}
 	// A rename by hand: a clash is the same sentence, a free name is taken and the canvas wears it.
 	{
-		want, errA := viaChannel[source.RenameOutcome](t, ctx, owner, "node:rename", a, "Door two")
+		want, errA := device.RenameNode(ctx, a, "Door two")
 		got, errB := owner.RenameNode(ctx, a, "Door two")
 		if errA != nil || errB != nil || want.OK || got.OK || want.Error == "" || want.Error != got.Error {
-			t.Errorf("a name another card has: the channel said %+v %v, the door %+v %v", want, errA, got, errB)
+			t.Errorf("a name another card has: a device was told %+v %v, the window %+v %v", want, errA, got, errB)
 		}
 		if out, err := owner.RenameNode(ctx, a, "Door first"); err != nil || !out.OK {
-			t.Errorf("a free name through the door: %+v %v", out, err)
+			t.Errorf("a free name at the window: %+v %v", out, err)
 		}
-		roster, _ := viaChannel[[]source.RosterAgent](t, ctx, owner, "agents:list")
+		roster, _ := device.Roster(ctx)
 		named := false
 		for _, agent := range roster {
 			named = named || (agent.ID == a && agent.Name == "Door first")
 		}
 		if !named {
-			t.Errorf("the roster does not wear the door's rename: %+v", roster)
+			t.Errorf("a device's roster does not wear the window's rename: %+v", roster)
 		}
 	}
-	// Saved roles: one saved through the door is the channel's list, shown, and deleted.
+	// Saved roles: one saved at the window is in a device's list, shown, and deleted.
 	{
 		// A plain shell has no role to save: refused in the same words either way.
-		_, errA := raw("role:save", map[string]string{"nodeId": a, "name": "Door keeper", "rolePrompt": "Keep the door."})
+		errA := device.SaveRole(ctx, source.RoleSave{NodeID: a, Name: "Door keeper", RolePrompt: "Keep the door."})
 		errB := owner.SaveRole(ctx, source.RoleSave{NodeID: a, Name: "Door keeper", RolePrompt: "Keep the door."})
 		same("a role saved from a plain shell", nil, nil, errA, errB)
 		if errB == nil {
@@ -395,65 +463,45 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		}
 		saved, err := owner.RoleSaveDraft(ctx, source.RoleDraft{Name: "Door keeper", Summary: "Keeps the door.", Prompt: "Keep the door.", Skills: []source.RoleSkill{}})
 		if err != nil || !saved.OK || saved.Role == nil {
-			t.Fatalf("a role's draft saved through the door: %+v %v", saved, err)
+			t.Fatalf("a role's draft saved at the window: %+v %v", saved, err)
 		}
-		want, errA := viaChannel[[]source.SavedRole](t, ctx, owner, "role:list")
+		want, errA := device.Roles(ctx)
 		got, errB := owner.Roles(ctx)
 		same("the saved roles", want, got, errA, errB)
 		if len(got) == 0 {
-			t.Error("the role saved through the door is not in the list")
+			t.Error("the role saved at the window is not in the list")
 		}
-		wantShow, errA := viaChannel[source.RoleDetail](t, ctx, owner, "role:show", "Door keeper")
+		wantShow, errA := device.RoleShow(ctx, "Door keeper")
 		gotShow, errB := owner.RoleShow(ctx, "Door keeper")
 		same("a saved role shown", wantShow, gotShow, errA, errB)
-		_, errA = raw("role:show", "No such role")
+		_, errA = device.RoleShow(ctx, "No such role")
 		_, errB = owner.RoleShow(ctx, "No such role")
 		same("a role that is not saved", nil, nil, errA, errB)
-		_, errA = raw("role:give", map[string]string{"role": "No such role", "terminalId": a})
+		_, errA = device.RoleGive(ctx, "No such role", a)
 		_, errB = owner.RoleGive(ctx, "No such role", a)
 		same("giving a role that is not saved", nil, nil, errA, errB)
-		_, errA = raw("role:take-back", a)
+		errA = device.RoleTakeBack(ctx, a)
 		errB = owner.RoleTakeBack(ctx, a)
 		same("taking back a role a card was not given", nil, nil, errA, errB)
 		if err := owner.RoleDelete(ctx, "Door keeper"); err != nil {
-			t.Errorf("a role deleted through the door: %v", err)
+			t.Errorf("a role deleted at the window: %v", err)
 		}
-		if left, _ := viaChannel[[]source.SavedRole](t, ctx, owner, "role:list"); len(left) != len(got)-1 {
-			t.Errorf("the channel still lists the deleted role: %+v", left)
+		if left, _ := device.Roles(ctx); len(left) != len(got)-1 {
+			t.Errorf("a device still lists the deleted role: %+v", left)
 		}
 	}
 	// A workspace's folders and brief, and a workspace removed.
 	{
-		list := func() (out struct {
-			Workspaces []struct {
-				ID, Name, Dir, Brief string
-				Dirs                 []string
-			} `json:"workspaces"`
-			ActiveID string `json:"activeId"`
-		}) {
-			t.Helper()
-			out, err := viaChannel[struct {
-				Workspaces []struct {
-					ID, Name, Dir, Brief string
-					Dirs                 []string
-				} `json:"workspaces"`
-				ActiveID string `json:"activeId"`
-			}](t, ctx, owner, "workspace:list")
-			if err != nil {
-				t.Fatal(err)
-			}
-			return out
-		}
 		home := list().ActiveID
 		second := filepath.Join(base, "second")
 		if err := os.Mkdir(second, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		if err := owner.AddWorkspaceDir(ctx, home, second); err != nil {
-			t.Errorf("a folder added through the door: %v", err)
+			t.Errorf("a folder added at the window: %v", err)
 		}
 		if err := owner.SetWorkspaceBrief(ctx, home, "Mind the door."); err != nil {
-			t.Errorf("a brief set through the door: %v", err)
+			t.Errorf("a brief set at the window: %v", err)
 		}
 		found := false
 		for _, ws := range list().Workspaces {
@@ -464,38 +512,39 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 				found = found || d == second
 			}
 			if ws.Brief != "Mind the door." {
-				t.Errorf("the channel reads the brief %q", ws.Brief)
+				t.Errorf("a device reads the brief %q", ws.Brief)
 			}
 		}
 		if !found {
-			t.Errorf("the channel does not list the folder the door added: %+v", list().Workspaces)
+			t.Errorf("a device does not list the folder the window added: %+v", list().Workspaces)
 		}
 		if err := owner.SetPrimaryDir(ctx, home, second); err != nil {
-			t.Errorf("a first folder set through the door: %v", err)
+			t.Errorf("a first folder set at the window: %v", err)
 		}
 		for _, ws := range list().Workspaces {
 			if ws.ID == home && ws.Dir != second {
-				t.Errorf("the channel reads the first folder %q", ws.Dir)
+				t.Errorf("a device reads the first folder %q", ws.Dir)
 			}
 		}
-		_, errA := raw("workspace:dir:add", home, filepath.Join(base, "not-there"))
+		errA := device.AddWorkspaceDir(ctx, home, filepath.Join(base, "not-there"))
 		errB := owner.AddWorkspaceDir(ctx, home, filepath.Join(base, "not-there"))
 		same("a folder that is not there", nil, nil, errA, errB)
-		_, errA = raw("workspace:dir:remove", "no-such-workspace", second)
+		errA = device.RemoveWorkspaceDir(ctx, "no-such-workspace", second)
 		errB = owner.RemoveWorkspaceDir(ctx, "no-such-workspace", second)
 		same("a folder taken off a workspace that is not there", nil, nil, errA, errB)
-		_, errA = raw("terminal:setCwd", a, filepath.Join(base, "not-there"))
+		errA = device.SetTerminalCwd(ctx, a, filepath.Join(base, "not-there"))
 		errB = owner.SetTerminalCwd(ctx, a, filepath.Join(base, "not-there"))
 		same("a card moved to a folder that is not there", nil, nil, errA, errB)
+		errA = device.SetTerminalDir(ctx, a, filepath.Join(base, "not-there"))
 		errB = owner.SetTerminalDir(ctx, a, filepath.Join(base, "not-there"))
 		same("a card's directory set to a folder that is not there", nil, nil, errA, errB)
 
-		// Another workspace, made by the channel and removed through the door.
+		// Another workspace, made by a device and removed at the window.
 		third := filepath.Join(base, "third")
 		if err := os.Mkdir(third, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := raw("workspace:create", "Door spare", third); err != nil {
+		if _, err := device.CreateWorkspace(ctx, "Door spare", third, ""); err != nil {
 			t.Fatal(err)
 		}
 		spare := ""
@@ -507,170 +556,172 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 		if spare == "" {
 			t.Fatalf("no spare workspace: %+v", list().Workspaces)
 		}
-		wantPlan, errA := raw("workspace:removePlan", spare)
+		wantPlan, errA := device.WorkspaceRemovePlan(ctx, spare)
 		gotPlan, errB := owner.WorkspaceRemovePlan(ctx, spare)
-		var planned source.WorkspaceRemovePlan
-		if errA == nil {
-			if err := json.Unmarshal(wantPlan, &planned); err != nil {
-				t.Fatal(err)
-			}
-		}
-		same("what removing a workspace would do", planned, gotPlan, errA, errB)
+		same("what removing a workspace would do", wantPlan, gotPlan, errA, errB)
 		if _, err := owner.RemoveWorkspace(ctx, spare, false); err != nil {
-			t.Errorf("a workspace removed through the door: %v", err)
+			t.Errorf("a workspace removed at the window: %v", err)
 		}
 		for _, ws := range list().Workspaces {
 			if ws.ID == spare {
-				t.Error("the channel still lists the workspace the door removed")
+				t.Error("a device still lists the workspace the window removed")
 			}
 		}
-		_, errA = raw("workspace:remove", "no-such-workspace", map[string]bool{"worktree": false})
+		// A device sits in the workspace it made (its seat). That one is gone: what it asks of
+		// its place is refused in one sentence until it chooses another, as its app then does.
+		if _, err := device.LooseTake(ctx, a, "hello", ""); errWords(err) != "That workspace has been removed. Choose another one." {
+			t.Errorf("a device whose workspace was removed was told %q", errWords(err))
+		}
+		if _, err := device.SwitchWorkspace(ctx, home); err != nil {
+			t.Fatalf("a device choosing another workspace: %v", err)
+		}
+		_, errA = device.RemoveWorkspace(ctx, "no-such-workspace", false)
 		_, errB = owner.RemoveWorkspace(ctx, "no-such-workspace", false)
 		same("removing a workspace that is not there", nil, nil, errA, errB)
 	}
 	// The HITL book and its marks.
 	{
-		want, errA := raw("hitl:book")
+		want, errA := device.ReadHitlBook(ctx)
 		got, errB := owner.ReadHitlBook(ctx)
 		same("the HITL book", want, got, errA, errB)
-		wantAt, errA := viaChannel[float64](t, ctx, owner, "hitl:cutoff")
+		wantAt, errA := device.HitlCutoff(ctx)
 		gotAt, errB := owner.HitlCutoff(ctx)
 		same("the book's cutoff", wantAt, gotAt, errA, errB)
-		_, errA = raw("hitl:marks", map[string]any{"marks": "not a list"})
+		errA = device.HitlMarks(ctx, []map[string]any{{"not": "a mark"}})
 		errB = owner.HitlMarks(ctx, []map[string]any{{"not": "a mark"}})
 		if errA == nil || errB == nil || errA.Error() != errB.Error() {
-			t.Errorf("marks that are none: the channel said %v, the door %v", errA, errB)
+			t.Errorf("marks that are none: a device was told %v, the window %v", errA, errB)
 		}
-		_, errA = raw("hitl:marks", map[string]any{"marks": []any{}})
+		errA = device.HitlMarks(ctx, []map[string]any{})
 		errB = owner.HitlMarks(ctx, []map[string]any{})
 		same("no marks at all", nil, nil, errA, errB)
 		if err := owner.TurnSeen(ctx, a); err != nil {
-			t.Errorf("a turn seen through the door: %v", err)
+			t.Errorf("a turn seen at the window: %v", err)
 		}
 	}
 	// Cards handed to the person.
 	{
-		want, errA := raw("browser:handoffs")
+		want, errA := device.Handoffs(ctx)
 		got, errB := owner.Handoffs(ctx)
 		same("the cards handed over", want, got, errA, errB)
 		if err := owner.HandBack(ctx, "no-such-card", "done"); err != nil {
 			t.Errorf("handing back a card that was not handed over: %v", err)
 		}
 	}
-	// Loose words: said through the door, the channel's pile holds them; taken, it is empty.
+	// Loose words: said at the window, a device's pile holds them; taken, it is empty.
 	{
-		home, _ := viaChannel[struct {
-			ActiveID string `json:"activeId"`
-		}](t, ctx, owner, "workspace:list")
+		home := list()
 		word, err := owner.LooseAdd(ctx, home.ActiveID, "mind the door", "")
 		if err != nil || word.Text != "mind the door" {
-			t.Fatalf("a loose word through the door: %+v %v", word, err)
+			t.Fatalf("a loose word at the window: %+v %v", word, err)
 		}
-		want, errA := viaChannel[source.LoosePile](t, ctx, owner, "loose:list", home.ActiveID)
+		want, errA := device.LooseList(ctx, home.ActiveID)
 		got, errB := owner.LooseList(ctx, home.ActiveID)
 		same("the loose words", want, got, errA, errB)
 		if len(got.Loose) != 1 {
-			t.Errorf("the pile through the door holds %d words", len(got.Loose))
+			t.Errorf("the window's pile holds %d words", len(got.Loose))
 		}
-		// A long word is the words' own limit on both roads (20 000 characters), never the road's.
-		long, err := owner.LooseAdd(ctx, home.ActiveID, strings.Repeat("长", 30_000), "")
-		if err != nil || len([]rune(long.Text)) != 20_000 {
-			t.Errorf("a long loose word through the door: %d characters, %v", len([]rune(long.Text)), err)
-		}
-		if err := owner.LooseDrop(ctx, home.ActiveID, long.ID); err != nil {
-			t.Errorf("a loose word dropped through the door: %v", err)
+		// A long word is cut at the words' own limit (20 000 characters) by either, never at a road's.
+		for who, m := range map[string]source.LooseBook{"the window": owner, "a device": device} {
+			long, err := m.LooseAdd(ctx, home.ActiveID, strings.Repeat("长", 30_000), "")
+			if err != nil || len([]rune(long.Text)) != 20_000 {
+				t.Errorf("a long loose word from %s: %d characters, %v", who, len([]rune(long.Text)), err)
+			}
+			if err := m.LooseDrop(ctx, home.ActiveID, long.ID); err != nil {
+				t.Errorf("a loose word dropped by %s: %v", who, err)
+			}
 		}
 		// A prompt longer than the old road's 64 KB goes in whole.
 		big := strings.Repeat("door ", 40_000)
 		take, err := owner.LooseTake(ctx, a, big, "")
 		if err != nil || len(take.Texts) != 2 || take.Texts[0] != "mind the door" || len(take.Texts[1]) != len(strings.TrimSpace(big)) {
-			t.Errorf("a take through the door: %d texts, %v", len(take.Texts), err)
+			t.Errorf("a take at the window: %d texts, %v", len(take.Texts), err)
 		}
-		if left, _ := viaChannel[source.LoosePile](t, ctx, owner, "loose:list", home.ActiveID); len(left.Loose) != 0 {
-			t.Errorf("the channel's pile still holds %d words after the take", len(left.Loose))
+		if left, _ := device.LooseList(ctx, home.ActiveID); len(left.Loose) != 0 {
+			t.Errorf("a device's pile still holds %d words after the take", len(left.Loose))
 		}
-		_, errA = raw("loose:take", "no-such-card", "hello", "")
+		_, errA = device.LooseTake(ctx, "no-such-card", "hello", "")
 		_, errB = owner.LooseTake(ctx, "no-such-card", "hello", "")
 		same("a take for an agent that is not there", nil, nil, errA, errB)
 	}
 	// Files to other machines, the skin, a served team's door, an artifact's desk.
 	{
-		want, errA := viaChannel[[]source.FtpMachine](t, ctx, owner, "ftp:machines")
+		want, errA := device.FileMachines(ctx)
 		got, errB := owner.FileMachines(ctx)
 		same("the machines a file can go to", want, got, errA, errB)
 
 		if held, err := owner.PickSkin(ctx, "phosphor"); err != nil || held != "phosphor" {
-			t.Errorf("a skin picked through the door: %q %v", held, err)
+			t.Errorf("a skin picked at the window: %q %v", held, err)
 		}
-		if skin, _ := viaChannel[string](t, ctx, owner, "skin:get"); skin != "phosphor" {
-			t.Errorf("the channel reads the skin %q", skin)
+		if skin, _ := device.Skin(ctx); skin != "phosphor" {
+			t.Errorf("a device reads the skin %q", skin)
 		}
-		// Not a skin: refused, held "" and no error, as the channel's null read.
-		if held, err := owner.PickSkin(ctx, "no-such-skin"); held != "" || err != nil {
-			t.Errorf("a skin that is none: %q %v", held, err)
+		// Not a skin: refused, held "" and no error, by either.
+		for who, m := range map[string]source.SkinPicker{"the window": owner, "a device": device} {
+			if held, err := m.PickSkin(ctx, "no-such-skin"); held != "" || err != nil {
+				t.Errorf("a skin that is none, picked by %s: %q %v", who, held, err)
+			}
 		}
-		if skin, _ := viaChannel[string](t, ctx, owner, "skin:get"); skin != "phosphor" {
+		if skin, _ := device.Skin(ctx); skin != "phosphor" {
 			t.Errorf("after a refusal the machine wears %q", skin)
 		}
 
-		wantServe, errA := raw("serve:inspect", "not a link")
+		wantServe, errA := device.ServeInspect(ctx, "not a link")
 		gotServe, errB := owner.ServeInspect(ctx, "not a link")
 		same("a served team's link that is none", wantServe, gotServe, errA, errB)
 
-		// A card that shows no artifact: nothing to read on either road.
-		if raw, err := owner.DeskDetail(ctx, a); err == nil && string(raw) != "null" {
-			t.Errorf("the desk of a card with no artifact: %s", raw)
+		// A card that shows no artifact: nothing to read by either.
+		wantDesk, errA := device.DeskDetail(ctx, a)
+		gotDesk, errB := owner.DeskDetail(ctx, a)
+		same("the desk of a card with no artifact", wantDesk, gotDesk, errA, errB)
+		if errB == nil && string(gotDesk) != "null" {
+			t.Errorf("the desk of a card with no artifact: %s", gotDesk)
 		}
-		_, errA = raw("artifact:reply", "a_nosuch00.t0000", "hello")
+		_, errA = device.DeskReply(ctx, "a_nosuch00.t0000", "hello")
 		_, errB = owner.DeskReply(ctx, "a_nosuch00.t0000", "hello")
-		if (errA != nil) || errB == nil {
-			// The channel answers {ok:false,error}; the door says the same words as an error.
-			t.Errorf("a reply in a thread that is not there: the channel said %v, the door %v", errA, errB)
+		same("a reply in a thread that is not there", nil, nil, errA, errB)
+		if errB == nil {
+			t.Error("a reply in a thread that is not there was taken")
 		}
 	}
-	// A card made, a note added and a note's words written through the door.
+	// A card made, a note added and a note's words written at the window; a device's canvas has them.
 	{
 		made, err := owner.CreateTerminal(ctx, map[string]any{"name": "Door three", "preset": "Shell", "command": ""})
 		var card struct{ ID, Name string }
 		if err != nil || json.Unmarshal(made, &card) != nil || card.ID == "" {
-			t.Fatalf("a shell made through the door: %s %v", made, err)
+			t.Fatalf("a shell made at the window: %s %v", made, err)
 		}
-		_, errA := raw("terminal:create", map[string]string{"name": "Door four", "preset": "No such preset"})
+		_, errA := device.CreateTerminal(ctx, map[string]any{"name": "Door four", "preset": "No such preset"})
 		_, errB := owner.CreateTerminal(ctx, map[string]any{"name": "Door four", "preset": "No such preset"})
 		same("a card of a preset that is not there", nil, nil, errA, errB)
 
 		note := map[string]any{"kind": "note", "id": "door-note-1", "name": "Door note", "customName": nil, "content": "", "locked": false,
 			"position": map[string]any{"x": 40, "y": 40}, "size": map[string]any{"width": 320, "height": 240}}
 		if _, err := owner.AddNode(ctx, note); err != nil {
-			t.Fatalf("a note added through the door: %v", err)
+			t.Fatalf("a note added at the window: %v", err)
 		}
-		// Two megabytes of words: more than the route took before, and what the channel always took.
+		// Two megabytes of words: a note's own size, whatever the road.
 		words := strings.Repeat("the door is open. ", 120_000)
 		if err := owner.UpdateNode(ctx, "door-note-1", map[string]any{"content": words}); err != nil {
-			t.Fatalf("a long note written through the door: %v", err)
-		}
-		canvas, err := viaChannel[struct {
-			Nodes []struct{ ID, Kind, Name, Content string } `json:"nodes"`
-		}](t, ctx, owner, "workspace:get")
-		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("a long note written at the window: %v", err)
 		}
 		seen := map[string]bool{}
-		for _, n := range canvas.Nodes {
+		for _, n := range canvas().Nodes {
 			seen[n.ID] = true
 			if n.ID == "door-note-1" && n.Content != words {
-				t.Errorf("the channel reads %d bytes of the note, the door wrote %d", len(n.Content), len(words))
+				t.Errorf("a device reads %d bytes of the note, the window wrote %d", len(n.Content), len(words))
 			}
 		}
 		if !seen[card.ID] || !seen["door-note-1"] {
-			t.Errorf("the channel's canvas lacks what the door made: shell %v, note %v", seen[card.ID], seen["door-note-1"])
+			t.Errorf("a device's canvas lacks what the window made: shell %v, note %v", seen[card.ID], seen["door-note-1"])
 		}
-		_, errA = raw("node:update", "no-such-card", map[string]any{"name": "x"})
+		errA = device.UpdateNode(ctx, "no-such-card", map[string]any{"name": "x"})
 		errB = owner.UpdateNode(ctx, "no-such-card", map[string]any{"name": "x"})
 		same("a card that is not there, written", nil, nil, errA, errB)
 	}
-	// The watch's pairing: the same standing either way, a code as the channel mints one, an
-	// invite asked at the machine itself, and a watch forgotten.
+	// The watch's pairing: the same standing either way but for the road itself (the window's
+	// own door is one a password may ride; a plain line is not), a code minted at the window,
+	// an invite asked at the machine itself, and a watch forgotten.
 	{
 		type standing struct {
 			Paired   bool            `json:"paired"`
@@ -680,110 +731,105 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			Sealed   bool            `json:"sealed"`
 			Claims   json.RawMessage `json:"claims"`
 		}
-		want, errA := viaChannel[standing](t, ctx, owner, "watch:state")
+		wantRaw, errA := device.WatchState(ctx)
 		gotRaw, errB := owner.WatchState(ctx)
-		var got standing
-		if errB == nil {
-			if err := json.Unmarshal(gotRaw, &got); err != nil {
-				t.Fatal(err)
-			}
+		var want, got standing
+		if errA == nil && errB == nil {
+			want, got = readAs[standing](t, wantRaw, nil), readAs[standing](t, gotRaw, nil)
 		}
-		same("the watch's standing", want, got, errA, errB)
 		if !got.Sealed {
 			t.Error("the window's own door is not a road a password may ride: the watch's code would be refused there")
 		}
+		t.Logf("a road a watch's code may ride: the window's %v, a device's plain line %v", got.Sealed, want.Sealed)
+		want.Sealed = got.Sealed
+		same("the watch's standing", want, got, errA, errB)
 		code, err := owner.WatchCode(ctx)
 		var minted struct {
 			Code string `json:"code"`
 		}
 		if err != nil || json.Unmarshal(code, &minted) != nil || len(minted.Code) != 6 {
-			t.Errorf("a watch's code through the door: %s %v", code, err)
+			t.Errorf("a watch's code at the window: %s %v", code, err)
 		}
-		wantInvite, errA := raw("watch:invite", "")
+		wantInvite, errA := device.WatchInvite(ctx, "")
 		gotInvite, errB := owner.WatchInvite(ctx, "")
 		same("a watch's invite with no account", wantInvite, gotInvite, errA, errB)
 		if _, err := owner.WatchForget(ctx); err != nil {
-			t.Errorf("a watch forgotten through the door: %v", err)
+			t.Errorf("a watch forgotten at the window: %v", err)
 		}
 	}
-	// The wall: a workspace's name and mark through the door, read back by the channel.
+	// The wall: a workspace's name and mark set at the window, read back by a device.
 	{
-		list, err := viaChannel[struct {
-			Workspaces []struct{ ID, Name, Icon string } `json:"workspaces"`
-			ActiveID   string                            `json:"activeId"`
-		}](t, ctx, owner, "workspace:list")
-		if err != nil || list.ActiveID == "" {
-			t.Fatalf("the list: %+v %v", list, err)
+		home := list().ActiveID
+		if home == "" {
+			t.Fatalf("the list: %+v", list())
 		}
-		if err := owner.RenameWorkspace(ctx, list.ActiveID, "Door hall"); err != nil {
-			t.Errorf("a workspace renamed through the door: %v", err)
+		if err := owner.RenameWorkspace(ctx, home, "Door hall"); err != nil {
+			t.Errorf("a workspace renamed at the window: %v", err)
 		}
-		if err := owner.SetWorkspaceIcon(ctx, list.ActiveID, "🚪"); err != nil {
-			t.Errorf("a workspace's mark set through the door: %v", err)
+		if err := owner.SetWorkspaceIcon(ctx, home, "🚪"); err != nil {
+			t.Errorf("a workspace's mark set at the window: %v", err)
 		}
-		after, _ := viaChannel[struct {
-			Workspaces []struct{ ID, Name, Icon string } `json:"workspaces"`
-		}](t, ctx, owner, "workspace:list")
-		for _, ws := range after.Workspaces {
-			if ws.ID == list.ActiveID && (ws.Name != "Door hall" || ws.Icon != "🚪") {
-				t.Errorf("the channel reads the workspace as %q %q", ws.Name, ws.Icon)
+		for _, ws := range list().Workspaces {
+			if ws.ID == home && (ws.Name != "Door hall" || ws.Icon != "🚪") {
+				t.Errorf("a device reads the workspace as %q %q", ws.Name, ws.Icon)
 			}
 		}
-		_, errA := raw("workspace:rename", "no-such-workspace", "x")
+		errA := device.RenameWorkspace(ctx, "no-such-workspace", "x")
 		errB := owner.RenameWorkspace(ctx, "no-such-workspace", "x")
 		same("a workspace that is not there, renamed", nil, nil, errA, errB)
-		_, errA = raw("workspace:icon", list.ActiveID, "far too long a mark")
-		errB = owner.SetWorkspaceIcon(ctx, list.ActiveID, "far too long a mark")
+		errA = device.SetWorkspaceIcon(ctx, home, "far too long a mark")
+		errB = owner.SetWorkspaceIcon(ctx, home, "far too long a mark")
 		same("a mark that is none", nil, nil, errA, errB)
-		wantShots, errA := viaChannel[map[string]source.WorkspaceShot](t, ctx, owner, "workspace:shots")
+		wantShots, errA := device.WorkspaceShots(ctx)
 		gotShots, errB := owner.WorkspaceShots(ctx)
 		same("the wall's pictures", wantShots, gotShots, errA, errB)
 	}
 	// The prompt box: the presets a new agent can be made of, a file saved for a prompt, a
 	// menu's answer, the machine's voice.
 	{
-		want, errA := viaChannel[[]source.Preset](t, ctx, owner, "preset:list")
+		want, errA := device.ListPresets(ctx)
 		got, errB := owner.ListPresets(ctx)
 		same("the presets", want, got, errA, errB)
 		if len(got) == 0 {
-			t.Error("no preset through the door")
+			t.Error("no preset at the window")
 		}
-		// Thirty megabytes: more than the relay's roads carry, and what the window's channel took.
+		// Thirty megabytes at the window: more than the relay's roads carry, and no road is between.
 		big := bytes.Repeat([]byte("door"), 30<<18)
 		path, err := owner.SaveAttachment(ctx, "door.bin", big)
 		if err != nil || path == "" {
-			t.Fatalf("a file saved through the door: %q %v", path, err)
+			t.Fatalf("a file saved at the window: %q %v", path, err)
 		}
 		if kept, err := os.ReadFile(path); err != nil || !bytes.Equal(kept, big) {
 			t.Errorf("the machine kept %d bytes of %d at %s (%v)", len(kept), len(big), path, err)
 		}
-		wantMenu, errA := viaChannel[source.MenuResult](t, ctx, owner, "menu:answer", a, map[string]any{"menu": "no-such-menu", "act": map[string]any{"kind": "row", "index": 0}})
+		wantMenu, errA := device.AnswerMenu(ctx, a, source.MenuAnswer{Menu: "no-such-menu", Act: map[string]any{"kind": "row", "index": 0}})
 		gotMenu, errB := owner.AnswerMenu(ctx, a, source.MenuAnswer{Menu: "no-such-menu", Act: map[string]any{"kind": "row", "index": 0}})
 		same("an answer to a menu that is not on screen", wantMenu, gotMenu, errA, errB)
-		wantVoice, errA := viaChannel[bool](t, ctx, owner, "speak:available")
+		wantVoice, errA := device.SpeakAvailable(ctx)
 		gotVoice, errB := owner.SpeakAvailable(ctx)
 		same("whether the machine has a voice", wantVoice, gotVoice, errA, errB)
 	}
-	// The sealed slots: their list, the store's own refusals, and a seal told as made at this
-	// machine by either road (where this machine has no keychain, both are refused in one sentence).
+	// The sealed slots: their list and the store's own refusals, the same by either. A seal is
+	// one store's, told as made by whoever made it; where this machine has no keychain, both
+	// are refused in one sentence.
 	{
-		want, errA := viaChannel[[]source.SecretListing](t, ctx, owner, "secret:list")
+		want, errA := device.SecretList(ctx)
 		got, errB := owner.SecretList(ctx)
 		same("the sealed slots", want, got, errA, errB)
-		_, errA = viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "Not A Name", "v", false)
+		_, errA = device.SecretPut(ctx, "Not A Name", "v", false)
 		_, errB = owner.SecretPut(ctx, "Not A Name", "v", false)
 		same("a seal under a name that is none", nil, nil, errA, errB)
-		_, errA = viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "door-key", "", false)
+		_, errA = device.SecretPut(ctx, "door-key", "", false)
 		_, errB = owner.SecretPut(ctx, "door-key", "", false)
 		same("a seal with no value", nil, nil, errA, errB)
-		byChannel, errA := viaChannel[source.SecretListing](t, ctx, owner, "secret:put", "door-key-channel", "value", true)
-		byDoor, errB := owner.SecretPut(ctx, "door-key-door", "value", true)
+		byDevice, errA := device.SecretPut(ctx, "door-key-device", "value", true)
+		byWindow, errB := owner.SecretPut(ctx, "door-key-window", "value", true)
 		if (errA == nil) != (errB == nil) {
-			t.Errorf("a seal: the channel said %v, the door %v", errA, errB)
+			t.Errorf("a seal: a device was told %v, the window %v", errA, errB)
 		}
 		if errA == nil && errB == nil {
-			if byChannel.Name != "door-key-channel" || byDoor.Name != "door-key-door" || byChannel.Served != byDoor.Served {
-				t.Errorf("a seal: the channel answered %+v, the door %+v", byChannel, byDoor)
+			if byDevice.Name != "door-key-device" || byWindow.Name != "door-key-window" || byDevice.Served != byWindow.Served {
+				t.Errorf("a seal: a device was answered %+v, the window %+v", byDevice, byWindow)
 			}
 			rows, err := owner.QueryEvents(ctx, map[string]any{"type": "secret.sealed", "limit": 10})
 			if err != nil {
@@ -795,44 +841,74 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 				_ = json.Unmarshal(row, &e)
 				by[e.Details] = e.EntityName
 			}
-			if by["door-key-channel"] == "" || by["door-key-channel"] != by["door-key-door"] {
-				t.Errorf("a seal is told as made by %q through the channel and by %q through the door", by["door-key-channel"], by["door-key-door"])
+			// Told as made by whoever made it: at this machine, and from another device.
+			if by["door-key-window"] == "" || by["door-key-device"] == "" || by["door-key-window"] == by["door-key-device"] {
+				t.Errorf("a seal is told as made by %q at the window and by %q from a device", by["door-key-window"], by["door-key-device"])
 			}
-			t.Logf("a seal by either road is told as made by %q", by["door-key-door"])
+			t.Logf("a seal is told as made by %q at the window and by %q from a device", by["door-key-window"], by["door-key-device"])
+			listed, _ := device.SecretList(ctx)
+			names := map[string]bool{}
+			for _, slot := range listed {
+				names[slot.Name] = true
+			}
+			if !names["door-key-device"] || !names["door-key-window"] {
+				t.Errorf("a device does not list both seals: %+v", listed)
+			}
 		} else {
-			same("a seal where there is no keychain", nil, nil, errA, errors.New(strings.Replace(errWords(errB), "door-key-door", "door-key-channel", 1)))
+			same("a seal where there is no keychain", nil, nil, errors.New(strings.Replace(errWords(errA), "door-key-device", "door-key-window", 1)), errB)
 		}
 	}
-	// The route: the whole state as the window's channel read it (the door names its schema,
-	// and each read probes at its own moment), the default cleared and the shared MCP switched.
+	// The route: the window reads the whole state (each read probes at its own moment). A
+	// device on a plain line is shown an address-free state (route/http-view.ts): the
+	// provider's data is withheld and said to be. What both are shown is the same, and so is
+	// the default cleared and the shared MCP switched.
 	{
-		still := func(raw json.RawMessage) map[string]any {
-			var state map[string]any
+		type routeRead struct {
+			Status    string          `json:"status"`
+			AutoGroup bool            `json:"autoGroup"`
+			SharedMcp bool            `json:"sharedMcp"`
+			Withheld  map[string]bool `json:"withheld"`
+			Harnesses []struct {
+				ID        string `json:"id"`
+				Installed bool   `json:"installed"`
+				InDock    bool   `json:"inDock"`
+				Routable  bool   `json:"routable"`
+			} `json:"harnesses"`
+		}
+		read := func(raw json.RawMessage) (state routeRead) {
 			_ = json.Unmarshal(raw, &state)
-			delete(state, "schemaVersion")
-			delete(state, "checkedAt")
 			return state
 		}
-		want, errA := raw("route:state")
-		got, errB := owner.RouteState(ctx)
-		same("the route's state", still(want), still(got), errA, errB)
-		if state := still(got); state["withheld"] != nil || state["harnesses"] == nil {
-			t.Errorf("the window's route state is not whole: withheld %v, harnesses %v", state["withheld"], state["harnesses"] != nil)
+		// shown is what both are shown of a state.
+		shown := func(raw json.RawMessage) routeRead {
+			state := read(raw)
+			state.Withheld = nil
+			return state
 		}
-		want, errA = raw("route:set-default", nil)
+		want, errA := device.RouteState(ctx)
+		got, errB := owner.RouteState(ctx)
+		if whole := read(got); whole.Withheld != nil || len(whole.Harnesses) == 0 {
+			t.Errorf("the window's route state is not whole: withheld %v, %d harnesses", whole.Withheld, len(whole.Harnesses))
+		}
+		if !read(want).Withheld["providerData"] {
+			t.Errorf("a device on a plain line was shown the provider's data: %s", want)
+		}
+		same("the route's state, as far as a plain line is shown it", shown(want), shown(got), errA, errB)
+		want, errA = device.RouteSetDefault(ctx, nil)
 		got, errB = owner.RouteSetDefault(ctx, nil)
-		same("the default route, cleared", still(want), still(got), errA, errB)
+		same("the default route, cleared", shown(want), shown(got), errA, errB)
 		for _, on := range []bool{true, false} {
-			want, errA = raw("route:set-shared-mcp", on)
+			want, errA = device.RouteSetSharedMcp(ctx, on)
 			got, errB = owner.RouteSetSharedMcp(ctx, on)
-			same(fmt.Sprintf("the shared MCP switched %v", on), still(want), still(got), errA, errB)
-			if state := still(got); state["sharedMcp"] != on {
-				t.Errorf("the shared MCP through the door reads %v after %v", state["sharedMcp"], on)
+			same(fmt.Sprintf("the shared MCP switched %v", on), shown(want), shown(got), errA, errB)
+			if read(got).SharedMcp != on || read(want).SharedMcp != on {
+				t.Errorf("the shared MCP reads %v at the window and %v by a device after %v", read(got).SharedMcp, read(want).SharedMcp, on)
 			}
 		}
 	}
-	// A prompt's picture: any image file on this machine, as the window's channel read it, and
-	// nothing for a file that is not there.
+	// A prompt's picture: the window reads any image file on this machine, its own disk, and
+	// nothing for a file that is not there. A device names no path of the machine's: it is
+	// shown nothing by one (mobile-api.ts: trusted is the window alone).
 	{
 		png, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 		shot := filepath.Join(base, "on-the-desk.png")
@@ -840,213 +916,211 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, file := range []string{shot, filepath.Join(base, "nothing-here.png")} {
-			want, errA := viaChannel[*struct {
-				Mime  string
-				Bytes []byte
-			}](t, ctx, owner, "image:read", map[string]any{"path": file})
+			_, byDevice, errA := device.ReadImage(ctx, source.ImageRef{Path: file})
 			_, got, errB := owner.ReadImage(ctx, source.ImageRef{Path: file})
-			var wantBytes []byte
-			if want != nil {
-				wantBytes = want.Bytes
+			if errB != nil || (file == shot) != bytes.Equal(got, png) || (file != shot && len(got) != 0) {
+				t.Errorf("the picture at %s: the window read %d bytes (%v)", file, len(got), errB)
 			}
-			if errA != nil || errB != nil || !bytes.Equal(wantBytes, got) {
-				t.Errorf("the picture at %s: the channel read %d bytes (%v), the door %d (%v)", file, len(wantBytes), errA, len(got), errB)
+			if len(byDevice) != 0 {
+				t.Errorf("a device read %d bytes of a path it named on the machine's disk (%v)", len(byDevice), errA)
 			}
-			if file == shot && !bytes.Equal(got, png) {
-				t.Errorf("the door read %d bytes of the picture's %d", len(got), len(png))
-			}
-			t.Logf("the picture at %s: %d bytes by either road", filepath.Base(file), len(got))
+			t.Logf("the picture at %s: %d bytes at the window, %d by a device (%v)", filepath.Base(file), len(got), len(byDevice), errA)
 		}
 	}
-	// A Setup line: one that is on no list is refused by either road, and a run nobody started is none.
+	// A Setup line: one that is on no list is refused by either, and a run nobody started is none.
 	{
-		ask := map[string]any{"terminalId": a, "line": "rm -rf /", "enter": true, "fresh": false}
-		wantS, errA := viaChannel[source.SetupStart](t, ctx, owner, "setup-line:start", ask)
+		wantS, errA := device.SetupLineStart(ctx, a, "rm -rf /", true, false)
 		gotS, errB := owner.SetupLineStart(ctx, a, "rm -rf /", true, false)
 		same("a setup line that is on no list", wantS, gotS, errA, errB)
 		if gotS.OK {
-			t.Error("a line on no list was typed through the door")
+			t.Error("a line on no list was typed at the window")
 		}
-		wantN, errA := viaChannel[*source.SetupNow](t, ctx, owner, "setup-line:now", a, "no-such-run")
+		wantN, errA := device.SetupLineNow(ctx, a, "no-such-run")
 		gotN, errB := owner.SetupLineNow(ctx, a, "no-such-run")
 		same("a setup run nobody started", wantN, gotN, errA, errB)
 	}
 	// A card's turns, its fork and the exact read mark: a shell has no turns and is not forked, by
-	// either road. The window marks a reply read by the checkpoint it names now, as every device
-	// does; one that is not there is refused, and no other is marked in its place.
+	// either. The window marks a reply read by the checkpoint it names, as every device does; one
+	// that is not there is refused in the same words, and no other is marked in its place.
 	{
-		want, errA := viaChannel[[]source.TurnRecord](t, ctx, owner, "turn:history", a)
+		want, errA := device.ListTurns(ctx, a)
 		got, errB := owner.ListTurns(ctx, a)
 		same("a shell's turns", want, got, errA, errB)
-		wantH, errA := viaChannel[[]source.Checkpoint](t, ctx, owner, "turn:history", a)
+		wantH, errA := device.TurnHistory(ctx, a)
 		gotH, errB := owner.TurnHistory(ctx, a)
 		same("a shell's checkpoints", wantH, gotH, errA, errB)
 		for _, id := range []string{a, "no-such-card"} {
-			_, errA = raw("terminal:fork", id, nil)
+			errA = device.ForkTerminal(ctx, id, nil)
 			errB = owner.ForkTerminal(ctx, id, nil)
 			same("a fork of "+id, nil, nil, errA, errB)
 			if errB == nil {
-				t.Errorf("a fork of %s went through the door", id)
+				t.Errorf("a fork of %s was made at the window", id)
 			}
 		}
-		err := owner.ReplySeen(ctx, a, source.TurnRecord{Index: 1, StartedAt: 1})
-		if err == nil || errors.Is(err, source.ErrReplySeenUnsupported) {
-			t.Errorf("an exact read of a reply that is not there: %v", err)
+		errA = device.ReplySeen(ctx, a, source.TurnRecord{Index: 1, StartedAt: 1})
+		errB = owner.ReplySeen(ctx, a, source.TurnRecord{Index: 1, StartedAt: 1})
+		same("an exact read of a reply that is not there", nil, nil, errA, errB)
+		if errB == nil || errors.Is(errB, source.ErrReplySeenUnsupported) {
+			t.Errorf("an exact read of a reply that is not there: %v", errB)
 		}
-		t.Logf("an exact read of a reply that is not there: %v", err)
 	}
-	// WHAT ONLY THE WINDOW HAD (main/owner-routes.ts): each asked by its channel and by its route.
+	// WHAT ONLY THE WINDOW HAD (main/owner-routes.ts): every door of the owner's asks it now.
 	{
-		home, err := viaChannel[struct {
-			ActiveID string `json:"activeId"`
-		}](t, ctx, owner, "workspace:list")
-		if err != nil || home.ActiveID == "" {
-			t.Fatalf("the workspaces: %+v %v", home, err)
+		home := list()
+		if home.ActiveID == "" {
+			t.Fatalf("the workspaces: %+v", home)
 		}
-		// Notifications and telemetry: read, switched off, switched back.
-		wantOn, errA := viaChannel[*bool](t, ctx, owner, "notify:get")
+		// Notifications and telemetry: read, switched off by one and read by the other, switched back.
+		wantOn, errA := device.NotificationsOn(ctx)
 		gotOn, errB := owner.NotificationsOn(ctx)
 		same("whether this machine tells the person", wantOn, gotOn, errA, errB)
 		for _, on := range []bool{false, true} {
 			if err := owner.SetNotifications(ctx, on); err != nil {
-				t.Errorf("notifications switched %v through the door: %v", on, err)
+				t.Errorf("notifications switched %v at the window: %v", on, err)
 			}
-			if now, _ := viaChannel[bool](t, ctx, owner, "notify:get"); now != on {
-				t.Errorf("notifications switched %v through the door read %v by the channel", on, now)
+			if now, err := device.NotificationsOn(ctx); err != nil || now == nil || *now != on {
+				t.Errorf("notifications switched %v at the window read %v by a device (%v)", on, now, err)
 			}
 		}
-		wantT, errA := viaChannel[*source.TelemetryStatus](t, ctx, owner, "telemetry:status")
+		if err := device.SetNotifications(ctx, false); err != nil {
+			t.Errorf("notifications switched off by a device: %v", err)
+		}
+		if now, err := owner.NotificationsOn(ctx); err != nil || now == nil || *now {
+			t.Errorf("notifications switched off by a device read %v at the window (%v)", now, err)
+		}
+		if err := device.SetNotifications(ctx, true); err != nil {
+			t.Errorf("notifications switched on by a device: %v", err)
+		}
+		wantT, errA := device.TelemetryStatus(ctx)
 		gotT, errB := owner.TelemetryStatus(ctx)
 		same("the usage count's switch", wantT, gotT, errA, errB)
-		wantT, errA = viaChannel[*source.TelemetryStatus](t, ctx, owner, "telemetry:set", false)
+		wantT, errA = device.SetTelemetry(ctx, false)
 		gotT, errB = owner.SetTelemetry(ctx, false)
 		same("the usage count switched off", wantT, gotT, errA, errB)
 
 		// The served doors another machine took: none, and one that was never served.
-		wantD, errA := viaChannel[[]source.MovedDoor](t, ctx, owner, "serving:moved")
+		wantD, errA := device.DoorsMoved(ctx)
 		gotD, errB := owner.DoorsMoved(ctx)
 		same("the doors that moved", wantD, gotD, errA, errB)
-		wantBack, errA := viaChannel[struct{ OK bool }](t, ctx, owner, "serving:take-back", "no-such-door")
+		wantBack, errA := device.TakeBackDoor(ctx, "no-such-door")
 		gotBack, errB := owner.TakeBackDoor(ctx, "no-such-door")
-		same("a door that was never served, taken back", wantBack.OK, gotBack, errA, errB)
-		_, errA = raw("serving:moved-clear", "no-such-door")
+		same("a door that was never served, taken back", wantBack, gotBack, errA, errB)
+		errA = device.ClearMovedDoor(ctx, "no-such-door")
 		errB = owner.ClearMovedDoor(ctx, "no-such-door")
 		same("a moved door's notice cleared", nil, nil, errA, errB)
 
 		// The Agents page of Routing.
-		want, errA := raw("agents:page")
+		want, errA := device.RoutingAgentsPage(ctx)
 		got, errB := owner.RoutingAgentsPage(ctx)
 		same("the Agents page", want, got, errA, errB)
 
 		// Launch settings: the form as it stands, saved as it stands, and the Magpie switches.
-		wantL, errA := viaChannel[*source.LaunchStatus](t, ctx, owner, "launch-settings:status")
+		wantL, errA := device.LaunchStatus(ctx)
 		gotL, errB := owner.LaunchStatus(ctx)
 		same("the launch settings", wantL, gotL, errA, errB)
 		if gotL != nil {
-			wantSaved, errA := viaChannel[struct {
-				OK     bool
-				Status *source.LaunchStatus
-			}](t, ctx, owner, "launch-settings:save", gotL.Values)
+			wantSaved, errA := device.SaveLaunch(ctx, gotL.Values)
 			gotSaved, errB := owner.SaveLaunch(ctx, gotL.Values)
-			same("the launch settings saved as they stand", wantSaved.Status, gotSaved, errA, errB)
+			same("the launch settings saved as they stand", wantSaved, gotSaved, errA, errB)
 		}
-		wantLive, errA := viaChannel[*source.MagpieValues](t, ctx, owner, "launch-settings:live")
+		wantLive, errA := device.MagpieLive(ctx)
 		gotLive, errB := owner.MagpieLive(ctx)
-		var gotValues *source.MagpieValues
-		if gotLive != nil {
-			gotValues = gotLive.Values
-		}
-		same("the Magpie switches", wantLive, gotValues, errA, errB)
-		if gotValues != nil {
-			wantSet, errA := viaChannel[source.AccountFlowAnswer](t, ctx, owner, "launch-settings:set-live", map[string]bool{"magpie": gotValues.Magpie})
-			errB := owner.SetMagpieLive(ctx, "magpie", gotValues.Magpie)
-			if errA != nil || (wantSet.Err("x") == nil) != (errB == nil) {
-				t.Errorf("a Magpie switch set as it stands: the channel said %+v %v, the door %v", wantSet, errA, errB)
-			}
+		same("the Magpie switches", wantLive, gotLive, errA, errB)
+		if gotLive != nil && gotLive.Values != nil {
+			errA := device.SetMagpieLive(ctx, "magpie", gotLive.Values.Magpie)
+			errB := owner.SetMagpieLive(ctx, "magpie", gotLive.Values.Magpie)
+			same("a Magpie switch set as it stands", nil, nil, errA, errB)
 		}
 
 		// A workspace shared into a sandbox: this one is shared into none, and no such sandbox takes it.
-		want, errA = raw("share:list", home.ActiveID)
+		want, errA = device.SandboxShareList(ctx, home.ActiveID)
 		got, errB = owner.SandboxShareList(ctx, home.ActiveID)
 		same("the sandboxes a workspace is shared into", want, got, errA, errB)
-		want, errA = raw("share:start", home.ActiveID, "no-such-device", map[string]any{})
+		want, errA = device.SandboxShareStart(ctx, home.ActiveID, "no-such-device", nil)
 		got, errB = owner.SandboxShareStart(ctx, home.ActiveID, "no-such-device", nil)
 		same("a share into a sandbox that is not there", want, got, errA, errB)
-		want, errA = raw("share:patch", home.ActiveID, "no-such-device")
+		want, errA = device.SandboxSharePatch(ctx, home.ActiveID, "no-such-device")
 		got, errB = owner.SandboxSharePatch(ctx, home.ActiveID, "no-such-device")
 		same("the changes of a share that is not there", want, got, errA, errB)
-		want, errA = raw("share:apply", home.ActiveID, "no-such-device", "no-such-review")
+		want, errA = device.SandboxShareApply(ctx, home.ActiveID, "no-such-device", "no-such-review")
 		got, errB = owner.SandboxShareApply(ctx, home.ActiveID, "no-such-device", "no-such-review")
 		same("a review that is not there, applied", want, got, errA, errB)
 
-		// The agents' own endpoint: none saved, a form that names no address, simple mode for a shell.
-		wantA, errA := viaChannel[*source.AccessState](t, ctx, owner, "access:state")
-		gotA, errB := owner.AccessState(ctx)
-		same("the agents' endpoint", wantA, gotA, errA, errB)
-		form := source.EndpointForm{Protocol: "openai", BaseURL: "", Key: "", Model: ""}
-		wantSave, errA := viaChannel[*source.AccessAnswer](t, ctx, owner, "access:save", form)
-		gotSave, errB := owner.AccessSave(ctx, form)
-		same("an endpoint with no address", wantSave, gotSave, errA, errB)
-		if gotSave == nil || gotSave.OK {
-			t.Errorf("an endpoint with no address was saved through the door: %+v", gotSave)
-		}
-		wantA, errA = viaChannel[*source.AccessState](t, ctx, owner, "access:clear")
-		gotA, errB = owner.AccessClear(ctx)
-		same("the endpoint cleared", wantA, gotA, errA, errB)
-		wantOffer, errA := viaChannel[bool](t, ctx, owner, "access:simple-offer", a)
-		gotOffer, errB := owner.SimpleOffer(ctx, a)
-		same("whether simple mode would help a shell", wantOffer, gotOffer, errA, errB)
-		want, errA = raw("access:simple", map[string]any{"terminalId": a})
-		got, errB = owner.UseSimple(ctx, a)
-		same("simple mode with no endpoint saved", want, got, errA, errB)
-
-		// The keys other devices route with: where this machine has no Magpie, each is refused in one sentence.
-		wantList, errA := viaChannel[struct {
-			OK  bool
-			Why string
-		}](t, ctx, owner, "route:share-list")
-		gotList, errB := owner.ShareList(ctx)
-		if errA != nil || wantList.OK != (errB == nil) || (!wantList.OK && wantList.Why != errWords(errB)) {
-			t.Errorf("the shared keys: the channel said %+v %v, the door %+v %v", wantList, errA, gotList, errB)
-		}
-		wantIssue, errA := viaChannel[struct {
-			OK  bool
-			Why string
-		}](t, ctx, owner, "route:share-issue", map[string]any{"device": "Door phone", "dailyUsd": 1})
-		_, errB = owner.ShareIssue(ctx, "Door phone", 1)
-		if errA != nil || wantIssue.OK || errB == nil || wantIssue.Why != errWords(errB) {
-			t.Errorf("a key made where none can be: the channel said %+v %v, the door %v", wantIssue, errA, errB)
-		}
-		for _, act := range []source.ShareAction{source.ShareRevoke, source.ShareResolve, source.ShareClear, source.ShareDone} {
-			wantAct, errA := viaChannel[struct {
-				OK  bool
-				Why string
-			}](t, ctx, owner, "route:share-"+string(act), "no-such-key")
-			errB := owner.ShareAct(ctx, act, "no-such-key")
-			if errA != nil || wantAct.OK != (errB == nil) || (!wantAct.OK && wantAct.Why != "" && wantAct.Why != errWords(errB)) {
-				t.Errorf("a shared key %sd: the channel said %+v %v, the door %v", act, wantAct, errA, errB)
+		// WHAT A PLAIN LINE IS NOT SHOWN. The agents' own endpoint and the keys other devices
+		// route with name an endpoint, carry a key or spend money: they are read and changed inside
+		// a sealed session, or at the machine itself (owner-routes.ts · SEALED_ONLY). The window is
+		// the machine itself. A device on a plain line, the owner's token with it, is refused each
+		// in that one sentence. (A sealed session is the relay's to make: tests/owner-routes.test.ts
+		// holds that the owner inside one is asked the same operation as the window.)
+		const sealedOnly = "This is read and changed inside a sealed session only, or at the machine itself."
+		plainLine := func(what string, err error) {
+			t.Helper()
+			if errWords(err) != sealedOnly {
+				t.Errorf("%s by a device on a plain line: %q, want the sealed-only refusal", what, errWords(err))
 			}
 		}
-		t.Logf("the shared keys here: %v", errWords(errB))
+		// The agents' own endpoint: none saved, a form that names no address, simple mode for a shell.
+		_, errA = device.AccessState(ctx)
+		plainLine("the agents' endpoint", errA)
+		gotA, errB := owner.AccessState(ctx)
+		if errB != nil || gotA == nil || gotA.Active != nil {
+			t.Errorf("the agents' endpoint at the window: %+v %v", gotA, errB)
+		}
+		form := source.EndpointForm{Protocol: "openai", BaseURL: "", Key: "", Model: ""}
+		_, errA = device.AccessSave(ctx, form)
+		plainLine("an endpoint saved", errA)
+		gotSave, errB := owner.AccessSave(ctx, form)
+		if errB != nil || gotSave == nil || gotSave.OK {
+			t.Errorf("an endpoint with no address was saved at the window: %+v %v", gotSave, errB)
+		}
+		_, errA = device.AccessClear(ctx)
+		plainLine("the endpoint cleared", errA)
+		if _, err := owner.AccessClear(ctx); err != nil {
+			t.Errorf("the endpoint cleared at the window: %v", err)
+		}
+		_, errA = device.SimpleOffer(ctx, a)
+		plainLine("whether simple mode would help a shell", errA)
+		if offer, err := owner.SimpleOffer(ctx, a); err != nil || offer {
+			t.Errorf("simple mode offered to a shell at the window: %v %v", offer, err)
+		}
+		_, errA = device.UseSimple(ctx, a)
+		plainLine("simple mode", errA)
+		simple, errB := owner.UseSimple(ctx, a)
+		t.Logf("simple mode with no endpoint saved, at the window: %s %v", simple, errB)
+
+		// The keys other devices route with: where this machine has no Magpie, the window is
+		// told so in one sentence; a plain line is told nothing of them.
+		_, errA = device.ShareList(ctx)
+		plainLine("the shared keys", errA)
+		_, errA = device.ShareIssue(ctx, "Door phone", 1)
+		plainLine("a key made", errA)
+		_, errList := owner.ShareList(ctx)
+		_, errIssue := owner.ShareIssue(ctx, "Door phone", 1)
+		if errIssue == nil || errors.Is(errIssue, source.ErrOlderMachine) || errWords(errIssue) == sealedOnly {
+			t.Errorf("a key made at the window where none can be: %v", errIssue)
+		}
+		for _, act := range []source.ShareAction{source.ShareRevoke, source.ShareResolve, source.ShareClear, source.ShareDone} {
+			plainLine("a shared key "+string(act)+"d", device.ShareAct(ctx, act, "no-such-key"))
+			if err := owner.ShareAct(ctx, act, "no-such-key"); errors.Is(err, source.ErrOlderMachine) || errWords(err) == sealedOnly {
+				t.Errorf("a shared key %sd at the window: %v", act, err)
+			}
+		}
+		t.Logf("the shared keys at the window here: listed %v, made %v", errWords(errList), errWords(errIssue))
 	}
 	// The event log, asked as the bar and the Activity panel ask it.
 	{
-		want, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
+		want, errA := device.QueryEvents(ctx, map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
 		got, errB := owner.QueryEvents(ctx, map[string]any{"types": []string{"terminal.created", "workspace.created"}, "limitPerType": 5})
 		same("the log by types", want, got, errA, errB)
-		wantAll, errA := viaChannel[[]json.RawMessage](t, ctx, owner, "events:query", map[string]any{"since": 0, "limit": 50})
+		wantAll, errA := device.MetricEvents(ctx, 0, 50)
 		gotAll, errB := owner.MetricEvents(ctx, 0, 50)
-		var gotRows []json.RawMessage
-		if raw, err := json.Marshal(gotAll); err == nil {
-			_ = json.Unmarshal(raw, &gotRows)
-		}
-		if errA != nil || errB != nil || len(wantAll) != len(gotRows) || len(gotRows) == 0 {
-			t.Errorf("the log's last rows: the channel has %d (%v), the door %d (%v)", len(wantAll), errA, len(gotRows), errB)
+		if errA != nil || errB != nil || len(wantAll) != len(gotAll) || len(gotAll) == 0 {
+			t.Errorf("the log's last rows: a device has %d (%v), the window %d (%v)", len(wantAll), errA, len(gotAll), errB)
 		}
 	}
 	// The desk: its skin, its load, each terminal's turn, a card closed.
 	{
-		wantSkin, errA := viaChannel[string](t, ctx, owner, "skin:get")
+		wantSkin, errA := device.Skin(ctx)
 		gotSkin, errB := owner.Skin(ctx)
 		same("the skin", wantSkin, gotSkin, errA, errB)
 		// Each terminal's turn moves between two reads (a shell's lines): the terminals are the same.
@@ -1062,10 +1136,10 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			sort.Strings(out)
 			return out
 		}
-		wantTurns, errA := raw("activity:list")
+		wantTurns, errA := device.Activities(ctx)
 		gotTurns, errB := owner.Activities(ctx)
 		if errA != nil || errB != nil || len(turnsOf(gotTurns)) == 0 || strings.Join(turnsOf(wantTurns), ",") != strings.Join(turnsOf(gotTurns), ",") {
-			t.Errorf("every terminal's turn: the channel has %v (%v), the door %v (%v)", turnsOf(wantTurns), errA, turnsOf(gotTurns), errB)
+			t.Errorf("every terminal's turn: a device has %v (%v), the window %v (%v)", turnsOf(wantTurns), errA, turnsOf(gotTurns), errB)
 		}
 		// The load moves between two reads: what it is made of is the same.
 		keys := func(raw json.RawMessage) []string {
@@ -1078,47 +1152,42 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			sort.Strings(out)
 			return out
 		}
-		wantLoad, errA := raw("zoom-fleet:gauges")
+		wantLoad, errA := device.Gauges(ctx)
 		gotLoad, errB := owner.Gauges(ctx)
 		if errA != nil || errB != nil || len(keys(gotLoad)) == 0 || strings.Join(keys(wantLoad), ",") != strings.Join(keys(gotLoad), ",") {
-			t.Errorf("the machine's load: the channel has %v (%v), the door %v (%v)", keys(wantLoad), errA, keys(gotLoad), errB)
+			t.Errorf("the machine's load: a device has %v (%v), the window %v (%v)", keys(wantLoad), errA, keys(gotLoad), errB)
 		}
 		if err := owner.RemoveNode(ctx, b); err != nil {
-			t.Errorf("a card closed through the door: %v", err)
+			t.Errorf("a card closed at the window: %v", err)
 		}
-		roster, _ := viaChannel[[]source.RosterAgent](t, ctx, owner, "agents:list")
+		roster, _ := device.Roster(ctx)
 		for _, agent := range roster {
 			if agent.ID == b && agent.Active {
-				t.Error("the channel's roster still has the card the door closed")
+				t.Error("a device's roster still has the card the window closed")
 			}
 		}
 	}
-	// THE WINDOW IS THE MACHINE'S FOCUS. A workspace made, chosen or forked through the window's
-	// own door moves the machine, as its channels did: no seat is handed to it, where every
-	// other device is given one and moves nothing.
+	// THE WINDOW IS THE MACHINE'S FOCUS, A DEVICE HAS A SEAT. A workspace made or chosen at the
+	// window moves the machine, and no seat is handed to it. A device on a machine that keeps
+	// several workspaces in front at once (this one does) sits in a place of its own: it stays
+	// there when the window moves, and moves nothing when it chooses.
 	{
-		type listed struct {
-			Workspaces []struct{ ID, Name string } `json:"workspaces"`
-			ActiveID   string                      `json:"activeId"`
-		}
-		list := func() listed {
-			t.Helper()
-			out, err := viaChannel[listed](t, ctx, owner, "workspace:list")
-			if err != nil {
-				t.Fatal(err)
-			}
-			return out
-		}
-		wantList, errA := raw("workspace:list")
+		wantList, errA := device.Workspaces(ctx)
 		gotList, errB := owner.Workspaces(ctx)
 		same("the workspaces", wantList, gotList, errA, errB)
 		home := list().ActiveID
+		// focus is the workspace the machine has in front: what its window reads.
+		focus := func() string {
+			t.Helper()
+			raw, err := owner.Workspaces(ctx)
+			return readAs[listed](t, raw, err).ActiveID
+		}
 
 		fourth := filepath.Join(base, "fourth")
 		if err := os.Mkdir(fourth, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		wantCheck, errA := viaChannel[source.WorkspaceCheck](t, ctx, owner, "workspace:check", "Door annex", fourth)
+		wantCheck, errA := device.CheckWorkspace(ctx, "Door annex", fourth)
 		gotCheck, errB := owner.CheckWorkspace(ctx, "Door annex", fourth)
 		same("what a new workspace would be told", wantCheck, gotCheck, errA, errB)
 		made, err := owner.CreateWorkspace(ctx, "Door annex", fourth, "")
@@ -1127,92 +1196,101 @@ func TestRealCookrewdSharedOperations(t *testing.T) {
 			Seat string `json:"seat"`
 		}
 		if err != nil || json.Unmarshal(made, &annex) != nil || annex.ID == "" {
-			t.Fatalf("a workspace made through the door: %s %v", made, err)
+			t.Fatalf("a workspace made at the window: %s %v", made, err)
 		}
 		if annex.Seat != "" || owner.Own().Seat() != "" {
 			t.Errorf("the window was handed a seat (%q, %q): it is the machine's focus, not a device's place", annex.Seat, owner.Own().Seat())
 		}
-		if now := list().ActiveID; now != annex.ID {
+		if now := focus(); now != annex.ID {
 			t.Errorf("the machine did not move to the workspace its window made: in front is %q, made %q", now, annex.ID)
 		}
-		// Chosen through the door: the machine goes back, and the answer is the list.
+		if device.Seat() == "" {
+			t.Error("a device on a machine with several workspaces in front has no seat")
+		} else if now := list().ActiveID; now != home {
+			t.Errorf("a device was moved by the window: it sits in %q, sat in %q", now, home)
+		}
+		// Chosen at the window: the machine goes back, and the answer is the list.
 		back, err := owner.SwitchWorkspace(ctx, home)
 		var after listed
 		if err != nil || json.Unmarshal(back, &after) != nil || after.ActiveID != home {
-			t.Errorf("a workspace chosen through the door: %s %v", back, err)
+			t.Errorf("a workspace chosen at the window: %s %v", back, err)
 		}
-		if now := list().ActiveID; now != home || owner.Own().Seat() != "" {
+		if now := focus(); now != home || owner.Own().Seat() != "" {
 			t.Errorf("the machine's focus after the window chose: %q (want %q), seat %q", now, home, owner.Own().Seat())
 		}
-		_, errA = raw("workspace:switch", "no-such-workspace")
+		// A device chooses: its own place moves, the machine's focus does not.
+		if _, err := device.SwitchWorkspace(ctx, annex.ID); err != nil {
+			t.Errorf("a workspace chosen by a device: %v", err)
+		}
+		if sits, front := list().ActiveID, focus(); sits != annex.ID || front != home {
+			t.Errorf("after a device chose: it sits in %q (want %q), the machine has %q in front (want %q)", sits, annex.ID, front, home)
+		}
+		if _, err := device.SwitchWorkspace(ctx, home); err != nil {
+			t.Fatal(err)
+		}
+		_, errA = device.SwitchWorkspace(ctx, "no-such-workspace")
 		_, errB = owner.SwitchWorkspace(ctx, "no-such-workspace")
 		same("a workspace that is not there, chosen", nil, nil, errA, errB)
-		_, errA = raw("workspace:create", "Door nowhere", filepath.Join(base, "no", "such", "folder", "\x00"))
+		_, errA = device.CreateWorkspace(ctx, "Door nowhere", filepath.Join(base, "no", "such", "folder", "\x00"), "")
 		_, errB = owner.CreateWorkspace(ctx, "Door nowhere", filepath.Join(base, "no", "such", "folder", "\x00"), "")
 		same("a workspace in a folder that cannot be", nil, nil, errA, errB)
 		if _, err := owner.SwitchWorkspace(ctx, home); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Saved teams: one saved through the door is the channel's list; imported, it is a workspace.
+	// Saved teams: one saved at the window is in a device's list; imported, it is a workspace.
 	{
 		if err := owner.TeamSave(ctx, "Door crew", []string{a}); err != nil {
-			t.Fatalf("a team saved through the door: %v", err)
+			t.Fatalf("a team saved at the window: %v", err)
 		}
-		wantTeams, errA := viaChannel[[]source.TeamMeta](t, ctx, owner, "team:list")
+		wantTeams, errA := device.TeamList(ctx)
 		gotTeams, errB := owner.TeamList(ctx)
 		same("the saved teams", wantTeams, gotTeams, errA, errB)
 		if len(gotTeams) == 0 {
-			t.Error("the team saved through the door is not listed")
+			t.Error("the team saved at the window is not listed")
 		}
-		wantTpl, errA := viaChannel[[]source.WorkspaceTemplate](t, ctx, owner, "team:list")
+		wantTpl, errA := device.WorkspaceTemplates(ctx)
 		gotTpl, errB := owner.WorkspaceTemplates(ctx)
 		same("the templates a workspace can start from", wantTpl, gotTpl, errA, errB)
-		wantRoles, errA := viaChannel[[]source.AgentRole](t, ctx, owner, "role:list")
+		wantRoles, errA := device.RoleList(ctx)
 		gotRoles, errB := owner.RoleList(ctx)
 		same("the roles a fork can give", wantRoles, gotRoles, errA, errB)
-		wantServed, errA := viaChannel[[]source.ServedTeam](t, ctx, owner, "serving:list")
+		wantServed, errA := device.ServingList(ctx)
 		gotServed, errB := owner.ServingList(ctx)
 		same("the teams this machine serves", wantServed, gotServed, errA, errB)
-		wantOn, errA := viaChannel[[]source.ServingSession](t, ctx, owner, "serving:sessions")
+		wantOn, errA := device.ServingSessions(ctx)
 		gotOn, errB := owner.ServingSessions(ctx)
 		same("who is on them", wantOn, gotOn, errA, errB)
 
-		// A template imported through the door: the route that never was. Refused in the
-		// channel's words for a team that is not saved; a saved one becomes a workspace.
-		_, errA = raw("template:import", "No such team")
+		// A template imported: refused in the same words for a team that is not saved; a saved
+		// one becomes a workspace.
+		errA = device.TemplateImport(ctx, "No such team")
 		errB = owner.TemplateImport(ctx, "No such team")
 		same("a template that is not saved, imported", nil, nil, errA, errB)
-		before, _ := viaChannel[struct {
-			Workspaces []struct{ ID string } `json:"workspaces"`
-		}](t, ctx, owner, "workspace:list")
+		before := list()
 		if err := owner.TemplateImport(ctx, "Door crew"); err != nil {
-			t.Errorf("a saved template imported through the door: %v", err)
+			t.Errorf("a saved template imported at the window: %v", err)
 		}
-		grown, _ := viaChannel[struct {
-			Workspaces []struct{ ID string } `json:"workspaces"`
-		}](t, ctx, owner, "workspace:list")
-		if len(grown.Workspaces) != len(before.Workspaces)+1 {
+		if grown := list(); len(grown.Workspaces) != len(before.Workspaces)+1 {
 			t.Errorf("the import made %d workspaces", len(grown.Workspaces)-len(before.Workspaces))
 		}
-		_, errA = raw("team:fork", map[string]any{"nodeIds": []string{}, "choices": []any{}, "dirs": []string{}, "worktree": false})
+		errA = device.TeamFork(ctx, source.TeamForkSpec{NodeIDs: []string{}, Choices: []source.TeamForkChoice{}, Dirs: []string{}})
 		errB = owner.TeamFork(ctx, source.TeamForkSpec{NodeIDs: []string{}, Choices: []source.TeamForkChoice{}, Dirs: []string{}})
 		same("a fork of nobody", nil, nil, errA, errB)
 	}
-	// What only the machine's own window had: the board's search in agents' turns, and the
-	// terminals' login with its restart.
+	// The board's search in agents' turns, and the terminals' login with its restart.
 	{
-		want, errA := viaChannel[[]source.BoardTurn](t, ctx, owner, "turn:search", "door", 100)
+		want, errA := device.SearchTurns(ctx, "door")
 		got, errB := owner.SearchTurns(ctx, "door")
 		same("a search in agents' turns", want, got, errA, errB)
-		wantLogin, errA := viaChannel[*source.TerminalSession](t, ctx, owner, "terminals:session")
+		wantLogin, errA := device.TerminalSession(ctx)
 		gotLogin, errB := owner.TerminalSession(ctx)
 		same("the terminals' login", wantLogin, gotLogin, errA, errB)
 		if gotLogin == nil {
-			t.Error("the door says nothing of the terminals' login")
+			t.Error("the window is told nothing of the terminals' login")
 		}
 		if st, err := owner.TerminalRestart(ctx); err != nil || st == nil {
-			t.Errorf("a restart of the terminals through the door: %+v %v", st, err)
+			t.Errorf("a restart of the terminals at the window: %+v %v", st, err)
 		}
 	}
 }

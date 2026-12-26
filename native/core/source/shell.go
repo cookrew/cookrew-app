@@ -53,13 +53,13 @@ type TelemetryStatus struct {
 	Locked bool `json:"locked"`
 }
 
-// Telemetry is telemetry:status and telemetry:set (TelemetryRow.tsx).
+// Telemetry is the usage count's switch (/api/machine/telemetry; TelemetryRow.tsx).
 type Telemetry interface {
 	TelemetryStatus(context.Context) (*TelemetryStatus, error)
 	SetTelemetry(context.Context, bool) (*TelemetryStatus, error)
 }
 
-// Notifications is notify:get and notify:set (notify-switch.ts): on, off, or null (not decided here).
+// Notifications is whether this machine tells the person (/api/machine/notifications; notify-switch.ts): on, off, or null (not decided here).
 type Notifications interface {
 	NotificationsOn(context.Context) (*bool, error)
 	SetNotifications(context.Context, bool) error
@@ -72,7 +72,8 @@ type MovedDoor struct {
 	By   string `json:"by"`
 }
 
-// Doors is serving:moved, serving:take-back and serving:moved-clear (DoorMovedNotice.tsx).
+// Doors is the served doors another machine took, one taken back and its notice cleared
+// (/api/machine/doors/…; DoorMovedNotice.tsx).
 type Doors interface {
 	DoorsMoved(context.Context) ([]MovedDoor, error)
 	// TakeBackDoor answers whether the door came back.
@@ -94,8 +95,8 @@ type TerminalSession struct {
 	Busy     *float64 `json:"busy"`
 }
 
-// TerminalSessions is terminals:session (TerminalSessionNotice.tsx), and
-// terminals:restart: a herdr server in this login now.
+// TerminalSessions is the terminals' login (/api/terminal-session; TerminalSessionNotice.tsx),
+// and its restart: a herdr server in this login now.
 type TerminalSessions interface {
 	TerminalSession(context.Context) (*TerminalSession, error)
 	TerminalRestart(context.Context) (*TerminalSession, error)

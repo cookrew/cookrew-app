@@ -384,7 +384,7 @@ func shareApplyWords(r shareApplied) string {
 	return s + ". Nothing was committed: review it in git."
 }
 
-// shareReviewOf reads share:patch's answer: a review, or the refusal's sentence.
+// shareReviewOf reads a share's review as it was answered: a review, or the refusal's sentence.
 func shareReviewOf(raw json.RawMessage) (*shareReview, string) {
 	var head struct {
 		OK       bool    `json:"ok"`
@@ -399,7 +399,7 @@ func shareReviewOf(raw json.RawMessage) (*shareReview, string) {
 	return nil, shareRefusal(raw)
 }
 
-// shareApplyOf reads share:apply's answer ({reason} is the window's gate: its why).
+// shareApplyOf reads a review's apply as it was answered ({reason} is the window's gate: its why).
 func shareApplyOf(raw json.RawMessage) shareApplied {
 	var row map[string]json.RawMessage
 	if json.Unmarshal(raw, &row) == nil && row != nil {
@@ -414,7 +414,7 @@ func shareApplyOf(raw json.RawMessage) shareApplied {
 	return r
 }
 
-// shareStartOf reads share:start's answer: the line to say, whether it is bad,
+// shareStartOf reads a share's start as it was answered: the line to say, whether it is bad,
 // whether the sandbox already has a copy (REPLACE next), and whether it shared.
 func shareStartOf(raw json.RawMessage) (text string, bad, exists, ok bool) {
 	var a struct {

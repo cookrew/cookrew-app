@@ -13,8 +13,8 @@ import (
 // (zoom/AgentFailure.tsx, zoom/TurnRefused.tsx), and one call on another of the
 // account's machines (zoom/use-remote-machine.ts · callRemote).
 
-// CardLaunch is a card's launch check and its folder trust (agents:launch-check,
-// agents:trust-folder; on a page GET …/launch-check and POST …/trust).
+// CardLaunch is a card's launch check and its folder trust
+// (GET /api/terminal/:id/launch-check and POST /api/terminal/:id/trust).
 type CardLaunch interface {
 	// LaunchCheck is the card's LaunchFailure, or null while it can start.
 	LaunchCheck(ctx context.Context, id string) (json.RawMessage, error)
@@ -22,8 +22,8 @@ type CardLaunch interface {
 	TrustFolder(ctx context.Context, id string) (json.RawMessage, error)
 }
 
-// SimpleMode is the refused turn's offer (access:simple-offer, access:simple).
-// The desktop only: a page has no such call (remote-api.ts leaves it out).
+// SimpleMode is the refused turn's offer (/api/machine/access/simple): the owner's, inside
+// a sealed session or at the machine itself (main/owner-routes.ts).
 type SimpleMode interface {
 	SimpleOffer(ctx context.Context, id string) (bool, error)
 	UseSimple(ctx context.Context, id string) (json.RawMessage, error)
@@ -109,8 +109,8 @@ func (r *Remote) CallMachine(ctx context.Context, machineID, method, route strin
 	return MachineAnswer{Status: status, Body: raw}
 }
 
-// EventQuery is the activity log's typed read (events:query; on a page
-// /api/events/query), the bar's ARTIFACTS boot (zoom/hitl-artifacts.ts).
+// EventQuery is the activity log's typed read (/api/events/query), the bar's ARTIFACTS
+// boot (zoom/hitl-artifacts.ts).
 type EventQuery interface {
 	QueryEvents(ctx context.Context, query map[string]any) ([]json.RawMessage, error)
 }

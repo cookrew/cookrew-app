@@ -85,10 +85,12 @@ paths are known and which test holds each one.
   on the desktop, a phone and the console all ask a machine the same routes with the same
   code. Do not add an `ipcMain.handle` channel with a method on `source.Owner` for something
   a machine does: that is a second implementation every other device goes without.
-  `native/core/source/ledger_test.go` fails on one; `native/app/session_test.go` fails on a
-  hook handed to one way into a machine and not the others, `session_wiring_test.go` beside
-  it on one set anywhere but `Host.Wire`. What the owner's window must have differently is
-  asked once, in the route (`fromOwnerDoor`, `src/main/owner-door.ts`).
+  `native/core/source/ledger_test.go` fails on one, and `channels_test.go` beside it on a
+  channel the window never asks; `native/app/session_test.go` fails on a hook handed to one
+  way into a machine and not the others, `session_wiring_test.go` beside it on one set
+  anywhere but `Host.Wire`. What the owner's window must have differently is asked once, in
+  the route (`fromOwnerDoor`, `src/main/owner-door.ts`). A route answers and does nothing on
+  the screen: what must open for the person (a page, a sheet) the app opens, where they are.
 - **CI's machines are not a person's machine.** Windows runners are elevated, no runner has
   anybody signed in, and their clock is UTC.
 

@@ -73,15 +73,16 @@ func TestWindowsCookrewdTerminalRoundTrip(t *testing.T) {
 	if _, err := owner.Workspace(ctx); err != nil {
 		t.Fatalf("the daemon did not answer over the pipe: %v", err)
 	}
-	raw, err := d.Link.Invoke(ctx, "terminal:create", map[string]string{"name": "W1 round trip", "preset": "Shell", "command": ""})
+	// A card is made as the window makes one: through the machine's own door, over the pipe.
+	raw, err := owner.CreateTerminal(ctx, map[string]any{"name": "W1 round trip", "preset": "Shell", "command": ""})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var card struct {
 		ID string `json:"id"`
 	}
-	if b, _ := json.Marshal(raw); json.Unmarshal(b, &card) != nil || card.ID == "" {
-		t.Fatalf("terminal:create answered %v", raw)
+	if json.Unmarshal(raw, &card) != nil || card.ID == "" {
+		t.Fatalf("a new card was answered %s", raw)
 	}
 	var mu sync.Mutex
 	var screen strings.Builder

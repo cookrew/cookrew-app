@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The pin is the card's own `pinned` (node:update {pinned}). The card takes it
+// The pin is the card's own `pinned` (POST /api/nodes/:id {pinned}). The card takes it
 // at once, so the Shelf and the artifact pane answer in the same frame
 // (artifact_pinned.go, artifact_pane.go). A pin the Mac refuses is taken back
 // with the reason shown.

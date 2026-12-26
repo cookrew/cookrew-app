@@ -8,7 +8,7 @@
 // also handles truncation — after /rewind the rewound turns disappear.
 
 import { endedOnModelError, modelFailureOf, type ModelErrorEntry } from './claude-failure'
-import { createTurnInputsProof, type TurnInputs } from './turn-inputs'
+import { createTurnInputsProof, type TurnInputs, type TurnInputsProofState } from './turn-inputs'
 import type { TurnRecord } from './turn'
 
 /** Longest reply text carried into a TurnRecord (head kept). */
@@ -471,6 +471,12 @@ export interface SessionTurnAccumulator {
    * implement it.
    */
   takeDelta?(): HistoryDelta
+  /**
+   * Everything a later accumulator needs to go on from here, as plain values
+   * that survive JSON. OPTIONAL: only a parser that can also go on from it
+   * (StreamingTurnParser.resumeAccumulator) has one.
+   */
+  state?(): unknown
 }
 
 /**
@@ -481,15 +487,75 @@ export interface SessionTurnAccumulator {
 export interface StreamingTurnParser {
   (lines: string[]): TurnRecord[]
   createAccumulator: () => SessionTurnAccumulator
+  /**
+   * An accumulator that goes on where the one that gave `state` stopped: fed
+   * the lines after it, it says what one accumulator fed every line says. Null
+   * for a state this parser did not give. A whole transcript is then parsed
+   * once, and not again by the next daemon (main/kept-sync.ts).
+   */
+  resumeAccumulator?: (state: unknown) => SessionTurnAccumulator | null
 }
 
-export function createSessionTurnAccumulator(): SessionTurnAccumulator {
-  const turns: TurnRecord[] = []
+/** What a Claude accumulator stands on between two lines: its records, and what the next line is judged by. */
+export interface SessionTurnAccumulatorState {
+  turns: TurnRecord[]
+  assigner: CheckpointAssignerState
+  proof: TurnInputsProofState
+}
+
+const isRecordOf = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isFlag = (value: unknown): boolean => typeof value === 'boolean'
+
+/** A turn as this accumulator numbers them: the `at`-th, with the words and the times every record has. */
+const isTurnAt = (value: unknown, at: number): boolean =>
+  isRecordOf(value) &&
+  value.index === at + 1 &&
+  typeof value.prompt === 'string' &&
+  typeof value.reply === 'string' &&
+  Number.isFinite(value.startedAt) &&
+  Number.isFinite(value.endedAt)
+
+const isProofState = (value: unknown): value is TurnInputsProofState => {
+  if (!isRecordOf(value) || !isFlag(value.preambleForeign)) return false
+  const current = value.current
+  if (current === null) return true
+  return (
+    isRecordOf(current) &&
+    [current.foreign, current.unproven, current.anchored, current.closed, current.finished].every(isFlag) &&
+    Array.isArray(current.chain) &&
+    current.chain.every((uuid) => typeof uuid === 'string')
+  )
+}
+
+const isAssignerState = (value: unknown): value is CheckpointAssignerState =>
+  isRecordOf(value) &&
+  Number.isInteger(value.count) &&
+  (value.currentParent === undefined || value.currentParent === null || typeof value.currentParent === 'string') &&
+  (value.boundUuid === undefined || typeof value.boundUuid === 'string') &&
+  (value.goal === null || typeof value.goal === 'string')
+
+/**
+ * A state as createSessionTurnAccumulator gives it, or null for anything else:
+ * a file cut short, another shape, a count its own records contradict. Every
+ * prompt opens exactly one record, so the two always agree.
+ */
+export function sessionTurnAccumulatorStateOf(value: unknown): SessionTurnAccumulatorState | null {
+  if (!isRecordOf(value) || !Array.isArray(value.turns)) return null
+  if (!isAssignerState(value.assigner) || !isProofState(value.proof)) return null
+  if (value.assigner.count !== value.turns.length || !value.turns.every(isTurnAt)) return null
+  return { turns: value.turns as TurnRecord[], assigner: value.assigner, proof: value.proof }
+}
+
+/** With `from`, it goes on where the accumulator that gave that state stopped. */
+export function createSessionTurnAccumulator(from?: SessionTurnAccumulatorState): SessionTurnAccumulator {
+  const turns: TurnRecord[] = from === undefined ? [] : [...from.turns]
   // Identity (index + sibling collapse + uuid binding) comes from the SHARED
   // assigner so trace-block.index === TurnRecord.index by construction.
-  const assigner = new CheckpointAssigner()
+  const assigner = new CheckpointAssigner(from?.assigner)
   // What reached each turn, PROVED from its lines or not (turn-inputs.ts); it only ever speaks for the last turn.
-  const proof = createTurnInputsProof()
+  const proof = createTurnInputsProof(from?.proof)
   const settle = (): void => {
     const last = turns[turns.length - 1]
     if (last !== undefined) turns[turns.length - 1] = withInputs(last, proof.verdict())
@@ -612,6 +678,9 @@ export function createSessionTurnAccumulator(): SessionTurnAccumulator {
       emittedCount = turns.length
       emittedTail = turns[turns.length - 1]
       return { kind: 'append', records }
+    },
+    state(): SessionTurnAccumulatorState {
+      return { turns: [...turns], assigner: assigner.state(), proof: proof.state() }
     }
   }
 }
@@ -629,5 +698,11 @@ export const parseSessionTurns: StreamingTurnParser = Object.assign(
     accumulator.feed(lines)
     return accumulator.records()
   },
-  { createAccumulator: createSessionTurnAccumulator }
+  {
+    createAccumulator: () => createSessionTurnAccumulator(),
+    resumeAccumulator: (state: unknown): SessionTurnAccumulator | null => {
+      const from = sessionTurnAccumulatorStateOf(state)
+      return from === null ? null : createSessionTurnAccumulator(from)
+    }
+  }
 )

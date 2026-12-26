@@ -275,8 +275,29 @@ async function main(): Promise<number> {
       children.push(child)
       child.stderr?.on('data', (b) => logs.push(`mac: ${b}`))
       mac = ownerLink(child.stdio[3] as Readable, child.stdio[3] as Writable)
-      await mac.invoke('workspace:create', 'Remote desktop e2e', path.join(slot, 'work'))
-      await mac.invoke('node:add', { kind: 'browser', id: 'e2e-mac-screen', name: 'E2E Mac screen', url: 'screen://main', x: 0, y: 0, width: 720, height: 560 })
+      // The scene is set on the machine's own API, as the Linux host's is below: a workspace
+      // and a card are routes for every door, and no channel of the window's stands beside them.
+      const macApi = async (route: string, body: unknown): Promise<{ id?: string; slug?: string }> => {
+        const key = readFileSync(path.join(root, 'pairing-token'), 'utf8').trim()
+        const answer = await fetch(`http://127.0.0.1:18955${route}`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+          body: JSON.stringify(body)
+        })
+        if (!answer.ok) throw new Error(`${route}: ${answer.status}`)
+        return (await answer.json()) as { id?: string; slug?: string }
+      }
+      for (const stop = Date.now() + CARD_WAIT_MS; ; ) {
+        try {
+          const made = await macApi('/api/workspaces', { name: 'Remote desktop e2e', dir: path.join(slot, 'work') })
+          if (made.id || made.slug) await macApi('/api/workspaces/switch', { id: made.id ?? null, slug: made.slug ?? null })
+          await macApi('/api/nodes', { kind: 'browser', id: 'e2e-mac-screen', name: 'E2E Mac screen', url: 'screen://main', x: 0, y: 0, width: 720, height: 560 })
+          break
+        } catch {
+          if (Date.now() > stop) throw new Error('The Mac daemon never answered on its own API')
+          await wait(1000)
+        }
+      }
     }
 
     // ── the Linux host's card, once its app answers ──

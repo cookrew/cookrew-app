@@ -4,7 +4,7 @@ import type { LaunchFailure } from '../shared/launch-failure'
 /**
  * A CARD HELD FOR ITS FOLDER STARTS ONCE THE FOLDER IS TRUSTED (2026-11-29: in a
  * sandbox, a card held for `folder-untrusted` was trusted and then never spawned,
- * and agent:recover answered spawned:false). The person's yes is the start: when
+ * and a recover answered spawned:false). The person's yes is the start: when
  * the trust took and nothing else stands in the way, the card boots, and the
  * first prompt it was made with goes in once its composer is drawn.
  */

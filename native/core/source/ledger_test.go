@@ -30,8 +30,9 @@ const (
 	// pages and its push); a device follows the event stream, which opens with what it would
 	// have read, and the canvas route carries each card's git. The kinds a machine serves are
 	// the same on both; the two move together, when the window follows the stream. Measured on
-	// a real daemon (own_door_bench_e2e_test.go): the door costs 0.3 to 0.8 ms an ask over
-	// the channel, and 1.7 times the channel on an answer of 360 KB.
+	// a real daemon (own_door_bench_e2e_test.go): an ask through the door is 0.4 to 0.7 ms
+	// where a device's on loopback is 0.3 to 0.5, and an answer of 360 KB is 4 ms through
+	// the door (the link carries bytes as base64) where loopback's is 1.3.
 	bothFeed = "the live feed: the link's events and reads here, the event stream there"
 	// A terminal's screen and keys, a browser's cast: on the link they ride its own frames,
 	// with no request per key. They move when the door carries a stream as cheaply.

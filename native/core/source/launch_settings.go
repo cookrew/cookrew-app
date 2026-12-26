@@ -13,7 +13,7 @@ import (
 // MagpieSwitches'; the other computers' Magpie, Cookrew Cloud models and Magpie's page are
 // MagpieGuide's (account_ways.go).
 
-// LaunchSettings is launch-settings:status and launch-settings:save.
+// LaunchSettings is the launch settings, read and saved (/api/machine/launch): the owner's.
 type LaunchSettings interface {
 	LaunchStatus(context.Context) (*LaunchStatus, error)
 	SaveLaunch(context.Context, LaunchChoices) (*LaunchStatus, error)

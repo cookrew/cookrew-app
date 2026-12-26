@@ -168,7 +168,7 @@ func (s *Store) importChoose(m *importSheet, link string) {
 		})
 }
 
-// importPlaceSaved is a saved team becoming a session workspace (template:import).
+// importPlaceSaved is a saved team becoming a session workspace (POST /api/templates/import).
 func (s *Store) importPlaceSaved(m *importSheet, team string) {
 	t, ok := s.src.(source.Teams)
 	if !ok || m.busy {

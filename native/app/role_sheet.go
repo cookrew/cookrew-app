@@ -15,7 +15,7 @@ import (
 //     name and when to use it, opened to its SKILL.md body; EDIT, DELETE and
 //     GIVE TO… (the next face tapped takes it).
 //   - the review (⋯ → MAKE ROLE on an agent, or EDIT): the agent's record is
-//     distilled (role:distill) into a draft that is edited here, prompt and
+//     distilled (/api/role/distill) into a draft that is edited here, prompt and
 //     every skill, before anything is saved. A field the scan flagged as a
 //     secret keeps SAVE off until it is changed; the daemon scans again and
 //     refuses on any secret (roles.ts). Cancel writes nothing.

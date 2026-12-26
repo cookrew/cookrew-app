@@ -2,7 +2,6 @@ import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
-import type { IpcMain } from 'electron'
 import { PRIVATE_DIR_MODE, writeFileAtomic } from './atomic-file'
 import { shellQuote } from './shell-quote'
 import { SETUP_LINE_COPY } from '../shared/first-run-copy'
@@ -291,13 +290,4 @@ export function createSetupLines(deps: SetupLineDeps): SetupLines {
       return run && !run.ended ? { runId: run.runId, line: run.line } : null
     }
   }
-}
-
-/** A table so tests/ipc-channels.test.ts can read what is registered. */
-export const SETUP_LINE_CHANNELS = ['setup-line:start', 'setup-line:now'] as const
-
-export function registerSetupLineIpc(ipc: Pick<IpcMain, 'handle'>, lines: SetupLines): void {
-  const [start, read] = SETUP_LINE_CHANNELS
-  ipc.handle(start, (_e, input: unknown) => lines.start(input))
-  ipc.handle(read, (_e, terminalId: unknown, runId: unknown) => (typeof terminalId === 'string' && typeof runId === 'string' ? lines.now(terminalId, runId) : { state: 'none' }))
 }

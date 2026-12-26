@@ -316,10 +316,16 @@ describe('where another device reaches this Magpie', () => {
 describe('who may mint a key on the owner’s gateway', () => {
   const read = (file: string): string => readFileSync(path.join(__dirname, '../src', file), 'utf8')
 
-  it('registers the share channels through ownerOnly', () => {
-    expect(read('main/index.ts')).toContain('registerShareIpc((channel, handler) => ipcMain.handle(channel, ownerOnly(handler)), {}, routeShare)')
-    expect(read('main/index.ts')).toContain('const routeShare = shareHandlers({\n    enabled: () => launchLive?.() ?? null,')
-    expect(read('main/index.ts').match(/route:share-/g)).toBeNull()
+  it('has no channel of its own: the owner’s routes are the one way to a key', () => {
+    // The window's own channels for these stood beside the routes until 2026-12-26; the
+    // window asks the routes now, through its own door, and a channel left behind is a
+    // second way in that nothing holds to the first.
+    const main = read('main/index.ts')
+    expect(main).toContain('const routeShare = shareHandlers({\n    enabled: () => launchLive?.() ?? null,')
+    expect(main.match(/route:share-/g)).toBeNull()
+    expect(main).not.toMatch(/registerShareIpc/)
+    expect(read('main/share-ipc.ts')).not.toMatch(/ipcMain|register\(/)
+    expect(main).toMatch(/ownerOps = \{[\s\S]{0,600}\n    routeShare\n  \}/)
   })
 
   // The owner opened them to the owner's other devices (2026-12-26), with what the native phone

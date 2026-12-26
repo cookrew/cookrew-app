@@ -88,11 +88,11 @@ exec sleep 600
 	if _, err := owner.CreateWorkspace(ctx, "Reading room", room, ""); err != nil {
 		t.Fatal(err)
 	}
-	made, err := viaChannel[struct{ ID string }](t, ctx, owner, "terminal:create", map[string]string{"name": "Reader", "preset": "Claude Code", "command": "claude"})
-	if err != nil || made.ID == "" {
-		t.Fatalf("an agent card: %+v %v", made, err)
+	madeRaw, err := owner.CreateTerminal(ctx, map[string]any{"name": "Reader", "preset": "Claude Code", "command": "claude"})
+	card := readAs[struct{ ID string }](t, madeRaw, err)
+	if card.ID == "" {
+		t.Fatalf("an agent card: %s", madeRaw)
 	}
-	card := struct{ ID string }{made.ID}
 	token, err := os.ReadFile(filepath.Join(base, "home", ".cookrew", "pairing-token"))
 	if err != nil {
 		t.Fatal(err)
