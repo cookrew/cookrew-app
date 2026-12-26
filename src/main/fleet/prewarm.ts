@@ -1,10 +1,15 @@
 // THE FIRST FLEET BUILD, paid at idle rather than by the first request.
 //
-// Cold, it parses every background workspace file and every turn ledger
+// Cold, it parses every background workspace file and reads the ledger
 // (~165 ms measured on the owner's store) on Electron main. Done here it is
 // split into steps — one workspace per step, then the ledger, then the build
 // itself — and each step waits for a quiet loop: a short timer that fires
 // late means something else is using main, so the step backs off.
+//
+// It is the first request's all the same when one comes before these do: the
+// owner's window asks for the fleet in the loop's first turn. So the ledger a
+// build reads is each agent's newest turns, kept between starts
+// (ledger-tails.ts), not every ledger whole.
 
 /** A timer this late means the loop is busy. */
 export const PREWARM_LAG_MS = 20

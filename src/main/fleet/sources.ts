@@ -94,6 +94,7 @@ export function levelsSourcesFrom(runtime: FleetRuntime): FleetSources {
     live: () => board.live(),
     probe: () => board.probe?.() ?? new Map(),
     ledger: () => board.ledger(),
+    turnCounts: board.turnCounts,
     tuning: () => {
       if (dials === null || clock() - dialsAt >= TUNING_REFRESH_MS) {
         dials = runtime.tuning?.fleet() ?? {}

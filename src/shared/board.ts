@@ -119,8 +119,14 @@ export interface MergeBoardInput {
   live: TerminalActivity[]
   /** terminalId → phase, from sampling detached panes. Probe knows no text. */
   probe: Map<string, BoardPhase>
-  /** terminalId → its persisted turn history, oldest first. */
-  ledger: Map<string, TurnRecord[]>
+  /**
+   * terminalId → its persisted turn history, oldest first: all of it, or its
+   * newest turns alone (main/ledger-tails.ts) with `counts` saying how many
+   * there are in all. The shown turn is looked for among the turns given.
+   */
+  ledger: ReadonlyMap<string, readonly TurnRecord[]>
+  /** terminalId → how many turns its whole history holds, when `ledger` gives its newest alone. */
+  counts?: ReadonlyMap<string, number>
   /** Every known agent, across all workspaces. */
   registry: BoardAgentMeta[]
   /** Id of the currently loaded workspace (marks rows `workspace.active`). */
@@ -322,7 +328,7 @@ function displayedTurn(history: readonly TurnRecord[]): DisplayedTurn {
  *     be worse than showing it unlabeled.
  */
 export function mergeBoard(input: MergeBoardInput): BoardRow[] {
-  const { live, probe, ledger, registry, activeWorkspaceId, now, windowMs } = input
+  const { live, probe, ledger, counts, registry, activeWorkspaceId, now, windowMs } = input
   const metaById = new Map(registry.map((m) => [m.id, m]))
   const liveById = new Map(live.map((a) => [a.terminalId, a]))
 
@@ -411,7 +417,7 @@ export function mergeBoard(input: MergeBoardInput): BoardRow[] {
       lastActivityAt,
       // Completed turns known for this terminal. The ledger is authoritative;
       // the tracker's count covers a terminal whose history hasn't flushed.
-      turnCount: Math.max(history.length, activity?.turnCount ?? 0)
+      turnCount: Math.max(counts?.get(terminalId) ?? history.length, activity?.turnCount ?? 0)
     })
   }
 

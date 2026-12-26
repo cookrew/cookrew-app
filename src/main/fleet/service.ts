@@ -38,8 +38,10 @@ export interface FleetSources {
   live: () => readonly TerminalActivity[]
   /** The board's L2. */
   probe: () => ReadonlyMap<string, BoardPhase>
-  /** The board's L3. */
+  /** The board's L3: each agent's turns, or its newest alone with `turnCounts` saying how many there are. */
   ledger: () => ReadonlyMap<string, readonly TurnRecord[]>
+  /** How many turns each agent's whole ledger holds, where `ledger` gives its newest alone. */
+  turnCounts?: () => ReadonlyMap<string, number>
   /** Every card's dials, read once per build. */
   tuning: () => Readonly<Record<string, AgentTuning>>
   harnessOf: (node: TerminalNodeData) => Harness
@@ -150,6 +152,7 @@ export function createFleetService(sources: FleetSources, pushMs: number = FLEET
       live: new Map(sources.live().map((activity) => [activity.terminalId, activity])),
       probe: sources.probe(),
       ledger: sources.ledger(),
+      turnCounts: sources.turnCounts?.(),
       tuning: (id) => tuning[id] ?? null,
       harnessOf: sources.harnessOf,
       memory,
