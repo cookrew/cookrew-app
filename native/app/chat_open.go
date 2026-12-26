@@ -148,7 +148,7 @@ func (s *Store) applyChatWindow(ctx context.Context, m *chatModel, open streamOp
 		m.asked, m.unopened, m.err = time.Time{}, false, ""
 		m.tag = open.tag
 		if m.live != "" {
-			s.catchUp(ctx, m) // turns the follower told while the page was on its way
+			s.mend(ctx, m) // turns the follower told while the page was on its way
 		}
 	})
 }

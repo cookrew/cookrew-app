@@ -141,10 +141,23 @@ const stdin = $.NSFileHandle.fileHandleWithStandardInput
 const stdout = $.NSFileHandle.fileHandleWithStandardOutput
 const say = (s) => stdout.writeData($(s + '\\n').dataUsingEncoding($.NSUTF8StringEncoding))
 let dry = false
-// Where a live drag holds the left button down; null when it is up.
+// Where a live drag holds the left button down, and its click count; null when it is up.
 let held = null
+// The press before this one: where, when, and which click of a row it was.
+let last = null
+const NEAR = 4
 const post = (ev) => { if (!dry) $.CGEventPost(0, ev) }
-const mouse = (type, x, y) => { const ev = $.CGEventCreateMouseEvent(null, type, { x, y }, 0); $.CGEventSetIntegerValueField(ev, 1, 1); post(ev) }
+const mouse = (type, x, y, clicks) => { const ev = $.CGEventCreateMouseEvent(null, type, { x, y }, 0); $.CGEventSetIntegerValueField(ev, 1, clicks || 1); post(ev) }
+const away = (p, x, y) => Math.hypot(x - p.x, y - p.y) > NEAR
+// An app reads a double click off the event, not off the clock: posted events carry the count
+// themselves. The viewer's when it said one; otherwise counted as the system counts a mouse's.
+const clicksAt = (x, y, said) => {
+  const at = Date.now()
+  const again = last !== null && at - last.at <= $.NSEvent.doubleClickInterval * 1000 && !away(last, x, y)
+  const clicks = said === 2 || said === 3 ? said : again ? Math.min(last.clicks + 1, 3) : 1
+  last = { x, y, at, clicks }
+  return clicks
+}
 const num = (v) => { if (typeof v !== 'number' || !isFinite(v)) throw new Error('bad number'); return v }
 const atLock = () => { const session = ObjC.deepUnwrap($.CGSessionCopyCurrentDictionary()) || {}; return session.CGSSessionScreenIsLocked === true && session.kCGSSessionOnConsoleKey !== false }
 const stillAtLock = () => { if (!atLock()) throw new Error('not locked') }
@@ -171,17 +184,18 @@ function run(op) {
   if (op.op === 'unlock') return unlockScreen(op)
   if (locked()) throw new Error('the screen is locked')
   switch (op.op) {
-    case 'click': { const x = num(op.x), y = num(op.y); mouse(5, x, y); mouse(1, x, y); delay(0.02); mouse(2, x, y); return }
+    case 'click': { const x = num(op.x), y = num(op.y), clicks = clicksAt(x, y, op.count); mouse(5, x, y); mouse(1, x, y, clicks); delay(0.02); mouse(2, x, y, clicks); return }
     case 'drag': {
       const x1 = num(op.x1), y1 = num(op.y1), x2 = num(op.x2), y2 = num(op.y2), steps = 12
       const pause = Math.min(Math.max(num(op.ms), 60), 2000) / 1000 / steps
+      last = null
       mouse(5, x1, y1); mouse(1, x1, y1)
       for (let i = 1; i <= steps; i++) { mouse(6, x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps); delay(pause) }
       mouse(2, x2, y2); return
     }
-    case 'down': { const x = num(op.x), y = num(op.y); if (held) mouse(2, held.x, held.y); mouse(5, x, y); mouse(1, x, y); held = { x, y }; return }
-    case 'move': { const x = num(op.x), y = num(op.y); if (!held) return; mouse(6, x, y); held = { x, y }; return }
-    case 'up': { if (!held) return; const x = num(op.x), y = num(op.y); held = null; mouse(2, x, y); return }
+    case 'down': { const x = num(op.x), y = num(op.y); if (held) mouse(2, held.x, held.y, held.clicks); const clicks = clicksAt(x, y, op.count); mouse(5, x, y); mouse(1, x, y, clicks); held = { x, y, clicks }; return }
+    case 'move': { const x = num(op.x), y = num(op.y); if (!held) return; if (last && away(last, x, y)) last = null; mouse(6, x, y, held.clicks); held = { x, y, clicks: held.clicks }; return }
+    case 'up': { if (!held) return; const x = num(op.x), y = num(op.y), clicks = held.clicks; held = null; mouse(2, x, y, clicks); return }
     case 'scroll': { mouse(5, num(op.x), num(op.y)); post($.CGEventCreateScrollWheelEvent2(null, 0, 2, -Math.round(num(op.dy)), -Math.round(num(op.dx)), 0)); return }
     case 'key': {
       const code = num(op.code)
@@ -213,7 +227,7 @@ for (;;) {
   }
 }
 // The hand is leaving with a button still down: it comes up where it was. A locked session gets no event at all.
-if (held && !locked()) mouse(2, held.x, held.y)
+if (held && !locked()) mouse(2, held.x, held.y, held.clicks)
 `
 
 const OSASCRIPT = '/usr/bin/osascript'
@@ -481,9 +495,10 @@ export function macUnlockOp(password: string): { op: 'unlock'; keys: readonly Ma
 
 export type MacOp =
   | { op: 'ping' }
-  | { op: 'click'; x: number; y: number }
+  /** `count`: which click of a row this is, when the viewer's own mouse said; the hand counts otherwise. */
+  | { op: 'click'; x: number; y: number; count?: number }
   | { op: 'drag'; x1: number; y1: number; x2: number; y2: number; ms: number }
-  | { op: 'down'; x: number; y: number }
+  | { op: 'down'; x: number; y: number; count?: number }
   | { op: 'move'; x: number; y: number }
   | { op: 'up'; x: number; y: number }
   | { op: 'scroll'; x: number; y: number; dx: number; dy: number }

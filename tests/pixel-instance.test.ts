@@ -195,6 +195,63 @@ describe('PixelInstance', () => {
     await instance.stop()
   })
 
+  it("a finger's double tap on a computer card is two taps on one spot; on a phone card each is its own", async () => {
+    for (const [url, second] of [['screen://main', 100], ['adb://default', 115]] as const) {
+      const clock = manual()
+      const { state, device } = fakeDevice(url)
+      const instance = new PixelInstance({ url, device, now: clock.now, schedule: clock.schedule })
+      await instance.start()
+      for (const x of [100, 115]) {
+        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: 200 }] })
+        instance.dispatchInput('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        clock.advance(200)
+      }
+      await new Promise((r) => setTimeout(r, 0))
+      expect(state.gestures.map((g) => g.params.x)).toEqual([100, second])
+      await instance.stop()
+    }
+  })
+
+  it('scrolls that wait behind a slow hand are one scroll of their sum, in their place among the presses', async () => {
+    const clock = manual()
+    const { state, device } = fakeDevice('screen://main')
+    const landed: Array<() => void> = []
+    const slow: PixelDevice = {
+      ...device,
+      perform: (g) => {
+        state.gestures.push(g)
+        return new Promise((resolve) => landed.push(resolve))
+      }
+    }
+    const instance = new PixelInstance({ url: 'screen://main', device: slow, now: clock.now, schedule: clock.schedule })
+    await instance.start()
+    const wheel = (x: number, deltaX: number, deltaY: number): void => instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y: 50, deltaX, deltaY })
+    const press = (type: string): void => instance.dispatchInput('Input.dispatchMouseEvent', { type, x: 9, y: 9, button: 'left', clickCount: 1 })
+    const settled = async (): Promise<void> => {
+      for (let i = 0; i < 12; i += 1) {
+        await new Promise((r) => setTimeout(r, 0))
+        landed.shift()?.()
+      }
+    }
+    wheel(50, 0, 10)
+    await new Promise((r) => setTimeout(r, 0))
+    // The hand holds the first one. These wait for it.
+    for (let i = 0; i < 20; i += 1) wheel(50, 1, 10)
+    wheel(80, 0, 5)
+    press('mousePressed')
+    press('mouseReleased')
+    wheel(80, 0, 5)
+    await settled()
+    expect(state.gestures).toEqual([
+      { method: 'input.scroll', params: { x: 50, y: 50, dx: 0, dy: 10 } },
+      { method: 'input.scroll', params: { x: 50, y: 50, dx: 20, dy: 200 } },
+      { method: 'input.scroll', params: { x: 80, y: 50, dx: 0, dy: 5 } },
+      { method: 'input.tap', params: { x: 9, y: 9 } },
+      { method: 'input.scroll', params: { x: 80, y: 50, dx: 0, dy: 5 } }
+    ])
+    await instance.stop()
+  })
+
   it('a computer card scrolls its wheel; a phone card swipes it', async () => {
     for (const [url, method] of [
       ['screen://main', 'input.scroll'],

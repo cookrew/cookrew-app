@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest'
 import type { CastEncoderSession, EncodeRegion } from '../src/main/cast-encoder'
 import type { OutboundFrame } from '../src/main/cast-viewer'
-import { carriedScale, VideoOut } from '../src/main/cast-video-out'
+import { aimFor, carriedScale, VideoOut } from '../src/main/cast-video-out'
 import { CAST_CODEC } from '../src/shared/cast-video'
 
 const picture = (seq: number, scale: number): OutboundFrame => ({
@@ -58,4 +58,12 @@ it('a page is captured no sharper than its video can carry', () => {
   expect(carriedScale(368, 638, 800_000)).toBe(2) // a phone on the relay
   expect(carriedScale(1200, 800, 800_000)).toBe(1) // another computer's window there
   expect(carriedScale(1200, 800, 4_000_000)).toBe(2.5) // and on a direct link
+})
+
+it('a slow line aims lower for a phone page, whose encoder still draws every picture, and not for a larger one', () => {
+  const opened = { bitrate: 800_000, framerate: 10 }
+  expect(aimFor(20 * 1024, opened, 368 * 638).bitrate).toBeCloseTo(150_257, -2)
+  expect(aimFor(20 * 1024, opened, 736 * 1276).bitrate).toBe(250_000)
+  expect(aimFor(20 * 1024, opened).bitrate).toBe(250_000)
+  expect(aimFor(60 * 1024, opened, 368 * 638).bitrate).toBe(344_064)
 })

@@ -29,7 +29,7 @@ const LINE_CASES = [
   { name: 'a finger on the relay, 400 KB/s, one POST at a time', sim: { ...PHONE, kbps: 400, oneAtATime: true }, fps: 11, queueMs: 100 },
   { name: 'a finger on the relay, 130 KB/s, one POST at a time', sim: { ...PHONE, kbps: 130, oneAtATime: true }, fps: 11, queueMs: 250 },
   { name: 'a finger on the relay, 50 KB/s', sim: { ...PHONE, kbps: 50 }, fps: 10, queueMs: 400 },
-  { name: 'a finger on the relay, 20 KB/s', sim: { ...PHONE, kbps: 20 }, fps: 3.5, queueMs: 500 },
+  { name: 'a finger on the relay, 20 KB/s', sim: { ...PHONE, kbps: 20 }, fps: 4.7, queueMs: 400 },
   // The direct link on CMHK (owner, 2026-11-30): ~250 ms round trip, a line of several hundred KB/s, a finger
   // scrolling. 0.6.87-0.6.90 held the window to speed x round trip, the speed itself measured under that window:
   // it locked at 16-22 KB and drew 1-3 fps, slower than the relay. A window must find the line.

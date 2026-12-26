@@ -52,7 +52,9 @@ type chatModel struct {
 	anchorH  float32 // the view's height as the foot's anchor last saw it (settleChat)
 	filling  bool
 	fillNext int
+	fillRest readRest
 	paging   bool
+	pageRest readRest
 
 	// Each held turn's height as the last frame laid it out, in view or not: the
 	// placeholders' height is guessed from all of them (TranscriptView.tsx · refine).
@@ -72,6 +74,8 @@ type chatModel struct {
 	unsure   int    // a turn it followed until another came, never told to have ended
 	gaveUp   int    // a hole the machine did not fill
 	catching bool
+	stale    bool     // the newest page has to be opened again
+	mendRest readRest // after a read of what was missing failed (chat_rest.go)
 
 	// The opening (chat_open.go).
 	tag      string    // names the opening held: asked again with it, nothing changed is nothing sent
@@ -169,7 +173,8 @@ func (m *chatModel) reopen(cancel context.CancelFunc) {
 	m.cancel = cancel
 	m.err = ""
 	m.stuck, m.hasActive, m.active, m.frac, m.seek = true, false, 0, 1, nil
-	m.live, m.gaveUp, m.catching = "", 0, false
+	m.live, m.gaveUp, m.catching, m.stale = "", 0, false, false
+	m.mendRest, m.fillRest, m.pageRest = readRest{}, readRest{}, readRest{}
 	m.asked = time.Now()
 	if m.unopened && len(m.blocks) == 0 {
 		m.loaded = false // asked again after it could not be read
@@ -338,7 +343,7 @@ func (m *chatModel) space() []int {
 
 // fill reads the window around an unloaded turn; one at a time, the latest ask served next.
 func (s *Store) fillChat(m *chatModel, ordinal int) {
-	if m.loadedAt(ordinal) != nil {
+	if m.loadedAt(ordinal) != nil || m.fillRest.resting() {
 		return
 	}
 	if m.filling {
@@ -363,8 +368,13 @@ func (s *Store) fillChat(m *chatModel, ordinal int) {
 			if s.chat != m {
 				return
 			}
-			if err == nil {
+			if len(page.Blocks) > 0 {
 				m.takePage(page)
+			}
+			if slices.ContainsFunc(page.Blocks, func(b TraceBlock) bool { return b.Ordinal == ordinal }) {
+				m.fillRest.answered()
+			} else {
+				s.wakeAfter(m.fillRest.failed()) // the build after it asks again, if the place is still in view
 			}
 			if next := m.fillNext; next != 0 {
 				m.fillNext = 0
@@ -377,7 +387,7 @@ func (s *Store) fillChat(m *chatModel, ordinal int) {
 // pageBack reads the index page older than the oldest row held (page-back.ts).
 func (s *Store) pageChatBack(m *chatModel) {
 	ix, ok := s.src.(source.StreamIndexer)
-	if !ok || m.paging || m.atOldest || m.back == "" {
+	if !ok || m.paging || m.atOldest || m.back == "" || m.pageRest.resting() {
 		return
 	}
 	m.paging = true
@@ -394,9 +404,14 @@ func (s *Store) pageChatBack(m *chatModel) {
 		}
 		s.update(func() {
 			m.paging = false
-			if s.chat != m || err != nil {
+			if s.chat != m {
 				return
 			}
+			if err != nil {
+				s.wakeAfter(m.pageRest.failed())
+				return
+			}
+			m.pageRest.answered()
 			oldest := 0
 			if len(m.index) > 0 {
 				oldest = m.index[0].Ordinal

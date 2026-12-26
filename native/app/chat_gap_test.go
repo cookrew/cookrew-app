@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -87,6 +88,12 @@ func (d *gapSource) StreamBlocks(_ context.Context, _ string, c source.Cursor) (
 		}
 	}
 	return json.Marshal(map[string]any{"blocks": d.turns[at:min(len(d.turns), at+c.Limit)], "total": len(d.turns)})
+}
+
+func (d *gapSource) reads() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return len(d.asked)
 }
 
 func (d *gapSource) FollowTail(ctx context.Context, _ string, _ bool, fn func(json.RawMessage)) {
@@ -190,7 +197,7 @@ func TestAGapIsMended(t *testing.T) {
 			t.Fatalf("asked %+v", d.asked)
 		}
 	})
-	t.Run("a read that failed is made again at the next frame", func(t *testing.T) {
+	t.Run("a read that failed is made again after its rest, with no frame to ask for it", func(t *testing.T) {
 		sw, d := world(t, 5)
 		d.add(6, 8)
 		d.fails = 1
@@ -199,9 +206,31 @@ func TestAGapIsMended(t *testing.T) {
 		if sw.s.chat.loadedAt(6) != nil {
 			t.Fatal("the page did not fail")
 		}
-		d.look()
+		for i := 0; i < 5; i++ {
+			d.look()
+		}
+		sw.settle()
+		if d.reads() != 1 {
+			t.Fatalf("asked %d times within the rest", d.reads())
+		}
+		time.Sleep(restFirst)
 		sw.settle()
 		d.holds(t, sw)
+		if m := sw.s.chat; d.reads() != 2 || m.mendRest.fails != 0 {
+			t.Fatalf("asked %d times, %d failures remembered", d.reads(), m.mendRest.fails)
+		}
+	})
+	t.Run("a placeholder in view that cannot be read is not asked for at each build", func(t *testing.T) {
+		sw, d := world(t, 60)
+		m := sw.s.chat
+		d.mu.Lock()
+		d.fails = 1 << 20
+		d.mu.Unlock()
+		m.stuck, m.scroll.Y = false, 0
+		sw.settle()
+		if n := d.reads(); n != 1 {
+			t.Fatalf("asked %d times", n)
+		}
 	})
 	t.Run("more turns than a page are opened again", func(t *testing.T) {
 		sw, d := world(t, 5)
@@ -246,4 +275,16 @@ func TestAGapIsMended(t *testing.T) {
 			t.Fatalf("asked %+v, opened %d times", d.asked, d.opened)
 		}
 	})
+}
+
+func TestARestGrowsAndIsForgotten(t *testing.T) {
+	var r readRest
+	for i, want := range []time.Duration{1, 2, 4, 8, 16, 30, 30} {
+		if got := r.failed(); got != want*time.Second || !r.resting() {
+			t.Fatalf("rest %d is %v, want %v s", i+1, got, want)
+		}
+	}
+	if r.answered(); r.resting() || r.failed() != restFirst {
+		t.Fatal("an answer did not forget the rests before it")
+	}
 }

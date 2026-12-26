@@ -51,6 +51,11 @@ func TestATapIsARatioOfTheFrameLaidOnTheMonitor(t *testing.T) {
 			t.Errorf("tap %v,%v: %+v, want %+v", c.x, c.y, ev, want)
 		}
 	}
+	// The count a viewer's mouse gives a double click changes nothing: Windows counts two clicks by itself.
+	counted := Gesture{Method: "input.tap", Params: map[string]any{"x": 500.0, "y": 250.0, "count": 2.0}}
+	if ev, err := Plan(counted, Points{W: 1000, H: 500}, left); err != nil || !same(ev, []Event{{Kind: Move, X: -960, Y: 540}, {Kind: Down}, {Kind: Up}}) {
+		t.Errorf("a counted tap: %+v, %v", ev, err)
+	}
 	if _, err := Plan(g(1.0, 1.0), Points{W: 10, H: 10}, Monitor{}); err == nil {
 		t.Error("a monitor with no size was driven")
 	}

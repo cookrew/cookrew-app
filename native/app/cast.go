@@ -84,7 +84,8 @@ type castView struct {
 	video atomic.Pointer[castVideo]
 	// meter keeps the line's numbers for the Mac's cast-stats log (cast_stats.go).
 	meter *castMeter
-	mark  castMark // the corner that tells the line (cast_line_mark.go)
+	mark  castMark   // the corner that tells the line (cast_line_mark.go)
+	hand  screenHand // the fingers on a computer's screen (cast_screen_fingers.go)
 	// path is the badge of the line this page is watched over (pathView), set by the store.
 	path func() p7PathView
 }
@@ -421,6 +422,7 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {
 				rev, ok = num(meta, "revision")
 			}
+			v.hand.framed(m)
 			if ok {
 				v.frameRev = int(rev)
 			}
@@ -746,6 +748,11 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 		}
 		return false
 	})
+	if v.isComputer() {
+		_, _, fw, _ := fitRect()
+		v.screenFingers(c, page.Touches(), toPage, v.hand.pointsPer(pw, fw))
+		return
+	}
 	v.touches(page.Touches(), toPage)
 }
 
