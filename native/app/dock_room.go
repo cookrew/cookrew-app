@@ -183,8 +183,15 @@ func roomChoice(c *ui.Context, k Ink, key, icon, name, meta string, on bool, pic
 	if on {
 		bg, edge, col = k.GoldSoft, 2, k.SealText
 	}
+	// The card is the key: the press of its row reaches the card's edges, through its padding
+	// (hit_slop.go), and half way down to what a chosen one opens under it.
+	m := slop{top: 9, right: 10, bottom: 9, left: 10}
+	if on && open != nil {
+		m.bottom = 4
+	}
 	ui.Column(c).FillWidth().Padding(9, 10).Gap(8).Radius(k.R(8)).Background(bg).InsetShadow(0, 0, 0, edge, col).Children(func() {
-		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Key(key).Label(name).Cursor(ui.CursorPointer).OnClick(pick).Children(func() {
+		// The column stretches it across, slop and all: FillWidth would be the card's content only.
+		m.grow(ui.Row(c)).Gap(10).AlignItems(ui.Center).Key(key).Label(name).Cursor(ui.CursorPointer).OnClick(pick).Children(func() {
 			ui.Box(c).Size(28, 28).Radius(k.R(7)).Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
 				k.CrGlyph(c, icon, k.Ink, 15)
 			})
