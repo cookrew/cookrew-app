@@ -128,7 +128,14 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
   const clients = new Set<ClientConn>()
 
   function upgrade(req: IncomingMessage, socket: Duplex): void {
-    const url = new URL(req.url ?? '/', 'http://localhost')
+    // A stranger's first line, read before anyone is known: "//" is no address at all, and `new URL` throws on
+    // it. Thrown here it would leave the server's upgrade listener and end the daemon.
+    let url: URL
+    try {
+      url = new URL(req.url ?? '/', 'http://localhost')
+    } catch {
+      return void socket.destroy()
+    }
     const match = url.pathname.match(STREAM_RE)
     if (!match) return void socket.destroy()
     let browserId: string

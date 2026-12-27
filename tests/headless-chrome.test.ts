@@ -78,6 +78,16 @@ describe('headless sign-in flag (owner ruling 2026-11-08)', () => {
     const args = headlessLaunchArgs('/profiles/browser-1', 720, 560, 'https://example.test')
     expect(args.at(-1)).toBe('https://example.test')
   })
+
+  it('ends the options before the address, so an address that begins with a dash is never a switch', () => {
+    for (const address of ['-user-agent=x', '--remote-debugging-address=0.0.0.0', '/switch', 'https://example.test']) {
+      const args = headlessLaunchArgs('/profiles/browser-1', 720, 560, address, { mockKeychain: true })
+      expect(args.at(-1)).toBe(address)
+      expect(args.at(-2)).toBe('--')
+      // The only place the two dashes stand: every option is before them.
+      expect(args.indexOf('--')).toBe(args.length - 2)
+    }
+  })
 })
 
 describe('pages Chrome opens on its own', () => {
