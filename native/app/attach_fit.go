@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -12,10 +13,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 
+	"github.com/cookrew/cookrew-app/native/core/seal2"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/cookrew/cookrew-app/native/core/upright"
 )
@@ -56,15 +59,31 @@ func attachLimit(pr source.Prompting) int {
 	return maxAttachmentBytes
 }
 
+// attachWithin is how long saving one attachment of n bytes may take: a minute, and the time n
+// bytes need on the slowest line that carries them (seal2.SlowestLine). Each file has its own:
+// one minute for a whole give cut a picture a slow line was still carrying, and the second
+// file of two.
+func attachWithin(n int) time.Duration {
+	return time.Minute + time.Duration(n)*time.Second/time.Duration(seal2.SlowestLine)
+}
+
 // saveAttachment is every attach of this app: the picture fitted (fitPicture), then refused
-// here when it is still more than the road carries, else saved on the agents' machine.
+// here when it is still more than the road carries, else saved on the agents' machine within
+// its time (attachWithin), past which the file's name says so, not the line's address.
 func saveAttachment(ctx context.Context, pr source.Prompting, name string, data []byte) (string, error) {
 	limit := attachLimit(pr)
 	name, data = fitPicture(name, data, limit)
 	if len(data) > limit {
 		return "", fmt.Errorf("%s is %s; attachments from here stop at %s", name, megabytes(len(data)), megabytes(limit))
 	}
-	return pr.SaveAttachment(ctx, name, data)
+	within := attachWithin(len(data))
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	path, err := pr.SaveAttachment(ctx, name, data)
+	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("%s did not arrive in %d s", name, int(within/time.Second))
+	}
+	return path, err
 }
 
 // imagePlan is what to do with a picture: keep, or the size to draw it at as a JPEG.

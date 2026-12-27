@@ -466,7 +466,8 @@ func (s *Store) attachInto(to string, save func(context.Context, source.Promptin
 	}
 	s.pr.attaching++
 	go func() {
-		ctx, cancel := context.WithTimeout(s.ctx, 60*time.Second)
+		// A give has no time of its own: each file has what its bytes need (attachWithin).
+		ctx, cancel := context.WithCancel(s.ctx)
 		defer cancel()
 		paths, err := save(ctx, pr)
 		s.update(func() {

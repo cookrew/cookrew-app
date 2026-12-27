@@ -25,6 +25,11 @@ import (
 //	POST /~seal/up?s    records, console to Mac
 //	GET  /~seal/down?s&from  records, Mac to console, one long stream
 
+// SlowestLine is the slowest line that still carries a session, in bytes a second: a record may be
+// RecordMax long and has one POST's time (upTimeout) to cross, so a line under this never gets a
+// large one across and the link gives the session up. What a sender allows a slow line reads it here.
+const SlowestLine = RecordMax / int(upTimeout/time.Second)
+
 const (
 	retryEvery = time.Second
 	upTimeout  = 20 * time.Second
