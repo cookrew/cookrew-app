@@ -136,6 +136,25 @@ func (p *PeerLines) Close() {
 	}
 }
 
+// Via names the direct line the daemon's session to a computer rides now, as Relay.DirectVia does;
+// "" on the relay. A line the daemon does not take, or leaves, is dropped here at its word.
+func (p *PeerLines) Via(machine string) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, s := range p.sessions {
+		if !strings.EqualFold(s.machine, machine) {
+			continue
+		}
+		s.mu.Lock()
+		line := s.line
+		s.mu.Unlock()
+		if line != nil {
+			return line.Via()
+		}
+	}
+	return ""
+}
+
 func (p *PeerLines) begin(id float64, m map[string]any) {
 	machine, _ := m["machine"].(string)
 	public, _ := m["public"].(bool)

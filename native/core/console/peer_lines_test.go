@@ -168,8 +168,14 @@ func TestADaemonsSessionRidesADirectLineOfTheApps(t *testing.T) {
 		t.Fatalf("a session nobody uses was given a line: %+v", machineSaid)
 	}
 
+	if via := d.lines.Via(machine); via != "" {
+		t.Errorf("on the relay the session is said to ride %q", via)
+	}
 	d.say(map[string]any{"t": "use"})
 	waitFor(t, "a line", func() bool { return d.line() != nil })
+	if via := d.lines.Via(strings.ToUpper(machine)); via == "" || via != d.line().Via() || d.lines.Via(macID+"0") != "" {
+		t.Errorf("the line is named %q", via)
+	}
 	time.Sleep(300 * time.Millisecond) // the long read moves, and a post on its way through the relay ends
 	before := d.relayed()
 	for range 10 {
@@ -196,6 +202,9 @@ func TestADaemonsSessionRidesADirectLineOfTheApps(t *testing.T) {
 	// No longer used: let go after its rest, and the session goes on.
 	d.say(map[string]any{"t": "unuse"})
 	waitFor(t, "the line let go", func() bool { return d.line() == nil })
+	if via := d.lines.Via(machine); via != "" {
+		t.Errorf("back on the relay the session is said to ride %q", via)
+	}
 	d.upload(3000)
 
 	// The other computer's record holds both ends' word of it.

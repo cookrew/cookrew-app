@@ -1,6 +1,7 @@
 package console
 
 import (
+	"bytes"
 	"compress/gzip"
 	"errors"
 	"io"
@@ -25,22 +26,41 @@ const inflatedMax = 64 << 20
 
 var errInflatedTooLong = errors.New("the machine's answer is too long")
 
-// offersGzip says whether a request may have its answer compressed. An event
-// stream is left as it is: compressing one is a change of its own.
+// THE LIVE VIEW'S STREAM (bridge_line.go) comes compressed too: its picture is base64, and gzip takes the third
+// that costs back. The machine ends a piece at every event (mobile-http.ts · startSse), so none waits for the
+// next. It is asked for by a header of its own: a machine older than the header compresses when offered gzip
+// and loses the last words of a stream it ends (why a view failed), and so stays plain.
+const streamGzipHeader = "x-cookrew-stream-gzip"
+
+// inflatedEventMax is the most one event of such a stream may inflate to: a socket's message is 16 MB at most
+// (ws-client.ts), and base64 inside JSON. The stream itself has no end to count to.
+const inflatedEventMax = 32 << 20
+
+// offersGzip says whether a request may have its answer compressed. An event stream is left as it is, but for
+// the live view's (isBridgeStream).
 func offersGzip(req *http.Request) bool {
-	return req.Method != http.MethodHead && req.Header.Get("Accept-Encoding") == "" && req.Header.Get("Range") == "" &&
-		!strings.Contains(req.Header.Get("Accept"), "text/event-stream")
+	return namesNoEncoding(req) && req.Method != http.MethodHead && !strings.Contains(req.Header.Get("Accept"), "text/event-stream")
+}
+
+func namesNoEncoding(req *http.Request) bool {
+	return req.Header.Get("Accept-Encoding") == "" && req.Header.Get("Range") == ""
+}
+
+// isBridgeStream says whether a request is for the live view's stream, by the machine's own path.
+func isBridgeStream(req *http.Request, path string) bool {
+	route, _, _ := strings.Cut(path, "?")
+	return namesNoEncoding(req) && req.Method == http.MethodGet && route == "/api/socket-bridge" && strings.Contains(req.Header.Get("Accept"), "text/event-stream")
 }
 
 // inflated is the answer to a request that offered gzip, plain again.
-func inflated(res *http.Response) *http.Response {
+func inflated(res *http.Response, stream bool) *http.Response {
 	if !strings.EqualFold(res.Header.Get("Content-Encoding"), "gzip") {
 		return res
 	}
 	res.Header.Del("Content-Encoding")
 	res.Header.Del("Content-Length")
 	res.ContentLength, res.Uncompressed = -1, true
-	res.Body = &inflatedBody{sealed: res.Body, left: inflatedMax}
+	res.Body = &inflatedBody{sealed: res.Body, left: inflatedMax, stream: stream}
 	return res
 }
 
@@ -50,6 +70,9 @@ type inflatedBody struct {
 	plain  *gzip.Reader
 	left   int64
 	err    error
+	// stream: an event stream, counted by the event. event is how long this one is, lineAt where its last line began.
+	stream        bool
+	event, lineAt int
 }
 
 func (b *inflatedBody) Read(p []byte) (int, error) {
@@ -66,12 +89,32 @@ func (b *inflatedBody) Read(p []byte) (int, error) {
 		}
 	}
 	n, err := b.plain.Read(p)
-	if b.left -= int64(n); b.left < 0 {
+	if b.tooLong(p[:n]) {
 		_ = b.sealed.Close()
 		n, err = 0, errInflatedTooLong
 	}
 	b.err = err
 	return n, err
+}
+
+func (b *inflatedBody) tooLong(p []byte) bool {
+	if !b.stream {
+		b.left -= int64(len(p))
+		return b.left < 0
+	}
+	for len(p) > 0 && b.event <= inflatedEventMax {
+		n := bytes.IndexByte(p, '\n')
+		if n < 0 {
+			b.event += len(p)
+			break
+		}
+		b.event, p = b.event+n+1, p[n+1:]
+		if b.event-b.lineAt == 1 { // an empty line ends the event
+			b.event = 0
+		}
+		b.lineAt = b.event
+	}
+	return b.event > inflatedEventMax
 }
 
 func (b *inflatedBody) Close() error { return b.sealed.Close() }

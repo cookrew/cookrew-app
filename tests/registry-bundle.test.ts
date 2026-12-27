@@ -16,6 +16,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // (0.6.0) no page of a site.
 // Every account and machine is invented; nothing is written outside the temp dir.
 
+/**
+ * NEVER CALLED. A push to dev runs the tests related to what it changed (`vitest related`), told by what a test
+ * imports. This one builds the registry in a child process and imported none of it, so a change to the registry
+ * ran it on main only, after its release was made: three red runs in a row before anybody was told
+ * (postmortem/2026-12-27-registry-bundle-test-red-over-its-size.md). The import names the bundle's entry.
+ * A declaration, because the transform drops an expression nobody uses, and its import with it.
+ */
+const entry = (): Promise<unknown> => import('../registry/src/main')
+void entry
+
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 /** A ConfigMap holds at most 1 MiB of data. */
 const CONFIGMAP_MAX = 1_048_576

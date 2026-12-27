@@ -37,6 +37,7 @@ export { sendBody, validatorOf } from './src/main/http-compress.ts'
 export { createNoteLine } from './src/main/note-line.ts'
 export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
 export { createSocketBridge, SOCKET_BRIDGE_PATH } from './src/main/socket-bridge.ts'
+export { startSse } from './src/main/mobile-http.ts'
 export { createBrowserCast } from './src/main/browser-cast.ts'
 export { castStatsFile } from './src/main/cast-stats-log.ts'
 export { sealedDirectOf, sealProofHeaders } from './src/main/seal-proof.ts'
@@ -230,7 +231,13 @@ const machine = async (req, res, sealed) => {
   }
   // Bodies of the test's own, sent as the machine sends its answers (http-compress.ts · sendBody):
   // config.bodies is {path: {type, body, raw?}}; raw is base64 sent as it is, already gzip.
+  // {event} is one event of a stream that stays open (mobile-http.ts · startSse); legacy, from an older machine.
   const kept = config.bodies?.[url.pathname]
+  if (kept?.event) {
+    if (kept.legacy) delete req.headers['x-cookrew-stream-gzip'] // a machine from before the header
+    v.startSse(res)('ready', kept.event)
+    return
+  }
   if (kept) {
     if (kept.raw === undefined) return v.sendBody(res, 200, { 'content-type': kept.type }, Buffer.from(kept.body), req.headers['accept-encoding'], { ifNoneMatch: v.validatorOf(req) })
     res.writeHead(200, { 'content-type': kept.type, 'content-encoding': 'gzip' })

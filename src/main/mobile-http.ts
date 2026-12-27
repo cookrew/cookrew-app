@@ -182,6 +182,23 @@ export async function readJson<T>(request: http.IncomingMessage, limit?: number)
 
 export type SseSend = (event: string, data: unknown) => void
 
+/** The emitter, and the stream's end and backlog: a compressor in between holds bytes the response does not know of. */
+export interface SseStream extends SseSend {
+  /** Ends the stream after all that was sent. `response.end()` drops what the compressor still holds. */
+  readonly end: () => void
+  /** Bytes sent and not yet taken by the reader's line. */
+  readonly backlog: () => number
+  /** Calls `resumed` once, when a backlog has gone. */
+  readonly drained: (resumed: () => void) => void
+}
+
+/**
+ * The app asks for a compressed stream by this header, not `accept-encoding`: a machine older than it
+ * compresses when asked and then loses the last words of a stream it ends, so there it has to stay plain
+ * (core/console/inflate.go · streamGzipHeader).
+ */
+export const STREAM_GZIP_HEADER = 'x-cookrew-stream-gzip'
+
 /**
  * Events whose payload is a WHOLE snapshot of some state, so an identical
  * consecutive one carries no information at all.
@@ -241,8 +258,9 @@ export function pipeInto(gzip: Gzip, response: http.ServerResponse): void {
   })
 }
 
-export function startSse(response: http.ServerResponse): SseSend {
-  const compressed = acceptsGzip(response.req?.headers['accept-encoding'])
+export function startSse(response: http.ServerResponse): SseStream {
+  const asked = response.req?.headers
+  const compressed = acceptsGzip(asked?.['accept-encoding']) || asked?.[STREAM_GZIP_HEADER] === '1'
   response.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
@@ -300,7 +318,7 @@ export function startSse(response: http.ServerResponse): SseSend {
 
   /** Digest of the last payload per snapshot event, to drop exact repeats. */
   const lastSnapshot = new Map<string, string>()
-  return (event, data) => {
+  const send: SseSend = (event, data) => {
     const payload = JSON.stringify(data)
     if (SNAPSHOT_EVENTS.has(event)) {
       const digest = createHash('sha1').update(payload).digest('base64')
@@ -309,6 +327,14 @@ export function startSse(response: http.ServerResponse): SseSend {
     }
     write(`event: ${event}\ndata: ${payload}\n\n`)
   }
+  return Object.assign(send, {
+    end: () => {
+      if (!over()) (gzip ?? response).end()
+    },
+    backlog: () => response.writableLength + (gzip === null ? 0 : gzip.writableLength + gzip.readableLength),
+    // The compressor's own: the response drains while the compressor is still full.
+    drained: (resumed: () => void) => void (gzip ?? response).once('drain', resumed)
+  })
 }
 
 /**

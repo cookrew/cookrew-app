@@ -173,7 +173,7 @@ func TestACompressedAnswerThatIsNotOneIsRefused(t *testing.T) {
 // What has come is read while the rest is on its way.
 func TestAnAnswerInflatesAsItComes(t *testing.T) {
 	r, w := io.Pipe()
-	res := inflated(&http.Response{Header: http.Header{"Content-Encoding": {"gzip"}, "Content-Length": {"99"}}, Body: r})
+	res := inflated(&http.Response{Header: http.Header{"Content-Encoding": {"gzip"}, "Content-Length": {"99"}}, Body: r}, false)
 	z := gzip.NewWriter(w)
 	go func() {
 		_, _ = z.Write([]byte("the first words"))
@@ -208,6 +208,33 @@ func TestWhoIsOfferedCompression(t *testing.T) {
 		}
 		if offersGzip(req) != c.offers {
 			t.Errorf("%s: offered %v", name, !c.offers)
+		}
+	}
+}
+
+func TestOnlyTheLiveViewsStreamIsAskedForCompressed(t *testing.T) {
+	for name, c := range map[string]struct {
+		method, path string
+		headers      map[string]string
+		asked        bool
+	}{
+		"opened":                       {"GET", "/api/socket-bridge?path=x&v=2", nil, true},
+		"picked up again":              {"GET", "/api/socket-bridge?resume=a&after=3", nil, true},
+		"a caller with its own":        {"GET", "/api/socket-bridge?path=x", map[string]string{"Accept-Encoding": "identity"}, false},
+		"what goes up":                 {"POST", "/api/socket-bridge/a", nil, false},
+		"a stream of the same name on": {"GET", "/api/socket-bridge/a", nil, false},
+		"another stream":               {"GET", "/api/events?path=/api/socket-bridge", nil, false},
+	} {
+		req, _ := http.NewRequest(c.method, "http://machine.test"+c.path, nil)
+		req.Header.Set("Accept", "text/event-stream")
+		for k, v := range c.headers {
+			req.Header.Set(k, v)
+		}
+		if isBridgeStream(req, c.path) != c.asked {
+			t.Errorf("%s: asked %v", name, !c.asked)
+		}
+		if offersGzip(req) {
+			t.Errorf("%s: offered gzip as an ordinary answer is", name)
 		}
 	}
 }

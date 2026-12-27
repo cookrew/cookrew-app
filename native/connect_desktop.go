@@ -79,7 +79,7 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
 	// The CLI's pipe on Windows is narrowed to this user by the app (core/daemon · PipeAsk).
 	d.Link.SetAsk(d.PipeAsk(bridge.Ask))
-	go carryPeerLines(owner)
+	carryPeerLines(owner)
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
 	crashNote("daemon_started", nil)
@@ -104,12 +104,15 @@ func carryPeerLines(owner *source.Owner) {
 		send(m)
 	})
 	lines.Direct, lines.Network = console.RTCDirect, rtcplane.LocalNetwork
-	say, err := owner.PeerLinesPort(context.Background(), lines.Handle, lines.Close)
-	if err != nil {
-		return // the daemon went, or has no such lines: its sessions stay on the relay
-	}
-	send = say
-	close(opened)
+	owner.PeerVia = lines.Via // before a window can ask
+	go func() {
+		say, err := owner.PeerLinesPort(context.Background(), lines.Handle, lines.Close)
+		if err != nil {
+			return // the daemon went, or has no such lines: its sessions stay on the relay
+		}
+		send = say
+		close(opened)
+	}()
 }
 
 // The daemon and the shell's words to it: the window's focus, links, second launches, power.

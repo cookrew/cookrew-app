@@ -4,6 +4,16 @@ import { ASSETS } from '../registry/src/assets-bundle'
 import { bundledAssets, shipped } from '../scripts/registry-assets.mjs'
 
 /**
+ * NEVER CALLED. A push to dev runs the tests related to what it changed, told by what a test imports
+ * (`vitest related`), and this file reads its sources from disk. Naming the bundle's entry makes a
+ * change to the registry, or to a module it also runs as code, pick this file; a page, a script of
+ * a page or a module only served is still held on main alone. A declaration: the transform drops
+ * an expression nobody uses, and its import with it.
+ */
+const entry = (): Promise<unknown> => import('../registry/src/main')
+void entry
+
+/**
  * cookrew.dev/app/note is served from the copy of note-site/page.html inside assets-bundle.ts, which
  * `npm run registry:assets` writes. A change to the page without it shipped to the app's own board
  * and not to the site (0.8.373).

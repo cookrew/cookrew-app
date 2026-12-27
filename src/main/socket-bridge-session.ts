@@ -28,7 +28,7 @@
 
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type http from 'node:http'
-import { startSse, type SseSend } from './mobile-http'
+import { startSse, type SseStream } from './mobile-http'
 import type { LoopbackSocket } from './ws-client'
 import { isVideoChunk } from '../shared/cast-video'
 
@@ -58,7 +58,11 @@ export const SOCKET_BRIDGE_BEAT_MS = 1000
 export const SOCKET_BRIDGE_DEAF_MS = 30_000
 /** Pictures sent with no receipt before the silence counts: a still screen sends none, and says nothing either way. */
 const DEAF_FRAMES = 4
-/** Past this many bytes queued for the phone, stop reading the socket until the stream drains. */
+/**
+ * Past this many bytes queued for the phone, stop reading the socket until the stream drains. Not to be lowered to a
+ * few hundred KB: `drained` waits for the compressor's drain, owed only once a write to it was refused, and about
+ * 300 KB can stand with every write taken. The socket would then stay paused for good.
+ */
 export const SOCKET_BRIDGE_HIGH = 2 * 1024 * 1024
 /** Control messages kept for a phone that comes back. */
 const RING_MESSAGES = 256
@@ -89,7 +93,7 @@ export interface BridgeUp {
 
 interface Listener {
   readonly response: http.ServerResponse
-  readonly send: SseSend
+  readonly send: SseStream
   readonly beat: ReturnType<typeof setInterval>
 }
 
@@ -199,7 +203,7 @@ export class BridgeSession {
     this.listener = null
     if (!old) return
     clearInterval(old.beat)
-    if (!old.response.writableEnded) old.response.end()
+    old.send.end()
   }
 
   /**
@@ -283,10 +287,10 @@ export class BridgeSession {
     const listener = this.listener
     if (!listener) return
     listener.send('v', text)
-    if (this.paused || listener.response.writableLength <= SOCKET_BRIDGE_HIGH) return
+    if (this.paused || listener.send.backlog() <= SOCKET_BRIDGE_HIGH) return
     this.paused = true
     this.upstream?.pause()
-    listener.response.once('drain', () => {
+    listener.send.drained(() => {
       this.paused = false
       this.upstream?.resume()
     })
@@ -305,10 +309,10 @@ export class BridgeSession {
     const listener = this.listener
     if (!listener) return
     listener.send('c', [n, text])
-    if (this.paused || listener.response.writableLength <= SOCKET_BRIDGE_HIGH) return
+    if (this.paused || listener.send.backlog() <= SOCKET_BRIDGE_HIGH) return
     this.paused = true
     this.upstream?.pause()
-    listener.response.once('drain', () => {
+    listener.send.drained(() => {
       this.paused = false
       this.upstream?.resume()
     })
