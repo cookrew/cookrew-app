@@ -4,13 +4,14 @@ package shell
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc -Wno-unguarded-availability-new
-#cgo LDFLAGS: -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO -framework Foundation
+#cgo LDFLAGS: -framework CoreMedia -framework CoreVideo -framework CoreGraphics -framework ImageIO -framework Foundation -framework IOSurface
 #import <Foundation/Foundation.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <CoreMedia/CoreMedia.h>
 #import <CoreVideo/CoreVideo.h>
 #import <ImageIO/ImageIO.h>
+#import <IOSurface/IOSurface.h>
 #include <os/lock.h>
 #include <dlfcn.h>
 #include <stdlib.h>
@@ -71,6 +72,21 @@ static uint32_t ck_display(double x, double y, double w, double h, double *scale
 	return id;
 }
 
+// A picture kept past its callback: the buffer retained, and its surface marked in use. The system
+// makes the next pictures in the surfaces nobody uses, and a retained buffer alone does not say so:
+// a still picture encoded again some time later was black (found by Alma, github.com/yetone/alma).
+static CVPixelBufferRef px_keep(CVPixelBufferRef pb) {
+	CVPixelBufferRetain(pb);
+	IOSurfaceRef s = CVPixelBufferGetIOSurface(pb);
+	if (s) IOSurfaceIncrementUseCount(s);
+	return pb;
+}
+static void px_drop(CVPixelBufferRef pb) {
+	IOSurfaceRef s = CVPixelBufferGetIOSurface(pb);
+	if (s) IOSurfaceDecrementUseCount(s);
+	CVPixelBufferRelease(pb);
+}
+
 API_AVAILABLE(macos(12.3))
 @interface CKOut : NSObject <SCStreamOutput, SCStreamDelegate>
 @end
@@ -91,7 +107,7 @@ API_AVAILABLE(macos(12.3))
 	return self;
 }
 - (void)dealloc {
-	if (latest) CVPixelBufferRelease(latest);
+	if (latest) px_drop(latest);
 }
 // Only a frame in which something changed: an idle one repeats the last.
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
@@ -104,13 +120,13 @@ API_AVAILABLE(macos(12.3))
 	if (!status || status.integerValue != SCFrameStatusComplete) return;
 	CVPixelBufferRef pb = CMSampleBufferGetImageBuffer(sample);
 	if (!pb) return;
-	CVPixelBufferRetain(pb);
+	px_keep(pb);
 	os_unfair_lock_lock(&lock);
 	CVPixelBufferRef old = latest;
 	latest = pb;
 	seq += 1;
 	os_unfair_lock_unlock(&lock);
-	if (old) CVPixelBufferRelease(old);
+	if (old) px_drop(old);
 	dispatch_semaphore_signal(arrived);
 }
 - (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
@@ -156,7 +172,7 @@ static int ck_start(ckstream *s, uint32_t id, double sx, double sy, double sw, d
 	config.pixelFormat = kCVPixelFormatType_32BGRA;
 	config.colorSpaceName = kCGColorSpaceSRGB;
 	config.showsCursor = NO; // as screencapture -x: the viewer draws its own pointer
-	config.queueDepth = 4;
+	config.queueDepth = 5; // the newest is always kept, and one more while it is encoded (ck_hold)
 	CKOut *out = [[CKOut alloc] init];
 	SCStream *stream = [[sck_class(@"SCStream") alloc] initWithFilter:filter configuration:config delegate:out];
 	dispatch_queue_t queue = dispatch_queue_create("dev.cookrew.stream", DISPATCH_QUEUE_SERIAL);
@@ -255,15 +271,14 @@ static int ck_frame(ckstream *s, uint64_t since, int quality, int waitMs, uint64
 	if (now == since) return 1;
 	if (now == s->sentSeq && s->jpeg && quality == s->quality) return 0;
 	os_unfair_lock_lock(&out->lock);
-	pb = out->latest;
-	CVPixelBufferRetain(pb);
+	pb = px_keep(out->latest); // a newer one lets go of it while it is read here
 	now = out->seq;
 	os_unfair_lock_unlock(&out->lock);
 	void *jpeg = NULL;
 	size_t n = 0;
 	int w = 0, h = 0;
 	int rc = jpeg_of(pb, quality, &jpeg, &n, &w, &h);
-	CVPixelBufferRelease(pb);
+	px_drop(pb);
 	if (rc != 0) return 6;
 	free(s->jpeg);
 	s->jpeg = jpeg;
@@ -274,6 +289,59 @@ static int ck_frame(ckstream *s, uint64_t since, int quality, int waitMs, uint64
 	s->sentSeq = now;
 	*seq = now;
 	return 0;
+}
+
+// ck_hold: the newest picture itself, kept for the caller (ck_let), its seq and size. 0, or as ck_frame: 2, 3.
+static int ck_hold(ckstream *s, int waitMs, CVPixelBufferRef *kept, uint64_t *seq, int *w, int *h) API_AVAILABLE(macos(12.3)) {
+	CKOut *out = (__bridge CKOut *)s->out;
+	if (!out) return 3;
+	for (int tries = 0; tries < 2 && !*kept; tries++) {
+		os_unfair_lock_lock(&out->lock);
+		if (out->latest) {
+			*kept = px_keep(out->latest);
+			*seq = out->seq;
+		}
+		os_unfair_lock_unlock(&out->lock);
+		if (!*kept && tries == 0) dispatch_semaphore_wait(out->arrived, dispatch_time(DISPATCH_TIME_NOW, (int64_t)waitMs * NSEC_PER_MSEC));
+	}
+	if (out->ended) {
+		if (*kept) px_drop(*kept);
+		*kept = NULL;
+		return 3;
+	}
+	if (!*kept) return 2;
+	*w = (int)CVPixelBufferGetWidth(*kept);
+	*h = (int)CVPixelBufferGetHeight(*kept);
+	return 0;
+}
+static int ck_hold12(ckstream *s, int waitMs, void **kept, uint64_t *seq, int *w, int *h) {
+	*kept = NULL;
+	if (@available(macOS 12.3, *)) return ck_hold(s, waitMs, (CVPixelBufferRef *)kept, seq, w, h);
+	return 3;
+}
+static void ck_let(void *pb) { px_drop((CVPixelBufferRef)pb); }
+static int ck_jpeg(void *pb, int quality, void **out, size_t *n) {
+	int w = 0, h = 0;
+	return jpeg_of((CVPixelBufferRef)pb, quality, out, n, &w, &h);
+}
+
+enum { GRID = 16 };
+// ck_grid: a picture seen from afar, GRID x GRID places of it in B, G, R: what tells a picture from
+// one taken away, for a few hundred pixels read. 0 when it could not be read.
+static int ck_grid(void *buf, uint8_t *grid) {
+	CVPixelBufferRef pb = (CVPixelBufferRef)buf;
+	if (CVPixelBufferLockBaseAddress(pb, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) return 0;
+	const uint8_t *base = CVPixelBufferGetBaseAddress(pb);
+	size_t rb = CVPixelBufferGetBytesPerRow(pb), w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb);
+	int ok = base && w >= GRID && h >= GRID;
+	for (size_t y = 0; ok && y < GRID; y++) {
+		for (size_t x = 0; x < GRID; x++) {
+			const uint8_t *px = base + (y * h / GRID + h / (2 * GRID)) * rb + (x * w / GRID + w / (2 * GRID)) * 4;
+			memcpy(grid + (y * GRID + x) * 3, px, 3);
+		}
+	}
+	CVPixelBufferUnlockBaseAddress(pb, kCVPixelBufferLock_ReadOnly);
+	return ok;
 }
 
 static int ck_blocked_now(void) { return ck_blocked(); }
@@ -296,6 +364,7 @@ import "C"
 import (
 	"fmt"
 	"math"
+	"time"
 	"unsafe"
 )
 
@@ -317,6 +386,7 @@ func streamBlocked() error {
 type sckStream struct {
 	s      *C.ckstream
 	region Rect // in the display's own points
+	seen   heldSight
 }
 
 func openScreenStream(req StreamRequest) (screenStream, error) {
@@ -366,6 +436,14 @@ func (st *sckStream) Frame(req StreamRequest) (StreamFrame, error) {
 	if err := streamBlocked(); err != nil {
 		return StreamFrame{}, err
 	}
+	if req.Named {
+		p, err := st.Hold()
+		if err != nil {
+			return StreamFrame{}, err
+		}
+		defer p.Release()
+		return StreamFrame{Same: p.Seq == req.Since, Named: true, Seq: p.Seq, Width: p.Width, Height: p.Height}, nil
+	}
 	var seq C.uint64_t
 	switch rc := C.ck_frame12(st.s, C.uint64_t(req.Since), C.int(req.Quality), streamFirstFrameMs, &seq); rc {
 	case 0:
@@ -379,6 +457,53 @@ func (st *sckStream) Frame(req StreamRequest) (StreamFrame, error) {
 	default:
 		return StreamFrame{}, fmt.Errorf("the streamed frame could not be encoded")
 	}
+}
+
+// Hold keeps the newest picture for the caller, behind the check a frame has.
+func (st *sckStream) Hold() (heldPicture, error) {
+	if st.s == nil {
+		return heldPicture{}, unavailable("the stream ended")
+	}
+	if err := streamBlocked(); err != nil {
+		return heldPicture{}, err
+	}
+	var buf unsafe.Pointer
+	var seq C.uint64_t
+	var w, h C.int
+	switch rc := C.ck_hold12(st.s, streamFirstFrameMs, &buf, &seq, &w, &h); rc {
+	case 0:
+	case 2:
+		return heldPicture{}, unavailable("no frame came")
+	default:
+		return heldPicture{}, unavailable("the system ended the stream")
+	}
+	p := heldPicture{Buffer: buf, Seq: uint64(seq), Width: int(w), Height: int(h), Release: func() { C.ck_let(buf) }}
+	if !st.seen.still(p.Seq, time.Now(), func() ([]byte, bool) { return gridOf(buf) }) {
+		p.Release()
+		return heldPicture{}, unavailable(pictureTaken)
+	}
+	return p, nil
+}
+
+func (st *sckStream) JPEG(p heldPicture, quality int) ([]byte, error) {
+	return jpegOfBuffer(p.Buffer, quality)
+}
+
+// gridOf is ck_grid's look at a buffer.
+func gridOf(buf unsafe.Pointer) ([]byte, bool) {
+	grid := make([]byte, C.GRID*C.GRID*3)
+	return grid, C.ck_grid(buf, (*C.uint8_t)(unsafe.Pointer(&grid[0]))) == 1
+}
+
+// jpegOfBuffer is a buffer as today's path reads and writes it.
+func jpegOfBuffer(buf unsafe.Pointer, quality int) ([]byte, error) {
+	var out unsafe.Pointer
+	var n C.size_t
+	if C.ck_jpeg(buf, C.int(quality), &out, &n) != 0 {
+		return nil, fmt.Errorf("the streamed frame could not be encoded")
+	}
+	defer C.free(out)
+	return C.GoBytes(out, C.int(n)), nil
 }
 
 func (st *sckStream) Stop() {
