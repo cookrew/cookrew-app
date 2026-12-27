@@ -357,6 +357,8 @@ type StreamOptions struct {
 	// Query is what this dial says besides (a "k=v&k=v", or ""), asked at each one: what the
 	// client holds by then. again is false for a first dial that is to skip its snapshot.
 	Query func(again bool) string
+	// Opening asks for the opening snapshot as a padded member when the machine supports it.
+	Opening OpeningSnapshot
 	// KeepInitialSnapshot asks for the initial snapshot on a newly scoped stream.
 	KeepInitialSnapshot bool
 	// Idle ends a connection that said nothing at all, not even a heartbeat,
@@ -394,6 +396,10 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 	}
 	delay := 500 * time.Millisecond
 	first := !o.KeepInitialSnapshot
+	opening := o.Opening
+	if c.NoRouteSchema {
+		opening = 0
+	}
 	for ctx.Err() == nil {
 		path := o.Path
 		if first {
@@ -415,14 +421,20 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 		if !c.NoRouteSchema {
 			path = WithRouteSchema(path)
 		}
+		if opening != 0 {
+			path += "&" + openingSnapshotQuery
+		}
 		first = false
 		held := &liveStream{path: o.Path}
 		err := c.streamOnce(ctx, path, o.OnEvent, func() {
 			state(Live)
 			delay = 500 * time.Millisecond
-		}, func(ms int) { delay = time.Duration(ms) * time.Millisecond }, o.Idle, c.hold, held)
+		}, func(ms int) { delay = time.Duration(ms) * time.Millisecond }, o.Idle, c.hold, held, opening)
 		if ctx.Err() != nil {
 			return
+		}
+		if errors.Is(err, errOpeningSnapshot) {
+			opening = 0 // retry this stream in the ordinary format
 		}
 		if held.revived {
 			// Asked to start again: at once, and from a snapshot.
@@ -446,7 +458,7 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 	}
 }
 
-func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), opened func(), retry func(int), idle time.Duration, hold func(*liveStream) func() bool, held *liveStream) error {
+func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), opened func(), retry func(int), idle time.Duration, hold func(*liveStream) func() bool, held *liveStream, opening OpeningSnapshot) error {
 	req, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return err
@@ -481,6 +493,9 @@ func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), 
 	opened()
 	if emit == nil {
 		emit = func(Event) {}
+	}
+	if opening != 0 {
+		return readEventsWith(body, openingEvents(opening, emit), retry, openingWireMax)
 	}
 	return readEvents(body, emit, retry)
 }

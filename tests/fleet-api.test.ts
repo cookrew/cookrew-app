@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { createGunzip } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { handleFleetRoutes } from '../src/main/fleet/routes'
+import { sealProofHeaders } from '../src/main/seal-proof'
 import type { FleetService } from '../src/main/fleet/service'
 import type { FleetEvent, FleetSnapshot } from '../src/shared/fleet'
 import { fakeDesktop, GIT } from './fleet-fixture'
@@ -92,6 +93,7 @@ describe('GET /api/fleet', () => {
     expect((await fetch(`${base}/api/fleet`)).status).toBe(401)
     expect((await fetch(`${base}/api/fleet?token=wrong`)).status).toBe(401)
     expect((await fetch(`${base}/api/fleet/stream`)).status).toBe(401)
+    expect((await fetch(`${base}/api/fleet/stream?opening=gzip`, { headers: sealProofHeaders() })).status).toBe(401)
   })
 
   it('answers 503 when the board is not wired, and 405 for a write', async () => {
