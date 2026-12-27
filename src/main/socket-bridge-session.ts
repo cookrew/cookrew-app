@@ -58,7 +58,11 @@ export const SOCKET_BRIDGE_BEAT_MS = 1000
 export const SOCKET_BRIDGE_DEAF_MS = 30_000
 /** Pictures sent with no receipt before the silence counts: a still screen sends none, and says nothing either way. */
 const DEAF_FRAMES = 4
-/** Past this many bytes queued for the phone, stop reading the socket until the stream drains. */
+/**
+ * Past this many bytes queued for the phone, stop reading the socket until the stream drains. Not to be lowered to a
+ * few hundred KB: `drained` waits for the compressor's drain, owed only once a write to it was refused, and about
+ * 300 KB can stand with every write taken. The socket would then stay paused for good.
+ */
 export const SOCKET_BRIDGE_HIGH = 2 * 1024 * 1024
 /** Control messages kept for a phone that comes back. */
 const RING_MESSAGES = 256
