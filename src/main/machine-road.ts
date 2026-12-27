@@ -3,12 +3,17 @@ import type { SealedRequest, SealedResponse } from '../shared/seal2/http'
 import { ABORT } from '../shared/seal2/spec'
 import { Seal2StreamError } from '../shared/seal2/stream'
 import { MACHINE_KEY_REFUSED } from './machine-device-http'
+import { inflatedBody } from './road-inflate'
 import { SealPeerRelayError } from './seal-peers'
 
 /**
  * Pairing and calls to another machine of the account both use a sealed session.
  * A sandbox sets its own credential inside the session, so the account listing's
  * sandbox mark supplies a placeholder at the caller and skips pairing.
+ *
+ * WHAT CROSSES IS COMPRESSED, AND NOTHING ABOVE THE ROAD KNOWS. A fetch inflates what it asked for;
+ * an answer out of a sealed session is only its bytes. So the road asks in its own name, whatever its
+ * caller offered (that was for the caller's own line), and inflates on arrival (road-inflate.ts).
  */
 
 /** The key a sandbox is said to be held with: never sent, the sandbox sets the credential inside its seal. */
@@ -37,6 +42,29 @@ export interface MachineRoad {
 /** Statuses whose answer has no body (a Response refuses one). */
 const NO_BODY = new Set([101, 204, 205, 304])
 
+const isEvents = (type: string | undefined): boolean => type?.includes('text/event-stream') === true
+
+/**
+ * What the road asks of an answer's encoding. A range is of the file's own bytes and stays as it is. So
+ * does an event stream: a machine compresses one offered gzip with a window from event to event, whose
+ * lengths tell what repeats, and one from before 0.8.397 loses the last words of a stream it ends.
+ */
+const offered = (method: string, headers: Record<string, string>): Record<string, string> =>
+  method === 'HEAD' || headers.range !== undefined || isEvents(headers.accept) ? {} : { 'accept-encoding': 'gzip' }
+
+/**
+ * The answer as its reader gets it: inflated if it came compressed, with headers that say so no more.
+ * `events` is what was ASKED for, never what the answer calls itself: a stream has no bound in all.
+ */
+function plainAgain(answer: SealedResponse, events: boolean): Response {
+  const headers = new Headers(answer.headers)
+  // Part of something compressed inflates to nothing: a range is left as it came.
+  if (answer.status === 206 || headers.get('content-encoding')?.toLowerCase() !== 'gzip') return new Response(answer.body, { status: answer.status, headers })
+  headers.delete('content-encoding')
+  headers.delete('content-length')
+  return new Response(inflatedBody(answer.body, events), { status: answer.status, headers })
+}
+
 function headersOf(init: HeadersInit | undefined): Record<string, string> {
   const out: Record<string, string> = {}
   new Headers(init).forEach((value, name) => {
@@ -61,17 +89,18 @@ export function createMachineRoad(deps: MachineRoadDeps): MachineRoad {
     if (refusal) return { ok: false, reason: refusal }
     try {
       const sandbox = sealed(machineId)
+      const method = (init.method ?? 'GET').toUpperCase()
       const requestHeaders = Object.fromEntries(Object.entries(headersOf(init.headers)).filter(([name]) => name !== 'accept-encoding' && (!sandbox || name !== 'authorization')))
       const answer = await deps.sealed(machineId, {
-        method: (init.method ?? 'GET').toUpperCase(),
+        method,
         path: `/${route.replace(/^\/+/, '')}`,
-        headers: requestHeaders,
+        headers: { ...requestHeaders, ...offered(method, requestHeaders) },
         body: bodyOf(init.body),
         ...(init.signal ? { signal: init.signal } : {})
       })
-      const body = NO_BODY.has(answer.status) ? null : answer.body
-      if (body === null) void answer.body.cancel().catch(() => undefined)
-      return { ok: true, response: new Response(body, { status: answer.status, headers: answer.headers }) }
+      if (!NO_BODY.has(answer.status) && method !== 'HEAD') return { ok: true, response: plainAgain(answer, isEvents(requestHeaders.accept)) }
+      void answer.body.cancel().catch(() => undefined)
+      return { ok: true, response: new Response(null, { status: answer.status, headers: answer.headers }) }
     } catch (error) {
       if (error instanceof SealPeerRelayError) return { ok: false, reason: error.reason }
       if (error instanceof Seal2StreamError && error.remote && error.code === ABORT.refused && error.reason === MACHINE_KEY_REFUSED) {
