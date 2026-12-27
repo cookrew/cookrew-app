@@ -44,7 +44,14 @@ export function pipeLoopbackLive(port: number, req: LoopbackRequest, out: http.S
   const body = req.body ? Buffer.from(req.body, 'base64') : null
   if (body && body.length > LOOPBACK_BODY_MAX) return fail({ error: 'too_large', status: 413 })
 
-  const upstream = request({ host: '127.0.0.1', port, method: req.method, path: req.path, headers: upstreamHeaders(port, req.headers, body), timeout: LOOPBACK_TIMEOUT_MS }, (res) => {
+  let upstream: http.ClientRequest
+  try {
+    upstream = request({ host: '127.0.0.1', port, method: req.method, path: req.path, headers: upstreamHeaders(port, req.headers, body), timeout: LOOPBACK_TIMEOUT_MS }, onAnswer)
+  } catch {
+    // Node refused to build it (a header it cannot send): the page was never asked, and the ping stops.
+    return fail({ error: 'bad_request', status: 400 })
+  }
+  function onAnswer(res: http.IncomingMessage): void {
     // The page answered: from here a quiet stream is the page's to keep, not a timeout.
     upstream.setTimeout(0)
     out.write(frame('head', JSON.stringify({ status: res.statusCode ?? 502, headers: answerHeaders(res.rawHeaders) })))
@@ -59,7 +66,7 @@ export function pipeLoopbackLive(port: number, req: LoopbackRequest, out: http.S
     })
     res.on('end', () => finish(frame('end', '{}')))
     res.on('error', () => fail({ error: 'unreachable', status: 502 }))
-  })
+  }
   upstream.on('timeout', () => {
     upstream.destroy()
     fail({ error: 'timeout', status: 504 })

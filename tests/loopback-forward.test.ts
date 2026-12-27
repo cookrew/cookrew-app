@@ -103,7 +103,11 @@ describe('the Mac’s loopback', () => {
       { method: 'GET', path: '//evil', headers: [] },
       { method: 'GET', path: '/\r\nHost: evil', headers: [] },
       { method: 'GET', path: '/', headers: [['a', 'b\r\nX: y']] },
-      { method: 'GET', path: '/', headers: 'nope' }
+      { method: 'GET', path: '/', headers: 'nope' },
+      // What Node refuses to build a request of: asked for, it threw.
+      { method: 'GET', path: '/a b', headers: [] },
+      { method: 'GET', path: '/a\tb', headers: [] },
+      { method: 'GET', path: '/路', headers: [] }
     ]) expect(readLoopbackRequest(bad), JSON.stringify(bad)).toBeNull()
   })
 })
