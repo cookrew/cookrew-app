@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notificat
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { closeStateRoot, narrowKeptState } from './private-state'
+import { removeOldPhoneBeacon } from './phone-beacon-log'
 import { forgetTerminalSession, readTerminalSession } from './terminal-session'
 import { createStaleRecovery } from './herdr-stale-recovery'
 import { herdrSessionDir } from './herdr-session-claim'
@@ -10332,6 +10333,7 @@ app.whenReady().then(async () => {
 
   // What an older version left readable by other accounts, once a start; the folder itself is closed already.
   setTimeout(() => void narrowKeptState(cookrewHome()), 5_000)
+  removeOldPhoneBeacon()
 
   // Reclaim what the stores leaked. Deferred rather than awaited: it walks
   // ~/.cookrew and must never sit between the user and a window. It is also

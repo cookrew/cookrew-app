@@ -16,9 +16,8 @@ import { parseSubagentStreamId, type SubagentInfo } from "../shared/subagents";
 import type { MonitorInfo } from "../shared/monitors";
 import type { TerminalSession } from "./terminal-session";
 import { randomUUID } from "node:crypto";
-import { appendFile } from "node:fs";
-import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute } from "node:path";
+import { appendPhoneBeacon } from "./phone-beacon-log";
 import type { WorkspaceStore } from "./store";
 import type { PtyManager } from "./pty";
 import type { CloseOutcome } from "./terminal-close";
@@ -1532,7 +1531,7 @@ export async function handleMobileApi(
     void readJson(request, 16 * 1024)
       .then((body) => {
         const line = `${new Date().toISOString()} ${JSON.stringify(body)}\n`;
-        appendFile(join(tmpdir(), "cookrew-phone-beacon.log"), line, () => undefined);
+        void appendPhoneBeacon(line);
         // A render crash on a phone (crash-report.ts): said in the dev log
         // too, where the desktop's own crashes already land.
         const report = body as { crash?: unknown; message?: unknown; component?: unknown };
