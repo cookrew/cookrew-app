@@ -308,6 +308,8 @@ export interface FrameMeta {
   scrollOffsetY?: number
   mobile?: boolean
   revision?: number
+  /** The frame is a picture's name, not its bytes (named-picture.ts): its size in pixels. Only for viewers that said takesNames. */
+  named?: { readonly width: number; readonly height: number }
 }
 
 export interface HeadlessPageState {

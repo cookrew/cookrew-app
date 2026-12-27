@@ -17,6 +17,8 @@ import (
 //	{op: "supported", codec, width, height}        → {supported}
 //	{op: "open", id, codec, bitrate, framerate}    → {ok}
 //	{op: "encode", id, bytes, key, timestamp, width, height, region?} → {data, key, hardware} | {data: null}
+//	{op: "encode", id, stream: {rect, maxSide}, key, timestamp, width, height}
+//	                                               → {data, key, hardware, seq} | {data: null, gone}
 //	{op: "rate", id, bitrate, framerate}           → {ok}   (the line got slower or faster)
 //	{op: "close", id}                              → {ok}
 //
@@ -25,6 +27,10 @@ import (
 // ({source:[x,y,w,h], dest:[x,y,w,h], skipSame}) draws one rect of the JPEG
 // into one rect of the canvas. Output is Annex B, a key frame carrying its own
 // SPS and PPS, one access unit per call: what the phone's decoder is given.
+//
+// With `stream` in the place of `bytes` the picture is the newest of a region this app streams
+// (stream_held.go), drawn to width x height when that is another size. `gone` says why there is none
+// (the screen locked, the stream ended): no fault of the encoder's.
 
 // H264Region is one rect of the source drawn into one rect of the canvas.
 type H264Region struct {
@@ -37,6 +43,8 @@ type h264Session interface {
 	// Encode is one picture in, one access unit out; nil data when there is
 	// nothing to send (a region that did not change).
 	Encode(jpeg []byte, key bool, timestamp int64, w, h int, region *H264Region) (data []byte, isKey bool, err error)
+	// EncodeHeld is Encode of a picture still in its stream's memory, filling w x h.
+	EncodeHeld(p heldPicture, key bool, timestamp int64, w, h int) (data []byte, isKey bool, err error)
 	// Rate changes what the encoder aims for, on the next picture.
 	Rate(bitrate, framerate int)
 	// Hardware says whether the system's hardware encoder is doing the work.
@@ -131,13 +139,16 @@ func (b *Bridge) h264(arg any) (any, error) {
 		if e == nil {
 			return nil, fmt.Errorf("This encoder is not open.")
 		}
-		src, _ := m["bytes"].([]byte)
-		if len(src) == 0 {
-			return nil, fmt.Errorf("the picture to encode is empty")
-		}
 		w, h := even(num(m["width"], 0)), even(num(m["height"], 0))
 		if w < 2 || h < 2 || w > h264MaxSide || h > h264MaxSide {
 			return nil, fmt.Errorf("no picture of %dx%d is encoded", w, h)
+		}
+		if named, ok := m["stream"].(map[string]any); ok {
+			return b.encodeNamed(e, str(m["id"]), named, m["key"] == true, int64(dec(m["timestamp"])), w, h)
+		}
+		src, _ := m["bytes"].([]byte)
+		if len(src) == 0 {
+			return nil, fmt.Errorf("the picture to encode is empty")
 		}
 		var region *H264Region
 		if rg, ok := m["region"].(map[string]any); ok {
@@ -183,6 +194,36 @@ func (b *Bridge) h264(arg any) (any, error) {
 	default:
 		return nil, fmt.Errorf("shell: no h264 op %q", op)
 	}
+}
+
+// encodeNamed is the "encode" of a picture named, not sent.
+func (b *Bridge) encodeNamed(e *h264Entry, id string, named map[string]any, key bool, ts int64, w, h int) (any, error) {
+	req, err := streamRequest(named)
+	if err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if b.h264s.get(id) != e {
+		return map[string]any{"data": nil}, nil // closed while this waited
+	}
+	// Taken when its turn comes, not before: it is the newest then.
+	p, _, err := b.streams.hold(req)
+	if err != nil {
+		if isUnavailable(err) {
+			return map[string]any{"data": nil, "gone": strings.TrimPrefix(err.Error(), StreamUnavailable)}, nil
+		}
+		return nil, err
+	}
+	defer p.Release()
+	data, isKey, err := e.s.EncodeHeld(p, key, ts, w, h)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return map[string]any{"data": nil, "seq": p.Seq}, nil
+	}
+	return map[string]any{"data": data, "key": isKey, "hardware": e.s.Hardware(), "seq": p.Seq}, nil
 }
 
 // h264Open is how many encoders the app holds now (tests).

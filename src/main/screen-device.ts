@@ -9,6 +9,7 @@ import type { WindowMemo, WindowMemory } from './use-window-memory'
 import { macKeyCode, macKeyFlags, type MacInput, type MacOp, type MacScreens, type MacWindow } from './mac-bridge'
 import { AxError, EXIT_MENU_DISABLED, MENU_ASK, formatAxTree, menuMask, type AxElementRef, type AxWindowRef, type KeyModifier, type MacAx } from './mac-ax'
 import { COMPUTER_PACE, DeviceBlockedError, DeviceGoneError, STREAM_PACE, type CaptureWant, type ElementAction, type ElementOutcome, type ElementTree, type PixelDevice, type PixelFrame, type PixelPace, type RemoteGate } from './pixel-instance'
+import { namedPictures, pictureName, regionKey, type NamedPictures, type PictureRegion } from './named-picture'
 import { streamRefusal, type ScreenStreamer } from './shell-stream'
 import type { Gesture, PointerCall, ScreenPoints } from './vphone-input'
 import { machineCopy } from '../shared/machine-words'
@@ -83,6 +84,8 @@ export interface ScreenDeps {
   focus?: MacFocusReader
   /** The app's stream of a display region (shell-stream.ts). Absent: every frame is a screencapture. */
   stream?: ScreenStreamer
+  /** Which screens may go by name; this process's own by default. */
+  names?: NamedPictures
 }
 
 /**
@@ -174,6 +177,10 @@ export class ScreenDevice implements PixelDevice {
   private streamSeq = 0
   private streamJpeg: string | null = null
   private streamKey = ''
+  /** A named picture's size (named-picture.ts); null for a JPEG, which says its own. */
+  private streamSize: { readonly width: number; readonly height: number } | null = null
+  /** The app's stream whose pictures came out by name as they do as JPEG (shell-stream.ts · stream). */
+  private proven: number | null = null
   private streaming = false
   private streamAgainAt = Number.NEGATIVE_INFINITY
   /** Why the stream was last refused, for the log: said once per reason, not per frame. */
@@ -385,31 +392,36 @@ export class ScreenDevice implements PixelDevice {
     const points = { width: region.width, height: region.height }
     const maxSide = want?.maxSide ?? SCREEN_FRAME_MAX_SIDE
     const quality = want?.quality ?? SCREEN_STREAM_QUALITY
+    const rect: PictureRegion = { x: region.x, y: region.y, width: region.width, height: region.height }
+    const named = want?.named === true && stream.prove !== undefined && this.names.trusts(rect)
     // Another region, size or quality is another stream (and another seq): its last frame is no answer.
-    const key = `${region.x},${region.y},${region.width},${region.height}@${maxSide}q${quality}`
+    const key = `${regionKey(rect)}@${maxSide}${named ? 'named' : `q${quality}`}`
     if (key !== this.streamKey) {
       this.streamKey = key
       this.streamJpeg = null
     }
     try {
       const answer = await stream({
-        rect: { x: region.x, y: region.y, width: region.width, height: region.height },
+        rect,
         maxSide,
         quality,
-        since: this.streamJpeg === null ? 0 : this.streamSeq
+        since: this.streamJpeg === null ? 0 : this.streamSeq,
+        ...(named ? { named } : {})
       })
       if (answer.same && this.streamJpeg !== null) {
         this.streaming = true
         this.capturedId = null
-        return { jpeg: this.streamJpeg, points }
+        return { jpeg: this.streamJpeg, points, ...(this.streamSize ? { size: this.streamSize } : {}) }
       }
       if (answer.same) throw new Error('the stream had no frame yet')
+      if (answer.named && !(await this.provenByName(stream, rect, maxSide, answer.stream))) return this.fromStream(region, { ...want, maxSide, named: false })
       this.streamSeq = answer.seq
-      this.streamJpeg = answer.jpeg.toString('base64')
+      this.streamSize = answer.named ? { width: answer.width, height: answer.height } : null
+      this.streamJpeg = answer.named ? pictureName({ region: rect, maxSide, seq: answer.seq }) : answer.jpeg.toString('base64')
       this.streaming = true
       this.streamRefused = null
       this.capturedId = null
-      return { jpeg: this.streamJpeg, points }
+      return { jpeg: this.streamJpeg, points, ...(this.streamSize ? { size: this.streamSize } : {}) }
     } catch (error) {
       const reason = streamRefusal(error) ?? (error instanceof Error ? error.message : String(error))
       if (reason !== this.streamRefused) console.error(`The screen stream is off, screencapture instead: ${reason}`)
@@ -419,6 +431,37 @@ export class ScreenDevice implements PixelDevice {
       this.streamJpeg = null
       return null
     }
+  }
+
+  /**
+   * Whether this stream's pictures may go by name: one is made both ways first (stream_held.go · prove), once for each
+   * stream the app starts. Nobody may see a black or miscoloured screen before this does.
+   */
+  private async provenByName(stream: ScreenStreamer, rect: PictureRegion, maxSide: number, id: number): Promise<boolean> {
+    if (this.proven === id) return true
+    this.proven = null
+    try {
+      const { ok, db } = await stream.prove!({ rect, maxSide })
+      if (ok) this.proven = id
+      else this.names.refuse(rect, `by name its picture is ${db.toFixed(1)} dB from its JPEG`)
+      return ok
+    } catch (error) {
+      if (streamRefusal(error)) throw error // the stream itself is refused: locked, ended
+      this.names.refuse(rect, `its picture could not be made both ways (${error instanceof Error ? error.message : String(error)})`)
+      return false
+    }
+  }
+
+  viewerCame(): void {
+    if (this.region) this.names.forgive(this.region)
+  }
+
+  get nameRefusals(): number {
+    return this.region ? this.names.refusals(this.region) : 0
+  }
+
+  private get names(): NamedPictures {
+    return this.deps.names ?? namedPictures
   }
 
   inputRefusal(): string | null {

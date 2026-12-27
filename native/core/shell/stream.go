@@ -20,6 +20,9 @@ import (
 //	{op: "frame", rect: {x, y, width, height}, maxSide, quality, since?}
 //	  → {jpeg, seq, width, height}   a picture newer than `since`
 //	  → {same: true, seq}            nothing new since `since`
+//	{op: "frame", named: true, …}    → {named: true, stream, seq, width, height}, or same: the picture stays
+//	                                   here, for an encoder of this app ($shell:h264, `stream`)
+//	{op: "prove", rect, maxSide}     → {ok, db}: is it the same picture both ways (stream_held.go)
 //	{op: "stop"}                     → {ok}
 //
 // A region nobody asked for in StreamIdle stops by itself (a recording
@@ -45,6 +48,7 @@ type StreamRequest struct {
 	MaxSide int  // long side of the picture, pixels
 	Quality int  // JPEG
 	Since   uint64
+	Named   bool // its name is enough: no JPEG is made
 }
 
 // StreamFrame is one answer: Same, or a JPEG newer than Since.
@@ -53,6 +57,8 @@ type StreamFrame struct {
 	Seq           uint64
 	Width, Height int
 	Same          bool
+	Named         bool   // no JPEG: it was asked for by name, and this stream can hand it to an encoder
+	Stream        uint64 // which stream of this run of the app gave it
 }
 
 // screenStream is one region's stream on the platform (stream_darwin.go, stream_other.go).
@@ -65,12 +71,14 @@ type screenStream interface {
 type streamEntry struct {
 	mu   sync.Mutex // one ask of a region at a time
 	s    screenStream
+	id   uint64
 	last time.Time
 }
 
 type streams struct {
 	mu    sync.Mutex
 	open  map[string]*streamEntry
+	began uint64 // how many streams there have been
 	sweep *time.Timer
 	// now is the clock, idleAfter the idle time (tests; StreamIdle when 0).
 	now       func() time.Time
@@ -110,7 +118,8 @@ func (st *streams) frame(req StreamRequest, open func(StreamRequest) (screenStre
 			st.mu.Unlock()
 			return StreamFrame{}, fmt.Errorf("%s%d regions are streamed already", StreamUnavailable, streamMax)
 		}
-		e = &streamEntry{}
+		st.began++
+		e = &streamEntry{id: st.began}
 		st.open[key] = e
 	}
 	e.last = st.clock()
@@ -130,6 +139,7 @@ func (st *streams) frame(req StreamRequest, open func(StreamRequest) (screenStre
 		e.s = s
 	}
 	f, err := e.s.Frame(req)
+	f.Stream = e.id
 	e.mu.Unlock()
 	if err != nil {
 		// A stream that failed (the screen locked under it, the grant taken
@@ -137,6 +147,33 @@ func (st *streams) frame(req StreamRequest, open func(StreamRequest) (screenStre
 		st.drop(key, e)
 	}
 	return f, err
+}
+
+// hold keeps the newest picture of a region streamed now, for an encoder. A region nobody streams,
+// or a stream that cannot hand its picture over, is refused as unavailable.
+func (st *streams) hold(req StreamRequest) (heldPicture, pictureHolder, error) {
+	key := streamKey(req)
+	st.mu.Lock()
+	e := st.open[key]
+	if e != nil {
+		e.last = st.clock()
+	}
+	st.mu.Unlock()
+	if e == nil {
+		return heldPicture{}, nil, unavailable("the region is not streamed")
+	}
+	e.mu.Lock()
+	holder, ok := e.s.(pictureHolder)
+	if !ok {
+		e.mu.Unlock()
+		return heldPicture{}, nil, unavailable("this stream keeps its pictures to itself")
+	}
+	p, err := holder.Hold()
+	e.mu.Unlock()
+	if err != nil {
+		st.drop(key, e)
+	}
+	return p, holder, err
 }
 
 // drop ends one region's stream, if it is still the one asked about.
@@ -209,17 +246,22 @@ func (st *streams) running() int {
 func (b *Bridge) stream(arg any) (any, error) {
 	m, _ := arg.(map[string]any)
 	switch op := str(m["op"]); op {
+	case "prove":
+		req, err := streamRequest(m)
+		if err != nil {
+			return nil, err
+		}
+		db, err := b.streams.prove(req)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"ok": db >= heldAlikeDB, "db": db}, nil
 	case "frame":
-		r, _ := m["rect"].(map[string]any)
-		req := StreamRequest{
-			Rect:    Rect{X: dec(r["x"]), Y: dec(r["y"]), W: dec(r["width"]), H: dec(r["height"])},
-			MaxSide: max(16, min(h264MaxSide, num(m["maxSide"], 1920))),
-			Quality: max(1, min(100, num(m["quality"], 70))),
-			Since:   uint64(max(0, dec(m["since"]))),
+		req, err := streamRequest(m)
+		if err != nil {
+			return nil, err
 		}
-		if req.Rect.W < 1 || req.Rect.H < 1 {
-			return nil, fmt.Errorf("no area to stream")
-		}
+		req.Named = m["named"] == true
 		open := b.openStream
 		if open == nil {
 			open = openScreenStream
@@ -231,6 +273,9 @@ func (b *Bridge) stream(arg any) (any, error) {
 		if f.Same {
 			return map[string]any{"same": true, "seq": f.Seq}, nil
 		}
+		if f.Named {
+			return map[string]any{"named": true, "stream": f.Stream, "seq": f.Seq, "width": f.Width, "height": f.Height}, nil
+		}
 		return map[string]any{"jpeg": f.JPEG, "seq": f.Seq, "width": f.Width, "height": f.Height}, nil
 	case "stop":
 		b.streams.stopAll()
@@ -238,6 +283,21 @@ func (b *Bridge) stream(arg any) (any, error) {
 	default:
 		return nil, fmt.Errorf("shell: no stream op %q", op)
 	}
+}
+
+// streamRequest is a region, its picture's size and quality as an ask says them.
+func streamRequest(m map[string]any) (StreamRequest, error) {
+	r, _ := m["rect"].(map[string]any)
+	req := StreamRequest{
+		Rect:    Rect{X: dec(r["x"]), Y: dec(r["y"]), W: dec(r["width"]), H: dec(r["height"])},
+		MaxSide: max(16, min(h264MaxSide, num(m["maxSide"], 1920))),
+		Quality: max(1, min(100, num(m["quality"], 70))),
+		Since:   uint64(max(0, dec(m["since"]))),
+	}
+	if req.Rect.W < 1 || req.Rect.H < 1 {
+		return StreamRequest{}, fmt.Errorf("no area to stream")
+	}
+	return req, nil
 }
 
 // fitSize is the picture a region of w x h points at `scale` pixels a point

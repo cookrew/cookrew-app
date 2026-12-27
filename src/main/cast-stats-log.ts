@@ -41,6 +41,9 @@ export interface CastCapture {
   readonly pictures: number
   readonly p50: number
   readonly p95: number
+  /** How many of them went by name, no JPEG made (named-picture.ts), and how often this screen was refused that. */
+  readonly named: number
+  readonly byNameRefused: number
 }
 
 /** An H.264 viewer's Mac-side timings over the report's window, in ms (cast-video-out.ts). */

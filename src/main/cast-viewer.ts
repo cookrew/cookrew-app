@@ -12,7 +12,7 @@ import { sanitizeInput, sanitizePaste, type CdpInputCommand, type MapContext } f
 import { fieldsInFrame, type FieldReport } from './page-fields'
 import { capViewportScale, sanitizeViewportMessage, shownScale, type ViewportMetrics } from '../shared/cast-viewport'
 import { CAST_STATS_TYPE, sanitizeCastStats } from '../shared/cast-stats'
-import { appendCastStats, type CastAsks, type CastStatsEntry } from './cast-stats-log'
+import { appendCastStats, type CastAsks, type CastCapture, type CastStatsEntry } from './cast-stats-log'
 import { castTuning } from './cast-tuning'
 import { CAST_CODEC, VIDEO_ON_TYPE, isVideoKeyAsk, sanitizeCodecs, sanitizeVideoAck } from '../shared/cast-video'
 import type { CastEncoderHost } from './cast-encoder'
@@ -66,6 +66,7 @@ export interface ViewerSink {
  * the same string object in turn, so one remembered pair saves a decode per
  * extra viewer (and per jpegSize read).
  */
+const NO_BYTES = Buffer.alloc(0)
 let lastBase64: string | null = null
 let lastBytes: Buffer = Buffer.alloc(0)
 function frameBytes(base64: string): Buffer {
@@ -118,6 +119,11 @@ function percentile(values: readonly number[], p: number): number {
  * in 40 ms, the first of a run of the app in 0.8 s (2026-12-27); one that takes longer is not waited for.
  */
 export const KEY_WAIT_MS = 1500
+
+const captureOf = (taken: readonly { readonly ms: number; readonly named: boolean }[], byNameRefused: number): CastCapture => {
+  const ms = taken.map((c) => c.ms)
+  return { pictures: ms.length, p50: percentile(ms, 50), p95: percentile(ms, 95), named: taken.filter((c) => c.named).length, byNameRefused }
+}
 
 /** How long a screen's first picture waits for its viewer to say how large it shows it. */
 const SIZE_WAIT_MS = 1000
@@ -187,6 +193,7 @@ export class CastViewer {
   /** This viewer's pictures as H.264 (cast-video-out.ts); null while it gets JPEG. */
   private video: VideoOut | null = null
   private videoAsked = false
+  private byName = false
   /** The viewer said it decodes H.264, perhaps before Chrome was up to start it. */
   private wantsVideo: boolean
   /** Its first key frame is not coming, or not soon: JPEG goes until one does. */
@@ -321,6 +328,11 @@ export class CastViewer {
       this.latest = null
       this.latestContext = null
     }
+    // From its first chunk on it needs no JPEG.
+    if (!this.byName) {
+      this.byName = true
+      this.instance?.takesNames?.(this.id, true)
+    }
     this.sentFrames += 1
     this.sentBytes += bytes
     if (made) this.sentSize = made
@@ -336,6 +348,7 @@ export class CastViewer {
     this.video = null
     video.close()
     this.instance?.preferSourceQuality?.(this.id, null)
+    this.instance?.takesNames?.(this.id, false)
     if (why === undefined) return
     console.error('The live view went back to JPEG:', why)
     if (!this.closed) this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: null, scaleMax: this.allowedScale() })
@@ -436,8 +449,10 @@ export class CastViewer {
   /** A picture as this viewer is sent it, and where its points are on the page. */
   private frameOf(base64: string, meta: FrameMeta): { frame: OutboundFrame; context: MapContext } | null {
     const viewport = this.instance?.viewportState
-    const bytes = frameBytes(base64)
-    const size = jpegSize(bytes)
+    // A name for it, asked for when every viewer was on H.264: one that is not (it has just come) has the next.
+    if (meta.named && !this.video?.flowing) return null
+    const bytes = meta.named ? NO_BYTES : frameBytes(base64)
+    const size = meta.named ?? jpegSize(bytes)
     const deviceWidth = meta.deviceWidth ?? viewport?.width
     const deviceHeight = meta.deviceHeight ?? viewport?.height
     if (
@@ -688,7 +703,7 @@ export class CastViewer {
       relayed: this.options.relayed === true,
       phone,
       sent,
-      ...(captures ? { capture: { pictures: captures.length, p50: percentile(captures, 50), p95: percentile(captures, 95) } } : {}),
+      ...(captures ? { capture: captureOf(captures, this.instance?.nameRefusals ?? 0) } : {}),
       // The Mac's half of the wait (cast-video-out.ts): encoding, a picture held for
       // the window, and how long the phone took to say it had a chunk.
       ...(measured

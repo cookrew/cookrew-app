@@ -53,8 +53,11 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 			}
 		})
 	}
-	// Every press in the window passes the root on its way (press_hold.go).
-	ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev) }).Children(func() {
+	// Every press in the window passes the root on its way (press_hold.go). Where the root stands
+	// in the window tells where a press in it came down (tap_feel.go).
+	root := ui.Box(c).Size(ww, wh).Background(k.GlassPaper())
+	stands := root.LayoutBounds()
+	root.ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev); tapPressCame(ev, stands.X, stands.Y) }).Children(func() {
 		if s.shell.crash != nil {
 			s.crashPanel(c, k, ww, wh)
 			return

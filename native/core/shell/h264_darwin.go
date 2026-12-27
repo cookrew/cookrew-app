@@ -3,12 +3,13 @@
 package shell
 
 /*
-#cgo LDFLAGS: -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework ImageIO -framework CoreGraphics -framework CoreFoundation -framework Accelerate
+#cgo LDFLAGS: -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework ImageIO -framework CoreGraphics -framework CoreFoundation -framework Accelerate -framework IOSurface
 #include <VideoToolbox/VideoToolbox.h>
 #include <CoreMedia/CoreMedia.h>
 #include <CoreVideo/CoreVideo.h>
 #include <ImageIO/ImageIO.h>
 #include <Accelerate/Accelerate.h>
+#include <IOSurface/IOSurface.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,7 @@ typedef struct {
 	uint8_t *out;
 	size_t outLen, outCap;
 	int outKey, outStatus;
+	VTPixelTransferSessionRef scaler; // for a stream's picture of another size (cenc_encode_held)
 } cenc;
 
 static CFStringRef profile_level(int profile) {
@@ -220,6 +222,10 @@ static cenc *cenc_new(int profile, int bitrate, int fps) {
 static void cenc_free(cenc *e) {
 	if (!e) return;
 	release_session(e);
+	if (e->scaler) {
+		VTPixelTransferSessionInvalidate(e->scaler);
+		CFRelease(e->scaler);
+	}
 	free(e->out);
 	free(e);
 }
@@ -279,6 +285,79 @@ static double now_ms(void) {
 	clock_gettime(CLOCK_MONOTONIC, &t);
 	return (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6;
 }
+
+// encode_buffer encodes a picture of the session's size, whole: it is done when this returns.
+static int encode_buffer(cenc *e, CVPixelBufferRef pb, int key, int64_t ts) {
+	CVBufferSetAttachment(pb, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+	CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+	CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
+	CFDictionaryRef props = NULL;
+	if (key) {
+		const void *k[] = {kVTEncodeFrameOptionKey_ForceKeyFrame};
+		const void *v[] = {kCFBooleanTrue};
+		props = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	}
+	OSStatus st = VTCompressionSessionEncodeFrame(e->vt, pb, CMTimeMake(ts, 1000000), kCMTimeInvalid, props, NULL, NULL);
+	if (props) CFRelease(props);
+	if (st == noErr) st = VTCompressionSessionCompleteFrames(e->vt, kCMTimeInvalid);
+	if (st == noErr && e->outStatus != 0) st = e->outStatus;
+	if (st != noErr) release_session(e);
+	return (int)st;
+}
+
+// cenc_encode_held encodes a stream's own picture (stream_held.go), filling w x h. No canvas and no
+// copy: at its own size the encoder reads the surface it is in, through a buffer of ours about it
+// (the marks above are the encoder's, and the stream's buffer is not ours to mark); at another size
+// the system's scaler draws it into one of the encoder's.
+static int cenc_encode_held(cenc *e, void *held, int key, int64_t ts, int w, int h) {
+	CVPixelBufferRef src = (CVPixelBufferRef)held, pb = NULL;
+	e->outLen = 0; e->outKey = 0; e->outStatus = 0;
+	e->ms[0] = e->ms[1] = e->ms[2] = e->ms[3] = 0;
+	double t0 = now_ms();
+	if (!e->vt || e->w != w || e->h != h) {
+		if (configure(e, w, h) != 0) return -3;
+		key = 1;
+	}
+	IOSurfaceRef surface = CVPixelBufferGetIOSurface(src);
+	if (surface && CVPixelBufferGetWidth(src) == (size_t)w && CVPixelBufferGetHeight(src) == (size_t)h) {
+		if (CVPixelBufferCreateWithIOSurface(NULL, surface, NULL, &pb) != kCVReturnSuccess || !pb) return -5;
+		CVBufferRemoveAttachment(pb, kCVImageBufferCGColorSpaceKey); // left on, the encoder converts the colours; a JPEG's go in as they are, and so do these
+	} else {
+		CVPixelBufferPoolRef pool = VTCompressionSessionGetPixelBufferPool(e->vt);
+		if (!pool || CVPixelBufferPoolCreatePixelBuffer(NULL, pool, &pb) != kCVReturnSuccess || !pb) return -5;
+		if (!e->scaler && VTPixelTransferSessionCreate(NULL, &e->scaler) != noErr) e->scaler = NULL;
+		if (!e->scaler || VTPixelTransferSessionTransferImage(e->scaler, src, pb) != noErr) {
+			CVPixelBufferRelease(pb);
+			return -5;
+		}
+	}
+	double t1 = now_ms();
+	e->ms[1] = t1 - t0;
+	int rc = encode_buffer(e, pb, key, ts);
+	CVPixelBufferRelease(pb);
+	e->ms[3] = now_ms() - t1;
+	return rc;
+}
+
+// px_make is a picture in a buffer of the kind a stream's is, for the tests of the way above: rows
+// of B, G, R, X, `stride` bytes each.
+static void *px_make(const uint8_t *rows, size_t stride, int w, int h) {
+	CFDictionaryRef surface = CFDictionaryCreate(NULL, NULL, NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	const void *k[] = {kCVPixelBufferIOSurfacePropertiesKey};
+	const void *v[] = {surface};
+	CFDictionaryRef attrs = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	CVPixelBufferRef pb = NULL;
+	CVReturn rc = CVPixelBufferCreate(NULL, (size_t)w, (size_t)h, kCVPixelFormatType_32BGRA, attrs, &pb);
+	CFRelease(attrs);
+	CFRelease(surface);
+	if (rc != kCVReturnSuccess || !pb) return NULL;
+	CVPixelBufferLockBaseAddress(pb, 0);
+	uint8_t *dst = CVPixelBufferGetBaseAddress(pb);
+	for (int y = 0; y < h; y++) memcpy(dst + (size_t)y * CVPixelBufferGetBytesPerRow(pb), rows + (size_t)y * stride, (size_t)w * 4);
+	CVPixelBufferUnlockBaseAddress(pb, 0);
+	return pb;
+}
+static void px_free(void *pb) { CVPixelBufferRelease((CVPixelBufferRef)pb); }
 
 // cenc_encode draws the JPEG into the canvas and encodes it. 0: *out is the
 // access unit (outLen 0: nothing to send); otherwise an error code.
@@ -358,22 +437,9 @@ static int cenc_encode(cenc *e, const void *src, size_t n, int key, int64_t ts, 
 	CVPixelBufferUnlockBaseAddress(pb, 0);
 	double t3 = now_ms();
 	e->ms[2] = t3 - t2;
-	CVBufferSetAttachment(pb, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
-	CVBufferSetAttachment(pb, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
-	CVBufferSetAttachment(pb, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
-	CFDictionaryRef props = NULL;
-	if (key) {
-		const void *k[] = {kVTEncodeFrameOptionKey_ForceKeyFrame};
-		const void *v[] = {kCFBooleanTrue};
-		props = CFDictionaryCreate(NULL, k, v, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-	}
-	OSStatus st = VTCompressionSessionEncodeFrame(e->vt, pb, CMTimeMake(ts, 1000000), kCMTimeInvalid, props, NULL, NULL);
-	if (props) CFRelease(props);
+	int rc = encode_buffer(e, pb, key, ts);
 	CVPixelBufferRelease(pb);
-	if (st != noErr) { release_session(e); return (int)st; }
-	st = VTCompressionSessionCompleteFrames(e->vt, kCMTimeInvalid);
-	if (st != noErr) { release_session(e); return (int)st; }
-	if (e->outStatus != 0) { int s = e->outStatus; release_session(e); return s; }
+	if (rc != 0) return rc;
 	e->ms[3] = now_ms() - t3;
 	return 0;
 }
@@ -429,6 +495,26 @@ func (s *vtSession) Encode(jpeg []byte, key bool, ts int64, w, h int, region *H2
 	rc := C.cenc_encode(s.e, unsafe.Pointer(&jpeg[0]), C.size_t(len(jpeg)), k, C.int64_t(ts), C.int(w), C.int(h), isRegion,
 		C.double(r.Source[0]), C.double(r.Source[1]), C.double(r.Source[2]), C.double(r.Source[3]),
 		C.double(r.Dest[0]), C.double(r.Dest[1]), C.double(r.Dest[2]), C.double(r.Dest[3]), skip)
+	return s.made(int(rc), w, h)
+}
+
+// EncodeHeld encodes a picture still in its stream's memory.
+func (s *vtSession) EncodeHeld(p heldPicture, key bool, ts int64, w, h int) ([]byte, bool, error) {
+	if s.e == nil {
+		return nil, false, fmt.Errorf("This encoder is not open.")
+	}
+	if p.Buffer == nil {
+		return nil, false, fmt.Errorf("the picture to encode is empty")
+	}
+	k := C.int(0)
+	if key {
+		k = 1
+	}
+	return s.made(int(C.cenc_encode_held(s.e, p.Buffer, k, C.int64_t(ts), C.int(w), C.int(h))), w, h)
+}
+
+// made is what an encode left behind: its access unit, none, or why not.
+func (s *vtSession) made(rc, w, h int) ([]byte, bool, error) {
 	switch rc {
 	case 0:
 	case -2:
@@ -438,12 +524,21 @@ func (s *vtSession) Encode(jpeg []byte, key bool, ts int64, w, h int, region *H2
 	case -4:
 		return nil, false, fmt.Errorf("a region needs a size")
 	default:
-		return nil, false, fmt.Errorf("the H.264 encoder failed (%d)", int(rc))
+		return nil, false, fmt.Errorf("the H.264 encoder failed (%d)", rc)
 	}
 	if s.e.outLen == 0 {
 		return nil, false, nil
 	}
 	return C.GoBytes(unsafe.Pointer(s.e.out), C.int(s.e.outLen)), s.e.outKey == 1, nil
+}
+
+// newHeldPicture is a picture as a stream's is held, for the tests: BGRX rows of `stride` bytes.
+func newHeldPicture(rows []byte, stride, w, h int) (heldPicture, error) {
+	buf := C.px_make((*C.uint8_t)(unsafe.Pointer(&rows[0])), C.size_t(stride), C.int(w), C.int(h))
+	if buf == nil {
+		return heldPicture{}, fmt.Errorf("no buffer of %dx%d", w, h)
+	}
+	return heldPicture{Buffer: buf, Width: w, Height: h, Release: func() { C.px_free(buf) }}, nil
 }
 
 func (s *vtSession) Rate(bitrate, framerate int) {
