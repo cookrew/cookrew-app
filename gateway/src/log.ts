@@ -26,8 +26,9 @@ const FIELDS: readonly (keyof LogFields)[] = ['ev', 'user', 'model', 'status', '
 const SECRET_SHAPES: readonly RegExp[] = [
   // An upstream key (sk-…) or access token (ot_…).
   /\b(?:sk|ot)[-_][A-Za-z0-9_-]{6,}/g,
-  // A registry pass: two long base64url halves around a dot.
-  /[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g
+  // A registry pass: two long base64url halves around a dot. Tried from where a run of such letters begins
+  // and nowhere inside it: the same matches, and a long run with no dot is looked through once, not once a letter.
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/g
 ]
 
 export const redact = (text: string): string => SECRET_SHAPES.reduce((out, shape) => out.replace(shape, '[redacted]'), text)

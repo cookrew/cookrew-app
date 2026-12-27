@@ -198,9 +198,15 @@ export function createAppsHost(options: {
     timers.set(key, setTimeout(() => { timers.delete(key); work() }, ms))
   }
   const save = (table: Table): void => soon(`save:${table.id}`, ENGINES[table.app].batchMs ? 1000 : 0, () => { if (tables.get(table.id) === table) writeNow(table) })
+  /**
+   * A STREAM THIS HOST ENDED IS NOT WRITTEN TO AGAIN. `end()` on an answer whose reader has stalled does not close
+   * it until its bytes are out, so it is still among a table's streams: a frame and the beat would come to it again,
+   * and Node answers a write after the end with an 'error' on the answer.
+   */
+  const over = (res: ServerResponse): boolean => res.writableEnded || res.destroyed
   const publish = (table: Table): void => soon(`frame:${table.id}`, ENGINES[table.app].batchMs, () => {
     const frame = `data: ${JSON.stringify(publicTable(table, now()))}\n\n`
-    for (const res of streams.get(table.id) ?? []) res.write(frame)
+    for (const res of streams.get(table.id) ?? []) if (!over(res)) res.write(frame)
   })
   const drop = (id: string): void => {
     const table = tables.get(id)
@@ -448,7 +454,13 @@ export function createAppsHost(options: {
     set.add(response)
     streams.set(table.id, set)
     streamCount += 1
-    const ping = setInterval(() => response.write(': ping\n\n'), 25_000)
+    const ping = setInterval(() => {
+      // Ended and not yet closed: there is nothing left to keep alive.
+      if (over(response)) clearInterval(ping)
+      else response.write(': ping\n\n')
+    }, 25_000)
+    // One that got past the look all the same is heard here: the stream is let go, nothing else is.
+    response.on('error', () => response.destroy())
     response.on('close', () => {
       clearInterval(ping)
       set.delete(response)

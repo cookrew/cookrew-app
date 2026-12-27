@@ -182,7 +182,7 @@ func TestStepsWaitForASession(t *testing.T) {
 	for i := range directStepsKept + 5 {
 		relay.tell(macID, directStep{Step: "missed", MS: int64(i)})
 	}
-	if kept := relay.steps[macID]; len(kept) != directStepsKept || kept[0].MS != 5 {
+	if kept := relay.steps.waiting[macID]; len(kept) != directStepsKept || kept[0].MS != 5 {
 		t.Fatalf("%d kept, from %d", len(kept), kept[0].MS)
 	}
 }

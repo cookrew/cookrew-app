@@ -110,6 +110,12 @@ export function createUpstream(options: UpstreamOptions): Upstream {
         clearTimeout(total)
         resolve(outcome)
       }
+      // The client left while its call waited (for its key, the first time): its answer's 'close' has been and
+      // gone, and that is what settles a call below. Nothing is asked upstream for nobody.
+      if (res.destroyed) {
+        resolve({ kind: 'unavailable', charge: { kind: 'none' } })
+        return
+      }
       const request = client.request(new URL(input.path, base), { method: 'POST', headers: requestHeaders(input), agent }, (answer) => {
         const status = answer.statusCode ?? 502
         if (status >= 200 && status < 300) stream(answer, status)
@@ -118,6 +124,11 @@ export function createUpstream(options: UpstreamOptions): Upstream {
       const total = setTimeout(() => request.destroy(new Error('the upstream took too long')), options.totalMs)
 
       const stream = (answer: IncomingMessage, status: number): void => {
+        // Gone by now, however it went: there is no 'close' left to wait for.
+        if (res.destroyed) {
+          request.destroy()
+          return done({ kind: 'answered', status, charge: { kind: 'reservation' } })
+        }
         const meter = createUsageMeter(String(answer.headers['content-type'] ?? ''))
         const length = typeof answer.headers['content-length'] === 'string' ? answer.headers['content-length'] : null
         res.writeHead(status, responseHeaders(answer.headers, input.apiKey, length))
@@ -137,10 +148,10 @@ export function createUpstream(options: UpstreamOptions): Upstream {
       }
 
       const readError = (answer: IncomingMessage, status: number): void => {
-        let chunks: readonly Buffer[] = []
+        const chunks: Buffer[] = []
         let size = 0
         answer.on('data', (chunk: Buffer) => {
-          if (size < ERROR_BODY_MAX) chunks = [...chunks, chunk]
+          if (size < ERROR_BODY_MAX) chunks.push(chunk)
           size += chunk.length
         })
         answer.on('error', () => done({ kind: 'unavailable', charge: { kind: 'none' } }))

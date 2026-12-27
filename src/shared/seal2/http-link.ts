@@ -120,6 +120,13 @@ export async function shakeHandsOverHttp<T extends { readonly finish: unknown }>
 
 export interface Seal2Link {
   readonly connection: Seal2Connection
+  /**
+   * Ends the long answer being read, so that the next is asked at once through whatever
+   * `fetchFn` sends by now: a session is not its line, and the far end writes out again all
+   * that was not acknowledged. POSTs are short and take the new way by themselves
+   * (native/core/seal2/link.go · Rehome).
+   */
+  rehome(): void
   /** Says goodbye, then lets go of the line. */
   close(): void
 }
@@ -303,9 +310,13 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     }
   }
 
+  /** The long answer being read; aborted by rehome, and with the link. */
+  let reading = new AbortController()
+  stop.signal.addEventListener('abort', () => reading.abort(), { once: true })
+
   /** One down stream to its end. True when it opened. */
-  const readDown = async (): Promise<boolean> => {
-    const down = await fetchFn(at(`/~seal/down?from=${connection.expecting()}`), { signal: stop.signal })
+  const readDown = async (signal: AbortSignal): Promise<boolean> => {
+    const down = await fetchFn(at(`/~seal/down?from=${connection.expecting()}`), { signal })
     if (down.status === 404) {
       fail('the far end has no such session')
       return false
@@ -313,6 +324,8 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     if (!down.ok || down.body === null) return false
     const reader = createRecordReader()
     const stream = down.body.getReader()
+    // A line that does not watch the signal is let go all the same.
+    signal.addEventListener('abort', () => void stream.cancel().catch(() => undefined), { once: true })
     for (;;) {
       const { done, value } = await stream.read()
       if (done) return true
@@ -326,7 +339,11 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
 
   const listen = async (): Promise<void> => {
     for (let misses = 0; !ended; ) {
-      const opened = await readDown().catch(() => false)
+      reading = new AbortController()
+      const { signal } = reading
+      const opened = await readDown(signal).catch(() => false)
+      // Ended here to be moved: asked again at once, and no miss.
+      if (signal.aborted) continue
       misses = opened ? 0 : misses + 1
       if (misses >= DOWN_TRIES) return connection.close('the line down closed')
       if (!ended) await sleep(retryMs)
@@ -338,6 +355,7 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
 
   return {
     connection,
+    rehome: () => reading.abort(),
     close() {
       if (ended) return
       connection.goaway('closing')
