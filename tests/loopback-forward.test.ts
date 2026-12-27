@@ -135,6 +135,11 @@ describe('the route', () => {
     expect(await post('/api/loopback/80', auth), 'a reserved port').toBe(403)
     const own = (server.address() as net.AddressInfo).port
     expect(await post(`/api/loopback/${own}`, auth), 'the phone API\'s own port').toBe(403)
+    // Whichever of its ports the phone came in on, none of the daemon's own is forwarded to: a
+    // phone on the TLS port asked for the plain one, and arrived there as this machine.
+    const { OWN_PORTS } = await import('../src/main/mobile-ports')
+    expect(OWN_PORTS).toHaveLength(3)
+    for (const mine of OWN_PORTS) expect(await post(`/api/loopback/${mine}`, auth), `the daemon's own port ${mine}`).toBe(403)
     const ok = await fetch(`${origin}/api/loopback/${port}`, { method: 'POST', headers: auth, body: JSON.stringify(ask) })
     expect(ok.status).toBe(200)
     expect(Buffer.from((await ok.json()).body, 'base64').toString()).toBe('mac')

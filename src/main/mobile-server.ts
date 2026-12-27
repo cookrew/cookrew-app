@@ -8,7 +8,7 @@ import type { Duplex } from 'node:stream'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { publishedLocalAddresses } from './local-interfaces'
-import { MOBILE_PORT, MOBILE_HTTPS_PORT } from './mobile-ports'
+import { MOBILE_PORT, MOBILE_HTTPS_PORT, OWN_PORTS } from './mobile-ports'
 import {
   nodeIdOfRoute,
   nodeInScope,
@@ -85,7 +85,6 @@ import { applyCompanionCors } from './companion-cors'
 import { companionHostsOf, LOOPBACK_HOSTS } from './companion-hosts'
 import { refuseMisdirected, refuseMisdirectedUpgrade, relayedRequest } from './host-gate'
 import { activeForwardGate, createForwardGate, setActiveForwardGate } from './name-forward'
-import { FTP_PORT } from './ftp/ftp-door'
 import { createNameSni } from './name-sni'
 import type { DesktopCert } from './desktop-cert'
 import { handleFleetRoutes } from './fleet/routes'
@@ -516,7 +515,7 @@ export function startMobileServer(deps: MobileServerDeps): void {
     createForwardGate({
       naming: () => nameCert?.naming() ?? null,
       published: () => companionHosts(),
-      ownPorts: () => [MOBILE_PORT, MOBILE_HTTPS_PORT, FTP_PORT],
+      ownPorts: () => OWN_PORTS,
       tlsPort: MOBILE_HTTPS_PORT,
       relayed: (request) => relayedRequest(request)
     })

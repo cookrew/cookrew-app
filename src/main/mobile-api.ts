@@ -10,6 +10,7 @@ import { namesAnotherComputer } from "../shared/prompt-images";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
+import { OWN_PORTS } from "./mobile-ports";
 import { activeForwardGate } from "./name-forward";
 import { pipeLoopbackLive } from "./loopback-live";
 import { HITL_BOOK_TYPES, parseHitlMarks, type BookRow, type HitlMark } from "../shared/hitl-book";
@@ -2502,8 +2503,10 @@ export async function handleMobileApi(
     if (!ownerPairing) return respondJson(response, 403, { error: "owner-only" }), true;
     if (cameOverRelayLine(request)) return respondJson(response, 403, { error: "sealed-only" }), true;
     const port = Number(loopMatch[1]);
-    // Never the phone API's own port: the phone's pairing would walk in a second time.
-    if (!loopbackPortAllowed(port, [request.socket.localPort ?? 0])) return respondJson(response, 403, { error: "bad_port" }), true;
+    // Never a port of the daemon's own: the phone's admission would walk in a second time, as a
+    // request of this machine's. The port it came in on is named too (a daemon moved by its
+    // environment, or a test's, answers on another).
+    if (!loopbackPortAllowed(port, [request.socket.localPort ?? 0, ...OWN_PORTS])) return respondJson(response, 403, { error: "bad_port" }), true;
     const asked = readLoopbackRequest(await readJson<unknown>(request, Math.ceil(LOOPBACK_BODY_MAX * 1.4) + 64 * 1024).catch(() => null));
     if (!asked) return respondJson(response, 400, { error: "bad_request" }), true;
     if (loopMatch[2]) return pipeLoopbackLive(port, asked, response), true;
