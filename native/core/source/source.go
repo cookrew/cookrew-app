@@ -546,6 +546,8 @@ func streamKind(name string) (Kind, bool) {
 		return MagpieLiveChanged, true
 	case "serving-moved":
 		return DoorMoved, true
+	case "opened":
+		return StreamOpened, true
 	}
 	return watchKind(name)
 }

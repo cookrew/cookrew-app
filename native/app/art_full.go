@@ -211,7 +211,10 @@ func (s *Store) noteBare(c *ui.Context, k Ink, t thing, card Card, w, h float32)
 	col := min(w-48, 760)
 	ui.Scroll(c).Size(w, h).Label("Note: " + t.Title).Children(func() {
 		ui.Column(c).Width(w).AlignItems(ui.Center).Padding(56, 24, 72, 24).Children(func() {
-			ui.Column(c).Width(col).Children(func() { NoteMarkdown(c, k, content, col) })
+			ui.Column(c).Width(col).Children(func() {
+				NoteMarkdown(c, k, content, col)
+				noteRestComing(c, k, noteIsWhole(&card))
+			})
 		})
 	})
 	At(s.exitFullKey(c, k), float64(w)-fullKeyD-16, 16)

@@ -13,7 +13,8 @@ import (
 // changed. This client asks for the document's tag with it (canvas=1), keeps both, and says the tag as
 // it dials again (have=). A machine that has the same one sends none, and one from before this
 // takes no notice and sends its document, as it always did.
-const canvasAsk = "canvas=1"
+// With it goes the ask for light documents (note_bodies.go): the tag is the whole document's all the same.
+const canvasAsk = "canvas=1&" + notesAsk
 
 // A room member's reads go through a table of exact routes, held by the relay too
 // (src/shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES): there the asks are the plain ones, as the

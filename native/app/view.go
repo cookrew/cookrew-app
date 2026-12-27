@@ -55,7 +55,8 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	}
 	// Every press in the window passes the root on its way (press_hold.go). Where the root stands
 	// in the window tells where a press in it came down (tap_feel.go).
-	root := ui.Box(c).Size(ww, wh).Background(k.GlassPaper())
+	// Every frame painted says the document is on the screen: the notes' bodies are read behind it (note_bodies.go).
+	root := ui.Box(c).Size(ww, wh).Background(k.GlassPaper()).Draw(func(*ui.Painter, ui.Rect) { s.notesDrawn() })
 	stands := root.LayoutBounds()
 	root.ObserveInput(func(ev ui.InputEvent) { s.noteUserInput(ev); s.pressWatch(ev); tapPressCame(ev, stands.X, stands.Y) }).Children(func() {
 		if s.shell.crash != nil {

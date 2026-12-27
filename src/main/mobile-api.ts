@@ -81,6 +81,7 @@ import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../sha
 import { readBytes, readJson, respondJson, respondJsonAnswer, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
 import { canvasAnswer, taggedCanvasAnswer } from "./canvas-json";
 import { asksCanvasTag, holdsCanvas, tagged } from "./canvas-tag";
+import { BODIES_PARAM, asksLightCanvas, lightTagged, noteBodies } from "./canvas-light";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
@@ -1205,8 +1206,17 @@ export async function handleMobileApi(
     // Embed git per terminal (node.git) and per workspace dir (dirsGit) so
     // phone cards show branch/dirty without a round-trip (Fresco GitChip).
     // The bytes are kept with the canvas (canvas-json.ts): an unchanged one is not made again.
-    const answerOf = asksCanvasTag(url.searchParams) ? taggedCanvasAnswer : canvasAnswer;
-    respondJsonAnswer(response, await answerOf(scopedState(), ops.gitGlance ?? ops.gitInfo));
+    // The bodies a light canvas left out (canvas-light.ts): the same canvas, so the same gate and scope.
+    const bodies = url.searchParams.get(BODIES_PARAM);
+    if (bodies !== null) {
+      respondJson(response, 200, { bodies: noteBodies(scopedState(), bodies) });
+      return true;
+    }
+    const git = ops.gitGlance ?? ops.gitInfo;
+    const answer = asksCanvasTag(url.searchParams)
+      ? taggedCanvasAnswer(scopedState(), git, asksLightCanvas(url.searchParams))
+      : canvasAnswer(scopedState(), git);
+    respondJsonAnswer(response, await answer);
     return true;
   }
   // The main process reading its own event loop. Behind the /api GET gate
@@ -2968,7 +2978,13 @@ export async function handleMobileApi(
     // kilobyte, and the switcher's source of truth (perf lane L7).
     // A client that keeps the canvas (canvas-tag.ts) says which one it holds
     // when it comes back, and is not sent that one again.
-    const canvasOf = asksCanvasTag(url.searchParams) ? tagged : (state: WorkspaceState): WorkspaceState => state;
+    // One that reads its notes' bodies apart (canvas-light.ts) is sent every document light.
+    const sendsLight = asksLightCanvas(url.searchParams);
+    const canvasOf = sendsLight
+      ? lightTagged
+      : asksCanvasTag(url.searchParams)
+        ? tagged
+        : (state: WorkspaceState): WorkspaceState => state;
     if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
       send("workspace", canvasOf(scopedState()));
     }
@@ -3179,7 +3195,8 @@ export async function handleMobileApi(
     let switched = false;
     const onSwitch = (): void => void (switched = true);
     const onChange = (state: WorkspaceState): void => {
-      const wasSwitch = switched;
+      // A client whose every document is light gets one frame: no whole one behind it.
+      const wasSwitch = switched && !sendsLight;
       switched = false;
       const light = wasSwitch ? lightenCanvas(state) : null;
       if (light === null) {
@@ -3290,6 +3307,8 @@ export async function handleMobileApi(
       offProbeChange?.();
       releaseProbe?.(); // the last board consumer leaving stops the probe
     });
+    // The opening frames are out: a client that reads its notes' bodies behind them starts now.
+    if (sendsLight) send("opened", {});
     return true;
   }
 

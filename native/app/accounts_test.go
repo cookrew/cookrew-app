@@ -35,7 +35,10 @@ type accountSource struct {
 	stopSays source.StopAnswer // what a Stop is answered with; "" is stopped
 	updated  []string
 	nodeErr  error // what UpdateNode answers, after recording the patch
-	untimed  bool  // its turns do not say when they were
+	// The notes' bodies it holds, by note, and the reads of them asked, in order (note_bodies.go).
+	bodies   map[string]source.NoteBody
+	bodyAsks [][]string
+	untimed  bool // its turns do not say when they were
 }
 
 func (a *accountSource) Input(_ context.Context, id, data string) error {
@@ -251,6 +254,20 @@ func (a *accountSource) UpdateNode(_ context.Context, id string, patch map[strin
 	a.updated = append(a.updated, id)
 	a.patches = append(a.patches, patch)
 	return a.nodeErr
+}
+
+// NoteBodies answers the bodies it holds of the notes named, and keeps what was asked.
+func (a *accountSource) NoteBodies(_ context.Context, ids []string) (map[string]source.NoteBody, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.bodyAsks = append(a.bodyAsks, append([]string(nil), ids...))
+	out := map[string]source.NoteBody{}
+	for _, id := range ids {
+		if body, ok := a.bodies[id]; ok {
+			out[id] = body
+		}
+	}
+	return out, nil
 }
 
 // arrivingSource is accountSource whose account lists a new sandbox only from

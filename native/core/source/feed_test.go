@@ -39,6 +39,7 @@ var windowOnlyChanges = map[Kind]string{
 // deviceOnlyChanges are told on the stream and not to the machine's own window.
 var deviceOnlyChanges = map[Kind]string{
 	BuildChanged: "a page is told its machine was rebuilt, and loads again; the window is the build",
+	StreamOpened: "a device's stream says its opening frames are out, and its notes' bodies are read then; the window's document comes whole",
 }
 
 func TestTheTwoFeedsCarryTheSameChanges(t *testing.T) {

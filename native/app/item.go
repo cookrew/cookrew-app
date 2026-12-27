@@ -110,11 +110,15 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 	if card != nil {
 		content, locked = card.Content, card.Locked
 	}
+	// A note that came as its head is read, never edited, until its words are all here (note_bodies.go).
+	whole := noteIsWhole(card)
 	editing := s.noteEdit != nil && s.noteEdit.id == t.ID
 	ui.Row(c).Absolute().Left(0).Top(0).Size(w, 31).Padding(0, 10, 0, 14).Gap(14).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		switch {
 		case locked:
 			ui.Text(c, "locked").Font(Mono).FontSize(10).LetterSpacing(0.8).TextColor(k.Muted)
+		case !whole:
+			ui.Text(c, "Reading the note…").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		case editing:
 			ui.Text(c, "Esc to save").Font(k.face()).FontSize(12).TextColor(k.Muted)
 		default:
@@ -126,7 +130,7 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 		e := s.noteEdit
 		area := imeTextAreaBase(c.Key("note-edit-"+t.ID), &e.draft).Label("Note text").Font(Mono).FontSize(13).LineHeight(1.5).
 			TextColor(k.Ink).CaretColor(k.Ink).Absolute().Left(14).Top(40).Size(w-28, h-50).AutoFocus()
-		if c.Shortcut(0, ui.KeyEscape) {
+		if c.Shortcut(0, ui.KeyEscape) && whole {
 			e.typed = e.draft
 			if len(secretSlotsOf(content)) > 0 {
 				// A secret note's editor holds its words; its slots stay lines of their own (withWords).
@@ -147,12 +151,14 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 			if card != nil && len(secretSlotsOf(content)) > 0 {
 				NoteMarkdown(c, k, withoutSlotLines(content), w-28)
 				s.secretVault(c, k, card, w-28)
+				noteRestComing(c, k, whole)
 				return
 			}
 			NoteMarkdown(c, k, content, w-28)
+			noteRestComing(c, k, whole)
 		})
 	}).Label("Note: " + t.Title).HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind == ui.InputPointerDown && ev.Clicks == 2 && !locked && card != nil {
+		if ev.Kind == ui.InputPointerDown && ev.Clicks == 2 && !locked && card != nil && whole {
 			draft := content
 			if len(secretSlotsOf(content)) > 0 {
 				draft = withoutSlotLines(content)
@@ -167,6 +173,10 @@ func (s *Store) noteBody(c *ui.Context, k Ink, t thing, card *Card, w, h float32
 // saveNote writes the note's words when they changed (POST /api/nodes/:id).
 func (s *Store) saveNote(e *noteEdit, was string) {
 	if e.busy {
+		return
+	}
+	// Never from a head: what is typed stays in the editor until the note's words are all here.
+	if !noteIsWhole(s.itemCard(e.id)) {
 		return
 	}
 	if e.draft == was {
@@ -184,6 +194,7 @@ func (s *Store) saveNote(e *noteEdit, was string) {
 	if card := s.itemCard(id); card != nil {
 		card.Content = words
 	}
+	s.holdNote(id, words)
 	s.noteEdit = nil
 	go func() {
 		ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
@@ -205,5 +216,12 @@ func (s *Store) noteNotSaved(id, was, words, typed string, err error) {
 	}
 	if s.item == id && s.noteEdit == nil {
 		s.noteEdit = &noteEdit{id: id, draft: typed}
+	}
+}
+
+// noteRestComing says under a note's head that the rest is being read.
+func noteRestComing(c *ui.Context, k Ink, whole bool) {
+	if !whole {
+		ui.Text(c, "Reading the rest of this note…").Font(Mono).FontSize(11).TextColor(k.Muted).Margin(12, 0, 0, 0).Label("Reading the rest of this note")
 	}
 }

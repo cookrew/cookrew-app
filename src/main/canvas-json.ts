@@ -13,6 +13,7 @@
  * matches.
  */
 import type { GitInfo, WorkspaceState } from '../shared/model'
+import { lightCanvas } from './canvas-light'
 import { canvasTag } from './canvas-tag'
 import { contentTag } from './http-compress'
 
@@ -64,9 +65,12 @@ export async function canvasAnswer(state: WorkspaceState, gitInfo: GitLookup): P
 
 const taggedCanvases = new WeakMap<JsonAnswer, JsonAnswer>()
 
-/** The same, with the canvas's tag in it (canvas-tag.ts), for a client that keeps it. */
-export async function taggedCanvasAnswer(state: WorkspaceState, gitInfo: GitLookup): Promise<JsonAnswer> {
-  const plain = await canvasAnswer(state, gitInfo)
+/**
+ * The same, with the canvas's tag in it (canvas-tag.ts), for a client that keeps it. `light`: its long
+ * notes cut (canvas-light.ts), under the tag of the whole canvas all the same.
+ */
+export async function taggedCanvasAnswer(state: WorkspaceState, gitInfo: GitLookup, light = false): Promise<JsonAnswer> {
+  const plain = await canvasAnswer(light ? lightCanvas(state) : state, gitInfo)
   const held = taggedCanvases.get(plain)
   if (held) return held
   const body = Buffer.concat([Buffer.from(`{"tag":${JSON.stringify(canvasTag(state))},`), plain.body.subarray(1)])

@@ -125,6 +125,11 @@ func (s *Store) addVaultRow(v *vaultState, held []string, note *Card) {
 	if a.busy || !plan.OK || plan.Name == "" {
 		return
 	}
+	// Never from a head: a slot's line is added to the note's whole words (note_bodies.go).
+	if !noteIsWhole(note) {
+		a.error = "Still reading this note."
+		return
+	}
 	a.busy, a.error = true, ""
 	raw, value := a.raw, a.value
 	s.rereadVault(v, func(names []string, err error) {
@@ -165,6 +170,7 @@ func (s *Store) addVaultRow(v *vaultState, held []string, note *Card) {
 			}
 			if card := s.itemCard(note.ID); card != nil {
 				card.Content = withSlotLine(content, now.Name)
+				s.holdNote(note.ID, card.Content)
 			}
 			v.add = vaultNew{}
 		})
@@ -178,7 +184,7 @@ func (s *Store) secretVault(c *ui.Context, k Ink, note *Card, w float32) {
 		return
 	}
 	v := s.vaultOf(note.ID)
-	canAdd := !note.Locked && v.read
+	canAdd := !note.Locked && v.read && noteIsWhole(note)
 	cols := []float32{w * 0.3, w * 0.42, w * 0.28}
 	cell := func(text string, col ui.Color, width float32) {
 		ui.Text(c, text).Font(Mono).FontSize(10).LetterSpacing(1).TextColor(col).Width(width).SingleLine()
