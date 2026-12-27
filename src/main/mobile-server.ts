@@ -55,7 +55,7 @@ import { handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobi
 import type { LoopHealthSnapshot } from './loop-health'
 import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText } from './mobile-http'
 import { companionAccepted } from './companion-gate'
-import { openedWith } from './open-callers'
+import { cutOpenWith, openedWith } from './open-callers'
 import { createPackedReader } from './packed-asset'
 import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
@@ -632,7 +632,7 @@ function routeUpgrade(
 /** The key a socket's handshake carries: in its URL, as the handlers read it. */
 function upgradeKey(request: http.IncomingMessage): string | null {
   try {
-    return presentedToken(request, new URL(request.url ?? '/', 'http://localhost'))
+    return new URL(request.url ?? '/', 'http://localhost').searchParams.get('token')
   } catch {
     return null
   }
@@ -1077,8 +1077,10 @@ export function activePairingTokenValue(): string | null {
  * the next restart. The write and the swap belong together.
  */
 export function rotateActivePairingToken(): string {
-  activePairingToken = rotatePairingToken()
-  return activePairingToken
+  const next = rotatePairingToken()
+  cutOpenWith(activePairingToken)
+  activePairingToken = next
+  return next
 }
 
 /**

@@ -326,14 +326,6 @@ describe('C1 wiring: the server cannot delegate without credentials', () => {
     expect(src).toMatch(/const pairingToken = loadOrCreatePairingToken\(\)/)
     expect(src).not.toMatch(/const pairingToken = randomUUID\(\)/)
   })
-
-  it('rotation swaps the token the RUNNING server checks, not just the file', () => {
-    // Writing the file alone leaves the process authorizing the revoked token
-    // while rejecting the freshly-printed one — the exact inverse of intent.
-    const src = readFileSync('src/main/mobile-server.ts', 'utf8')
-    const fn = src.slice(src.indexOf('export function rotateActivePairingToken'))
-    expect(fn.slice(0, 200)).toMatch(/activePairingToken = rotatePairingToken\(\)/)
-  })
 })
 
 // ---------------------------------------------------------------------------

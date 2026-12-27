@@ -7,8 +7,7 @@ import { hashToken, type AdmittedDevice } from './admitted-devices'
  * server opens is noted here with the key it came with, while it is open, and those of a device
  * whose admission is gone are cut (admitted-devices.ts · gone).
  *
- * Kept by the key and not by the device: looking the device up would read the admitted file once more
- * for every request there is. The key is compared as the row keeps it, by its hash, when one goes.
+ * Kept by credential hash, as the admission row keeps it. No credential value or extra disk read.
  */
 interface Open {
   destroy(): unknown
@@ -19,7 +18,7 @@ const open = new Map<Open, string>()
 
 export function openedWith(key: string | null, answer: Open): void {
   if (key === null || key.length === 0) return
-  open.set(answer, key)
+  open.set(answer, hashToken(key))
   answer.once('close', () => void open.delete(answer))
 }
 
@@ -27,7 +26,17 @@ export function openedWith(key: string | null, answer: Open): void {
 export function cutOpenOf(devices: readonly Pick<AdmittedDevice, 'tokenHash'>[]): number {
   const gone = new Set(devices.flatMap((device) => (device.tokenHash ? [device.tokenHash] : [])))
   if (gone.size === 0) return 0
-  const theirs = [...open].filter(([, key]) => gone.has(hashToken(key))).map(([answer]) => answer)
-  for (const answer of theirs) answer.destroy()
-  return theirs.length
+  let cut = 0
+  for (const [answer, keyHash] of open) {
+    if (!gone.has(keyHash)) continue
+    open.delete(answer)
+    answer.destroy()
+    cut += 1
+  }
+  return cut
+}
+
+/** Cuts what was opened with the root credential when it rotates. */
+export function cutOpenWith(key: string | null): void {
+  if (key !== null) cutOpenOf([{ tokenHash: hashToken(key) }])
 }
