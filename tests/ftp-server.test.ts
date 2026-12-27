@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Readable, Writable } from 'node:stream'
+import { PassThrough, Readable, Writable } from 'node:stream'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ensureCert } from '../src/main/cert'
 import { keepAsCard, type StoredFile } from '../src/main/file-artifacts'
@@ -116,6 +116,17 @@ describe('the door stays narrow', () => {
     expect(heard).toMatch(/^220 /)
     expect(heard).not.toMatch(/^230 /m)
     expect(heard.match(/^530 Use AUTH TLS first/gm)).toHaveLength(3)
+  })
+
+  it('a line that is turned away and then reset is heard: nothing is left uncaught', async () => {
+    const { server } = await door({ maxClients: 0 })
+    const line = new PassThrough()
+    server.accept(line, { address: '127.0.0.1', data: async () => { throw new Error('no data line') } })
+    expect(line.listenerCount('error')).toBeGreaterThan(0)
+    // With no listener this is an uncaught exception, and the run fails on it.
+    line.destroy(Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(line.destroyed).toBe(true)
   })
 
   it('refuses a wrong password, and turns an address away after too many', async () => {
