@@ -221,6 +221,8 @@ export interface NoteNodeData {
    * must not be written over, and `noteIsWhole` is how anything asks.
    */
   contentBytes?: number
+  /** ON THE WIRE ONLY, beside `contentBytes`: which body this is, for a client that reads bodies apart (main/canvas-light.ts). */
+  contentTag?: string
   locked: boolean
   /**
    * Who last wrote these words through a room (main/room/room-cards.ts): the

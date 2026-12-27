@@ -24,13 +24,14 @@ afterEach(async () => {
 
 async function start() {
   const written: HitlMark[][] = []
+  let asked = 0 // how many times the book was made
   const state = { name: 'W', dir: '/tmp', dirs: ['/tmp'], connections: [], nodes: [] }
   const deps = {
     pairingToken: TOKEN,
     store: Object.assign(new EventEmitter(), { focusedState: state, workspaceState: () => state }),
     turns: Object.assign(new EventEmitter(), { list: () => [] }),
     ops: { listWorkspaces: () => ({ workspaces: [], activeId: 'w' }) },
-    hitl: { cutoff: () => 1234, book: () => ({ cutoff: 1234, rows: [] }), mark: (marks: HitlMark[]) => (written.push(marks), marks.length) }
+    hitl: { cutoff: () => 1234, book: () => ((asked += 1), { cutoff: 1234, rows: [] }), mark: (marks: HitlMark[]) => (written.push(marks), marks.length) }
   } as unknown as MobileApiDeps
   const server = http.createServer((request, response) => {
     const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
@@ -40,7 +41,7 @@ async function start() {
   })
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, written }
+  return { origin: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`, written, books: () => asked }
 }
 
 const auth = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }
@@ -57,6 +58,22 @@ describe('the HITL book over HTTP', () => {
   it('answers the folded book', async () => {
     const { origin } = await start()
     expect(await (await fetch(`${origin}/api/hitl/book`, { headers: auth })).json()).toEqual({ cutoff: 1234, rows: [] })
+  })
+
+  // It rode every stream's opening frames, 48 KB a dial, and no client read it there.
+  it('is not sent with a stream that opens: the book is read by its own route', async () => {
+    const { origin, books } = await start()
+    const answer = await fetch(`${origin}/api/events`, { headers: auth })
+    const reader = answer.body!.getReader()
+    let text = ''
+    while (!text.includes('event: workspaces\n')) text += new TextDecoder().decode((await reader.read()).value)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await reader.cancel()
+    expect(text).toContain('event: workspace\n')
+    expect(text).not.toContain('hitl-book')
+    expect(books()).toBe(0)
+    expect(await (await fetch(`${origin}/api/hitl/book`, { headers: auth })).json()).toEqual({ cutoff: 1234, rows: [] })
+    expect(books()).toBe(1)
   })
 
   it('writes good marks and refuses a bad write whole', async () => {

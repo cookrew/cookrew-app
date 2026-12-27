@@ -217,6 +217,9 @@ import { createSealWatchKeys } from './seal-watch-keys'
 import { forgetWatchSeal, watchDeviceHttp, watchSealHost } from './seal-watch-gate'
 import { createSandboxOwnerSeal } from './sandbox-owner-seal'
 import { createMachineRoad } from './machine-road'
+import { createPeerLines, type LinePort } from './peer-lines'
+import { readRowRelayNodes } from './relay-caller-nodes'
+import { isTrustedRtcNode } from './rtc-trusted-node'
 import { machineDeviceHttp } from './machine-device-http'
 import { deviceWords, keyWords } from '../shared/seal2/handshake'
 import { sealedSwitchMemory } from './remote-switch-memory'
@@ -1781,8 +1784,13 @@ const machineRoad = createMachineRoad({
   sealed: (machineId, request) => sealPeers.fetch(machineId, request),
   log: (line) => console.error(`[cookrew] ${line}`)
 })
-/** The account listing read anywhere here: which machines are sandboxes. */
+/** The account's computers listed at the node that gives STUN and TURN (rtc-trusted-node.ts). */
+let rtcNodeMachines: ReadonlySet<string> = new Set()
+/** The account listing read anywhere here: which machines are sandboxes, and which are at that node. */
 function learnDesktops(value: unknown): void {
+  if (Array.isArray(value)) {
+    rtcNodeMachines = new Set(value.filter((row) => readRowRelayNodes(row).some(isTrustedRtcNode)).map((row: { id?: unknown }) => String(row.id).toLowerCase()))
+  }
   const rows = parseAccountMachines(value, null)
   if (rows !== null) machineRoad.learn(rows)
 }
@@ -2255,8 +2263,37 @@ const sealPeers = createSealPeers({
   onContact: (peer) => {
     if (!machineRoad.sealed(peer)) void sealPins.contact(peer)
   },
+  onOpen: (peer, ended) => peerLines.opened(peer, ended),
   log: (line) => console.error(`[cookrew] ${line}`)
 })
+/**
+ * Direct lines for those sessions, looked for and held by the app beside this daemon (peer-lines.ts).
+ * Not to a sandbox: it has no network of the owner's to share.
+ */
+const peerLines = createPeerLines({
+  ask: async (machine, route, body) => {
+    const key = machineKeys.token(machine)
+    if (key === null) return null
+    const sent = await machineRoad.relayed(machine, route, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(20_000) })
+    return sent.ok ? { status: sent.response.status, body: await sent.response.text() } : null
+  },
+  road: (machine, road) => sealPeers.road(machine, road),
+  may: (machine) => !IN_SANDBOX && !machineRoad.sealed(machine),
+  isPublic: (machine) => rtcNodeMachines.has(machine),
+  log: (line) => console.error(`[cookrew] ${line}`)
+})
+/** A stream to another desktop that counts as use of its session for as long as it is open. */
+const openUsedStream: typeof sealPeers.openStream = async (peer, kind, fields) => {
+  const done = peerLines.use(peer)
+  try {
+    const stream = await sealPeers.openStream(peer, kind, fields)
+    void stream.closed.then(done, done)
+    return stream
+  } catch (error) {
+    done()
+    throw error
+  }
+}
 // A blocked desktop is refused in the clear on the relay line too, whatever its marks (seal-blocked.ts).
 const sealMarks = blockedLanes.marks
 // SEALED IS THE ONLY WAY IN OVER THE RELAY (owner 2026-12-08): a Mac answers nothing sent in the clear
@@ -2304,7 +2341,8 @@ const magpieRemote = createMagpieRemote({
   switches: () => launchLive?.() ?? null,
   shareKeys: shareKeysNow,
   gatewayPort: () => routeService.gatewayPort(),
-  openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
+  // A list of models is read every few seconds for as long as two Magpies are connected: no reason to hold a line.
+  openStream: (peer, kind, fields) => (fields[':method'] === 'POST' ? openUsedStream : sealPeers.openStream)(peer, kind, fields),
   desktops: async () => {
     const answer = await accounts.authed<unknown>('/v2/me/desktops')
     // The reason goes to the Your computers list, never "no other computer" (magpie-remote/auto-connect.ts).
@@ -2442,7 +2480,7 @@ const ftpDoor = createFtpDoor({
   focusedId: () => store.focusedId,
   nodes: (id) => store.workspaceState(id).nodes,
   keep: (workspaceId, stored) => keepFileArtifact(workspaceId, stored),
-  openStream: (peer, kind, fields) => sealPeers.openStream(peer, kind, fields),
+  openStream: openUsedStream,
   // The owner's paired phone on the connect code: the same credential its sealed "http" streams show the companion.
   codePeer: (token) => (companionTokenAccepted(token, (one) => admittedDevices.deviceFor(one)) ? (admittedDevices.deviceFor(token) ?? 'pairing') : null),
   machines: async () => {
@@ -12306,7 +12344,8 @@ function registerIpc(handlers: RestoreHandlers): void {
     refused: (machineId) => {
       keyRefused(machineId)
       askForMachineKey(machineId)
-    }
+    },
+    using: (machineId) => peerLines.use(machineId)
   })
   cutGuestCalls = guestDoor.cutAll
   // The same door for the native window, which draws the guest itself and has no webview to load it in
@@ -12328,6 +12367,15 @@ function registerIpc(handlers: RestoreHandlers): void {
       return
     }
     void answerGuestFetch(guestDoor, checked, port1)
+  })
+  // The app's end of the direct lines to the account's other computers (peer-lines.ts): one port, opened once these
+  // handlers stand (`ready`, as for machine-own below). The owner window's top frame only.
+  ipcMain.handle('peer-lines:ready', ownerOnly(() => true))
+  ipcMain.on('peer-lines:open', (event, nonce: unknown) => {
+    if (!ownerFrame(event) || typeof nonce !== 'string' || nonce.length === 0 || nonce.length > 100) return
+    const { port1, port2 } = new MessageChannelMain()
+    event.sender.postMessage('peer-lines:port', { nonce }, [port2])
+    peerLines.serve(port1 as unknown as LinePort)
   })
   // ANOTHER ACCOUNT'S ROOM, DRAWN AS THIS APP DRAWS A WORKSPACE (room/room-guest-door.ts): the native window's
   // calls for the room's chat, cards and canvas read, each down the relay as this member's (pass and proof added

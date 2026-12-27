@@ -47,6 +47,8 @@ export interface MachineGuestDeps {
   readonly locked: () => boolean
   /** That machine refused the key held for it (its own 401): drop it, so a new one is asked for. */
   readonly refused: (machineId: string) => void
+  /** A call to that machine is under way until the answer is called: its session is in use (peer-lines.ts). */
+  readonly using?: (machineId: string) => () => void
 }
 
 /** The door, and its one act from outside: cut every call still open (the owner's lock came on). */
@@ -208,7 +210,11 @@ async function relay(deps: MachineGuestDeps, open: Set<AbortController>, request
   const method = request.method.toUpperCase()
   const body = method === 'GET' || method === 'HEAD' ? undefined : new Uint8Array(await request.arrayBuffer())
   const cut = new AbortController()
-  const done = (): void => void open.delete(cut)
+  const used = deps.using?.(machine)
+  const done = (): void => {
+    open.delete(cut)
+    used?.()
+  }
   open.add(cut)
   request.signal?.addEventListener('abort', () => cut.abort(), { once: true })
   try {

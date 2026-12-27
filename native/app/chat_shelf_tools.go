@@ -36,9 +36,12 @@ func (s *Store) shelfSecret(c *ui.Context, k Ink, w float32) {
 		hint = "the value goes in next, sealed"
 	case name == "":
 		hint = "letters, digits and dashes"
+	case !s.notesWhole():
+		// A slot of this name may lie in a note not read yet: nothing is made until they are (note_bodies.go).
+		hint = "reading this workspace's notes…"
 	}
 	submit := func() {
-		if name != "" && st.making == "" {
+		if name != "" && st.making == "" && s.notesWhole() {
 			s.makeRoomSecret(st.secretRaw)
 		}
 	}
@@ -54,7 +57,7 @@ func (s *Store) shelfSecret(c *ui.Context, k Ink, w float32) {
 			mk := ui.Box(c).Height(22).Padding(0, 8).Radius(k.R(4)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, Caps("MAKE")).Font(Mono).FontSize(9).LetterSpacing(0.7).TextColor(k.Ink)
 			}).Key("shelf-secret-make").Label("MAKE")
-			if name == "" || st.making != "" {
+			if name == "" || st.making != "" || !s.notesWhole() {
 				mk.Opacity(0.45)
 			} else {
 				tapFeel(mk.OnClick(submit), k.Ink, k.R(4))
@@ -92,6 +95,11 @@ func (s *Store) makeRoomSecret(raw string) {
 	slot := secretNameFrom(raw)
 	if slot == "" {
 		st.roomErr = "A secret is named in letters, digits and dashes: agents type it in a command."
+		return
+	}
+	// The look below reads every note's slots: from heads it would miss one, and make a second note for it.
+	if !s.notesWhole() {
+		st.roomErr = "Still reading this workspace's notes. Try again in a moment."
 		return
 	}
 	nodes, names := s.nodesOf("note")

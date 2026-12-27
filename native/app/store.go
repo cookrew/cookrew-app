@@ -49,8 +49,11 @@ type Card struct {
 	Tabs        []CardTab `json:"tabs,omitempty"`
 	ActiveTabID string    `json:"activeTabId,omitempty"`
 	Content     string    `json:"content,omitempty"`
-	CustomName  string    `json:"customName,omitempty"`
-	Locked      bool      `json:"locked,omitempty"`
+	// A note that came as its head says its whole length and which body it is; 0 once it is whole (note_bodies.go).
+	ContentBytes int    `json:"contentBytes,omitempty"`
+	ContentTag   string `json:"contentTag,omitempty"`
+	CustomName   string `json:"customName,omitempty"`
+	Locked       bool   `json:"locked,omitempty"`
 	// Pinned: kept by the person: first on the Shelf, and the card a desk stands beside the
 	// conversation when none is opened (artifact_pinned.go, artifact_pane.go).
 	Pinned bool `json:"pinned,omitempty"`
@@ -348,6 +351,7 @@ type Store struct {
 	pane      paneState
 	browser   browserChrome // the page's chrome in full (browser_layer.go)
 	noteEdit  *noteEdit
+	notes     noteBodies // the notes' bodies, read behind the first picture (note_bodies.go)
 	chat      *chatModel
 	chatKept  []*chatModel // transcripts seen lately, newest last (chat_page.go · letGoChat)
 	keys      chan termKeys
@@ -574,6 +578,9 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 				}
 			case source.LinkChanged:
 				json.Unmarshal(c.Payload, &s.Link)
+				s.notesLinkOf()
+			case source.StreamOpened:
+				s.notesLink(true)
 			case source.ChatEventChanged:
 				s.p7RoomPushed(c.Payload)
 			case source.NoteOpened:
@@ -735,6 +742,7 @@ func (s *Store) applyWorkspace(raw json.RawMessage) bool {
 		return false
 	}
 	s.Workspace, s.Err = w, ""
+	s.layNotes(true)
 	return true
 }
 

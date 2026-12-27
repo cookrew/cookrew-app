@@ -140,7 +140,9 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 		default:
 			ui.Scroll(c).Width(inner).MaxHeight(listMax).TrackScroll(&b.scroll).Key("board-results").InsetShadow(0, 1, 0, 0, k.Hair2).Children(func() {
 				ui.Column(c).Width(inner).Padding(1, 0, 0, 0).Children(func() {
-					if searching && len(filtered)+len(items) == 0 && actionCount == 0 && !b.loading && !b.searching {
+					// Notes still being read may hold what is searched for: say so, and never that nothing matches (note_bodies.go).
+					reading := !s.notesWhole()
+					if searching && len(filtered)+len(items) == 0 && actionCount == 0 && !b.loading && !b.searching && !reading {
 						ui.Text(c, "Nothing matches “"+strings.TrimSpace(b.query)+"” — in any agent's name, current task or checkpoint history, or in this workspace's browsers and notes.").
 							Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10).Wrap().Width(inner)
 					}
@@ -149,6 +151,8 @@ func (s *Store) p7RosterPanel(c *ui.Context, k Ink, b *boardPanel, w, maxH float
 					}
 					if b.loading || b.searching {
 						ui.Text(c, "Searching the board…").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10)
+					} else if reading {
+						ui.Text(c, "Still reading this workspace's notes…").Font(Mono).FontSize(11).TextColor(k.Muted).Padding(8, 10)
 					}
 				})
 			})
