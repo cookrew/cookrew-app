@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, lstatSync } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import { mkdir, open as openFile, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -105,6 +105,7 @@ export function createPackedRollouts(options: PackedRolloutsOptions): PackedRoll
       }
     })
     try {
+      if (!(await isOneFrame(packed.file))) throw new PackedRolloutError(UNREADABLE)
       await rm(part, { recursive: true, force: true })
       await mkdir(part, { recursive: true, mode: 0o700 })
       await pipeline(
@@ -202,6 +203,41 @@ function refusalOf(error: unknown): string | null {
   if (error instanceof PackedRolloutError) return error.message
   const code = codeOf(error)
   return code.startsWith('ZSTD_') || code === 'Z_BUF_ERROR' || code === 'ERR_ZLIB_INITIALIZATION_FAILED'
-    ? 'Codex has packed this conversation, and the packed file cannot be read. Wake the agent to go on with it.'
+    ? UNREADABLE
     : null
+}
+
+const UNREADABLE = 'Codex has packed this conversation, and the packed file cannot be read. Wake the agent to go on with it.'
+
+/**
+ * Whether the file is one zstd frame from its first byte to its last (RFC 8878, 3.1.1), as all of Codex's
+ * are. The decoder of Node 22 and 24 does not say: it takes a file that was cut for a whole one, and of
+ * two frames gives the first. Only the lengths are read, not the words.
+ */
+async function isOneFrame(file: string): Promise<boolean> {
+  const handle = await openFile(file, 'r')
+  try {
+    const { size } = await handle.stat()
+    const read = async (at: number, length: number): Promise<Buffer> => {
+      const bytes = Buffer.alloc(length)
+      return bytes.subarray(0, (await handle.read(bytes, 0, length, at)).bytesRead)
+    }
+    const head = await read(0, 5)
+    if (head.length < 5 || head.readUInt32LE(0) !== 0xfd2fb528) return false
+    const flags = head[4]
+    const single = (flags & 0x20) !== 0
+    const contentSize = [single ? 1 : 0, 2, 4, 8][flags >> 6]
+    let at = 5 + (single ? 0 : 1) + [0, 1, 2, 4][flags & 3] + contentSize
+    for (;;) {
+      const block = await read(at, 3)
+      if (block.length < 3) return false
+      const header = block.readUIntLE(0, 3)
+      const type = (header >> 1) & 3
+      if (type === 3) return false
+      at += 3 + (type === 1 ? 1 : header >> 3) // a block of one repeated byte holds that byte alone
+      if ((header & 1) === 1) return at + ((flags & 0x04) !== 0 ? 4 : 0) === size
+    }
+  } finally {
+    await handle.close()
+  }
 }
