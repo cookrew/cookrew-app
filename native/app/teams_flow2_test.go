@@ -116,6 +116,10 @@ func TestFilesAndArtifact(t *testing.T) {
 	if !tt.HasText("notes.md") || !tt.HasText("Folder") || !tt.HasText("Unavailable") || !tt.HasText("Only part of this folder is shown.") {
 		t.Fatalf("folder: %q", tt.Texts())
 	}
+	// The listing is ordered as it arrives: the machine sent the file first, the folder is drawn first.
+	if got := s.teams.files.entries; len(got) != 3 || got[0].Name != "docs" || got[1].Name != "notes.md" {
+		t.Fatalf("the listing as it is held: %+v", got)
+	}
 	click(t, tt, settle, "docs")
 	if !tt.HasText("That folder is not shared.") {
 		t.Fatalf("refusal: %q", tt.Texts())
