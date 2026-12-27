@@ -176,6 +176,9 @@ export async function startFtpServer(options: FtpServerOptions): Promise<FtpServ
   }
 
   const serve = (raw: Duplex, how: AcceptedLine): void => {
+    // Heard from the first moment, the line turned away below included: a socket that is reset raises
+    // 'error', and one nobody listens to is an uncaught exception, which ends the daemon.
+    raw.on('error', () => raw.destroy())
     if (sessions.size >= limits.maxClients || ctx.turnedAway(how.address)) {
       raw.end('421 Not now: too many lines, or too many failed logins from here.\r\n')
       return
@@ -212,6 +215,8 @@ export function tcpDataPorts(localAddress: string, client: string): DataPorts {
     const line = new Promise<Duplex | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), wait)
       server.on('connection', (socket) => {
+        // Until the session takes it, nobody else hears this line (serve, above, says why).
+        socket.on('error', () => socket.destroy())
         if ((socket.remoteAddress ?? '').replace(/^::ffff:/, '') !== client) return void socket.destroy()
         server.close()
         clearTimeout(timer)

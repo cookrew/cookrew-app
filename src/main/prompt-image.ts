@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdtemp, open, readFile, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { imageMimeOf, imageRefKey, MAX_IMAGE_BYTES, mediaMimeOf, type ImageBytes, type ImageRef } from '../shared/prompt-images'
+import { imageMimeOf, imageRefKey, MAX_IMAGE_BYTES, mediaMimeOf, type ImageBytes, type ImageRef, namesAnotherComputer } from '../shared/prompt-images'
 
 /**
  * A PROMPT'S PICTURES, READ (owner, 2026-11-01: draw a prompt's screenshots in
@@ -162,6 +162,8 @@ async function readPath(
   const mime = imageMimeOf(filePath)
   const media = mediaMimeOf(filePath)
   if (!mime && !media) return null
+  // Before the disk is asked anything: on Windows `realpath` of such a path is already a call to that host.
+  if (namesAnotherComputer(filePath)) return null
   const real = await realpath(filePath)
   if (!trusted && !within(await realpath(attachmentsDir), real)) return null
   const info = await stat(real)

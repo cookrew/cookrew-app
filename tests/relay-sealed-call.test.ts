@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { RelayHub, type HubSocket } from '../relay/src/hub'
 import { RelayCaller, RelayCallFailed, type CallerTransport } from '../src/main/relay-caller'
@@ -301,6 +302,46 @@ describe('what the relay cannot get away with', () => {
     await expect(call).rejects.toThrow(/without the seal/)
   })
 
+  it('cannot end the caller with a hello that is no key: the call fails, nothing is thrown', async () => {
+    // The relay can write this field itself. It is read inside the line's listener.
+    const w = wire(() => ({ status: 200, headers: {}, body: 'real' }))
+    w.dropDoor()
+    const call = w.caller.request('GET', '/crew', {})
+    expect(() => w.inject({ t: 'head', id: 'c1', status: 200, headers: { 'x-seal-e': 'AAAA', 'x-seal-h': 'x' } })).not.toThrow()
+    await expect(call).rejects.toThrow(/no key/)
+  })
+
+  it('a door that answers twice, or with a head its caller cannot pass on, loses that line alone', async () => {
+    const w = wire(() => ({ status: 200, headers: { 'content-type': 'text/event-stream' }, stream: () => () => undefined }))
+    const heads: number[] = []
+    const failed: string[] = []
+    w.caller.stream('GET', '/line', {}, (status) => void heads.push(status), () => undefined, (error) => void failed.push(error.message))
+    await settle()
+    expect(heads).toEqual([200])
+    const id = w.delivered.find((frame) => frame.t === 'head')?.id ?? ''
+    expect(() => w.inject({ t: 'head', id, status: 200, headers: {} })).not.toThrow()
+    expect(heads).toEqual([200])
+    expect(failed).toEqual(['the door answered twice'])
+
+    // A caller that writes the head somewhere and cannot (an HTTP answer refuses a line break in a header).
+    const second = wire(() => ({ status: 200, headers: { 'content-type': 'text/event-stream' }, stream: () => () => undefined }))
+    const told: string[] = []
+    expect(() =>
+      second.caller.stream(
+        'GET',
+        '/line',
+        {},
+        () => {
+          throw new TypeError('Invalid character in header content')
+        },
+        () => undefined,
+        (error) => void told.push(error.message)
+      )
+    ).not.toThrow()
+    await settle()
+    expect(told).toEqual(['the door’s answer could not be passed on'])
+  })
+
   it('a door that vanishes mid-line tells the caller, rather than hanging', async () => {
     const w = wire(() => ({
       status: 200,
@@ -316,6 +357,39 @@ describe('what the relay cannot get away with', () => {
     w.dropDoor()
     expect(failure).toBeInstanceOf(RelayCallFailed)
     expect(String(failure)).toContain('door-gone')
+  })
+})
+
+describe('what a stranger cannot do to a served door', () => {
+  // Anyone can ask a served door: its seal key is published, so anyone can seal headers to it. The hello beside
+  // them is the caller's own to write. A frame is read inside the relay line's listener, where a throw is caught
+  // by nobody and ends the daemon of whoever serves the team.
+  it('a hello that is no key is refused as unsealable, and the door goes on answering', async () => {
+    const w = wire(() => ({ status: 200, headers: {}, body: 'ok' }))
+    expect((await w.caller.request('GET', '/crew', {}, '')).status).toBe(200)
+    const real = w.seen.find((frame): frame is Extract<RelayFrame, { t: 'open' }> => frame.t === 'open')
+    expect(real).toBeDefined()
+    const answers: RelayFrame[] = []
+    const stranger: HubSocket = {
+      send: (data) => {
+        const frame = decodeFrame(data)
+        if (frame) answers.push(frame)
+      },
+      close: () => undefined
+    }
+    const ed25519 = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
+    // An X25519 key of small order: well formed, and the derivation refuses it.
+    const zeros = Buffer.concat([Buffer.from('302a300506032b656e032100', 'hex'), Buffer.alloc(32)]).toString('base64url')
+    const hellos = ['AAAA', 'not a key at all', ed25519, zeros]
+    hellos.forEach((e, n) => {
+      expect(() =>
+        w.hub.openStream(NAME, stranger, { method: 'GET', path: '/crew', headers: { ...real!.headers, 'x-seal-e': e } }, `stranger-${n}`)
+      ).not.toThrow()
+    })
+    await settle()
+    expect(answers.map((frame) => (frame.t === 'abort' ? frame.reason : frame.t))).toEqual(hellos.map(() => 'unsealable'))
+    expect(w.asked).toHaveLength(1)
+    expect((await w.caller.request('GET', '/crew', {}, '')).status).toBe(200)
   })
 })
 

@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import http from 'node:http'
 import net from 'node:net'
 import { createGunzip } from 'node:zlib'
-import { respondJson, startSse, type SseSend } from '../src/main/mobile-http'
+import { Writable } from 'node:stream'
+import { respondJson, SSE_HEARTBEAT_MS, startSse, type SseSend } from '../src/main/mobile-http'
 
 /**
  * Measured on a working canvas, 30 s of /api/events to one phone:
@@ -255,5 +256,43 @@ describe('startSse heartbeat', () => {
     }
     expect(failed).toBeNull()
     expect(frames.join('').split('event: activity').length - 1).toBeGreaterThanOrEqual(19)
+  })
+})
+
+describe('a stream the server ended while its reader had stalled', () => {
+  /** An answer whose reader takes nothing: what is written stays queued, and `end()` does not close it. */
+  const stalled = (acceptEncoding: string | undefined): http.ServerResponse => {
+    const socket = new Writable({ highWaterMark: 1, write: () => undefined })
+    const request = new http.IncomingMessage(socket as unknown as net.Socket)
+    if (acceptEncoding) request.headers['accept-encoding'] = acceptEncoding
+    const response = new http.ServerResponse(request)
+    response.assignSocket(socket as unknown as net.Socket)
+    return response
+  }
+  const aTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+  // A guest taken off a room, a line taken over by a phone that came back: the server ends the stream, and a
+  // reader that has stalled keeps it from closing. The beat and the route's own events then wrote into an
+  // ended answer; Node says so with an 'error' on it, nobody listened, and an error nobody hears ends the daemon.
+  it.each([undefined, 'gzip'])('writes nothing after the end, and raises no error (accept-encoding: %s)', async (encoding) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const response = stalled(encoding)
+      const send = startSse(response)
+      send('activity', { n: 1 })
+      await aTurn()
+      expect(response.listenerCount('error')).toBeGreaterThan(0)
+      const errors: unknown[] = []
+      response.on('error', (error) => errors.push(error))
+      response.end()
+      const wrote = vi.spyOn(response, 'write')
+      vi.advanceTimersByTime(SSE_HEARTBEAT_MS * 3)
+      send('activity', { n: 2 })
+      for (let turn = 0; turn < 5; turn++) await aTurn()
+      expect(wrote).not.toHaveBeenCalled()
+      expect(errors).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

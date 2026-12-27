@@ -392,7 +392,15 @@ export function createForwardGate(deps: ForwardGateDeps): ForwardGate {
             else if (key === 'location') value = rewriteLocation(value, target.port, own)
             if (value !== null) out.push(raw[i], value)
           }
-          response.writeHead(answer.statusCode ?? 502, out)
+          // The local server's own head, written as it came. One Node will not write (a status under 100, a
+          // header it refuses) throws here, inside the answer's callback, where nobody would catch it.
+          try {
+            response.writeHead(answer.statusCode ?? 502, out)
+          } catch {
+            answer.destroy()
+            response.destroy()
+            return
+          }
           answer.pipe(response)
           answer.on('error', () => response.destroy())
         }

@@ -492,7 +492,7 @@ func readImagePaths(text string) []string {
 			continue
 		}
 		path := string(tok)
-		if pictureKindOf(path) == "" || seen[path] {
+		if namesAnotherComputer(path) || pictureKindOf(path) == "" || seen[path] {
 			continue
 		}
 		seen[path] = true

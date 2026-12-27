@@ -164,7 +164,16 @@ export function attachDoorToRelay(
     if (!deps.seal) return { method: frame.method, path: frame.path, headers: frame.headers }
     const opened = openRequest(deps.seal.privateKey, deps.seal.name, frame.headers)
     if (!opened) return null
-    const answered = acceptSeal(deps.seal.privateKey, opened.hello, deps.seal.name)
+    // The hello is the caller's own to write, and anyone may call a served door: its key is published, so
+    // anyone can seal headers to it and put any bytes beside them. A hello that is no key, a key of another
+    // kind, or one the derivation refuses makes `acceptSeal` throw, and thrown here it would leave the relay
+    // line's listener and end this daemon. It is a caller that could not seal: unsealable.
+    let answered: ReturnType<typeof acceptSeal>
+    try {
+      answered = acceptSeal(deps.seal.privateKey, opened.hello, deps.seal.name)
+    } catch {
+      return null
+    }
     seals.set(frame.id, { channel: answered.channel, accept: answered.accept.e })
     return { method: frame.method, path: frame.path, headers: opened.headers }
   }

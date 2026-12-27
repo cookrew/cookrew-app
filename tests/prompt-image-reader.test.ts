@@ -68,6 +68,18 @@ describe('the prompt image reader', () => {
     expect(await reader.read({ path: elsewhere }, { trusted: false })).toBeNull()
   })
 
+  it('a path that names another computer is never asked of the disk, by the desktop either', async () => {
+    const { attachments, elsewhere } = setup()
+    const reader = createPromptImageReader({ chainFiles: async () => [], attachmentsDir: attachments })
+    expect(await reader.read({ path: '//files.example/share/shot.png' }, { trusted: true })).toBeNull()
+    // Where a doubled separator is the same file (not on Windows), only the rule can say no.
+    if (process.platform !== 'win32') {
+      expect(await reader.read({ path: `/${elsewhere}` }, { trusted: true })).toBeNull()
+      expect(await reader.read({ path: `/${path.join(attachments, 'shot.png')}` }, { trusted: false })).toBeNull()
+    }
+    expect((await reader.read({ path: elsewhere }, { trusted: true }))?.mime).toBe('image/png')
+  })
+
   it('a path that is not a picture, or is gone, is nothing', async () => {
     const { root, attachments } = setup()
     writeFileSync(path.join(root, 'notes.txt'), 'hi')

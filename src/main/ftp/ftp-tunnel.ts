@@ -215,6 +215,9 @@ function listenLoopback(onLine: (socket: net.Socket) => void): Promise<net.Serve
 
 /** One TCP line here onto one sealed stream there; either end closing closes both. */
 async function carry(socket: net.Socket, open: () => Promise<Seal2Stream>, log: (line: string) => void): Promise<void> {
+  // Heard while the sealed stream is still opening: a reset in that wait was an 'error' nobody listened to,
+  // and that is an uncaught exception.
+  socket.on('error', () => socket.destroy())
   socket.pause()
   try {
     const stream = await open()

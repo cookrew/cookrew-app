@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+// A path that begins with two separators is a share on another computer on Windows: looking at it reaches out
+// to that host. Neither reading of a prompt takes it for a picture, escaped or not.
+func TestAPathOnAnotherComputerIsNoPicture(t *testing.T) {
+	for _, text := range []string{
+		"see //files.example/share/shot.png",
+		`see /\/files.example/share/shot.png`,
+		"an address without its scheme //cdn.example/x/y.png",
+	} {
+		if got := readImagePaths(text); len(got) != 0 {
+			t.Errorf("readImagePaths(%q) = %v, want none", text, got)
+		}
+		if got := imagePathTokens([]rune(text)); len(got) != 0 {
+			t.Errorf("imagePathTokens(%q) = %v, want none", text, got)
+		}
+	}
+	both := "/tmp/a.png //files.example/share/shot.png"
+	if got := readImagePaths(both); !reflect.DeepEqual(got, []string{"/tmp/a.png"}) {
+		t.Errorf("readImagePaths(%q) = %v, want the local one alone", both, got)
+	}
+	for p, want := range map[string]bool{`\\files\share\a.png`: true, `/\files/a.png`: true, "/tmp/a.png": false, `C:\a.png`: false, "/": false} {
+		if namesAnotherComputer(p) != want {
+			t.Errorf("namesAnotherComputer(%q) = %v, want %v", p, !want, want)
+		}
+	}
+}
+
 // A prompt's picture paths are read once: asked again, as a transcript in view asks on every
 // frame, they come without walking the prompt, and they are what a fresh read gives.
 func TestImagePathsAreReadOnce(t *testing.T) {

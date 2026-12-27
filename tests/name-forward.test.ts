@@ -386,6 +386,28 @@ describe('the gate', () => {
     }
   })
 
+  it('a local server that answers a status nobody can write loses that answer alone', async () => {
+    // Node reads `099` off the wire and refuses to write it: thrown inside the answer's callback, where nobody
+    // would catch it, it ended the daemon.
+    published = [VIA]
+    const upstream = net.createServer((socket) => {
+      socket.once('data', () => socket.end('HTTP/1.1 099 x\r\ncontent-length: 0\r\n\r\n'))
+    })
+    await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+    const port = (upstream.address() as AddressInfo).port
+    const gate = gateWith()
+    const server = await front(gate)
+    const host = `p${port}--${VIA}`
+    try {
+      const cookie = await claimed(server.port, host, port, gate)
+      await expect(ask(server.port, host, '/', { cookie })).rejects.toThrow()
+      expect((await ask(server.port, 'other.example', '/')).status).toBe(421)
+    } finally {
+      server.close()
+      upstream.close()
+    }
+  })
+
   it('says so when nothing is listening', async () => {
     published = [VIA]
     const probe = net.createServer()

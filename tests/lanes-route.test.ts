@@ -65,6 +65,17 @@ describe('/api/lanes', () => {
     expect(listed.body[0].isMain).toBe(true)
   })
 
+  it('never starts git in a folder on another computer', async () => {
+    const port = await startApi()
+    calls.length = 0
+    for (const dir of ['//files.example/share', '%5C%5Cfiles%5Cshare', '/%5Cfiles/share']) {
+      const refused = await call(port, `/api/lanes?dir=${dir}`, PAIRING)
+      expect(refused.status).toBe(400)
+      expect((await call(port, `/api/git?dir=${dir}`, PAIRING)).status).toBe(400)
+    }
+    expect(calls).toEqual([])
+  })
+
   it('lands from the phone with the same operation the desktop uses', async () => {
     const port = await startApi()
     const landed = await call(port, '/api/lanes/land', PAIRING, { nodeId: 'n1', close: true })

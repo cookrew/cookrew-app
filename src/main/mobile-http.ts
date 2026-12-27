@@ -239,7 +239,16 @@ export function startSse(response: http.ServerResponse): SseSend {
     response.on('close', () => gzip.destroy())
     gzip.on('error', () => response.destroy())
   }
+  // A STREAM THE SERVER ENDED IS NOT WRITTEN TO AGAIN. `end()` on an answer whose reader has stalled does
+  // not close it until its bytes are out, so the beat below and a route's own events could still come here
+  // (a guest taken off a room, a line a returning phone took over). Node answers a write after the end with
+  // an 'error' on the answer; nobody listened for one, and an error nobody hears is an uncaught exception,
+  // which ends the daemon and every agent's turn.
+  const over = (): boolean => response.writableEnded || response.destroyed || (gzip !== null && (gzip.writableEnded || gzip.destroyed))
+  // And one that got past the look all the same is heard here: the stream is let go, nothing else is.
+  response.on('error', () => response.destroy())
   const write = (frame: string): void => {
+    if (over()) return
     if (!gzip) {
       response.write(frame)
       return
@@ -260,7 +269,11 @@ export function startSse(response: http.ServerResponse): SseSend {
   // frozen until EventSource noticed, reconnected, and died again 25 s later.
   //
   // A call site cannot make that mistake if it never touches the response.
-  const heartbeat = setInterval(() => write(SSE_HEARTBEAT_FRAME), SSE_HEARTBEAT_MS)
+  const heartbeat = setInterval(() => {
+    // Ended and not yet closed: there is nothing left to keep alive.
+    if (over()) clearInterval(heartbeat)
+    else write(SSE_HEARTBEAT_FRAME)
+  }, SSE_HEARTBEAT_MS)
   heartbeat.unref()
   response.on('close', () => clearInterval(heartbeat))
 

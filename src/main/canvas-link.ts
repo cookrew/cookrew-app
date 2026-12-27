@@ -1,7 +1,7 @@
 import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame } from '../shared/relay-frame'
-import { textLines } from './text-lines'
+import { peerLines } from './text-lines'
 
 /**
  * THE DESKTOP'S OWN LINE AT cookrew.dev — the third path, and the only one
@@ -213,10 +213,14 @@ export const httpTransport = (): LinkTransport => ({
         response.setEncoding('utf8')
         response.on(
           'data',
-          textLines((line) => {
-            // The heartbeat is an empty line and needs no place in the protocol.
-            if (line.length > 0) lines.forEach((listener) => listener(line))
-          })
+          peerLines(
+            (line) => {
+              // The heartbeat is an empty line and needs no place in the protocol.
+              if (line.length > 0) lines.forEach((listener) => listener(line))
+            },
+            // One frame the registry or a relay node made wrong is dropped; the line and its other exchanges go on.
+            () => undefined
+          )
         )
         response.on('end', () => finish('the registry closed the line'))
         response.on('error', (error) => finish(String(error)))

@@ -19,6 +19,31 @@
  * line. When `onLine` throws, the line it was given is spent and the rest of
  * that chunk is split on the next call, as the `buffer` loops did.
  */
+/**
+ * `textLines` for a line ANOTHER MACHINE wrote (a relay, the registry, a door): what `onLine` throws costs
+ * that line and nothing else. A stream's `data` listener has nobody behind it, so an exception there is an
+ * uncaught one, and an uncaught one ends the daemon and every agent's turn with it (process-guards.ts). One
+ * frame a peer made wrong, by mistake or on purpose, must never be worth that. `onFault` hears of each, and
+ * what it throws is dropped too: the report must not be what ends the process.
+ */
+/** A fault's kind for a log line: its code or its class, never its message, which can quote the peer. */
+export const faultKind = (error: unknown): string =>
+  error instanceof Error ? ((error as NodeJS.ErrnoException).code ?? error.name) : 'not an error'
+
+export function peerLines(onLine: (line: string) => void, onFault: (error: unknown) => void): (chunk: string) => void {
+  return textLines((line) => {
+    try {
+      onLine(line)
+    } catch (error) {
+      try {
+        onFault(error)
+      } catch {
+        // Nothing to add.
+      }
+    }
+  })
+}
+
 export function textLines(onLine: (line: string) => void): (chunk: string) => void {
   /** The pieces of the line that has not ended, oldest first. */
   let pieces: string[] = []
