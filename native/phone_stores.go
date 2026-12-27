@@ -14,7 +14,7 @@ import (
 // Android leaves out of both is no_backup, beside files/
 // (developer.android.com/identity/data/autobackup · "Files excluded by default";
 // Context.getNoBackupFilesDir). The manifest could close the whole app to backups; it is the
-// toolkit's to write, and this holds whether it does or not. An iPhone has no such folder: a file there is marked, natively.
+// toolkit's to write, and this holds whether it does or not.
 
 // phoneStoreFiles are the stores that hold a secret. trace.log and the downloaded update do not.
 var phoneStoreFiles = []string{"kept.json", "pending.json", "device-v2.json"}
