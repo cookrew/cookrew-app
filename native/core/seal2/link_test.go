@@ -63,7 +63,8 @@ func newFarLine(t *testing.T, oneWay time.Duration, onStream func(*Stream)) (*fa
 		Send: func(wire []byte, _ uint64, _ bool) {
 			time.AfterFunc(oneWay, func() { f.down <- wire })
 		}})
-	return f, &Started{Session: NewSession("s-test", up, down, ToResponder)}
+	// No handshake crosses this line: these are the times one's two POSTs would have taken.
+	return f, &Started{Session: NewSession("s-test", up, down, ToResponder), Trips: []time.Duration{2 * oneWay, 2 * oneWay}}
 }
 
 func (f *farLine) carrier() Carrier {

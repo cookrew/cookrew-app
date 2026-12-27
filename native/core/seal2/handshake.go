@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 )
 
 // Code mode (handshake.ts): the console and its Mac, on the connect code the
@@ -116,6 +117,8 @@ type CodeHandshake struct {
 type Started struct {
 	Session *Session
 	Finish  Finish
+	// Trips is how long its POSTs took, each small and alone on the line: the first the link knows of it (ahead.go).
+	Trips []time.Duration
 }
 
 // StartCode opens a handshake on a 32-byte code. ephemeral fixes the key (the vectors); nil draws one.
@@ -160,7 +163,7 @@ func (h *CodeHandshake) FinishWith(raw json.RawMessage) *Started {
 	if !ok || !s.check("responder", proof) {
 		return nil
 	}
-	h.done = &Started{NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish{Proof: s.prove("initiator")}}
+	h.done = &Started{Session: NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish: Finish{Proof: s.prove("initiator")}}
 	return h.done
 }
 

@@ -24,6 +24,9 @@ import (
 //	POST /~seal/finish  { session, proof }
 //	POST /~seal/up?s    records, console to Mac
 //	GET  /~seal/down?s&from  records, Mac to console, one long stream
+//
+// How much is sealed ahead of the line up, and so how long a sealed thing waits, follows the line's
+// speed and its trip, never what is sealed (ahead.go).
 
 // SlowestLine is the slowest line that still carries a session, in bytes a second: a record may be
 // RecordMax long and has one POST's time (upTimeout) to cross, so a line under this never gets a
@@ -121,12 +124,14 @@ func Handshake(ctx context.Context, k Carrier, code []byte) (*Started, error) {
 // shake is the handshake's two posts (shakeHandsOverHttp): the hello, then the finish
 // that proves this end. refusedWhy names a 403 to the hello ("code" or "device").
 func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMessage) *Started, refusedWhy string) (*Started, error) {
+	from := time.Now()
 	res, err := k.post(ctx, "/~seal/hello", hello)
 	if err != nil {
 		return nil, err
 	}
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
+	trips := []time.Duration{time.Since(from)}
 	if res.StatusCode == http.StatusForbidden {
 		var said map[string]any
 		_ = json.Unmarshal(raw, &said)
@@ -152,12 +157,14 @@ func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMe
 	if done.Finish.Sig != "" {
 		finish["sig"] = done.Finish.Sig
 	}
+	from = time.Now()
 	res, err = k.post(ctx, "/~seal/finish", finish)
 	if err != nil {
 		return nil, err
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
+	done.Trips = append(trips, time.Since(from))
 	if res.StatusCode == http.StatusForbidden {
 		return nil, &Refused{Why: "proof"}
 	}
@@ -183,6 +190,9 @@ type upPost struct {
 	body    []byte
 	// among is the bytes on the line once it was put there, its own among them.
 	among int
+	// asked is its bytes that a request or an answer waits for; read is what its answer is read by (ahead.go).
+	asked int
+	read  reading
 }
 
 // Link is a running session over the carrier (http-link.ts · runSeal2Link).
@@ -203,7 +213,11 @@ type Link struct {
 	inFlight      map[*upPost]struct{}
 	bytesInFlight int
 	// The most to have on the line at once (upLineCut); 0 is upBytesInFlight, a line that never ran out.
-	lineMax   int
+	lineMax int
+	// What the answers to POSTs said of the line, and so how much is sealed ahead of it (ahead.go);
+	// pacing: a timer is set for the next of it.
+	ahead     ahead
+	pacing    bool
 	gathering bool
 	// The far end refused or is gone: what is still waiting would only be refused too.
 	failed bool
@@ -218,7 +232,7 @@ type Link struct {
 // RunLink carries a finished handshake's session until it ends or Close.
 func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
 	ctx, cancel := context.WithCancel(context.Background())
-	l := &Link{k: k, ctx: ctx, cancel: cancel, inFlight: map[*upPost]struct{}{}}
+	l := &Link{k: k, ctx: ctx, cancel: cancel, inFlight: map[*upPost]struct{}{}, ahead: ahead{trips: slices.Clone(started.Trips)}}
 	l.Conn = NewConn(ConnOptions{
 		Session:   started.Session,
 		Initiator: true,
@@ -228,6 +242,7 @@ func RunLink(k Carrier, started *Started, onClose func(why string)) *Link {
 			defer l.mu.Unlock()
 			return l.bytesOut
 		},
+		Ahead: l.room,
 		OnClose: func(why string, _ bool) {
 			go func() {
 				// What is still on its way up is let go, or given a moment to leave.
@@ -327,6 +342,23 @@ func (l *Link) fail(why string) {
 	l.Conn.Close(why)
 }
 
+// room is the most of a stream's data to seal now; 0 is none until Conn.Drained.
+func (l *Link) room() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	piece, wait := l.ahead.room(time.Now(), l.bytesOut)
+	if wait > 0 && !l.pacing {
+		l.pacing = true
+		time.AfterFunc(wait, func() {
+			l.mu.Lock()
+			l.pacing = false
+			l.mu.Unlock()
+			l.Conn.Drained()
+		})
+	}
+	return piece
+}
+
 // send takes a sealed record off the connection, in sequence.
 func (l *Link) send(wire []byte, seq uint64, urgent bool) {
 	l.mu.Lock()
@@ -335,6 +367,7 @@ func (l *Link) send(wire []byte, seq uint64, urgent bool) {
 	l.bytesOut += len(wire)
 	if urgent {
 		l.urgentWaiting++
+		l.ahead.sealed(len(wire))
 	}
 	// Any other record behind a POST on the line leaves when that one is answered (carry's end).
 	if !l.gathering && (urgent || len(l.inFlight) == 0) {
@@ -358,6 +391,7 @@ func (l *Link) flush() {
 		if post == nil {
 			return
 		}
+		post.read = l.ahead.leaves(time.Now(), len(l.inFlight) == 0)
 		l.inFlight[post] = struct{}{}
 		l.bytesInFlight += len(post.body)
 		go func() {
@@ -367,6 +401,7 @@ func (l *Link) flush() {
 			l.bytesInFlight -= len(post.body)
 			if taken {
 				l.bytesOut -= len(post.body)
+				l.ahead.taken(post.asked)
 			}
 			l.mu.Unlock()
 			if taken {
@@ -387,26 +422,33 @@ func (l *Link) mayPost() bool {
 }
 
 // take is the next POST off the queue, under mu: whole records, within a POST's
-// size, the bytes on the line and the span. Nil when none may go yet.
+// size, the bytes on the line and the span, and no more that somebody waits for
+// than ahead.go's half. Nil when none may go yet.
 func (l *Link) take() *upPost {
 	oldest := l.outgoing[0].seq
 	for post := range l.inFlight {
 		oldest = min(oldest, post.first)
 	}
 	room := min(upBatch, l.most()-l.bytesInFlight)
-	size, n := 0, 0
+	size, n, asked := 0, 0, 0
 	for ; n < len(l.outgoing); n++ {
 		next := l.outgoing[n]
 		alone := n == 0 && len(l.inFlight) == 0
 		if next.seq >= oldest+upSeqSpan || size+len(next.wire) > room && !alone {
 			break
 		}
+		if next.urgent {
+			if asked > 0 && asked+len(next.wire) > l.ahead.post() {
+				break
+			}
+			asked += len(next.wire)
+		}
 		size += len(next.wire)
 	}
 	if n == 0 {
 		return nil
 	}
-	post := &upPost{first: l.outgoing[0].seq, records: slices.Clone(l.outgoing[:n]), body: make([]byte, 0, size), among: l.bytesInFlight + size}
+	post := &upPost{first: l.outgoing[0].seq, records: slices.Clone(l.outgoing[:n]), body: make([]byte, 0, size), among: l.bytesInFlight + size, asked: asked}
 	for _, r := range post.records {
 		post.body = append(post.body, r.wire...)
 		if r.urgent {
@@ -426,9 +468,11 @@ func (l *Link) most() int {
 }
 
 // crossed and ranOut are what a POST says of the line, by getting through or by running out of its time.
-func (l *Link) crossed(size int, took time.Duration) {
+func (l *Link) crossed(post *upPost, took time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	size := len(post.body)
+	l.ahead.arrived(post.read, size, time.Now())
 	if most := l.most(); most < upBytesInFlight && size*2 >= most && took*4 < upTimeout {
 		l.lineMax = min(upBytesInFlight, most*2)
 	}
@@ -468,7 +512,12 @@ func (l *Link) carry(post *upPost) bool {
 	for _, r := range post.records {
 		tries = max(tries, r.tries)
 	}
-	for l.ctx.Err() == nil {
+	for again := false; l.ctx.Err() == nil; again = true {
+		if again {
+			l.mu.Lock()
+			post.read = l.ahead.leaves(time.Now(), len(l.inFlight) == 1)
+			l.mu.Unlock()
+		}
 		from := time.Now()
 		status, moved, late := l.postBatch(post.body)
 		if late {
@@ -476,7 +525,7 @@ func (l *Link) carry(post *upPost) bool {
 		}
 		switch {
 		case status >= 200 && status < 300:
-			l.crossed(len(post.body), time.Since(from))
+			l.crossed(post, time.Since(from))
 			return true
 		case moved:
 			continue // ended here to move it (Rehome): again at once, and no miss

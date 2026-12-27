@@ -118,6 +118,7 @@ func (s *Stream) fail(e *StreamError) {
 	close(s.done)
 	s.cond.Broadcast()
 	s.mu.Unlock()
+	s.c.Drained() // a writer waiting its turn waits no longer
 	s.c.retire(s.ID)
 }
 
@@ -192,9 +193,20 @@ func (s *Stream) Write(p []byte) (int, error) {
 		size := min(int64(len(p)-written), s.sendCredit, DataMax)
 		s.sendCredit -= size
 		s.mu.Unlock()
-		s.c.waitRoom()
-		s.c.send(Frame{Kind: KindData, Stream: s.ID, Data: p[written : written+int(size)]})
-		written += int(size)
+		sent := int64(s.c.sendData(s, p[written:written+int(size)]))
+		written += int(sent)
+		if sent < size {
+			s.mu.Lock()
+			s.sendCredit += size - sent
+			s.cond.Broadcast()
+			s.mu.Unlock()
+		}
+		if sent == 0 { // it ended while this waited
+			if err := s.Err(); err != nil {
+				return written, err
+			}
+			return written, errors.New("the sealed session has ended")
+		}
 	}
 	return written, nil
 }

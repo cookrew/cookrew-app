@@ -165,7 +165,7 @@ func (h *DeviceHandshake) FinishWith(raw json.RawMessage) *Started {
 	if err != nil {
 		return nil
 	}
-	h.done = &Started{NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish{Proof: s.prove("initiator"), Sig: B64u(mineSig)}}
+	h.done = &Started{Session: NewSession(s.sessionID, s.toResponder, s.toInitiator, ToResponder), Finish: Finish{Proof: s.prove("initiator"), Sig: B64u(mineSig)}}
 	return h.done
 }
 
