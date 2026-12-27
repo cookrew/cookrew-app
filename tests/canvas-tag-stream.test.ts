@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { WorkspaceStore } from '../src/main/store'
 import { noteTag } from '../src/main/canvas-light'
+import type { CanvasPatch } from '../src/shared/canvas-patch'
 import type { CanvasNode, WorkspaceState } from '../src/shared/model'
 
 let base: string
@@ -49,6 +50,7 @@ const read = async (query = ''): Promise<WorkspaceState & { tag?: string }> => (
 async function stream(query = '') {
   const docs: Array<WorkspaceState & { tag?: string }> = []
   const names: string[] = []
+  const patches: Array<CanvasPatch & { bytes: number }> = []
   let bytes = 0
   let opened = false
   let text = ''
@@ -63,6 +65,7 @@ async function stream(query = '') {
       text = text.slice(end + 2)
       const said = /^event: (\S+)\ndata: ([\s\S]*)$/.exec(frame)
       if (said) names.push(said[1])
+      if (said?.[1] === 'workspace-patch') patches.push({ ...JSON.parse(said[2]), bytes: frame.length })
       if (said?.[1] === 'workspace') {
         docs.push(JSON.parse(said[2]))
         bytes += frame.length
@@ -75,7 +78,7 @@ async function stream(query = '') {
     expect(what()).toBe(true)
   }
   await until(() => opened)
-  return { docs, names, bytes: () => bytes, until, close: () => answer.destroy() }
+  return { docs, names, patches, bytes: () => bytes, until, close: () => answer.destroy() }
 }
 
 describe('a client that keeps the document', () => {
@@ -228,6 +231,113 @@ describe('a client that reads its notes behind the document', () => {
       expect(long, query).not.toHaveProperty('contentTag')
       const one = await stream(query)
       expect(one.names, query).not.toContain('opened')
+      one.close()
+    }
+  })
+})
+
+// A CHANGE SENDS WHAT CHANGED (main/canvas-changes.ts), to a client that asks.
+describe('a client that lays changes', () => {
+  const CH = '?canvas=1&changes=1'
+  const page = (id: string): CanvasNode =>
+    ({ id, kind: 'browser', name: id, position: { x: 0, y: 0 }, size: { width: 10, height: 10 }, url: 'https://a.example/', tabs: [{ id: 't', url: 'https://a.example/', title: 'A' }], activeTabId: 't' }) as unknown as CanvasNode
+  const go = (id: string, url: string): void => void store.updateNodeUnsafe(id, { url, tabs: [{ id: 't', url, title: 'B' }] } as Partial<CanvasNode>)
+  const fill = (): void => {
+    for (let i = 0; i < 20; i += 1) store.addNode(page(`b${i}`))
+  }
+
+  it('is told of a page that navigated in under 2 KB, whatever the document weighs, and of nothing when nothing changed', async () => {
+    fill()
+    const { tag } = await read(CH)
+    const one = await stream(`${CH}&have=${tag}`)
+    go('b3', 'https://b.example/')
+    store.updateNodeUnsafe('b4', { url: 'https://a.example/' } as Partial<CanvasNode>) // what was there
+    go('b5', 'https://c.example/')
+    await one.until(() => one.patches.length === 2)
+    expect(one.docs).toHaveLength(0)
+    expect(one.patches.map((p) => (p.nodes ?? []).map((n) => n.id))).toEqual([['b3'], ['b5']])
+    expect(Math.max(...one.patches.map((p) => p.bytes))).toBeLessThan(2_000)
+    // Each starts where the last one ended, and the last ends where a read stands now.
+    expect(one.patches.map((p) => p.from)).toEqual([tag, one.patches[0].to])
+    const now = (await read(CH)) as WorkspaceState & { tag: string; seq: string }
+    expect([now.tag, now.seq]).toEqual([one.patches[1].to, one.patches[1].seq])
+    one.close()
+  })
+
+  it('that comes back is sent what changed while it was away, in one', async () => {
+    fill()
+    const { tag } = await read(CH)
+    ;(await stream(`${CH}&have=${tag}`)).close()
+    go('b3', 'https://b.example/')
+    store.removeNode('n2')
+    const back = await stream(`${CH}&have=${tag}`)
+    await back.until(() => back.patches.length === 1)
+    expect(back.docs).toHaveLength(0)
+    expect(back.patches[0]).toMatchObject({ from: tag, gone: ['n2'] })
+    expect(back.patches[0].nodes?.map((n) => n.id)).toEqual(['b3'])
+    back.close()
+  })
+
+  it('that is reading the document as it dials is told what changes from then on', async () => {
+    fill()
+    const one = await stream(`${CH}&boot=a-nonce`)
+    expect([one.docs.length, one.patches.length]).toEqual([0, 0])
+    const { tag } = await read(CH)
+    go('b3', 'https://b.example/')
+    await one.until(() => one.patches.length === 1)
+    expect(one.patches[0].from).toBe(tag)
+    one.close()
+  })
+
+  it('is sent the whole of another workspace, of a canvas most of which is new, and of one this machine no longer knows', async () => {
+    fill()
+    const { tag } = await read(CH)
+    const one = await stream(`${CH}&have=${tag}`)
+    const other = store.createWorkspace('Other', base).id
+    store.switchWorkspace(other)
+    await one.until(() => one.docs.length > 0)
+    expect(one.docs.at(-1)?.nodes).toEqual([])
+    expect(one.docs.at(-1)?.tag).toBe((await read(CH)).tag)
+    fill()
+    await one.until(() => one.docs.length + one.patches.length > 5)
+    expect((await read(CH)).nodes).toHaveLength(20)
+    one.close()
+    // A document nobody here was told of (too old, or told by another run of the daemon): the whole one.
+    const lost = await stream(`${CH}&have=ffffffffffffffffffffff`)
+    expect([lost.docs.length, lost.patches.length]).toEqual([1, 0])
+    expect(lost.docs[0]).toHaveProperty('seq')
+    lost.close()
+  })
+
+  it('whose notes come behind is told of a saved note by its head: cut in a change as in the document', async () => {
+    const LIGHT = `${CH}&notes=later`
+    const held = await read(LIGHT)
+    const one = await stream(`${LIGHT}&have=${held.tag}`)
+    const words = `${'y'.repeat(30_000)} saved`
+    store.updateNodeUnsafe('n1', { content: words } as Partial<CanvasNode>)
+    store.updateNodeUnsafe('n2', { content: 'short, changed' } as Partial<CanvasNode>)
+    await one.until(() => one.patches.length === 2)
+    const [long, short] = one.patches.map((p) => (p.nodes ?? [])[0] as unknown as { id: string; content: string; contentBytes?: number; contentTag?: string })
+    expect(long).toMatchObject({ id: 'n1', contentBytes: words.length, contentTag: noteTag(words) })
+    expect(long.content).toHaveLength(512)
+    expect(short).toMatchObject({ id: 'n2', content: 'short, changed' })
+    expect(one.docs).toHaveLength(0)
+    expect(Math.max(...one.patches.map((p) => p.bytes))).toBeLessThan(2_000)
+    // The tags are the whole documents', the same a client that is not light is told.
+    expect(one.patches[1].to).toBe((await read('?canvas=1')).tag)
+    one.close()
+  })
+
+  it('is asked for in its own word: a client that says less is answered as before', async () => {
+    fill()
+    for (const query of ['?canvas=1', '?canvas=1&notes=later', '?changes=1']) {
+      const read1 = await read(query)
+      expect(read1, query).not.toHaveProperty('seq')
+      const one = await stream(query === '?changes=1' ? query : `${query}&have=${read1.tag}`)
+      go('b3', `https://${query.length}.example/`)
+      await one.until(() => one.docs.length === (query === '?changes=1' ? 2 : 1))
+      expect(one.patches, query).toHaveLength(0)
+      expect(one.docs.at(-1), query).not.toHaveProperty('seq')
       one.close()
     }
   })

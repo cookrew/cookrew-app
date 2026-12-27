@@ -83,6 +83,7 @@ import { readBytes, readJson, respondJson, respondJsonAnswer, startSse, pairingA
 import { canvasAnswer, taggedCanvasAnswer } from "./canvas-json";
 import { asksCanvasTag, holdsCanvas, tagged } from "./canvas-tag";
 import { BODIES_PARAM, asksLightCanvas, lightTagged, noteBodies } from "./canvas-light";
+import { asksCanvasChanges, canvasSeq, canvasTelling, type CanvasFrame } from "./canvas-changes";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
@@ -1214,8 +1215,10 @@ export async function handleMobileApi(
       return true;
     }
     const git = ops.gitGlance ?? ops.gitInfo;
+    // One that lays changes (canvas-changes.ts) is told when this document was, beside which it is.
+    const seq = asksCanvasChanges(url.searchParams) ? canvasSeq(scopedState()) : undefined;
     const answer = asksCanvasTag(url.searchParams)
-      ? taggedCanvasAnswer(scopedState(), git, asksLightCanvas(url.searchParams))
+      ? taggedCanvasAnswer(scopedState(), git, asksLightCanvas(url.searchParams), seq)
       : canvasAnswer(scopedState(), git);
     respondJsonAnswer(response, await answer);
     return true;
@@ -2986,7 +2989,13 @@ export async function handleMobileApi(
       : asksCanvasTag(url.searchParams)
         ? tagged
         : (state: WorkspaceState): WorkspaceState => state;
-    if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
+    // One that lays changes (canvas-changes.ts) is told what changed, not the document again.
+    const telling = asksCanvasChanges(url.searchParams) ? canvasTelling(url.searchParams) : null;
+    const tellCanvas = (frame: CanvasFrame | null): void => {
+      if (frame !== null) send(frame[0], frame[1]);
+    };
+    if (telling) tellCanvas(telling.opening(scopedState(), spendBootNonce(url.searchParams.get("boot"))));
+    else if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
       send("workspace", canvasOf(scopedState()));
     }
     send("workspaces", ops.listWorkspaces());
@@ -3189,9 +3198,14 @@ export async function handleMobileApi(
     let switched = false;
     const onSwitch = (): void => void (switched = true);
     const onChange = (state: WorkspaceState): void => {
-      // A client whose every document is light gets one frame: no whole one behind it.
-      const wasSwitch = switched && !sendsLight;
+      const anotherCanvas = switched;
       switched = false;
+      if (telling) {
+        tellCanvas(telling.change(state, anotherCanvas));
+        return;
+      }
+      // A client whose every document is light gets one frame: no whole one behind it.
+      const wasSwitch = anotherCanvas && !sendsLight;
       const light = wasSwitch ? lightenCanvas(state) : null;
       if (light === null) {
         send("workspace", canvasOf(state));
@@ -3210,7 +3224,9 @@ export async function handleMobileApi(
       workspaceId: string;
       state: WorkspaceState;
     }): void => {
-      if (payload.workspaceId === scope) send("workspace", canvasOf(payload.state));
+      if (payload.workspaceId !== scope) return;
+      if (telling) tellCanvas(telling.change(payload.state));
+      else send("workspace", canvasOf(payload.state));
     };
     // The store speaks for the desktop; a seated stream hears its own seat as
     // active for as long as that workspace is there.

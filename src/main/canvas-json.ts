@@ -63,19 +63,23 @@ export async function canvasAnswer(state: WorkspaceState, gitInfo: GitLookup): P
   return answer
 }
 
-const taggedCanvases = new WeakMap<JsonAnswer, JsonAnswer>()
+const taggedCanvases = new WeakMap<JsonAnswer, Map<string, JsonAnswer>>()
 
 /**
  * The same, with the canvas's tag in it (canvas-tag.ts), for a client that keeps it. `light`: its long
- * notes cut (canvas-light.ts), under the tag of the whole canvas all the same.
+ * notes cut (canvas-light.ts), under the tag of the whole canvas all the same. `seq`: when this canvas
+ * was, for a client that lays changes (canvas-changes.ts).
  */
-export async function taggedCanvasAnswer(state: WorkspaceState, gitInfo: GitLookup, light = false): Promise<JsonAnswer> {
+export async function taggedCanvasAnswer(state: WorkspaceState, gitInfo: GitLookup, light = false, seq?: string): Promise<JsonAnswer> {
   const plain = await canvasAnswer(light ? lightCanvas(state) : state, gitInfo)
-  const held = taggedCanvases.get(plain)
+  const head = `{"tag":${JSON.stringify(canvasTag(state))},${seq === undefined ? '' : `"seq":${JSON.stringify(seq)},`}`
+  const kept = taggedCanvases.get(plain) ?? new Map<string, JsonAnswer>()
+  taggedCanvases.set(plain, kept)
+  const held = kept.get(head)
   if (held) return held
-  const body = Buffer.concat([Buffer.from(`{"tag":${JSON.stringify(canvasTag(state))},`), plain.body.subarray(1)])
+  const body = Buffer.concat([Buffer.from(head), plain.body.subarray(1)])
   const answer = { body, tag: contentTag(body) }
-  taggedCanvases.set(plain, answer)
+  kept.set(head, answer)
   return answer
 }
 

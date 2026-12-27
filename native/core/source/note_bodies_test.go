@@ -23,7 +23,7 @@ func TestTheBodiesAreReadFromTheDocumentsRoute(t *testing.T) {
 	client := api.NewConsole(nil)
 	client.Enter(api.Scope{Base: server.URL})
 	r := &Remote{API: client}
-	if r.canvasPath() != "/api/workspace?canvas=1&notes=later" || r.canvasQuery(false) != "canvas=1&notes=later" {
+	if r.canvasPath() != "/api/workspace?canvas=1&notes=later&changes=1" || r.canvasQuery(false) != "canvas=1&notes=later&changes=1" {
 		t.Fatalf("the document is asked as %q and %q", r.canvasPath(), r.canvasQuery(false))
 	}
 	r.TakeSeat("w2")
