@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createGuestClient, PASS_REFRESH_MS, readEvents, type GuestClientDeps } from '../src/main/room/guest-client'
+import { CALL_MS, createGuestClient, PASS_REFRESH_MS, readEvents, type GuestClientDeps } from '../src/main/room/guest-client'
 import { createGuestGate } from '../src/main/room/guest-gate'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { GUEST_PROOF_HEADER } from '../src/shared/room'
@@ -65,6 +65,21 @@ describe('the guest client', () => {
     const short = longAnswer(1024 * 1024, 200, '{"messages":[]}')
     const other = client({ relayed: async () => ({ ok: true as const, response: short.response }) })
     expect(await other.c.call(ROOM, 'GET', 'api/room')).toEqual({ status: 200, body: { messages: [] } })
+  })
+
+  it('has so long for its answer, however it comes, and then nobody answered', async () => {
+    // The longest answer, 3 MB, on a line of 22 KB/s, and the relay's half minute for a first word.
+    expect(CALL_MS).toBeGreaterThan(((3 * 1024 * 1024) / 22_000 + 30) * 1000)
+    // As a fetch does: a signal ends it, before its head and after.
+    const until = (signal?: AbortSignal | null): Promise<never> => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))
+    const drip = (signal?: AbortSignal | null): Response =>
+      new Response(new ReadableStream<Uint8Array>({ start: (c) => void until(signal).catch((why) => c.error(why)), pull: async (c) => (await new Promise((r) => setTimeout(r, 5)), c.enqueue(new Uint8Array([0x20]))) }))
+    const never = client({ callMs: 60, relayed: async (_id, _route, init) => until(init.signal) })
+    const slow = client({ callMs: 60, relayed: async (_id, _route, init) => ({ ok: true as const, response: drip(init.signal) }) })
+    for (const { c } of [never, slow]) expect(await c.call(ROOM, 'GET', 'api/room')).toEqual({ status: 0, body: null })
+    // An answer that is no JSON keeps its status, and one that came in time is not touched.
+    const odd = client({ callMs: 5_000, relayed: async () => ({ ok: true as const, response: new Response('no', { status: 502 }) }) })
+    expect(await odd.c.call(ROOM, 'GET', 'api/room')).toEqual({ status: 502, body: null })
   })
 
   it('mints one pass for calls made together', async () => {
