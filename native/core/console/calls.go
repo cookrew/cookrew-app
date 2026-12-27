@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -56,6 +57,7 @@ type heldAnswer struct {
 type entry struct {
 	done  chan struct{}
 	token string
+	left  bool // its asker ended it: the door has not answered
 }
 
 func blockOf(e Entered) Block {
@@ -87,14 +89,21 @@ func (c *Calls) setBlock(id string, b *Block) {
 	c.mu.Unlock()
 }
 
-// enter is one entry at a time per machine.
+// askerLeft is whether a call failed because its asker ended it: that says nothing of the machine.
+func askerLeft(ctx context.Context) bool { return errors.Is(ctx.Err(), context.Canceled) }
+
+// enter is one entry at a time per machine; the others wait for its key. Where the one at the door left
+// before it answered, the next that is still wanted goes there.
 func (c *Calls) enter(ctx context.Context, id string) string {
 	c.mu.Lock()
 	c.init()
-	if e := c.entering[id]; e != nil {
+	for e := c.entering[id]; e != nil; e = c.entering[id] {
 		c.mu.Unlock()
 		<-e.done
-		return e.token
+		if !e.left || ctx.Err() != nil {
+			return e.token
+		}
+		c.mu.Lock()
 	}
 	e := &entry{done: make(chan struct{})}
 	c.entering[id] = e
@@ -111,7 +120,7 @@ func (c *Calls) enter(ctx context.Context, id string) string {
 			_ = c.Kept.Set(TokenKey(id), entered.Token)
 		}
 		e.token = entered.Token
-	} else {
+	} else if e.left = askerLeft(ctx); !e.left {
 		b := blockOf(entered)
 		c.setBlock(id, &b)
 	}
@@ -184,6 +193,9 @@ func (c *Calls) Send(ctx context.Context, id, method, route string, body []byte)
 		return c.Relay.RoundTrip(req)
 	}
 	offline := func() MachineAnswer {
+		if askerLeft(ctx) {
+			return MachineAnswer{}
+		}
 		c.setBlock(id, &Block{Kind: "offline"})
 		return MachineAnswer{}
 	}
@@ -257,7 +269,8 @@ func (c *Calls) Send(ctx context.Context, id, method, route string, body []byte)
 		c.init()
 		delete(c.held, mine)
 		c.drop(mine)
-		if res.StatusCode == 200 && tag != "" {
+		// Only an answer that came whole: a part held under its tag would be every later answer of a machine at rest.
+		if res.StatusCode == 200 && tag != "" && answer.Body != nil {
 			c.held[mine] = heldAnswer{tag, answer.Status, answer.Body}
 			c.order = append(c.order, mine)
 			for len(c.order) > heldMax {
