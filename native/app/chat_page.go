@@ -58,7 +58,12 @@ type chatModel struct {
 
 	// Each held turn's height as the last frame laid it out, in view or not: the
 	// placeholders' height is guessed from all of them (TranscriptView.tsx · refine).
-	heights map[int]float32
+	heights  map[int]float32
+	rowsLook rowsLook // what they were measured in (chat_rows.go)
+	viewH    float32
+	sparse   bool // turns out of sight are spaces
+	legs     map[string]legMemo
+	rows     map[int]rowAs
 
 	// ahead: the blocks are the feed's own turns, shown until the record answers (chat_seed.go).
 	ahead bool
@@ -432,6 +437,7 @@ func (s *Store) pageChatBack(m *chatModel) {
 // settle reads what the last frame painted: holds a seek, finds the turn at
 // the top, fills it, pages the index, and refines the placeholders' height.
 func (s *Store) settleChat(c *ui.Context, m *chatModel, viewH float32) {
+	m.viewH = viewH
 	// The keyboard, the tray or the box growing change the view's height: a reader off the foot
 	// keeps what stood at it there, the turns moving up by what was taken (owner 12-19 L357:
 	// 「手机键盘popout需要把对话对应顶起」); the pin keeps a reader at the foot below.
@@ -559,6 +565,8 @@ func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
 		}
 		if r, ok := seen[o]; ok {
 			y += r.H
+		} else if h := m.heights[o]; h > 0 && m.loadedAt(o) != nil {
+			y += h
 		} else {
 			y += float32(m.est)
 		}
@@ -567,7 +575,7 @@ func (m *chatModel) offsetOf(id int, seen map[int]ui.Rect) float32 {
 }
 
 // chatRows draws the identity space: a turn where it is held, a placeholder where it is not.
-func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w float32, rooms map[int]p7RowRoom) {
+func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w, top float32, rooms map[int]p7RowRoom) {
 	s.readSteps(m, s.lookOf(a) == LookLog)
 	pad := s.geo().chatPad
 	sp := m.space()
@@ -575,6 +583,12 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 	if len(m.blocks) > 0 {
 		newest = m.blocks[len(m.blocks)-1].Ordinal
 	}
+	translated := 0
+	if t := s.deep.tr; t != nil && t.agent == a.ID && t.showing != nil {
+		translated = t.showing.index + 1
+	}
+	m.rowsFor(rowsLook{w, s.lookOf(a), s.Skin, translated})
+	y := top
 	before := 0.0 // when the turn above ended
 	for _, id := range sp {
 		id := id
@@ -592,18 +606,35 @@ func (s *Store) chatRows(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, w fl
 		b := m.loadedAt(id)
 		if b == nil {
 			ui.Box(c).Width(w + 2*pad).Height(float32(m.est)).Key("ph-" + itoa(id)).Draw(rec)
+			y += float32(m.est)
+			continue
+		}
+		last := id == sp[len(sp)-1]
+		dayLine := chatTurnLine(above, b.StartedAt)
+		ended := id != newest || m.final
+		as := m.rowOf(b, last, ended, dayLine != "", len(rooms[id].Lines))
+		if h := m.heights[id]; m.sparse && m.rows[id] == as && h > 0 && !m.inSight(y, h) {
+			ui.Box(c).Width(w + 2*pad).Height(h).Key("far-" + itoa(id)).Draw(rec)
+			y += h
 			continue
 		}
 		blk := *b
-		f := id != newest || m.final
-		blk.Final = &f
+		blk.Final = &ended
 		row := ui.Column(c).Width(w+2*pad).Padding(0, pad).Key("turn-" + itoa(id)).Draw(rec).Children(func() {
-			if line := chatTurnLine(above, blk.StartedAt); line != "" {
-				chatTimeRule(c, k, "turn-at", line).Padding(12, 0, 0, 0)
+			if dayLine != "" {
+				chatTimeRule(c, k, "turn-at", dayLine).Padding(12, 0, 0, 0)
 			}
-			s.chatTurnRoom(c, k, a, m, blk, w, id == sp[len(sp)-1], rooms[id])
+			s.chatTurnRoom(c, k, a, m, blk, w, last, rooms[id])
 			s.chatTurnEnd(c, k, blk)
 		})
-		m.measureChat(id, row)
+		if m.rows[id] == as {
+			m.measureChat(id, row)
+		}
+		m.built(id, as)
+		if h := m.heights[id]; h > 0 {
+			y += h
+		} else {
+			y += float32(m.est)
+		}
 	}
 }

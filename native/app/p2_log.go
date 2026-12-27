@@ -60,7 +60,7 @@ func (s *Store) p2LogTurn(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b T
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
 		s.stepsNote(c, k, m, &b, w)
-		legs := ChatLegsOf(b)
+		legs := m.legsOf(b)
 		closing := -1
 		for i := range legs {
 			if legs[i].Fold.Answer != "" {

@@ -74,18 +74,15 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 					m.viewR = r
 					m.mu.Unlock()
 				}).Children(func() {
-				// The record's words select and copy as the page's do (one selection over every
-				// turn: a drag, a double or triple click, Cmd+C, the context menu's Copy); the
-				// folds and buttons in it keep their clicks.
-				ui.Column(c).Width(w).Padding(6, 0, 40, 0).Selectable().Children(func() {
-					if len(before) > 0 {
-						ui.Column(c.Key("room-before")).Width(w).Padding(14, pad, 10, pad).Gap(8).Children(func() {
+				var first func() ui.Element
+				if len(before) > 0 {
+					first = func() ui.Element {
+						return ui.Column(c.Key("room-before")).Width(w).Padding(14, pad, 10, pad).Gap(8).Children(func() {
 							s.p4TranscriptRoomLines(c, k, a, w-2*pad, before)
 						})
 					}
-					s.chatRows(c, k, a, m, w-2*pad, rooms)
-					s.chatLate(c, k, m, w)
-				})
+				}
+				s.chatRecord(c, k, a, m, w, first, rooms)
 			})
 			// The rail is the transcript's own box (.cr-ckpt-rail beside .ctx-transcript):
 			// the status floats over its foot and takes none of it.
@@ -181,7 +178,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 			}
 		}
 		s.pictureStrip(c, k, a, picturesOfTurn(b, a.ID), w)
-		legs := ChatLegsOf(b)
+		legs := m.legsOf(b)
 		closing := len(legs) - 1
 		for i := len(legs) - 1; i >= 0; i-- {
 			if legs[i].Fold.Answer != "" {
