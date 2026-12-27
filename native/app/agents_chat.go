@@ -734,6 +734,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				top := at - 200
 				bottom := at + s.chatViewH + 200
 				y, last := 0.0, 0.0
+				inSight, laid := map[string]bool{}, s.chatViewH > 0
 				for _, a := range lanes.feed {
 					// A line where the day changes; a block's own order may run a little back.
 					if said := s.chatAtOf(a); said > last {
@@ -744,6 +745,9 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						last = said
 					}
 					h := float64(s.chatRowH[a.ID])
+					if y < at+s.chatViewH && y+h > at {
+						inSight[a.ID] = true
+					}
 					if h > 0 && !s.chatRowNew[a.ID] && (y+h < top || y > bottom) {
 						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
 						y += h + 10
@@ -765,7 +769,16 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						}
 						s.chatRowNew[a.ID] = true
 						y += 200
+						laid = false
 					}
+				}
+				if !laid {
+					inSight = nil
+				}
+				if s.slipViewLaid(ws.ID, inSight) {
+					// A quiet feed must draw again after measuring its rows. Otherwise the first
+					// visible pages may wait until the bound and go with all the others.
+					c.Invalidate()
 				}
 				s.looseFeed(c, k, max(1, width-2*pad))
 			})

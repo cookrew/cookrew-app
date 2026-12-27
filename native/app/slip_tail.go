@@ -63,7 +63,8 @@ type slipHist struct {
 	legacyPages bool // the machine returned its newest page instead of honouring beforeIndex
 	cancelPage  context.CancelFunc
 	moved       string
-	fails       int // how often the page last asked for did not come (slip_again.go)
+	held        time.Time // since when its first page waits for those in sight (slip_view.go)
+	fails       int       // how often the page last asked for did not come (slip_again.go)
 	known       promptsKnown
 	reads       map[string]*promptRead
 }
@@ -156,6 +157,9 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		// thrown away. A turn that did move is read when this page is here: h stands at the turn it
 		// was asked at, so the page is asked for again, with its tag, for nothing if it is the same.
 		h.moved = at
+		return h.records
+	}
+	if h.at == "-" && h.got == slipTailNone && least == slipTailRound && !s.slipFirstGoes(a.ID, h) {
 		return h.records
 	}
 	again := h.at == at && h.tail == want
