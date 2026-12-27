@@ -19,7 +19,7 @@ import (
 )
 
 // A FILE COMES TO THIS DEVICE AS IT IS READ. Its bytes are asked of the machine's
-// artifact route in one request (source.FilePulling · artifact-serve.ts) and
+// artifact route, whole or a piece at a time (source.FilePulling · artifact-serve.ts), and
 // written to the cache as they arrive, hashed on the way: nothing is held whole,
 // the card says how far it is, and a line that drops is picked up from the byte
 // it stopped at (Range, If-Range the card's hash). A machine that streams no
@@ -27,6 +27,11 @@ import (
 
 // pullTries is how many times in a row a fetch that moved no byte is asked again.
 const pullTries = 4
+
+// pullStarts is how many times a fetch that holds bytes may go back to the file's first one,
+// where the way to the machine carries no range: past it the person is told, not kept waiting
+// for a line that is cut each time.
+const pullStarts = 2
 
 // pullHeldMax is the most a build with no disk (the browser console) holds of one file.
 const pullHeldMax = 64 << 20
@@ -47,6 +52,8 @@ var (
 	errNoFetch = errors.New("this device cannot fetch files from that machine")
 	// errTooBigToHold is a file past what a build with no disk holds.
 	errTooBigToHold = errors.New("it is too large to fetch in a browser")
+	// errKeepsCutting is a file that has to come in one go, on a line that is cut before its end.
+	errKeepsCutting = errors.New("the connection was cut each time before the whole file was here")
 )
 
 // filePull is one fetch of a file artifact's bytes to this device.
@@ -119,6 +126,27 @@ func (k *pullSink) restart() error {
 	return err
 }
 
+// doorSink takes a file from its first byte: what the sink held goes when that byte comes.
+type doorSink struct {
+	sink  *pullSink
+	begun bool
+}
+
+func (d *doorSink) begin() error {
+	if d.begun {
+		return nil
+	}
+	d.begun = true
+	return d.sink.restart()
+}
+
+func (d *doorSink) Write(p []byte) (int, error) {
+	if err := d.begin(); err != nil {
+		return 0, err
+	}
+	return d.sink.Write(p)
+}
+
 // carryOn takes up what an earlier try left in the part file, when it is short of the whole.
 func (k *pullSink) carryOn(hash string, size int64) error {
 	if k.f == nil {
@@ -178,10 +206,12 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 	}
 	// Not past the card's size (that is another file): the door is asked.
 	if !got && canFetch && !errors.Is(last, errTooBigToHold) && (p.size <= 0 || sink.held <= p.size) {
-		if err := sink.restart(); err != nil {
-			return pulled{}, err
+		// What is held stays until the door gives a byte: it is what the next Get it goes on from.
+		door := &doorSink{sink: sink}
+		err := fetcher.FetchFile(ctx, p.ws, p.name, door)
+		if err == nil {
+			err = door.begin() // an empty file
 		}
-		err := fetcher.FetchFile(ctx, p.ws, p.name, sink)
 		got = err == nil
 		// No door at all says nothing about the file: what the route said stands.
 		if err != nil && (last == nil || !errors.Is(err, source.ErrNoFTP)) {
@@ -215,9 +245,11 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 
 // pull asks the artifact route until the file is whole, each ask from the byte
 // the last one stopped at; it gives up after pullTries asks that moved nothing,
-// and at once when the machine answers that it streams no such file.
+// once it would start over more than pullStarts times, and at once when the
+// machine answers that it streams no such file.
 func (p filePull) pull(ctx context.Context, puller source.FilePulling, sink *pullSink) (bool, error) {
 	var last error
+	starts := 0
 	for idle := 0; idle < pullTries; idle++ {
 		if idle > 0 {
 			select {
@@ -226,7 +258,7 @@ func (p filePull) pull(ctx context.Context, puller source.FilePulling, sink *pul
 			case <-time.After(pullPause(idle)):
 			}
 		}
-		body, resumed, err := puller.PullFile(ctx, p.id, p.hash, sink.held)
+		part, err := puller.PullFile(ctx, p.id, p.hash, sink.held)
 		if err != nil {
 			last = err
 			var refused *api.HTTPError
@@ -235,17 +267,21 @@ func (p filePull) pull(ctx context.Context, puller source.FilePulling, sink *pul
 			}
 			continue
 		}
-		if !resumed && sink.held > 0 {
+		if !part.Resumed && sink.held > 0 {
+			if starts++; starts > pullStarts {
+				part.Body.Close()
+				return false, errKeepsCutting
+			}
 			if err := sink.restart(); err != nil {
-				body.Close()
+				part.Body.Close()
 				return false, err
 			}
 		}
 		before := sink.held
-		_, err = io.Copy(sink, body)
-		body.Close()
+		_, err = io.Copy(sink, part.Body)
+		part.Body.Close()
 		switch {
-		case err == nil && (p.size <= 0 || sink.held == p.size):
+		case err == nil && !part.More && (p.size <= 0 || sink.held == p.size):
 			return true, nil
 		case errors.Is(err, errTooBigToHold), p.size > 0 && sink.held > p.size:
 			if err == nil {
@@ -259,7 +295,7 @@ func (p filePull) pull(ctx context.Context, puller source.FilePulling, sink *pul
 		}
 		last = err
 		if sink.held > before {
-			idle = -1 // it moved: the count of asks that moved nothing starts over
+			idle = -1 // it moved: the next piece, or the rest of a cut one, is asked for at once
 		}
 	}
 	return false, last

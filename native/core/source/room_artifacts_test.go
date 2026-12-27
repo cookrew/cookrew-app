@@ -47,10 +47,10 @@ func TestARoomMemberAsksTheRoomForArtifacts(t *testing.T) {
 	if _, err := r.DeskReply(ctx, "a_abcdef.t1234", "y"); err != nil {
 		t.Fatal(err)
 	}
-	if body, _, err := r.PullFile(ctx, "c1", "", 0); err != nil {
+	if part, err := r.PullFile(ctx, "c1", "", 0); err != nil {
 		t.Fatal(err)
 	} else {
-		body.Close()
+		part.Body.Close()
 	}
 	if _, err := r.DeskAskRead(ctx, "c1"); err == nil {
 		t.Fatal("a member asked the agent to read")
