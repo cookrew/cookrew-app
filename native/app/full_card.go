@@ -134,7 +134,7 @@ func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
 		ui.Text(c, strings.ToUpper(t.Title)).Font(Mono).FontSize(8).LineHeight(1.25).LetterSpacing(0.8).TextColor(k.Muted).
 			Padding(8, 8, 3, 8).SingleLine().FillWidth()
 		row := func(icon, label string, press func()) {
-			r := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).Children(func() {
+			r := ui.Row(c).FillWidth().MinHeight(moreRowH(c)).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).Children(func() {
 				k.CrGlyph(c, icon, k.Ink, 13)
 				s.moreLabel(c, k, label)
 			})

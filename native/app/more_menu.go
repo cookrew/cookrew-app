@@ -88,15 +88,23 @@ func (s *Store) workspaceMoreMenu(c *ui.Context, k Ink, w, h float32) {
 		menu := ui.Column(c).Absolute().Top(44).Right(16+s.p7Bar()).Width(width).Padding(4).Background(k.Card).Radius(k.R(12)).
 			Border(1, k.Hair2).Shadow(0, 10, 28, 0, k.shadow(k.Shadow))
 		k.Panel(menu, "menu").OnClick(func() {}).Children(func() {
-			if s.ConsoleAccount == nil {
+			finger := fingerFirst(c)
+			if s.ConsoleAccount == nil && !finger {
 				s.moreMenuRows(c, k, w)
 				return
 			}
 			// The phone app's account heads its menu (phone_home.go); the two together scroll
-			// within the screen.
-			ui.Scroll(c.Key("more-scroll")).FillWidth().MaxHeight(max(120, h-60)).Children(func() {
+			// within the screen. So do the rows a finger makes higher (moreRowH): their bar
+			// shows while there are more of them than the screen holds.
+			rows := ui.Scroll(c.Key("more-scroll")).FillWidth().MaxHeight(max(120, h-60))
+			if finger {
+				rows = rows.KeepScrollbars(true).ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 3, TrackWidth: 7, Thumb: k.Muted})
+			}
+			rows.Children(func() {
 				ui.Column(c).FillWidth().Children(func() {
-					s.consoleAccountRows(c, k)
+					if s.ConsoleAccount != nil {
+						s.consoleAccountRows(c, k)
+					}
 					s.moreMenuRows(c, k, w)
 				})
 			})
@@ -125,7 +133,7 @@ func (s *Store) moreMenuRows(c *ui.Context, k Ink, w float32) {
 	s.fullMoreRows(c, k, w)
 	s.itemMoreRows(c, k) // an artifact in full: Back and Remove, as an agent's (full_card.go)
 	if s.isRemote() {
-		tapFeel(ui.Row(c).FillWidth().Height(32).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection), k.Ink, 0).Children(func() {
+		tapFeel(ui.Row(c).FillWidth().Height(moreRowH(c)).Padding(0, 8).Gap(8).AlignItems(ui.Center).Label("Connection").OnClick(s.openConnection), k.Ink, 0).Children(func() {
 			s.pathBadge(c, k)
 			s.moreLabel(c, k, "Connection")
 		})
@@ -260,13 +268,18 @@ func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 	return ui.Text(c, up).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
 }
 
+// moreRowH is the least height of a row of ⋯'s menu: 32, and under a finger the 44 a finger
+// needs (hit_slop.go). The rows stand on each other with nothing between them, so a row has
+// no space to reach into: it is that high itself.
+func moreRowH(c *ui.Context) float32 { return max(32, pressFloor(c)) }
+
 // moreItem is one .cr-more-item: a 13px glyph (or lead), its words in capitals, lit when on.
 func (s *Store) moreItem(c *ui.Context, k Ink, icon, label string, on, enabled bool, press func(), lead func()) {
 	bg, ink := ui.Transparent, k.Ink
 	if on {
 		bg, ink = k.Gold, k.primaryInk() // a VI theme's on-gold; Paper's ink as it was
 	}
-	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
+	row := ui.Row(c).FillWidth().MinHeight(moreRowH(c)).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Label(label).Key("more-" + label)
 	if enabled {
 		tapFeel(row.OnClick(press), k.Ink, 0)
 	} else {
@@ -288,7 +301,7 @@ func (s *Store) moreTall(c *ui.Context, k Ink, icon string, r moreRow, press fun
 	if r.on {
 		bg, note, ink = k.Gold, k.primaryInk(), k.primaryInk()
 	}
-	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
+	row := ui.Row(c).FillWidth().MinHeight(moreRowH(c)).Padding(6, 8).Gap(9).AlignItems(ui.Start).Background(bg).Label(r.label).Key("more-" + r.label)
 	if r.enabled {
 		tapFeel(row.OnClick(press), k.Ink, 0)
 	} else {
