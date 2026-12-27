@@ -96,6 +96,15 @@ func fingerOwns(t *testing.T, tt *ui.Tester, prefix string) {
 	}
 }
 
+// across is the points from lo to hi, step apart, and hi itself.
+func across(lo, hi, step float32) []float32 {
+	var out []float32
+	for v := lo; v < hi; v += step {
+		out = append(out, v)
+	}
+	return append(out, hi)
+}
+
 // Two keys side by side, each in its slop, whose press areas meet half way between them: a
 // finger anywhere on a key's area presses that key and never the one beside it, in each form
 // of the slop.
@@ -139,7 +148,8 @@ func TestAFingerAnywhereOnASlopKeyIsItsOwn(t *testing.T) {
 	for form, build := range forms {
 		pressed = [2]int{}
 		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Size(300, 200).Padding(70).Children(func() { build(c) })
+			// The root tells the give where a press came down, as the app's does (view.go).
+			ui.Column(c).Size(300, 200).Padding(70).ObserveInput(func(ev ui.InputEvent) { tapPressCame(ev, 0, 0) }).Children(func() { build(c) })
 		}, 300, 200)
 		tt.Frame()
 		at := keysOf(t, tt, names[0], names[1])
@@ -150,10 +160,11 @@ func TestAFingerAnywhereOnASlopKeyIsItsOwn(t *testing.T) {
 			r := at[name]
 			var stray []string
 			taps := 0
-			// From 1 inside its edges: a pressed key gives (tap_feel.go), and a finger lifted on the
-			// outermost half point of it is lifted beside it.
-			for x := r.X + 1; x <= r.X+r.W-1; x += 1.5 {
-				for y := r.Y + 1; y <= r.Y+r.H-1; y += 2.5 {
+			// To a quarter of a point inside its edges: a pressed key gives without leaving the
+			// finger (tap_feel.go · tapGiveHolds), so where two keys meet there is no point that
+			// is neither's.
+			for _, x := range across(r.X+0.25, r.X+r.W-0.25, 1.5) {
+				for _, y := range across(r.Y+0.25, r.Y+r.H-0.25, 2.5) {
 					want := pressed
 					want[i]++
 					fingerTap(tt, x, y)

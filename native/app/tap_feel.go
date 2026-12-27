@@ -39,12 +39,12 @@ func tapFeelIn(b ui.Element, veil ui.Color, radius float32, m slop) ui.Element {
 		return b
 	}
 	b.Cursor(ui.CursorPointer)
-	scale := float32(1)
 	if btn, ok := b.PressedButton(); ok && btn == 0 {
-		scale = tapGiveFor(b.LayoutBounds()) // as laid out: the give must not read itself
-	}
-	if scale != 1 {
-		b.TransformOrigin(0.5, 0.5).Scale(scale, scale)
+		r := b.LayoutBounds() // as laid out: the give must not read itself
+		if scale := tapGiveFor(r); scale != 1 {
+			ox, oy := tapGiveHolds(b, r, scale)
+			b.TransformOrigin(ox, oy).Scale(scale, scale)
+		}
 	}
 	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !b.Valid() {
@@ -76,6 +76,63 @@ func tapButtonIn(b ui.Element, veil ui.Color, radius float32, m slop, disabled b
 		return b.Disabled(true).DimDisabled(false).Opacity(tapDisabledOpacity)
 	}
 	return tapFeelIn(b.OnClick(do), veil, radius, m)
+}
+
+// tapPress is where the press now down came down, in the window as it is laid out, and whether
+// one is down. The root sees every press on its way (view.go · ObserveInput), and the give
+// reads it (tapGiveHolds).
+var tapPress struct {
+	x, y float32
+	down bool
+}
+
+// tapPressCame is the root's observer for the give: ev's place is in the root's box, which
+// stands at x, y of the window as it is laid out. A press no root told of (a view with no such
+// root) is none here.
+func tapPressCame(ev ui.InputEvent, x, y float32) {
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		tapPress.x, tapPress.y, tapPress.down = x+ev.X, y+ev.Y, true
+	case ui.InputPointerUp:
+		tapPress.down = false
+	}
+}
+
+// tapGiveRim is how far inside the rim its give would leave a press still holds the element's
+// edge: a finger rolls a little as it lifts.
+const tapGiveRim = 3
+
+// tapGiveHolds is the point of the pressed element b, in shares of its box r, that its give
+// holds still: its middle, or along an axis the edge the press came down by. The toolkit clicks
+// what the pointer lets go inside as it shows (ui · pointerUp), and a give about the middle
+// takes the rim from under a press that came down on it: the key gave and did nothing, over 2
+// points at each end of a wide one. The give stays the middle's where the press cannot be told
+// on the box as it is laid out: no root told of it, or what is round the element shows it
+// somewhere else (a pose, a canvas that zooms).
+func tapGiveHolds(b ui.Element, r ui.Rect, scale float32) (float32, float32) {
+	if !tapPress.down {
+		return 0.5, 0.5
+	}
+	// Its own give moves its corner by no more than tapGiveMost.
+	if x, y := b.LocalToWindow(0, 0); max(x-r.X, r.X-x, y-r.Y, r.Y-y) > tapGiveMost+0.5 {
+		return 0.5, 0.5
+	}
+	return tapGiveHold(tapPress.x-r.X, r.W, scale), tapGiveHold(tapPress.y-r.Y, r.H, scale)
+}
+
+// tapGiveHold is tapGiveHolds along one axis: at is the press from the element's near edge,
+// size the element's.
+func tapGiveHold(at, size, scale float32) float32 {
+	rim := size*(1-scale)/2 + tapGiveRim
+	switch {
+	case at < 0 || at > size:
+		return 0.5
+	case at < rim && at <= size/2:
+		return 0
+	case size-at < rim:
+		return 1
+	}
+	return 0.5
 }
 
 // tapGiveMost is the most a press takes off an element, side to side: a button gives its 3%,

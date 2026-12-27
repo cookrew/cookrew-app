@@ -56,5 +56,5 @@ misses where a smaller key or a band that drags stands within 14 points.
 - Press with `FingerDown` and `FingerUp` in a test (`fingerOwns` compares a finger with a mouse
   over a key), and with an emulated touch screen on the web console: a mouse never shows it.
 - Find what is innermost under the finger. If it only draws, give it `IgnoreInput(true)`.
-- Not this bug: a pressed key is drawn 3% smaller, so a finger lifted on its outermost half
-  point clicks nothing (`tap_feel.go`).
+- Not this bug: a pressed key is drawn 3% smaller, and a press on the rim that took away
+  clicked nothing, by a mouse too. Its give now holds that edge (`tap_feel.go` · `tapGiveHolds`).
