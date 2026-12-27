@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { CAST_ENCODER_SCRIPT } from '../shared/cast-encoder-script'
+import { namedPictures, readPictureName, type NamedPictures } from './named-picture'
 
 /**
  * WHERE A LIVE VIEW IS ENCODED AS H.264 (cast-encoder.ts).
@@ -229,13 +230,19 @@ export type ShellAsk = (channel: string, args: readonly unknown[]) => Promise<un
 /** Uint8Array, as an ask's bytes come back; anything else is no bytes. */
 const askedBytes = (v: unknown): Uint8Array | null => (v instanceof Uint8Array && v.byteLength > 0 ? v : null)
 
+/** What an encode answered: its access unit, or null for none. */
+function chunkOf(answer: Record<string, unknown> | null): EncodedChunk | null {
+  const data = askedBytes(answer?.data)
+  return data ? { data: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'), key: answer?.key === true } : null
+}
+
 /**
  * The native app's encoder (native/core/shell/h264.go · `$shell:h264`):
  * VideoToolbox, the hardware's own H.264, where cookrewd has no page to run
  * WebCodecs in. Same words, same pictures; a backend that can also change its
  * aim while open, which the bandwidth adaptation (cast-video-out.ts) uses.
  */
-export function shellBackend(ask: ShellAsk): EncoderBackend {
+export function shellBackend(ask: ShellAsk, names: NamedPictures = namedPictures): EncoderBackend {
   const h264 = (args: Record<string, unknown>): Promise<Record<string, unknown> | null> =>
     ask('$shell:h264', [args]).then((answer) => (typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : null))
   return {
@@ -244,19 +251,23 @@ export function shellBackend(ask: ShellAsk): EncoderBackend {
       await h264({ op: 'open', id, codec: options.codec, bitrate: options.bitrate, framerate: options.framerate })
     },
     encode: async (id, jpegBase64, key, timestampMicros, size, region) => {
+      const name = readPictureName(jpegBase64)
+      const at = { key: key === true, timestamp: Math.max(0, Math.round(timestampMicros)), width: Math.round(size.width), height: Math.round(size.height) }
+      if (name) {
+        // The app has the picture: it is encoded from its stream, filling the size asked for (a region here is the whole of it, drawn down).
+        const answer = await h264({ op: 'encode', id, stream: { rect: { ...name.region }, maxSide: name.maxSide }, ...at })
+        names.encoded(name.region, typeof answer?.gone === 'string' ? answer.gone : null)
+        return chunkOf(answer)
+      }
       const jpeg = Buffer.from(jpegBase64, 'base64')
       const answer = await h264({
         op: 'encode',
         id,
         bytes: new Uint8Array(jpeg.buffer, jpeg.byteOffset, jpeg.byteLength),
-        key: key === true,
-        timestamp: Math.max(0, Math.round(timestampMicros)),
-        width: Math.round(size.width),
-        height: Math.round(size.height),
+        ...at,
         ...(region ? { region: { source: [...region.source], dest: [...region.dest], skipSame: region.skipSame === true } } : {})
       })
-      const data = askedBytes(answer?.data)
-      return data ? { data: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString('base64'), key: answer?.key === true } : null
+      return chunkOf(answer)
     },
     rate: async (id, bitrate, framerate) => {
       await h264({ op: 'rate', id, bitrate, framerate })

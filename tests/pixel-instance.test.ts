@@ -210,11 +210,11 @@ describe('PixelInstance', () => {
         await clock.run()
       }
       report()
-      expect(entries[0].capture).toEqual({ pictures: 3, p50: 50, p95: 60 })
+      expect(entries[0].capture).toEqual({ pictures: 3, p50: 50, p95: 60, named: 0, byNameRefused: 0 })
       takes = 5
       await clock.run() // the same picture again
       report()
-      expect(entries[1].capture).toEqual({ pictures: 0, p50: 0, p95: 0 })
+      expect(entries[1].capture).toEqual({ pictures: 0, p50: 0, p95: 0, named: 0, byNameRefused: 0 })
     } finally {
       vi.restoreAllMocks()
       viewer.close()

@@ -7,6 +7,8 @@ import type { UseTarget } from '../shared/use-url'
 import { BrowserViewportCoordinator, type BrowserViewportState } from './browser-viewport'
 import type { FrameMeta, HeadlessPageState, HeadlessStopResult } from './headless-chrome'
 import type { AxElementRef } from './mac-ax'
+import { castTuning } from './cast-tuning'
+import { isPictureName } from './named-picture'
 import type { FieldReport } from './page-fields'
 import { VphoneGestureMapper, isPointerCall, type Gesture, type PointerCall, type ScreenPoints } from './vphone-input'
 
@@ -162,8 +164,10 @@ export function withDeadline<T>(work: Promise<T>, ms: number, what: string): Pro
 }
 
 export interface PixelFrame {
-  /** Base64 JPEG. */
+  /** Base64 JPEG; or, asked for by name (CaptureWant.named), the picture's name (named-picture.ts). */
   readonly jpeg: string
+  /** A named picture's size in pixels, which its bytes would have said. */
+  readonly size?: { readonly width: number; readonly height: number }
   /** The screen in points, when the device knows it changed (a resized window, a rotated phone). */
   readonly points?: ScreenPoints
   /** What the picture is of, when that can change under the card: a window's id. */
@@ -202,6 +206,8 @@ export interface ElementOutcome {
 export interface CaptureWant {
   /** JPEG quality of the source picture; absent: the device's own. */
   readonly quality?: number
+  /** Every one that looks encodes it, in the app that has it: its name will do (named-picture.ts). */
+  readonly named?: boolean
   /** Its long side at most, in pixels. */
   readonly maxSide: number
 }
@@ -238,6 +244,10 @@ export interface PixelDevice {
   capture(want?: CaptureWant): Promise<PixelFrame>
   /** A picture of a few KB (BrowserInstance.preview). Absent: this device gives none. */
   preview?(): Promise<PixelFrame>
+  /** Somebody new looks: what was refused for the last ones may be tried again. */
+  viewerCame?(): void
+  /** How often its pictures were refused by name since the app began. */
+  readonly nameRefusals?: number
   /** One gesture in points. `subject`: the window it was aimed at. Absent: the screen is watched, never driven. */
   perform?: (gesture: Gesture, subject?: number) => Promise<void>
   /**
@@ -338,7 +348,11 @@ export class PixelInstance {
   /** How large each viewer shows the picture, as it last said (a computer's screen). */
   private readonly shownBy = new Map<string, ViewportMetrics>()
   /** The new pictures of late and how long each was in the making, for the viewers' reports. */
-  private captured: readonly { readonly at: number; readonly ms: number }[] = []
+  private captured: readonly { readonly at: number; readonly ms: number; readonly named: boolean }[] = []
+  /** Viewers that take a picture's name for it (takesNames). */
+  private readonly byName = new Set<string>()
+  /** The next picture is wanted in its bytes, whoever looks. */
+  private plain = false
   /** Viewers whose page is hidden: still connected, looking at nothing. */
   private readonly hidden = new Set<string>()
   private subject: number | null = null
@@ -475,6 +489,7 @@ export class PixelInstance {
       }
       const want = this.captureWant()
       const askedAt = this.now()
+      this.plain = false
       const frame = await withDeadline(want ? this.opts.device.capture(want) : this.opts.device.capture(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
       if (frame.points) this.adoptPoints(frame.points)
       this.subject = frame.subject ?? null
@@ -482,10 +497,19 @@ export class PixelInstance {
       this.lastFrameAt = this.now()
       this.setStatus('live', null)
       const changed = frame.jpeg !== this.latest
-      if (changed) this.captured = [...this.captured.filter((c) => this.now() - c.at < CAPTURES_KEPT_MS), { at: this.now(), ms: this.now() - askedAt }].slice(-CAPTURES_KEPT)
-      const due = this.now() - this.lastEmitAt >= PIXEL_HEARTBEAT_MS
-      this.latest = frame.jpeg
-      if (changed || due) this.emit(frame.jpeg)
+      if (changed) {
+        const taken = { at: this.now(), ms: this.now() - askedAt, named: isPictureName(frame.jpeg) }
+        this.captured = [...this.captured.filter((c) => taken.at - c.at < CAPTURES_KEPT_MS), taken].slice(-CAPTURES_KEPT)
+      }
+      if (isPictureName(frame.jpeg) && !this.allByName) {
+        // Somebody who takes no names came while it was on its way: it goes to nobody, and the next is a JPEG for all.
+        this.plain = true
+        this.pollAgainSoon = true
+      } else {
+        const due = this.now() - this.lastEmitAt >= PIXEL_HEARTBEAT_MS
+        this.latest = frame.jpeg
+        if (changed || due) this.emit(frame.jpeg, frame.size)
+      }
     } catch (error) {
       this.failed(error)
     } finally {
@@ -614,9 +638,9 @@ export class PixelInstance {
     return this.opts.device.remote !== undefined
   }
 
-  private emit(jpeg: string): void {
+  private emit(jpeg: string, named?: { readonly width: number; readonly height: number }): void {
     this.lastEmitAt = this.now()
-    const meta = this.frameMeta()
+    const meta = named ? { ...this.frameMeta(), named } : this.frameMeta()
     for (const listener of this.frameListeners) listener(jpeg, meta)
   }
 
@@ -935,9 +959,21 @@ export class PixelInstance {
     // The screen is the device's; the card scales the frame to fit.
   }
 
-  /** What is held, and never a capture: thumbnails poll this. */
+  /**
+   * What is held, and never a capture: thumbnails poll this. Except while the viewers' picture has only a name: then one
+   * is taken at their size, or this Mac's own tile of the screen would stand on a picture from before they came.
+   */
   async snapshot(): Promise<string | null> {
-    return this.opts.device.remote?.admit(AGENT_VIEWER) ? null : this.latest
+    const refused = (): boolean => (this.opts.device.remote?.admit(AGENT_VIEWER) ?? null) !== null
+    if (refused()) return null
+    if (this.latest === null || this.heldJpeg !== null) return this.heldJpeg
+    const frame = await this.takeApart(() => this.captureWant()?.maxSide ?? PIXEL_JPEG_MAX_SIDE)
+    return refused() ? null : (frame?.jpeg ?? null) // Stop can land while it is taken
+  }
+
+  /** The last picture where it is one, and not a name for one. */
+  private get heldJpeg(): string | null {
+    return this.latest !== null && isPictureName(this.latest) ? null : this.latest
   }
 
   private async readNow(): Promise<void> {
@@ -965,13 +1001,19 @@ export class PixelInstance {
         this.armRest()
       }
       this.agentRefused()
-    } else if ((this.captureWant()?.maxSide ?? PIXEL_JPEG_MAX_SIDE) < PIXEL_JPEG_MAX_SIDE && this.statusNow.state === 'live') {
+    } else if (((this.captureWant()?.maxSide ?? PIXEL_JPEG_MAX_SIDE) < PIXEL_JPEG_MAX_SIDE || this.heldJpeg === null) && this.statusNow.state === 'live') {
       const whole = await this.lookWhole()
       this.agentRefused() // Stop can land while it is taken
       if (whole !== null) return whole
+      if (this.heldJpeg === null) {
+        // The viewers' picture has only a name: the next of theirs is a JPEG, and answers.
+        this.plain = true
+        await this.readNow()
+        this.agentRefused()
+      }
     }
     // An old picture never answers for a screen that could not be read.
-    const frame = this.statusNow.state === 'live' ? this.latest : null
+    const frame = this.statusNow.state === 'live' ? this.heldJpeg : null
     this.seen = frame === null ? null : { subject: this.subject }
     return frame
   }
@@ -982,17 +1024,23 @@ export class PixelInstance {
    * it could not be taken: that says nothing of the viewers' stream, whose picture answers instead.
    */
   private async lookWhole(): Promise<string | null> {
+    const frame = await this.takeApart(() => PIXEL_JPEG_MAX_SIDE)
+    if (!frame) return null
+    this.subject = frame.subject ?? null
+    this.seen = { subject: this.subject }
+    return frame.jpeg
+  }
+
+  /** A JPEG in turn with the viewers' pictures and not sent to them; null when it could not be taken. */
+  private async takeApart(side: () => number): Promise<PixelFrame | null> {
     while (this.ticking) await this.ticking
-    const taking = withDeadline(this.opts.device.capture({ maxSide: PIXEL_JPEG_MAX_SIDE }), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
+    const taking = withDeadline(this.opts.device.capture({ maxSide: side() }), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
     this.ticking = taking.then(() => undefined, () => undefined).finally(() => {
       this.ticking = null
       this.schedule(PIXEL_FAST_POLL_MS)
     })
     try {
-      const frame = await taking
-      this.subject = frame.subject ?? null
-      this.seen = { subject: this.subject }
-      return frame.jpeg
+      return await taking
     } catch (error) {
       // Locked, or the grant gone: no held picture stands in for that. The viewers' own look finds it now, and says it.
       if (error instanceof DeviceBlockedError) await this.readNow()
@@ -1098,6 +1146,7 @@ export class PixelInstance {
 
   registerViewportViewer(id: string, looking = true): void {
     this.viewers.add(id)
+    this.opts.device.viewerCame?.()
     if (!looking) {
       this.hidden.add(id)
       this.viewportCoordinator.registerViewer(id)
@@ -1149,8 +1198,24 @@ export class PixelInstance {
     return this.captureWant()?.quality ?? 0
   }
 
-  capturesSince(at: number): readonly number[] {
-    return this.captured.filter((c) => c.at > at).map((c) => c.ms)
+  capturesSince(at: number): readonly { readonly ms: number; readonly named: boolean }[] {
+    return this.captured.filter((c) => c.at > at)
+  }
+
+  get nameRefusals(): number {
+    return this.opts.device.nameRefusals ?? 0
+  }
+
+  /** A viewer whose pictures are H.264 now, and nothing else: a name will do for it. */
+  takesNames(viewerId: string, takes: boolean): void {
+    if (takes && this.viewers.has(viewerId)) this.byName.add(viewerId)
+    else this.byName.delete(viewerId)
+  }
+
+  /** Every one that listens takes names: no byte of the picture is needed here. */
+  private get allByName(): boolean {
+    const looking = [...this.viewers].filter((id) => !this.hidden.has(id))
+    return looking.length > 0 && this.frameListeners.size === looking.length && looking.every((id) => this.byName.has(id))
   }
 
   /** What the next frame is captured at; null: the device's own defaults. */
@@ -1159,7 +1224,8 @@ export class PixelInstance {
     const most = video ? PIXEL_VIDEO_MAX_SIDE : PIXEL_JPEG_MAX_SIDE
     const maxSide = Math.min(most, this.shownStep() ?? most)
     if (!video) return maxSide === most ? null : { maxSide }
-    return { quality: Math.max(...this.sourceQuality.values()), maxSide }
+    const named = !this.plain && this.allByName && castTuning().screenByName
+    return { quality: Math.max(...this.sourceQuality.values()), maxSide, ...(named ? { named } : {}) }
   }
 
   /** The step that serves every viewer that looks; null while one of them has not said how large it shows it. */
@@ -1177,6 +1243,7 @@ export class PixelInstance {
   unregisterViewportViewer(id: string): void {
     this.viewers.delete(id)
     this.sourceQuality.delete(id)
+    this.byName.delete(id)
     this.shownBy.delete(id)
     this.hidden.delete(id)
     this.viewportCoordinator.unregisterViewer(id)

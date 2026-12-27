@@ -99,7 +99,11 @@ export interface BrowserInstance {
    * How long each new picture taken since `at` (epoch ms) was in the making, in ms: from asking the device to having
    * it in hand. Only for the viewers' report (cast-stats-log.ts · CastCapture). Absent where Chrome makes them.
    */
-  capturesSince?(at: number): readonly number[]
+  capturesSince?(at: number): readonly { readonly ms: number; readonly named: boolean }[]
+  /** How often its pictures were refused by name since the app began (named-picture.ts). */
+  readonly nameRefusals?: number
+  /** This viewer's pictures are H.264 now and nothing else, or no longer: a picture's name does for it (named-picture.ts). */
+  takesNames?(viewerId: string, takes: boolean): void
   /**
    * A viewer wants the screencast at least this sharp (an H.264 viewer: the
    * JPEG is the encoder's input), or no longer does (null). The stream runs at

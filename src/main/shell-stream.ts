@@ -21,11 +21,20 @@ export interface StreamAsk {
   readonly quality: number
   /** The last frame's seq: an answer of `same` when nothing is newer. */
   readonly since: number
+  /** Its name is enough (named-picture.ts): an app that knows no names answers the JPEG. */
+  readonly named?: boolean
 }
 
-export type StreamAnswer = { readonly same: true; readonly seq: number } | { readonly same: false; readonly seq: number; readonly jpeg: Buffer; readonly width: number; readonly height: number }
+export type StreamAnswer =
+  | { readonly same: true; readonly seq: number }
+  | { readonly same: false; readonly seq: number; readonly named: true; /** Which of the app's streams it is: another one starts anew. */ readonly stream: number; readonly width: number; readonly height: number }
+  | { readonly same: false; readonly seq: number; readonly jpeg: Buffer; readonly width: number; readonly height: number; readonly named?: undefined }
 
-export type ScreenStreamer = (ask: StreamAsk) => Promise<StreamAnswer>
+export interface ScreenStreamer {
+  (ask: StreamAsk): Promise<StreamAnswer>
+  /** One picture of the region both ways, as a JPEG and through the encoder by name: how alike they are, in dB. */
+  prove?(ask: Pick<StreamAsk, 'rect' | 'maxSide'>): Promise<{ readonly ok: boolean; readonly db: number }>
+}
 
 type Ask = (channel: string, args: readonly unknown[]) => Promise<unknown>
 
@@ -37,12 +46,14 @@ export function streamRefusal(error: unknown): string | null {
 }
 
 export function createShellStreamer(ask: Ask): ScreenStreamer {
-  return async (asked) => {
+  const streamer: ScreenStreamer = async (asked) => {
     const answer = (await ask('$shell:stream', [
-      { op: 'frame', rect: { ...asked.rect }, maxSide: Math.round(asked.maxSide), quality: Math.round(asked.quality), since: asked.since }
+      { op: 'frame', rect: { ...asked.rect }, maxSide: Math.round(asked.maxSide), quality: Math.round(asked.quality), since: asked.since, ...(asked.named ? { named: true } : {}) }
     ])) as Record<string, unknown> | null
     const seq = typeof answer?.seq === 'number' ? answer.seq : 0
     if (answer?.same === true) return { same: true, seq }
+    if (asked.named && answer?.named === true && typeof answer.width === 'number' && typeof answer.height === 'number')
+      return { same: false, seq, named: true, stream: typeof answer.stream === 'number' ? answer.stream : 0, width: answer.width, height: answer.height }
     const jpeg = answer?.jpeg
     if (!(jpeg instanceof Uint8Array) || jpeg.byteLength === 0) throw new Error(`${STREAM_UNAVAILABLE}the app gave no frame`)
     return {
@@ -53,6 +64,11 @@ export function createShellStreamer(ask: Ask): ScreenStreamer {
       height: typeof answer?.height === 'number' ? answer.height : 0
     }
   }
+  streamer.prove = async (asked) => {
+    const answer = (await ask('$shell:stream', [{ op: 'prove', rect: { ...asked.rect }, maxSide: Math.round(asked.maxSide) }])) as Record<string, unknown> | null
+    return { ok: answer?.ok === true, db: typeof answer?.db === 'number' ? answer.db : 0 }
+  }
+  return streamer
 }
 
 /** The app's streamer when this process is cookrewd under the native app on a Mac; null otherwise. */

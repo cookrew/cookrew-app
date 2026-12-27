@@ -28,6 +28,10 @@ import { VIEWPORT_SCALE_MAX } from '../shared/cast-viewport'
  *                        the blur it removes
  *   relayVideoScaleMax   the relay's scale for an H.264 viewer, whose frames fit
  *
+ *   screenByName   a watched screen's pictures are encoded where they are, by
+ *                  name (named-picture.ts); false has each made a JPEG first,
+ *                  as before 2026-12-27
+ *
  * A missing, unreadable or malformed file is the defaults; each field falls
  * back on its own. Read again whenever the file changes, never on a timer.
  */
@@ -42,6 +46,7 @@ export interface CastTuning {
   readonly relayH264Kbps: number
   readonly h264SourceQuality: number
   readonly relayVideoScaleMax: number
+  readonly screenByName: boolean
 }
 
 /**
@@ -63,7 +68,8 @@ export const CAST_TUNING_DEFAULTS: CastTuning = {
   h264Kbps: 4000,
   relayH264Kbps: 800,
   h264SourceQuality: 90,
-  relayVideoScaleMax: 2
+  relayVideoScaleMax: 2,
+  screenByName: true
 }
 
 function scaleField(value: unknown, fallback: number): number {
@@ -96,7 +102,8 @@ export function parseCastTuning(raw: unknown): CastTuning {
     h264Kbps: bounded(obj.h264Kbps, KBPS_MIN, KBPS_MAX, d.h264Kbps),
     relayH264Kbps: bounded(obj.relayH264Kbps, KBPS_MIN, KBPS_MAX, d.relayH264Kbps),
     h264SourceQuality: bounded(obj.h264SourceQuality, QUALITY_MIN, QUALITY_MAX, d.h264SourceQuality),
-    relayVideoScaleMax: scaleField(obj.relayVideoScaleMax, d.relayVideoScaleMax)
+    relayVideoScaleMax: scaleField(obj.relayVideoScaleMax, d.relayVideoScaleMax),
+    screenByName: typeof obj.screenByName === 'boolean' ? obj.screenByName : d.screenByName
   }
 }
 
