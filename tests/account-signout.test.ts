@@ -102,6 +102,31 @@ describe('signOutThisMac against a scripted registry', () => {
     expect(changes.length).toBeGreaterThanOrEqual(1)
   })
 
+  // What the keys to the account's other machines go by (index.ts · onChange, machine-keys.ts · dropMachineKeys).
+  it('however the account is left, its listener finds no account; a refusal says nothing of the kind', async () => {
+    const heardNone = async (leave: (mac: Accounts, deviceId: string) => Promise<unknown>): Promise<boolean> => {
+      const { base, clean } = tempBase()
+      cleanups.push(clean)
+      const file = fakeAccount({ registry: origin })
+      writeAccount(file, base)
+      let none = false
+      const mac: Accounts = new Accounts({ base, origin, onChange: () => void (none ||= mac.account() === null) })
+      await leave(mac, file.deviceId)
+      return none
+    }
+    answer('POST /v2/sessions', LIVE)
+    answer('DELETE /v2/me', { status: 204 })
+    answer('GET /v2/accounts/drej', { status: 410 })
+    expect(await heardNone((mac, id) => (answer(`DELETE /v2/me/devices/${encodeURIComponent(id)}`, { status: 204 }), mac.signOutThisMac(PASSWORD)))).toBe(true)
+    expect(await heardNone((mac) => mac.deleteAccount(PASSWORD, 'drej'))).toBe(true)
+    // Gone at the registry, found when a password is tried again.
+    answer('POST /v2/sessions', { status: 401, body: { error: 'bad_credentials' } })
+    expect(await heardNone((mac) => mac.resume(PASSWORD))).toBe(true)
+    // A wrong password on an account that is there.
+    answer('GET /v2/accounts/drej', { status: 200, body: {} })
+    expect(await heardNone((mac) => mac.resume('not the one'))).toBe(false)
+  })
+
   it('refuses the last device with the registry’s reason, and keeps the file', async () => {
     const { base, it, deviceId } = signedInMac()
     answer('POST /v2/sessions', LIVE)
