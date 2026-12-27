@@ -9,6 +9,7 @@ import (
 	"math/rand"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -54,6 +55,11 @@ func TestAStreamsEventComesWithNothingBehindIt(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer res.Body.Close()
+			// Cut well before the stream's next heartbeat, 10 s on. Either has the reader hand on what it held, so an
+			// event is read in the end all the same: it counts only if it came before.
+			var cut atomic.Bool
+			late := time.AfterFunc(3*time.Second, func() { cut.Store(true); res.Body.Close() })
+			defer late.Stop()
 			if res.Uncompressed != c.compressed || res.Header.Get("Content-Encoding") != "" {
 				t.Fatalf("uncompressed %v, want %v; encoding %q", res.Uncompressed, c.compressed, res.Header.Get("Content-Encoding"))
 			}
@@ -65,6 +71,9 @@ func TestAStreamsEventComesWithNothingBehindIt(t *testing.T) {
 					t.Fatalf("a single event did not come: %q: %v", event.String(), err)
 				}
 				event.WriteString(line)
+			}
+			if cut.Load() {
+				t.Fatal("the event was held until the stream ended")
 			}
 		})
 	}
