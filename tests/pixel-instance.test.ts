@@ -25,6 +25,9 @@ import {
   type RemoteGate
 } from '../src/main/pixel-instance'
 import type { Gesture } from '../src/main/vphone-input'
+import type { BrowserInstance } from '../src/main/browser-instance'
+import type { CastStatsEntry } from '../src/main/cast-stats-log'
+import { CastViewer } from '../src/main/cast-viewer'
 import type { RemoteState, RemoteStateId, ViewerWho } from '../src/shared/remote-access'
 
 /** A clock and a scheduler the test turns by hand: run() fires the one pending tick. */
@@ -180,6 +183,43 @@ describe('PixelInstance', () => {
     expect(frames.at(-1)).toBe('BBB')
     expect(PIXEL_HEARTBEAT_MS).toBeLessThan(PIXEL_IDLE_POLL_MS + 1)
     await instance.stop()
+  })
+
+  it('says how long each new picture was in the making to the viewer that reports, and nothing of one that stood still', async () => {
+    const clock = manual()
+    const { state, device } = fakeDevice()
+    let takes = 0
+    const slow: PixelDevice = { ...device, capture: async () => (clock.advance(takes), { jpeg: state.frame }) }
+    const instance = new PixelInstance({ url: 'adb://default', device: slow, now: clock.now, schedule: clock.schedule })
+    const entries: CastStatsEntry[] = []
+    const viewer = new CastViewer(
+      { sendControl: () => undefined, sendFrame: () => undefined, frameReady: () => true, onceReady: () => undefined, close: () => undefined },
+      () => undefined, 'card', undefined, { report: (entry) => void entries.push(entry) }
+    )
+    vi.spyOn(Date, 'now').mockImplementation(clock.now)
+    const report = (): void => {
+      clock.advance(2500)
+      viewer.handleMessage({ t: 'stats', line: 'relay', codec: 'jpeg', windowMs: 2500, frames: 3, painted: 3, kbps: 1, frameKB: 1, paintP50: 1, paintP95: 1, inputP50: 0, inputP95: 0, inputs: 0, dpr: 1, scale: 1 })
+    }
+    try {
+      viewer.attach(instance as unknown as BrowserInstance)
+      await instance.start()
+      for (const [frame, ms] of [['B', 40], ['B', 9], ['C', 60], ['D', 50]] as const) {
+        state.frame = frame
+        takes = ms
+        await clock.run()
+      }
+      report()
+      expect(entries[0].capture).toEqual({ pictures: 3, p50: 50, p95: 60 })
+      takes = 5
+      await clock.run() // the same picture again
+      report()
+      expect(entries[1].capture).toEqual({ pictures: 0, p50: 0, p95: 0 })
+    } finally {
+      vi.restoreAllMocks()
+      viewer.close()
+      await instance.stop()
+    }
   })
 
   it('maps a viewer tap to a device tap in points and polls fast after it', async () => {

@@ -587,6 +587,7 @@ export class CastViewer {
       width: this.sentSize.width,
       height: this.sentSize.height
     }
+    const captures = this.instance?.capturesSince?.(this.reportedAt)
     this.reportedAt = now
     this.sentFrames = 0
     this.sentBytes = 0
@@ -599,6 +600,7 @@ export class CastViewer {
       relayed: this.options.relayed === true,
       phone,
       sent,
+      ...(captures ? { capture: { pictures: captures.length, p50: percentile(captures, 50), p95: percentile(captures, 95) } } : {}),
       // The Mac's half of the wait (cast-video-out.ts): encoding, a picture held for
       // the window, and how long the phone took to say it had a chunk.
       ...(measured

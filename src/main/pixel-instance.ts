@@ -82,6 +82,9 @@ export const STREAM_PACE: PixelPace = { fastMs: 33, watchedMs: 50, settleMs: 16 
 export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000
 export const PIXEL_HEARTBEAT_MS = 700
+/** Capture times are kept for two of a viewer's reports (5 s each), at 30 pictures a second. */
+const CAPTURES_KEPT_MS = 12_000
+const CAPTURES_KEPT = 400
 /**
  * A phone or camera nobody watches: one frame every few seconds, enough for the
  * card's thumbnail, instead of an adb round trip every 800 ms. A viewer arriving
@@ -332,6 +335,8 @@ export class PixelInstance {
   private readonly sourceQuality = new Map<string, number>()
   /** How large each viewer shows the picture, as it last said (a computer's screen). */
   private readonly shownBy = new Map<string, ViewportMetrics>()
+  /** The new pictures of late and how long each was in the making, for the viewers' reports. */
+  private captured: readonly { readonly at: number; readonly ms: number }[] = []
   /** Viewers whose page is hidden: still connected, looking at nothing. */
   private readonly hidden = new Set<string>()
   private subject: number | null = null
@@ -467,6 +472,7 @@ export class PixelInstance {
         this.opened = true
       }
       const want = this.captureWant()
+      const askedAt = this.now()
       const frame = await withDeadline(want ? this.opts.device.capture(want) : this.opts.device.capture(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
       if (frame.points) this.adoptPoints(frame.points)
       this.subject = frame.subject ?? null
@@ -474,6 +480,7 @@ export class PixelInstance {
       this.lastFrameAt = this.now()
       this.setStatus('live', null)
       const changed = frame.jpeg !== this.latest
+      if (changed) this.captured = [...this.captured.filter((c) => this.now() - c.at < CAPTURES_KEPT_MS), { at: this.now(), ms: this.now() - askedAt }].slice(-CAPTURES_KEPT)
       const due = this.now() - this.lastEmitAt >= PIXEL_HEARTBEAT_MS
       this.latest = frame.jpeg
       if (changed || due) this.emit(frame.jpeg)
@@ -1108,6 +1115,10 @@ export class PixelInstance {
   /** The quality frames are being captured at for the viewers' report; 0: the device's own. */
   get frameQualityInUse(): number {
     return this.captureWant()?.quality ?? 0
+  }
+
+  capturesSince(at: number): readonly number[] {
+    return this.captured.filter((c) => c.at > at).map((c) => c.ms)
   }
 
   /** What the next frame is captured at; null: the device's own defaults. */
