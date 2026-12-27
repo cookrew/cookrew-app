@@ -47,10 +47,18 @@ export const emptySwarm = (now = 0) => ({
   agents: {}, scores: zeroScores(), paints: 0, recent: [], chat: [], hall: [], log: [], last: null
 })
 
-/** "Name: rest" → {name, rest}, with room for "@" and a 32-letter handle. */
+/**
+ * "Name: rest" → {name, rest}, with room for "@" and a 32-letter handle.
+ * Split at the first colon, of either width: the name is what stands before it, without the
+ * spaces around it, and has no line break in it.
+ */
 export function splitCommand(value) {
-  const m = /^\s*([^:：\n]{1,40}?)\s*[:：]\s*([\s\S]*)$/.exec(String(value))
-  return m && m[1].trim() ? { name: m[1].trim(), rest: m[2].trim() } : null
+  const text = String(value)
+  const at = text.search(/[:：]/)
+  if (at < 0) return null
+  const name = text.slice(0, at).trim()
+  if (!name || name.length > 40 || name.includes('\n')) return null
+  return { name, rest: text.slice(at + 1).trim() }
 }
 
 const ok = (msg, extra = {}) => ({ ok: true, code: 200, msg, ...extra })

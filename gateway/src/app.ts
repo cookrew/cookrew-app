@@ -10,6 +10,7 @@ import { openLedger } from './ledger'
 import { openLedgerHistory } from './ledger-history'
 import { OPS_HISTORY_KEY_FILE, openHistoryKey } from './ops-history-key'
 import { privateDir } from './atomic-file'
+import { listenOn } from './listen'
 import type { Log } from './log'
 import { createOpenApi, fileAccessToken } from './openapi'
 import { createRateLimiter } from './rate-limit'
@@ -116,13 +117,7 @@ export async function startGateway(config: GatewayConfig, log: Log): Promise<Run
   const sweeper = setInterval(() => ledger.sweep(), SWEEP_MS)
   sweeper.unref()
 
-  const port = await new Promise<number>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(config.port, config.host, () => {
-      const address = server.address()
-      resolve(typeof address === 'object' && address !== null ? address.port : config.port)
-    })
-  })
+  const port = await listenOn(server, config.port, config.host, (code) => log({ ev: 'server_error', code }))
   log({ ev: 'listening', note: `on ${config.host}:${port}; models: ${config.models.join(', ')}` })
 
   return {

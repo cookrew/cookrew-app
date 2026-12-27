@@ -79,7 +79,11 @@ const hintFor = (code: string | undefined, port: number): string =>
       ? ' — something else is listening there'
       : ''
 
-function listen(server: Server | HttpsServer, address: ListenAddress, label: string): Promise<BoundAddress> {
+/**
+ * Binds a listener. Bound, it goes on hearing its own errors (a connection that could not be taken), as a line
+ * in the log: one nobody hears ends the relay, with every line it holds.
+ */
+export function listen(server: Server | HttpsServer, address: ListenAddress, label: string, log: (message: string) => void): Promise<BoundAddress> {
   return new Promise((resolve, reject) => {
     const shown = `${address.host ?? '*'}:${address.port}`
     const onError = (error: NodeJS.ErrnoException): void => {
@@ -88,6 +92,7 @@ function listen(server: Server | HttpsServer, address: ListenAddress, label: str
     }
     const onListening = (): void => {
       server.off('error', onError)
+      server.on('error', (error: NodeJS.ErrnoException) => log(`${label}: ${error.code ?? error.message}`))
       const bound = server.address() as AddressInfo
       resolve({ host: bound.address, port: bound.port })
     }
@@ -209,9 +214,9 @@ export function createRelayServer(deps: RelayServerDeps): RelayServer {
       publicHandler({ relay, version: deps.version, log, turn: turnRoute })
     )
     const bound = {
-      https: await listen(https, config.listen.https, 'listen.https'),
-      http: http === null || config.listen.http === null ? null : await listen(http, config.listen.http, 'listen.http'),
-      health: await listen(health, config.listen.health, 'listen.health')
+      https: await listen(https, config.listen.https, 'listen.https', log),
+      http: http === null || config.listen.http === null ? null : await listen(http, config.listen.http, 'listen.http', log),
+      health: await listen(health, config.listen.health, 'listen.health', log)
     }
     keys.start()
     // With a keys url, no pass is let in until the first document (and its

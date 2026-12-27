@@ -202,3 +202,26 @@ describe('an assertion, read by the service', () => {
     for (const nothing of [null, undefined, 'words', 5]) expect(service.assert(nothing as never).ok).toBe(false)
   })
 })
+
+describe('challenges, made in numbers', () => {
+  const held = (service: IdentityService): number => (Reflect.get(service, 'challenges') as Map<string, unknown>).size
+
+  it('cost each the same however many are out, and those that ran out are let go', () => {
+    let clock = 1_000_000
+    const service = new IdentityService(path.join(dir, 'many'), DEV_CONFIG, () => clock)
+    const began = performance.now()
+    for (let n = 0; n < 25_000; n++) service.challenge()
+    // Many times what it takes here; looked through whole for each one made, it took seconds.
+    expect(performance.now() - began).toBeLessThan(1_000)
+    expect(held(service)).toBe(25_000)
+
+    clock += DEV_CONFIG.challengeTtlMs + 1
+    const fresh = service.challenge()
+    expect(held(service)).toBe(1)
+    clock += DEV_CONFIG.challengeTtlMs
+    service.challenge()
+    // Not yet run out at this very moment: kept, with the one just made.
+    expect(held(service)).toBe(2)
+    expect(typeof fresh).toBe('string')
+  })
+})

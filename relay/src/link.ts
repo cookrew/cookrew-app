@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { StringDecoder } from 'node:string_decoder'
 import { encodeFrame, MAX_FRAME_BYTES } from '../../src/shared/relay-frame'
 import type { HubSocket } from './hub'
 
@@ -62,18 +63,23 @@ export function openNdjson(response: ServerResponse, heartbeatMs = HEARTBEAT_MS)
  * somebody making us allocate, and the connection is the right thing to lose.
  */
 export function readFrameLines(request: IncomingMessage, onLine: (line: string) => void): void {
-  let buffer = ''
+  // Decoded as one stream: a character may come in two chunks.
+  const decoder = new StringDecoder('utf8')
+  // The line that has not ended is only added to, and a newline is looked for in what just came: looking
+  // through the whole of it again for every chunk costs a long line's length times its chunks.
+  let held = ''
   request.on('data', (chunk: Buffer) => {
-    buffer += chunk.toString('utf8')
-    let at = buffer.indexOf('\n')
-    while (at >= 0) {
-      const line = buffer.slice(0, at)
-      buffer = buffer.slice(at + 1)
+    const text = decoder.write(chunk)
+    let from = 0
+    for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', from)) {
+      const line = held + text.slice(from, at)
+      held = ''
+      from = at + 1
       if (line.length > 0) onLine(line)
-      at = buffer.indexOf('\n')
     }
-    if (buffer.length > MAX_FRAME_BYTES) {
-      buffer = ''
+    held += from === 0 ? text : text.slice(from)
+    if (held.length > MAX_FRAME_BYTES) {
+      held = ''
       request.destroy()
     }
   })
