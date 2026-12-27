@@ -2,9 +2,11 @@ import type { SealRecord } from '../canvas-seal'
 import { createInbox, encodeRecord, type InboxAnswer } from '../canvas-seal-wire'
 import { decodeFrame2, encodeFrame2, isStreamKind, type Fields, type Frame2 } from './frames'
 import type { Seal2Session } from './records'
-import { ABORT, ACK_DELAY_MS, HARD_LIMIT, HIGH_WATER, MAX_STREAMS, PING_MS, QUIET_AFTER_MS, QUIET_GAP_MS, QUIET_PING_MS, SILENT_MS,
+import { createSealPace, PIECE_MAX } from './pace'
+import { ABORT, ACK_DELAY_MS, DATA_MAX, HARD_LIMIT, HIGH_WATER, MAX_STREAMS, PING_MS, QUIET_AFTER_MS, QUIET_GAP_MS, QUIET_PING_MS, SILENT_MS,
   STREAM_WINDOW } from './spec'
 import { createStream, Seal2StreamError, type Seal2Stream, type StreamControl } from './stream'
+import { createTurns } from './turns'
 
 export { Seal2StreamError, type Seal2Stream } from './stream'
 
@@ -73,6 +75,8 @@ export interface Seal2ConnectionOptions {
   send(wire: Uint8Array, hint: Seal2SendHint): void
   /** Bytes the carrier holds and has not sent yet. */
   backlog?(): number
+  /** Let no more stand on the line than it needs (pace.ts), and the streams take turns for it (turns.ts). */
+  readonly paced?: boolean
   /** A stream the far end opened. Respond, or abort it. Absent: every stream is refused. */
   onStream?(stream: Seal2Stream): void
   /** Clean when both ends said GOAWAY's goodbye; anything else is a line lost or a fault. */
@@ -93,6 +97,8 @@ export interface Seal2Connection {
   /** The next record this end waits for: what a new line asks to start from. */
   expecting(): number
   drained(): void
+  /** Another line carries the session from now on. */
+  relined(): void
   /** A PING now: a new line opens at the far end only once bytes cross it. */
   ping(): void
   tick(at?: number): void
@@ -126,7 +132,9 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
   let sealedCount = 0
   let acked = 0
   let tail: Promise<void> = Promise.resolve()
-  let roomWaiters: Array<() => void> = []
+  let roomWaiters: Array<{ readonly id: number; let(): void }> = []
+  const pace = options.paced === true ? createSealPace(now, limits.highWater) : null
+  const turns = createTurns()
   let lastHeard = now()
   let lastPing = now()
   /** When this end last sent what asks for an ack, a request or answer frame last went either way, and two did close together. */
@@ -145,11 +153,14 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
 
   const pressure = (): number => retained + queued + backlog()
 
+  /** A stream may hand over more: the session has room, and it has little waiting for its turn. */
+  const hasRoom = (id: number): boolean => pressure() <= limits.highWater && turns.waiting(id) < PIECE_MAX
+
   const releaseRoom = (): void => {
-    if (pressure() > limits.highWater && !closed) return
+    takeTurns()
     const waiting = roomWaiters
-    roomWaiters = []
-    for (const resolve of waiting) resolve()
+    roomWaiters = waiting.filter((one) => !closed && !hasRoom(one.id))
+    for (const one of waiting) if (!roomWaiters.includes(one)) one.let()
   }
 
   const close = (why: string, clean = false): void => {
@@ -159,6 +170,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     for (const waiting of waitingOpens.splice(0)) waiting.let()
     for (const control of [...streams.values()]) control.fail(new Seal2StreamError(ABORT.ended, `the session ended: ${why}`, false))
     streams.clear()
+    turns.clear()
     kept = []
     keptHead = 0
     retained = 0
@@ -174,6 +186,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     const wire = encodeRecord(record)
     kept.push({ seq: record.seq, wire })
     retained += wire.length
+    pace?.sent(record.seq, wire.length, !turns.empty())
     sealedCount = record.seq + 1
     options.send(wire, { seq: record.seq, urgent })
   }
@@ -190,8 +203,28 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     tail = tail.then(() => put(plain, urgent)).catch((error: unknown) => close(`sealing failed: ${String(error)}`))
   }
 
+  /** Seals what waits its turn, while the line needs more: sealed and not acknowledged is what stands on it. */
+  const takeTurns = (): void => {
+    while (pace !== null && !closed && retained + queued < pace.window() && pressure() <= limits.highWater) {
+      const frame = turns.next()
+      if (frame === undefined) return
+      send(frame)
+      if (turns.empty()) maybeLeave()
+    }
+  }
+
+  /** What a stream sends: its data and its end in their turn, the rest at once. */
+  const sendOf = (frame: Frame2): void => {
+    if (frame.kind === 'abort') turns.drop(frame.stream)
+    if (pace === null || (frame.kind !== 'data' && frame.kind !== 'end')) return send(frame)
+    if (closed) return
+    // Its own bytes while it waits: the writer may use its buffer again once this returns.
+    turns.add(frame.kind === 'data' ? { ...frame, data: frame.data.slice() } : frame)
+    takeTurns()
+  }
+
   const maybeLeave = (): void => {
-    if ((leaving || theyLeave) && streams.size === 0 && !closed) void tail.then(() => close(goodbye, true))
+    if ((leaving || theyLeave) && streams.size === 0 && turns.empty() && !closed) void tail.then(() => close(goodbye, true))
   }
 
   const ownOpen = (): number => [...streams.keys()].filter((id) => id % 2 === mine && !waitingOpens.some((waiting) => waiting.id === id)).length
@@ -207,7 +240,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     }
   }
 
-  const room = (): Promise<void> => (pressure() <= limits.highWater || closed ? Promise.resolve() : new Promise<void>((resolve) => roomWaiters.push(resolve)))
+  const room = (id: number): Promise<void> => (hasRoom(id) || closed ? Promise.resolve() : new Promise<void>((resolve) => roomWaiters.push({ id, let: resolve })))
 
   const retire = (id: number): void => {
     streams.delete(id)
@@ -218,18 +251,18 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     maybeLeave()
   }
 
-  const host = { send, window: limits.streamWindow, room, retire, now }
+  const host = { send: sendOf, window: limits.streamWindow, room, retire, now, piece: () => pace?.piece() ?? DATA_MAX }
 
   /** A stream of ours speaks only once its OPEN has gone: its body waits for that, outside any count. */
   const hostFor = (id: number) => ({
     ...host,
     room: async (): Promise<void> => {
       await waitingOpens.find((entry) => entry.id === id)?.sent
-      return room()
+      return room(id)
     },
     send: (frame: Frame2): void => {
       const waiting = waitingOpens.find((entry) => entry.id === id)
-      if (waiting === undefined) return send(frame)
+      if (waiting === undefined) return sendOf(frame)
       if (frame.kind !== 'abort') waiting.held.push(frame)
     }
   })
@@ -248,6 +281,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
   const acknowledged = (next: number): void => {
     if (next > sealedCount || next <= acked) return
     acked = next
+    pace?.acknowledged(next)
     while (keptHead < kept.length && kept[keptHead].seq < next) {
       retained -= kept[keptHead].wire?.length ?? 0
       kept[keptHead].wire = null
@@ -293,6 +327,7 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     }
     // Frames for a stream already over are late, not wrong.
     const control = streams.get(frame.stream)
+    if (frame.kind === 'abort') turns.drop(frame.stream)
     if (control === undefined) return
     if (frame.kind === 'head') control.onHead(frame.status, frame.fields)
     else if (frame.kind === 'data') control.onData(frame.data)
@@ -359,6 +394,10 @@ export function createSeal2Connection(options: Seal2ConnectionOptions): Seal2Con
     replay: (from) => kept.slice(keptHead).flatMap(({ seq, wire }) => (seq >= from && wire !== null ? [wire] : [])),
     expecting: () => inbox.next(),
     drained: releaseRoom,
+    relined() {
+      pace?.reset()
+      releaseRoom()
+    },
     ping() {
       lastPing = now()
       send({ kind: 'ping', stream: 0 })

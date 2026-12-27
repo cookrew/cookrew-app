@@ -6,9 +6,14 @@ import { cookrewHome } from './cookrew-home'
 /**
  * WHAT BECAME OF EACH KNOCK FOR A DIRECT LINE (rtc-peer.ts), one JSON line a step:
  *
- *   {"knock":3,"step":"answered","stage":"plain","ms":41,"theirs":{"lan":1},"ours":{"lan":1,"tailnet":1}}
+ *   {"knock":3,"step":"answered","stage":"plain","ms":41,"theirs":{"lan":1},"near":1,"ours":{"lan":1,"tailnet":1}}
  *   {"knock":3,"step":"opened","via":"lan","ms":380}
  *   {"knock":3,"step":"ended","why":"silent","s":412,"ice":"connected","connection":"connected"}
+ *
+ * `near` is how many of theirs are addresses on a network this machine offered an
+ * address on. 0: the two share no LAN, and a plain knock opens only over a tailnet
+ * or a route between their networks. More: they share one, or the device is at
+ * another place that numbers its network the same.
  *
  * or one `refused` with why. A knock that was answered and has no `opened`
  * ends with "never opened" and the states it was left in. `knock` counts from
@@ -45,7 +50,7 @@ export type CandidateCounts = Partial<Record<CandidateKind, number>>
 
 export type RtcLinkStep =
   | { readonly step: 'refused'; readonly why: RtcRefusal; readonly stage?: RtcStage }
-  | { readonly step: 'answered'; readonly stage: RtcStage; readonly ms: number; readonly theirs: CandidateCounts; readonly ours: CandidateCounts }
+  | { readonly step: 'answered'; readonly stage: RtcStage; readonly ms: number; readonly theirs: CandidateCounts; readonly near: number; readonly ours: CandidateCounts }
   | { readonly step: 'opened'; readonly via: LinkKind; readonly ms: number }
   | { readonly step: 'ended'; readonly why: string; readonly s: number; readonly ice: string; readonly connection: string }
 
@@ -125,6 +130,29 @@ export function countCandidates(sdp: string): CandidateCounts {
     return [type === 'srflx' || type === 'relay' ? type : 'other']
   })
   return Object.fromEntries(KINDS.map((kind) => [kind, kinds.filter((k) => k === kind).length] as const).filter(([, n]) => n > 0))
+}
+
+/** An interface's address and mask; with no mask it counts for nothing. */
+export interface Network {
+  readonly address: string
+  readonly netmask?: string
+}
+
+/** An IPv4 address as its number, or null. */
+const numberOf = (ip: string): number | null => (ipv4Class(ip) === 'invalid' ? null : ip.split('.').reduce((sum, octet) => sum * 256 + Number(octet), 0))
+
+/** How many of an SDP's host candidates are on one of these networks: a count, whatever the addresses are. */
+export function countNear(sdp: string, networks: readonly Network[]): number {
+  const hosts = sdp.split(/\r?\n/).flatMap((line) => {
+    const parts = /^a=candidate:(.*)$/.exec(line)?.[1].split(' ') ?? []
+    const host = parts[parts.indexOf('typ') + 1] === 'host' ? numberOf(parts[4] ?? '') : null
+    return host === null ? [] : [host]
+  })
+  const same = (host: number, { address, netmask }: Network): boolean => {
+    const [ours, mask] = [numberOf(address), numberOf(netmask ?? '')]
+    return ours !== null && mask !== null && mask !== 0 && ((host & mask) >>> 0) === ((ours & mask) >>> 0)
+  }
+  return hosts.filter((host) => networks.some((network) => same(host, network))).length
 }
 
 /** What a link runs on. */

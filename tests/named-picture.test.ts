@@ -228,6 +228,20 @@ describe('a watched screen goes by name', () => {
     await w.end()
   })
 
+  it("once nobody watches, this Mac's own tile has no picture and none is taken for it", async () => {
+    const w = world()
+    const phone = w.look(true)
+    await w.run(3000)
+    phone.viewer.close()
+    await w.run(5000)
+    const mark = w.app.asked.length
+    const asked = w.instance.snapshot()
+    await w.run(300)
+    expect(await asked).toBeNull()
+    expect(w.app.since(mark)).toEqual([])
+    await w.end()
+  })
+
   it('a picture unlike its JPEG keeps the screen on JPEG, said once and counted, until somebody new looks', async () => {
     const w = world()
     w.app.alike = 4.2

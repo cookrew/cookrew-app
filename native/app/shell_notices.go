@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"math"
 	"runtime/debug"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -104,8 +103,7 @@ func (s *Store) doorMovedCard(c *ui.Context, k Ink, door source.MovedDoor, width
 		if sh.doorFailed == door.Slug {
 			// 14.5 to a line (.door-moved-bad's 1.45), the box pinned to it; the mono lifted 1px.
 			bad := "It did not come back — " + door.By + " may be offline, or cookrew.dev unreachable."
-			bw, _ := c.MeasureText(0, ui.Span{Text: bad, Font: Mono, Size: 10})
-			lines := max(1, float32(math.Ceil(float64(bw/(width-58)))))
+			lines := max(1, textLines(c, Mono, bad, 10, 0, width-58))
 			ui.Text(c, bad).Font(Mono).FontSize(10).LineHeight(1.45).TextColor(k.Wait).Wrap().FillWidth().Height(14.5*lines).Margin(-1, 0, 1, 0)
 		}
 		ui.Row(c).Gap(6).Children(func() {

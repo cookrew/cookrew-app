@@ -20,6 +20,7 @@ import (
 
 const (
 	promptPicW, promptPicH = 56, 42
+	promptFileMost         = 190 // a file's chip at its widest
 	picBreath              = 1400 * time.Millisecond
 )
 
@@ -30,7 +31,8 @@ func (s *Store) promptPictures(c *ui.Context, k Ink, d *string) {
 		steadyGap(c)
 		return
 	}
-	ui.Row(c.Key("prompt-pics")).Gap(6).Padding(2, 0, 0, 2).AlignSelf(ui.Start).Children(func() {
+	// Chips are as wide as their names take: a row of them wraps rather than running past the box.
+	ui.Row(c.Key("prompt-pics")).Wrap().Gap(6).Padding(2, 0, 0, 2).AlignSelf(ui.Start).Children(func() {
 		for _, t := range tokens {
 			s.promptPicture(c, k, d, imagePathTokens([]rune(t))[0].path)
 		}
@@ -44,7 +46,12 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 	pic := s.deep.pictures.get(key)
 	name := path.Base(p)
 	// .cr-pic's ground: the ink at 6% over the box's card.
-	thumb := ui.Box(c.Key("prompt-pic-"+p)).Size(promptPicW, promptPicH).Shrink(0).Radius(k.R(6)).Clip().
+	// A file with no picture is its name: the chip is as wide as that takes, the × beside the words, not on them.
+	picW := float32(promptPicW)
+	if pic.state == picMissing {
+		picW = max(picW, min(wordsWidth(c, name, Mono, 10, 0)+8+24+2, promptFileMost))
+	}
+	thumb := ui.Box(c.Key("prompt-pic-"+p)).Size(picW, promptPicH).Shrink(0).Radius(k.R(6)).Clip().
 		Background(k.Card.Mix(k.Ink, 0.06)).InsetShadow(0, 0, 0, 1, k.Hair2).Label(name).Tooltip(name).
 		// Read once it is first painted (use-picture.ts), as the transcript's thumbs are.
 		Draw(func(*ui.Painter, ui.Rect) {
@@ -62,9 +69,10 @@ func (s *Store) promptPicture(c *ui.Context, k Ink, d *string, p string) {
 		case picShown:
 			ui.Image(c, pic.img).Fill().Fit(ui.Cover)
 		case picMissing:
-			// .cr-pic-name: 10px/1.2 mono, centred, broken anywhere.
-			ui.Text(c, name).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).Wrap().TextAlign(ui.Center).
-				Padding(4).Fill().Attach(ui.AnchorCenter, ui.AnchorCenter)
+			// .cr-pic-name: 10px/1.2 mono; three lines of it, a longer one keeping its start and its extension.
+			ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Padding(2, 24, 2, 8).Children(func() {
+				ui.Text(c, name).Font(Mono).FontSize(10).LineHeight(1.2).TextColor(k.InkSoft).MaxLines(3).TruncateMiddle().Width(picW - 32)
+			})
 		default:
 			steadyGap(c)
 		}

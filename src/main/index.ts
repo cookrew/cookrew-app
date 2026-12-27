@@ -366,7 +366,7 @@ import { agentVersionProbe, buildAgentPage } from './agents-page'
 import { supportFor, unsupported, type PerHarness } from '../shared/harness-support'
 import { canRestoreExact as exactGate, isRefOwned, sessionOnDisk } from './recover-gate'
 import { blocksResume, holderOf, liveSessionHolders, planHeldSessionFork, type SessionHolder } from './claude-live-session'
-import { createTurnStopper } from './stop-turn'
+import { createTurnStopper, stopKeys } from './stop-turn'
 import { subagentFileOf } from './subagents'
 import { SubagentReader } from './subagent-reader'
 import { SignalsStore } from './subagent-signals-store'
@@ -3831,7 +3831,11 @@ const stopTurn = createTurnStopper({
   screen: paneNow,
   press: async (id) => {
     const session = ptys.get(id)
-    return session !== undefined && (await ownerSubmit(session, '\u001b', { keyboard: true })).ok
+    const hit = store.nodeAcrossWorkspaces(id)
+    const harness = harnessFor(hit && hit.node.kind === 'terminal' ? hit.node.command : '')
+    // Cookrew's own host stops on two Esc at once, and one alone only arms it (stop-turn.ts · stopKeys).
+    const hosted = harness !== null && HARNESS_CARDS[harness.id].hosted
+    return session !== undefined && (await ownerSubmit(session, stopKeys(hosted), { keyboard: true })).ok
   },
   turns: (id) => turns.history(id),
   readNow: (id) => sessionSync.readNow(id),

@@ -38,7 +38,7 @@ import { upgradeNode } from './node-upgrades'
 import { multiInstanceDefault } from './launch-defaults'
 import { isWorkspaceIcon } from '../shared/workspace-door'
 import { slotsAmong, swapped } from '../shared/crew-slots'
-import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE, writeStateFile } from './atomic-file'
 import type { RecoverableSnapshot } from './recoverable'
 
 const DATA_DIR = cookrewHome()
@@ -1785,8 +1785,7 @@ function saveWorkspaceState(base: string, id: string, state: WorkspaceState): vo
     const text = JSON.stringify(state, null, 2)
     const tag = digest(text)
     if (onDisk.get(id) === tag) return
-    mkdirSync(path.join(workspacesDir(base), id), PRIVATE_DIR)
-    writeFileSync(workspaceFile(base, id), text, PRIVATE_FILE)
+    writeStateFile(workspaceFile(base, id), text)
     onDisk.set(id, tag)
   } catch (error) {
     console.error('Failed to save workspace state:', error)
@@ -1795,8 +1794,7 @@ function saveWorkspaceState(base: string, id: string, state: WorkspaceState): vo
 
 function saveRegistry(base: string, registry: Registry): void {
   try {
-    mkdirSync(base, PRIVATE_DIR)
-    writeFileSync(registryFile(base), JSON.stringify(registry, null, 2), PRIVATE_FILE)
+    writeStateFile(registryFile(base), JSON.stringify(registry, null, 2))
   } catch (error) {
     console.error('Failed to save registry:', error)
   }

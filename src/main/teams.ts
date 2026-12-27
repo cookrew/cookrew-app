@@ -27,6 +27,7 @@ import { fileStamp, readChecked, sameStamps, TEAMS_CHECKED_FILE, writeChecked } 
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { writeStateFile } from './atomic-file'
 import type {
   AgentRole,
   CanvasNode,
@@ -259,8 +260,7 @@ export class TeamStore {
       ...(Object.keys(sessions).length > 0 ? { sessions } : {}),
       ...(leader ? { entryAgent: leader.name } : {})
     }
-    mkdirSync(this.dir, { recursive: true })
-    writeFileSync(this.fileFor(teamName), JSON.stringify(snapshot, null, 2), 'utf8')
+    writeStateFile(this.fileFor(teamName), JSON.stringify(snapshot, null, 2))
     this.pruneSessionSidecars(teamName, new Set(Object.values(sessions)))
     return metaOf(snapshot)
   }

@@ -40,7 +40,8 @@ import type { RtcTurnServers } from './rtc-turn'
 import { releaseTurnAllocations } from './rtc-turn-release'
 import { ipv4Class, isPublicIpv4 } from './rtc-address'
 import { gatherReflexive, quietDefaultStun } from './rtc-gather'
-import { countCandidates, linkKind, type RtcLinkEntry, type RtcRefusal, type RtcStage, type RtcViewerStep, viewerEntry } from './rtc-links-log'
+import { countCandidates, countNear, linkKind, type Network, type RtcLinkEntry, type RtcRefusal, type RtcStage, type RtcViewerStep, viewerEntry } from './rtc-links-log'
+import { localInterfaces } from './local-interfaces'
 import { trustedStunAddress, type RtcNodeLine } from './rtc-trusted-node'
 import { werift } from './werift-lazy'
 
@@ -289,6 +290,8 @@ export interface RtcHostDeps {
   readonly log?: (message: string) => void
   /** Each step of each knock, in kinds and counts (rtc-links-log.ts). */
   readonly record?: (entry: RtcLinkEntry) => void
+  /** This machine's interfaces, for the record's `near`; the system's by default. */
+  readonly networks?: () => readonly Network[]
   readonly graceMs?: number
   readonly silentMs?: number
   /** This Mac's account device key, to sign the binding with; null without an account. */
@@ -683,7 +686,8 @@ export const createRtcHost = (deps: RtcHostDeps): RtcHost => {
         return refuse('no address')
       }
       answeredAt = Date.now()
-      record({ knock, step: 'answered', stage, ms: answeredAt - askedAt, theirs: countCandidates(offerSdp), ours: countCandidates(offered) })
+      const near = countNear(offerSdp, (deps.networks ?? localInterfaces)().filter((one) => hosts.includes(one.address)))
+      record({ knock, step: 'answered', stage, ms: answeredAt - askedAt, theirs: countCandidates(offerSdp), near, ours: countCandidates(offered) })
       return offered
     } catch (error) {
       done('bad offer')

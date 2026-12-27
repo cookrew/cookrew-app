@@ -44,6 +44,13 @@ export type StopTurn = Pick<TurnRecord, 'index' | 'startedAt' | 'endedAt' | 'fin
 
 const sameTurn = (a: StopTurn, b: StopTurn): boolean => a.index === b.index && a.startedAt === b.startedAt
 
+/**
+ * What one press writes. A harness takes one Esc for "stop". Cookrew's own host (cli/cookrew-acp.mjs) stops a turn on
+ * two inside its ESC_GAP_MS, 800 ms, and one alone only arms it: presses PRESS_MS apart never stopped a hosted agent.
+ * Two in one write are two keys to its reader, 40 ms apart (cli/host/keys.mjs).
+ */
+export const stopKeys = (hosted: boolean): string => (hosted ? '\u001b\u001b' : '\u001b')
+
 const LOOK_MS = 350
 /** How long each press is given before the next. */
 const PRESS_MS = [2_500, 2_500] as const

@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -182,9 +181,10 @@ func (s *Store) eventToastCard(c *ui.Context, k Ink, t *eventToast, showWs bool,
 				if t.details != nil && *t.details != "" {
 					// The detail wraps (an announcement's runs to two lines).
 					// 14 to a line, as the CSS's normal for 11px mono; the text here would take 14.5.
-					dw, _ := c.MeasureText(0, ui.Span{Text: *t.details, Font: Mono, Size: 11})
-					lines := float32(math.Ceil(float64(dw / body)))
-					ui.Text(c, *t.details).Font(Mono).FontSize(11).TextColor(k.Muted).Wrap().MaxWidth(body).Height(14 * max(1, lines))
+					// Counted as the words wrap: its width over the body's was a line short where a word
+					// moved down whole, and the detail stood on the card's edge.
+					lines := max(1, textLines(c, Mono, *t.details, 11, 0, body))
+					ui.Text(c, *t.details).Font(Mono).FontSize(11).TextColor(k.Muted).Wrap().MaxWidth(body).Height(14 * lines)
 				}
 				if showWs {
 					ui.Text(c, "in "+t.workspaceName).Font(Mono).FontSize(11).FontWeight(600).TextColor(k.SealText).NoWrap()

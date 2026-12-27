@@ -10,7 +10,8 @@
 // piSessionId), so a
 // new harness needs no change here.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { writeStateFile } from './atomic-file'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
@@ -69,8 +70,7 @@ export class RecoverableStore {
       if (kept.length < this.byId.size) {
         this.byId = new Map(kept.map((s) => [s.node.id, s]))
       }
-      mkdirSync(path.dirname(this.file), { recursive: true })
-      writeFileSync(this.file, JSON.stringify(kept, null, 2), 'utf8')
+      writeStateFile(this.file, JSON.stringify(kept, null, 2))
     } catch (error) {
       console.error('Failed to save recoverable snapshots:', error)
     }

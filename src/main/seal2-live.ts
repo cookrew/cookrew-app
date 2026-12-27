@@ -50,6 +50,7 @@ export function openSeal2Live(deps: Seal2LiveDeps): Seal2Live {
     role: 'responder',
     send: (wire) => void down?.write(wire),
     backlog: () => deps.socketBacklog(down),
+    paced: true,
     onStream: deps.serve,
     onClose: (why) => {
       down?.end()
@@ -87,6 +88,7 @@ export function openSeal2Live(deps: Seal2LiveDeps): Seal2Live {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' })
       response.flushHeaders()
       for (const wire of connection.replay(from)) response.write(wire)
+      connection.relined()
       // The relay holds a head back until the first bytes behind it.
       connection.ping()
       response.on('drain', () => connection.drained())
