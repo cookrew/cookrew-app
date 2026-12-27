@@ -1154,7 +1154,8 @@ export async function handleMobileApi(
       respondJson(response, 200, listing);
       return true;
     }
-    const read = readShared(roots, root, rel);
+    const read = await readShared(roots, root, rel);
+    if (response.destroyed) return true;
     if (isRefusal(read)) {
       const status = read.error === "missing" ? 404 : read.error === "not-file" ? 409 : read.error === "outside" ? 403 : read.error === "too-large" ? 413 : 500;
       respondJson(response, status, read);

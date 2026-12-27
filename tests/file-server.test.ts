@@ -1,6 +1,7 @@
 // THIS COMPUTER AS A FILE SOURCE (main/file-server.ts): only the folders the
 // owner shared, only paths that stay inside them, and a refusal that says which.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -76,9 +77,9 @@ describe('a listing', () => {
 })
 
 describe('a file', () => {
-  it('is its bytes, its type and a hash', () => {
+  it('is its bytes, its type and a hash', async () => {
     const { sharedRoot } = bed()
-    const read = readShared([sharedRoot], sharedRoot, 'sub/a.txt')
+    const read = await readShared([sharedRoot], sharedRoot, 'sub/a.txt')
     if (isRefusal(read)) throw new Error(`refused: ${read.why}`)
     expect(read.bytes.toString()).toBe('alpha')
     expect(read.mime).toBe('text/plain; charset=utf-8')
@@ -86,22 +87,55 @@ describe('a file', () => {
     expect(read.name).toBe('a.txt')
   })
 
-  it('is refused when a link inside the root points outside it', () => {
+  it('is refused when a link inside the root points outside it', async () => {
     const { sharedRoot } = bed()
-    expect(readShared([sharedRoot], sharedRoot, 'escape.txt')).toMatchObject({ error: 'outside' })
+    expect(await readShared([sharedRoot], sharedRoot, 'escape.txt')).toMatchObject({ error: 'outside' })
   })
 
-  it('is refused when it is too large, without reading it', () => {
+  it('is refused when it is too large, without reading it', async () => {
     const { sharedRoot } = bed()
-    const read = readShared([sharedRoot], sharedRoot, 'note.html', { maxBytes: 4 })
+    const read = await readShared([sharedRoot], sharedRoot, 'note.html', { maxBytes: 4 })
     expect(read).toMatchObject({ error: 'too-large' })
   })
 
-  it('says when it is gone, when it is a folder, and when the root is not shared', () => {
+  it('says when it is gone, when it is a folder, and when the root is not shared', async () => {
     const { sharedRoot, other } = bed()
-    expect(readShared([sharedRoot], sharedRoot, 'nope.txt')).toMatchObject({ error: 'missing' })
-    expect(readShared([sharedRoot], sharedRoot, 'sub')).toMatchObject({ error: 'not-file' })
-    expect(readShared([sharedRoot], other, 'secret.txt')).toMatchObject({ error: 'outside' })
+    expect(await readShared([sharedRoot], sharedRoot, 'nope.txt')).toMatchObject({ error: 'missing' })
+    expect(await readShared([sharedRoot], sharedRoot, 'sub')).toMatchObject({ error: 'not-file' })
+    expect(await readShared([sharedRoot], other, 'secret.txt')).toMatchObject({ error: 'outside' })
     expect(FILE_MAX_BYTES).toBeGreaterThan(1024 * 1024)
+  })
+
+  it('lets other work in between its pieces', async () => {
+    const { sharedRoot } = bed()
+    const whole = randomBytes(8 * 1024 * 1024 + 5)
+    writeFileSync(path.join(sharedRoot, 'big.bin'), whole)
+    let turns = 0
+    let reading = true
+    const turn = (): void => {
+      turns += 1
+      if (reading) setImmediate(turn)
+    }
+    setImmediate(turn)
+    const read = await readShared([sharedRoot], sharedRoot, 'big.bin')
+    reading = false
+    if (isRefusal(read)) throw new Error(`refused: ${read.why}`)
+    expect(turns).toBeGreaterThanOrEqual(8)
+    expect(read.bytes.equals(whole)).toBe(true)
+    expect(read.size).toBe(whole.length)
+    expect(read.hash).toBe(createHash('sha256').update(whole).digest('hex'))
+  })
+
+  it('is the file that was checked, whatever its name leads to by the time it is read', async () => {
+    const { sharedRoot, other } = bed()
+    const at = path.join(sharedRoot, 'note.html')
+    const reading = readShared([sharedRoot], sharedRoot, 'note.html')
+    renameSync(at, path.join(sharedRoot, 'moved.html'))
+    symlinkSync(path.join(other, 'secret.txt'), at)
+    const read = await reading
+    if (isRefusal(read)) throw new Error(`refused: ${read.why}`)
+    expect(read.bytes.toString()).toBe('<h1>hi</h1>')
+    // Asked again, it is where the name leads now.
+    expect(await readShared([sharedRoot], sharedRoot, 'note.html')).toMatchObject({ error: 'outside' })
   })
 })
