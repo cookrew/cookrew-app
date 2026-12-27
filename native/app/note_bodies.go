@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"slices"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -24,8 +25,14 @@ import (
 // noteBodiesWait is how long one read of the bodies may take: most of a megabyte on a slow line.
 const noteBodiesWait = 90 * time.Second
 
+// noteBodiesKept is how many workspaces' bodies are held: the open one and the last few visited.
+// Going back to one of them reads nothing; one visited longer ago is read again.
+const noteBodiesKept = 4
+
 type noteBodies struct {
-	held   map[string]source.NoteBody // the bodies read, by note
+	// held is the bodies read, by workspace and by note; recent is those workspaces, the open one last.
+	held   map[string]map[string]source.NoteBody
+	recent []string
 	asking bool
 	opened bool // the stream's opening frames are in
 	drawn  bool // the document was drawn since it came
@@ -63,10 +70,50 @@ func noteTag(content string) string {
 // holdNote keeps words this app wrote itself, so the document that brings them back cut is
 // whole at once and they are not read again.
 func (s *Store) holdNote(id, words string) {
-	if s.notes.held == nil {
-		s.notes.held = map[string]source.NoteBody{}
+	s.notes.keep(s.List.ActiveID, id, source.NoteBody{Tag: noteTag(words), Content: words})
+}
+
+// keep holds a body under its workspace.
+func (n *noteBodies) keep(workspace, id string, body source.NoteBody) {
+	if n.held == nil {
+		n.held = map[string]map[string]source.NoteBody{}
 	}
-	s.notes.held[id] = source.NoteBody{Tag: noteTag(words), Content: words}
+	if n.held[workspace] == nil {
+		n.held[workspace] = map[string]source.NoteBody{}
+	}
+	n.held[workspace][id] = body
+}
+
+// of is the body held for a note, whichever workspace it was read under (a note's id is its own).
+func (n *noteBodies) of(id string) (source.NoteBody, bool) {
+	for _, bodies := range n.held {
+		if body, ok := bodies[id]; ok {
+			return body, true
+		}
+	}
+	return source.NoteBody{}, false
+}
+
+// visit puts the open workspace last among the recent ones and lets go what the bound no longer
+// holds: the bodies of workspaces visited longer ago, and of notes this document no longer has.
+func (n *noteBodies) visit(workspace string, has map[string]bool) {
+	if i := slices.Index(n.recent, workspace); i >= 0 {
+		n.recent = slices.Delete(n.recent, i, i+1)
+	}
+	n.recent = append(n.recent, workspace)
+	if over := len(n.recent) - noteBodiesKept; over > 0 {
+		n.recent = slices.Delete(n.recent, 0, over)
+	}
+	for id := range n.held {
+		if !slices.Contains(n.recent, id) {
+			delete(n.held, id)
+		}
+	}
+	for id := range n.held[workspace] {
+		if !has[id] {
+			delete(n.held[workspace], id)
+		}
+	}
 }
 
 // layNotes fills the cut notes of the document from the bodies held. fresh: the document just
@@ -77,18 +124,21 @@ func (s *Store) layNotes(fresh bool) {
 	}
 	n := &s.notes
 	cut := false
+	has := map[string]bool{}
 	for i := range s.Workspace.Nodes {
 		card := &s.Workspace.Nodes[i]
+		has[card.ID] = true
 		if noteIsWhole(card) {
 			continue
 		}
-		if body, ok := n.held[card.ID]; ok && card.ContentTag != "" && body.Tag == card.ContentTag {
+		if body, ok := n.of(card.ID); ok && card.ContentTag != "" && body.Tag == card.ContentTag {
 			card.Content, card.ContentBytes = body.Content, 0
 			continue
 		}
 		cut = true
 	}
 	if fresh {
+		n.visit(s.List.ActiveID, has)
 		n.passed = nil
 		if cut {
 			n.drawn = false
@@ -138,6 +188,7 @@ func (s *Store) readNotes() {
 		return
 	}
 	n.asking = true
+	workspace := s.List.ActiveID
 	ctx, cancel := context.WithTimeout(s.ctx, noteBodiesWait)
 	go func() {
 		bodies, err := reader.NoteBodies(ctx, ids)
@@ -152,14 +203,11 @@ func (s *Store) readNotes() {
 				return
 			}
 			n.failed = 0
-			if n.held == nil {
-				n.held = map[string]source.NoteBody{}
-			}
 			for id, body := range bodies {
-				n.held[id] = body
+				n.keep(workspace, id, body)
 			}
 			for id, tag := range want {
-				if n.held[id].Tag != tag {
+				if body, _ := n.of(id); body.Tag != tag {
 					if n.passed == nil {
 						n.passed = map[string]string{}
 					}
