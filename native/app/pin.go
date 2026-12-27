@@ -63,6 +63,11 @@ func (s *Store) setPinned(id string, on bool) {
 
 // pinButton is the pin as a 22 button: outlined to pin, filled in the seal while pinned (a tap unpins).
 func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Element {
+	return s.pinButtonIn(c, k, key, id, title, pinSize, slop{})
+}
+
+// pinButtonIn is the pin d square, taking its press as far past that as sl says (hit_slop.go).
+func (s *Store) pinButtonIn(c *ui.Context, k Ink, key, id, title string, d float32, sl slop) ui.Element {
 	card := s.itemCard(id)
 	pinned := card != nil && card.Pinned
 	label, tip, col := "Pin "+title, "Pin it: first in the Shelf, and shown beside the conversation", k.InkSoft
@@ -70,9 +75,9 @@ func (s *Store) pinButton(c *ui.Context, k Ink, key, id, title string) ui.Elemen
 		label, tip, col = "Unpin "+title, "Take the pin off", k.Seal
 	}
 	// Until the canvas holds the card there is nothing to pin: the pin shows, but does not take a press.
-	button := ui.Box(c.Key(key)).Size(pinSize, pinSize).Radius(k.R(6)).AlignItems(ui.Center).Justify(ui.Center).Focusable().Label(label).Tooltip(tip).
+	button := slopBox(c.Key(key), d, d, sl).Radius(k.R(6)).Focusable().Label(label).Tooltip(tip).
 		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) })
-	return k.focusMarks(button, card != nil && button.Focused()).Children(func() {
+	return k.focusMarksIn(button, card != nil && button.Focused(), sl).Children(func() {
 		pinGlyph(c, k, col, 14, pinned)
 	})
 }

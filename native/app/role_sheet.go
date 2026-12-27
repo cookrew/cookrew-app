@@ -158,7 +158,8 @@ func roleSheet(c *ui.Context, k Ink, ww, wh float32, key, title, sub string, clo
 						ui.Text(c, sub).Font(Mono).FontSize(9).LetterSpacing(0.5).TextColor(k.InkSoft).SingleLine()
 					}
 				})
-				tapFeel(ui.Box(c).Padding(2).Key(key+"-close").Label("Close").OnClick(close), k.Ink, 0).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
+				sl := hitSlop(c, 18, 18, 10, 10) // 18 square in a head 12 and 16 in: its press reaches into that (hit_slop.go)
+				tapFeelIn(sl.grow(ui.Box(c), 2, 2, 2, 2).Key(key+"-close").Label("Close").OnClick(close), k.Ink, 0, sl).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 			})
 			ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
 			ui.Scroll(c).FillWidth().Grow(1).Children(func() {

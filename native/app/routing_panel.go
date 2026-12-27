@@ -39,11 +39,22 @@ func routeBtn(c *ui.Context, k Ink, label string, primary, disabled bool, do fun
 	if primary {
 		bg, fg = k.Gold, k.OnGold
 	}
-	// 24 tall: the label's own line plus the padding and the 2px frame.
-	b := ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Label(label).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return tapButton(routeBtnFace(c, k, label, bg, fg).Label(label), fg, 0, disabled, do)
+}
+
+// routeBtnFace is what a routeBtn shows: 24 tall, the label's own line plus the padding and the 2px frame.
+func routeBtnFace(c *ui.Context, k Ink, label string, bg, fg ui.Color) ui.Element {
+	return ui.Box(c).Height(24).Padding(0, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 		ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(fg).NoWrap()
 	})
-	return tapButton(b, fg, 0, disabled, do)
+}
+
+// routeClose is a routing sheet's ✕ at the right of its head, a routeBtn 28 by 24. Under a
+// finger it takes its press into the head round it: half the gap to the key on its left, and
+// the sheet's padding over, under and right of it (hit_slop.go).
+func routeClose(c *ui.Context, k Ink, label string, do func()) {
+	sl := hitSlop(c, 28, 24, 5, 10)
+	tapButtonIn(slopRound(c, sl).Label(label), k.Ink, 0, sl, false, do).Children(func() { routeBtnFace(c, k, "✕", k.Card, k.Ink) })
 }
 
 func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {
@@ -78,7 +89,7 @@ func (s *Store) routingPanel(c *ui.Context, k Ink, w, h float32) {
 					if _, ok := s.src.(source.RoutingAgents); ok {
 						routeBtn(c, k, "Agents", false, false, s.openRoutingAgents)
 					}
-					routeBtn(c, k, "✕", false, false, closeIt).Label("Close")
+					routeClose(c, k, "Close", closeIt)
 				})
 				switch {
 				case !r.read:

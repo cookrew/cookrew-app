@@ -118,7 +118,8 @@ func (ac artifactCard) toolbar(sw float64, g fullGeo) float64 {
 	s, c, k, t := ac.s, ac.c, ac.k, ac.t
 	id := t.ID
 	pin := barTool{w: fullKeyD, draw: func() {
-		s.pinButton(c, k, "item-pin-"+id, id, t.Title).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2))
+		// As large as the pill's own keys, and its press as far past it as theirs (cardKeyEl).
+		s.pinButtonIn(c, k, "item-pin-"+id, id, t.Title, fullKeyD, cardKeySlop(c)).Radius(k.R(fullKeyD / 2))
 	}}
 	first := backKey("item-back", s.itemBackWord(), func() { s.openItem("") })
 	if ac.docked {
@@ -253,7 +254,9 @@ func (s *Store) itemPager(c *ui.Context, k Ink, ids []string, things map[string]
 					if on {
 						pw = 30
 					}
-					pipPress(ui.Box(c).Size(pw, 24), k).Draw(func(p *ui.Painter, r ui.Rect) {
+					m := pipSlop(c)
+					pipPress(slopBox(c, pw, 24, m), k, m).Draw(func(p *ui.Painter, r ui.Rect) {
+						r = m.key(r) // the pip's slot in what takes its press
 						d := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + 8, W: 8, H: 8}
 						switch {
 						case on:

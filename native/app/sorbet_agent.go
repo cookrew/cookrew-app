@@ -91,15 +91,20 @@ func (s *Store) agentTuneLineAs(c *ui.Context, k Ink, id, meta, shown string, pi
 	if t := s.cards.tuning[id]; t != nil && t.none {
 		return agentMetaLine(c, k, shown).Key("agent-tune-" + id)
 	}
-	return tapFeel(ui.Row(c.Key("agent-tune-"+id)).Gap(3).AlignItems(ui.Center).Shrink(1).MinWidth(0).
+	// One line of small words: it takes its press a little over and under them (hit_slop.go).
+	m := hitSlop(c, fingerFloor, agentTuneLineH, 0, 6)
+	return tapFeelIn(m.grow(ui.Row(c.Key("agent-tune-"+id)).Gap(3).AlignItems(ui.Center).Shrink(1).MinWidth(0).
 		Label("Model and effort: "+meta).Tooltip(meta+"\nChange the model and effort").OnClick(func() {
 		pick()
 		s.cards.tune = tuneMenu{id: id}
-	}), k.Ink, k.R(6)).Children(func() {
+	})), k.Ink, k.R(6), m).Children(func() {
 		agentMetaLine(c, k, shown)
 		ui.Text(c, "▾").Font(Mono).FontSize(8).TextColor(k.Muted).Shrink(0)
 	})
 }
+
+// agentTuneLineH is the height of agentMetaLine's words.
+const agentTuneLineH = 16
 
 func agentMetaLine(c *ui.Context, k Ink, meta string) ui.Element {
 	if k.sorbet == nil {

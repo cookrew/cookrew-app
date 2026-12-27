@@ -24,6 +24,10 @@ const (
 	dockIconD    = 34
 	dockPendingW = 340
 	dockRowH     = 48
+	// The free space beside an icon in its capsule, pill or folded: the capsule's inset on the
+	// icon's outer side, and the gap to the seam on its inner side.
+	dockIconOut = 6
+	dockIconIn  = 3
 )
 
 // dockPendingData is what wants the owner, in the inbox's one order (p6_bar.go · p6Bar).
@@ -218,38 +222,49 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 	if !lit && k.darkStrip() {
 		fg = k.stripInk()
 	}
-	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
-		AlignItems(ui.Center).Justify(ui.Center)
-	if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
-		el.Background(ui.Transparent)
-		if lit {
-			el.InsetShadow(0, 0, 0, 2, k.Ink)
+	// Under a finger the icon's half of the capsule takes its press (hit_slop.go): out to the
+	// capsule's end, in to the seam, and as far over and under the round as a finger needs.
+	var m slop
+	if d := (pressFloor(c) - dockIconD) / 2; d > 0 {
+		m = slop{top: d, right: dockIconIn, bottom: d, left: dockIconOut}
+		if which != "agents" {
+			m.left, m.right = dockIconIn, dockIconOut
 		}
 	}
-	el.Children(func() {
-		pic(fg)
-		if n > 0 {
-			coinBG, coinFG := k.Gold, k.OnGold
-			if hot {
-				coinBG, coinFG = k.Wait, k.Card
+	var el ui.Element
+	tapFeelIn(slopBox(c.Key("dock-"+which), dockIconD, dockIconD, m).Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2), m).Children(func() {
+		el = ui.Box(c).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
+		if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
+			el.Background(ui.Transparent)
+			if lit {
+				el.InsetShadow(0, 0, 0, 2, k.Ink)
 			}
-			ring := k.Card
-			if k.darkStrip() {
-				ring = k.stripBG()
-			}
-			words := itoa(n)
-			if n > 99 {
-				words = "99+"
-			}
-			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
-				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
-			})
-		} else {
-			steadyGap(c)
 		}
+		el.Children(func() {
+			pic(fg)
+			if n > 0 {
+				coinBG, coinFG := k.Gold, k.OnGold
+				if hot {
+					coinBG, coinFG = k.Wait, k.Card
+				}
+				ring := k.Card
+				if k.darkStrip() {
+					ring = k.stripBG()
+				}
+				words := itoa(n)
+				if n > 99 {
+					words = "99+"
+				}
+				ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
+					Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+					ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
+				})
+			} else {
+				steadyGap(c)
+			}
+		})
 	})
-	return tapFeel(el.Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2))
+	return el
 }
 
 // dockPendingList is the open icon's list, over the capsule: its head (what it is, how many,

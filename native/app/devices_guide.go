@@ -595,7 +595,7 @@ func (s *Store) magpieSettingsView(c *ui.Context, k Ink, w, h float32) {
 					s.launch = nil
 					s.openItem(id)
 				})
-				routeBtn(c, k, "✕", false, false, closeSheet).Label("Close")
+				routeClose(c, k, "Close", closeSheet)
 			})
 			switch {
 			case g.pageProblem != "":

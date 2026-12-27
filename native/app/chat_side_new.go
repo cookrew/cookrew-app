@@ -20,16 +20,20 @@ func (s *Store) chatSideHead(c *ui.Context, k Ink, w float32, kind, label string
 	}
 	ui.Row(c).Width(w).Height(18).AlignItems(ui.Center).Gap(6).Children(func() {
 		chatCaption(c, k, label, k.Muted).Grow(1)
-		tapFeel(ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			ui.Text(c, "+").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(fg)
-		}).Key("new-"+kind).Label(map[string]string{"bench": "New agent", "shelf": "New artifact"}[kind]).
+		// The + is 18 round; what takes its press reaches into the head's space round it (hit_slop.go).
+		m := hitSlop(c, 18, 18, 6, 6)
+		tapFeelIn(slopBox(c.Key("new-"+kind), 18, 18, m).Label(map[string]string{"bench": "New agent", "shelf": "New artifact"}[kind]).
 			OnClick(func() {
 				if open {
 					s.chatNew = ""
 					return
 				}
 				s.chatNew = kind
-			}), k.Ink, k.R(9))
+			}), k.Ink, k.R(9), m).Children(func() {
+			ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				ui.Text(c, "+").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(fg)
+			})
+		})
 	})
 }
 

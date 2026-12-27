@@ -101,9 +101,13 @@ func (s *Store) chatBody(c *ui.Context, k Ink, a *FleetAgent, w, h float32) {
 // p2OpenTerminal is the full view's .cr-btn.sm "Open terminal" (its status line's and its empty
 // record's): 20 tall, 8 in, a 1px rule on the card, 8.5px mono capitals at .08em.
 func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
-	return tapFeel(ui.Box(c).Height(20).Shrink(0).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).NoWrap().Translate(0, -1) // MyGo's mono sits a pixel low
-	}).Key(key).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5))
+	// 20 tall as drawn: what takes its press is a little higher (hit_slop.go).
+	m := hitSlop(c, fingerFloor, 20, 0, 6)
+	return tapFeelIn(slopRound(c.Key(key), m).Shrink(0).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5), m).Children(func() {
+		ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).NoWrap().Translate(0, -1) // MyGo's mono sits a pixel low
+		})
+	})
 }
 
 func (s *Store) chatEmpty(c *ui.Context, k Ink, w, h float32) {
@@ -228,7 +232,9 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b *T
 		bubble.Children(func() {
 			if len(fold.Steps) > 0 {
 				// .ctx-process-toggle: 2px 8px 2px 4px, 11px/1.4, the ▸ 1.2em wide, what it does now 8 on.
-				tapFeel(ui.Row(c).Padding(2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
+				// It takes its press a little over and under its line too, in the bubble's own space (hit_slop.go).
+				foldSlop := hitSlop(c, fingerFloor, 19, 0, 7)
+				tapFeelIn(foldSlop.grow(ui.Row(c), 2, 8, 2, 4).Radius(k.R(6)).Gap(8).AlignItems(ui.Start).Children(func() {
 					// MyGo's mono sits low: a phone lifts the fold's words to Chrome's line (measured on p6-phone-full).
 					ui.Row(c).Translate(0, g.foldLift).Children(func() {
 						arrow := "▸"
@@ -243,7 +249,7 @@ func (s *Store) agentLeg(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, b *T
 							ui.Text(c, now).Font(Mono).FontSize(11).LineHeight(1.4).LetterSpacing(0.22).TextColor(k.Muted).Opacity(0.8).SingleLine().MaxWidth(bubbleMax - 140)
 						}
 					}
-				}).Key("fold-"+key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] }), k.Ink, k.R(6))
+				}).Key("fold-"+key).Label("Steps").OnClick(func() { m.open[key] = !m.open[key] }), k.Ink, k.R(6), foldSlop)
 				if unfolded {
 					s.stepsNote(c, k, m, b, bubbleMax-26)
 					s.steps(c, k, fold.Steps, bubbleMax-26)

@@ -204,12 +204,18 @@ func p3FrameButton(c *ui.Context, k Ink, key, label, glyph string, on, disabled 
 	case on:
 		edge, ink = p6LiveDot, p6LiveDot
 	}
-	b := ui.Box(c.Key(key)).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).
-		AlignItems(ui.Center).Justify(ui.Center).Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
+	// 30 square, 6 apart and 8 from the page's edges: under a finger each takes its press into
+	// that space (hit_slop.go).
+	sl := hitSlop(c, 30, 30, 3, 7)
+	b := slopBox(c.Key(key), 30, 30, sl).Label(label).Tooltip(label).Disabled(disabled).DimDisabled(false)
 	if !disabled {
-		tapFeel(b.OnClick(click), k.Ink, k.R(6))
+		tapFeelIn(b.OnClick(click), k.Ink, k.R(6), sl)
 	}
-	b.Children(func() { ui.Text(c, glyph).Font(Sans).FontSize(14).TextColor(ink).NoWrap() })
+	b.Children(func() {
+		ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, glyph).Font(Sans).FontSize(14).TextColor(ink).NoWrap()
+		})
+	})
 }
 
 // p3FrameKeys is the frame's ⧉ and ⌨ (MobileBrowserFrame.tsx · frameButtons,

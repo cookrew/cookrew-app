@@ -141,10 +141,15 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 					if primary {
 						bg, fg, border = k.Ink, k.Paper, k.Ink
 					}
-					tapFeel(ui.Box(c).Height(27).Padding(0, 10).Radius(k.R(6)).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
-						Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
-						ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
-					}).Key("close-"+label).Focusable().Label(label).OnClick(do), k.Ink, k.R(6))
+					// Drawn 27 high, with the sheet's space over and under them: under a finger each
+					// takes its press into that (hit_slop.go).
+					sl := hitSlop(c, fingerFloor, 27, 0, 9)
+					tapFeelIn(slopRound(c.Key("close-"+label), sl).Focusable().Label(label).OnClick(do), k.Ink, k.R(6), sl).Children(func() {
+						ui.Box(c).Height(27).Padding(0, 10).Radius(k.R(6)).Background(bg).Border(1, border).AlignItems(ui.Center).Justify(ui.Center).
+							Opacity(map[bool]float32{true: 0.6, false: 1}[s.closeBusy]).Children(func() {
+							ui.Text(c, Caps(label)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(fg).NoWrap()
+						})
+					})
 				}
 				button("Cancel", false, cancel)
 				button(p.confirm, true, func() { s.removeAgent(closing) })

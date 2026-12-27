@@ -264,28 +264,38 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		if k.sorbet != nil && icon == "speak" && s.pr.voice.on {
 			bg, fg = k.Gold, k.OnGold
 		}
-		b := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-			if trayWord(icon) {
-				ui.Text(c, icon).Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
-				return
-			}
-			k.Glyph(c, icon, fg, 13)
-		}).Key("tray-" + label).Label(label).Tooltip(tip)
-		if ring || phone {
-			b.InsetShadow(0, 0, 0, 1, k.Hair2)
-		}
-		if k.VI != nil {
-			b = k.control(b)
-		}
-		if phone {
-			// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
-			p3TrayLift(k, b)
-		}
+		w := d
 		if trayWord(icon) {
-			b.Width(d * 38.5 / 26)
+			w = d * 38.5 / 26
 		}
+		// The chips stand 6 apart in a row higher than they are: under a finger each takes its press
+		// as far as the middle of the gap, and over and under itself (hit_slop.go). What comes
+		// back is that box: the press is its own, the chip is drawn inside it.
+		rm := hitSlop(c, w+2*m, d+2*m, 3, 6)
+		b := slopBox(c, w+2*m, d+2*m, rm).Shrink(0).Key("tray-" + label).Label(label).Tooltip(tip).Children(func() {
+			chip := ui.Box(c).Size(w, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				if trayWord(icon) {
+					ui.Text(c, icon).Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
+					return
+				}
+				k.Glyph(c, icon, fg, 13)
+			})
+			if ring || phone {
+				chip.InsetShadow(0, 0, 0, 1, k.Hair2)
+			}
+			if k.VI != nil {
+				chip = k.control(chip)
+			}
+			if phone {
+				// Each chip its own card over whatever is under it (THE TRAY FLOATS · drop-shadow).
+				p3TrayLift(k, chip)
+			}
+			if icon == "speak" && s.pr.voice.on {
+				chip.Background(k.Gold)
+			}
+		})
 		if do != nil {
-			tapFeel(b.OnClick(do), k.Ink, k.R(d/2))
+			tapFeelIn(b.OnClick(do), k.Ink, k.R(d/2), rm.past(m))
 		}
 		return b
 	}
@@ -316,10 +326,7 @@ func (s *Store) promptTrayShown(c *ui.Context, k Ink, to string, svc ui.Services
 		case v.on:
 			tip = "Spoken replies on: tap to turn off"
 		}
-		sp := tray("speak", "Speak replies aloud", tip, !v.on, s.toggleSpeak)
-		if v.on {
-			sp.Background(k.Gold)
-		}
+		tray("speak", "Speak replies aloud", tip, !v.on, s.toggleSpeak) // gold while on (trayButton)
 		if to != "" {
 			ui.Box(c).Size(1, 18).Background(k.Hair2)
 			// The keys land on release, and a held one repeats (p8_term_keys.go · VoiceBar.tsx · TermKeys).
@@ -365,20 +372,23 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 	if k.sorbet != nil && p.voice.on && !shown {
 		fg = k.OnGold // on the gold it is filled with below
 	}
-	more := ui.Box(c).Size(d, d).Margin(m).Shrink(0).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		k.Glyph(c, "more-tools", fg, 13)
-	})
-	if edge != (ui.Color{}) {
-		more = more.Border(1, edge)
-	}
-	tapFeel(more.Key("tray-more").Label("More tools").Tooltip(tip).OnClick(func() {
+	// Its slop under a finger, as the tray's other chips have (trayButton).
+	rm := hitSlop(c, d+2*m, d+2*m, 3, 6)
+	tapFeelIn(slopBox(c.Key("tray-more"), d+2*m, d+2*m, rm).Shrink(0).Label("More tools").Tooltip(tip).OnClick(func() {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
-	}), k.Ink, k.R(d/2))
-	if phone && !shown {
-		p3TrayLift(k, more.InsetShadow(0, 0, 0, 1, k.Hair2))
-	}
-	if p.voice.on && !shown {
-		more.Background(k.Gold)
-	}
+	}), k.Ink, k.R(d/2), rm.past(m)).Children(func() {
+		more := ui.Box(c).Size(d, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			k.Glyph(c, "more-tools", fg, 13)
+		})
+		if edge != (ui.Color{}) {
+			more = more.Border(1, edge)
+		}
+		if phone && !shown {
+			p3TrayLift(k, more.InsetShadow(0, 0, 0, 1, k.Hair2))
+		}
+		if p.voice.on && !shown {
+			more.Background(k.Gold)
+		}
+	})
 }
