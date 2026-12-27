@@ -3,6 +3,7 @@ import net from 'node:net'
 import { PassThrough, Transform, type Duplex } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import tls from 'node:tls'
+import { capped, FTP_FILE_MAX, TooBig } from './ftp-cap'
 import { quotedPath, resolvePath, shownPath } from './ftp-path'
 import type { FtpEntry, FtpVolume } from './ftp-volume'
 
@@ -41,7 +42,7 @@ export interface FtpLimits {
 
 export const FTP_LIMITS: FtpLimits = {
   maxClients: 8,
-  maxFileBytes: 4 * 1024 * 1024 * 1024,
+  maxFileBytes: FTP_FILE_MAX,
   bytesPerSecond: 0,
   idleMs: 5 * 60_000,
   loginFailures: 5,
@@ -131,19 +132,6 @@ export function throttle(bps: number, now: () => number = Date.now): Transform {
     transform(chunk: Buffer, _enc, done) {
       sent += chunk.length
       setTimeout(() => done(null, chunk), Math.max(0, start + (sent * 1000) / bps - now()))
-    }
-  })
-}
-
-class TooBig extends Error {}
-
-/** Counts an upload's bytes and stops it past `max`. */
-function capped(max: number): Transform {
-  let seen = 0
-  return new Transform({
-    transform(chunk: Buffer, _enc, done) {
-      seen += chunk.length
-      done(seen > max ? new TooBig('too big') : null, chunk)
     }
   })
 }
@@ -574,7 +562,7 @@ class Session {
     } catch (error) {
       data.destroy()
       await write.discard()
-      if (error instanceof TooBig) this.reply(552, `Over the ${Math.round(this.ctx.limits.maxFileBytes / 1024 / 1024)} MB cap; nothing was kept.`)
+      if (error instanceof TooBig) this.reply(552, error.message)
       else this.reply(426, 'The transfer broke off; nothing was kept.')
     }
   }

@@ -185,6 +185,56 @@ func TestAMachineThatStreamsNoFileIsAskedAtItsDoor(t *testing.T) {
 	}
 }
 
+// onAndOn is a machine that goes on sending, whatever the file's size; taken counts what was read of it.
+type onAndOn struct {
+	*phoneFiles
+	taken  int64
+	refuse error
+}
+
+type onAndOnBody struct{ s *onAndOn }
+
+func (b onAndOnBody) Read(p []byte) (int, error) {
+	if b.s.taken > 64<<20 {
+		return 0, io.EOF
+	}
+	b.s.taken += int64(len(p))
+	return len(p), nil
+}
+func (b onAndOnBody) Close() error { return nil }
+
+func (s *onAndOn) PullFile(context.Context, string, string, int64) (source.FilePart, error) {
+	return source.FilePart{Body: onAndOnBody{s}}, s.refuse
+}
+
+func (s *onAndOn) FetchFile(_ context.Context, _, _ string, w io.Writer) error {
+	if _, err := io.Copy(w, onAndOnBody{s}); err != nil {
+		return fmt.Errorf("FTP RETR: %w", err)
+	}
+	return nil
+}
+
+// A machine that sends more than the card's file holds is stopped there, by either way in, and
+// what it sent is not kept to go on from.
+func TestAFetchStopsAtTheFilesSize(t *testing.T) {
+	for name, refuse := range map[string]error{"the route": nil, "the door": source.ErrNotStreamed} {
+		t.Setenv("HOME", t.TempDir())
+		noPullPause(t)
+		src := &onAndOn{phoneFiles: &phoneFiles{}, refuse: refuse}
+		_, err := filePull{src: src, id: "f1", ws: "w", name: "a.bin", hash: "00", size: 300_000}.run(context.Background())
+		if err != errPastItsSize {
+			t.Errorf("%s: %v", name, err)
+		}
+		if src.taken > 400_000 {
+			t.Errorf("%s: %d bytes taken of a file of 300000", name, src.taken)
+		}
+		at, _ := fetchedPath("00", "a.bin")
+		if _, err := os.Stat(at + ".part"); !os.IsNotExist(err) {
+			t.Errorf("%s: a part file was left", name)
+		}
+	}
+}
+
 // A build with no disk holds the bytes, up to its cap.
 func TestABuildWithNoDiskHoldsTheBytes(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
