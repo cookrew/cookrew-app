@@ -38,8 +38,8 @@ It goes wrong where what is drawn covers its pressable nearly to its edge, and b
 | commit | what it does | first version |
 | --- | --- | --- |
 | `7019caf36` | what the bar's faces only draw ignores the pointer | 0.7.0 |
-| `8b83f837a` | a key drawn in a slop box is drawn through `slopFace`, which ignores input | after 0.8.382 |
-| this commit | so are the words of the model's line and of a page's address, and an artifact card's picture | after 0.8.382 |
+| `8b83f837a` | a key drawn in a slop box is drawn through `slopFace`, which ignores input | 0.8.383 |
+| `77b223934` | so are the words of the model's line and of a page's address, and an artifact card's picture | 0.8.385 |
 
 ## What holds it now
 
