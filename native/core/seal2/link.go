@@ -190,6 +190,9 @@ type Link struct {
 	// The answer being read down, and whether it was ended to be asked again elsewhere (Rehome).
 	downCancel context.CancelFunc
 	rehomed    bool
+	// The POSTs on the line now, each to be ended by Rehome, and how many times it was asked.
+	posting map[*context.CancelFunc]struct{}
+	homes   int
 }
 
 // RunLink carries a finished handshake's session until it ends or Close.
@@ -255,15 +258,28 @@ func (l *Link) Done() <-chan struct{} { return l.ctx.Done() }
 
 // Rehome ends the long answer being read, so the next one is asked through
 // whatever the carrier sends by now: a session is not its line, and the far
-// end writes out again all that was not acknowledged (seal2-live.ts). Posts
-// are short and take the new way by themselves.
+// end writes out again all that was not acknowledged (seal2-live.ts).
+//
+// The POSTs on the line are ended too, and sent again at once, the same bytes: a
+// record the far end already has is answered as taken. One posted into a line
+// that carries nothing would hold every record after it for its 20 s, since the
+// far end delivers in sequence: the request a person makes on coming back
+// waited behind a ping.
 func (l *Link) Rehome() {
 	l.mu.Lock()
 	cancel := l.downCancel
 	l.rehomed = true
+	l.homes++
+	posts := make([]*context.CancelFunc, 0, len(l.posting))
+	for post := range l.posting {
+		posts = append(posts, post)
+	}
 	l.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	for _, post := range posts {
+		(*post)()
 	}
 }
 
@@ -384,10 +400,12 @@ func (l *Link) take() *upPost {
 // carry posts one body until the far end took it, the same bytes each time; false when the link is over.
 func (l *Link) carry(body []byte) bool {
 	for tries := 0; l.ctx.Err() == nil; {
-		status := l.postBatch(body)
+		status, moved := l.postBatch(body)
 		switch {
 		case status >= 200 && status < 300:
 			return true
+		case moved:
+			continue // ended here to move it (Rehome): again at once, and no miss
 		case status == 404:
 			l.fail("the far end has no such session")
 			return false
@@ -412,21 +430,35 @@ func (l *Link) carry(body []byte) bool {
 	return false
 }
 
-func (l *Link) postBatch(body []byte) int {
+// postBatch posts body once: the far end's status, 0 when none came; moved is that Rehome ended it.
+func (l *Link) postBatch(body []byte) (status int, moved bool) {
 	ctx, cancel := context.WithTimeout(l.ctx, upTimeout)
 	defer cancel()
+	l.mu.Lock()
+	if l.posting == nil {
+		l.posting = map[*context.CancelFunc]struct{}{}
+	}
+	l.posting[&cancel] = struct{}{}
+	homes := l.homes
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		delete(l.posting, &cancel)
+		moved = status == 0 && l.homes != homes
+		l.mu.Unlock()
+	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.at("/~seal/up"), bytes.NewReader(body))
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	req.Header.Set("content-type", "application/octet-stream")
 	res, err := l.k.Do(req)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
-	return res.StatusCode
+	return res.StatusCode, false
 }
 
 // readDown reads one long answer of records; true when it opened.

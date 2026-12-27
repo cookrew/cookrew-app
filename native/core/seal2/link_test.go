@@ -446,7 +446,7 @@ func TestAPostsAnswerIsNotReadToItsEnd(t *testing.T) {
 	}}
 	_, started := newFarLine(t, 0, nil)
 	l := &Link{k: k, ctx: ctx, Conn: NewConn(ConnOptions{Session: started.Session, Send: func([]byte, uint64, bool) {}})}
-	if status := l.postBatch([]byte("records")); status != http.StatusNoContent {
+	if status, moved := l.postBatch([]byte("records")); status != http.StatusNoContent || moved {
 		t.Fatalf("status %d", status)
 	}
 	if taken := 8<<20 - body.left; taken > 64<<10 || !body.closed {

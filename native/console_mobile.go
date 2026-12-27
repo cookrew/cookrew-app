@@ -99,6 +99,9 @@ func consoleShell() *app.ConsoleApp {
 	// Out of sight, its live views ask for no pictures (app/cast_sight.go).
 	mygo.App.OnDidBecomeActive(func() { app.CastsInSight(true) })
 	mygo.App.OnDidResignActive(func() { app.CastsInSight(false) })
+	// Back after a while away, the connections to the relay are left for new ones (app/phone_return.go).
+	mygo.App.OnDidBecomeActive(shell.PhoneReturned)
+	mygo.App.OnDidResignActive(shell.PhoneLeft)
 	// Android keeps the app running out of sight (app/phone_live.go); an iPhone does not.
 	if live := newPhoneLive(notes); live != nil {
 		shell.PhoneLive = live
