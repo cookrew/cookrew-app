@@ -31,6 +31,9 @@ type deadWire struct {
 	conns []*deadConn
 	dials atomic.Int32
 	lost  atomic.Int32 // writes into the void
+	// plain: HTTP/2 without TLS under it, so the frames written can be read: the client's pings.
+	plain bool
+	pings atomic.Int32
 }
 
 type deadConn struct {
@@ -39,6 +42,30 @@ type deadConn struct {
 	silent atomic.Bool
 	once   sync.Once
 	closed chan struct{}
+	// Of the frames written (plain): the preface and payload still to pass, and a head half read.
+	pass int
+	head []byte
+}
+
+// seen counts the pings among the HTTP/2 frames written: a frame is 9 bytes of head (its length in
+// the first three, its kind in the fourth, 6 a ping; the fifth's low bit says it answers one).
+func (c *deadConn) seen(p []byte) {
+	for len(p) > 0 {
+		if c.pass > 0 {
+			n := min(c.pass, len(p))
+			c.pass, p = c.pass-n, p[n:]
+			continue
+		}
+		n := min(9-len(c.head), len(p))
+		c.head, p = append(c.head, p[:n]...), p[n:]
+		if len(c.head) == 9 {
+			c.pass = int(c.head[0])<<16 | int(c.head[1])<<8 | int(c.head[2])
+			if c.head[3] == 6 && c.head[4]&1 == 0 {
+				c.wire.pings.Add(1)
+			}
+			c.head = c.head[:0]
+		}
+	}
 }
 
 func (w *deadWire) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -48,7 +75,7 @@ func (w *deadWire) dial(ctx context.Context, network, addr string) (net.Conn, er
 		return nil, err
 	}
 	w.dials.Add(1)
-	c := &deadConn{Conn: raw, wire: w, closed: make(chan struct{})}
+	c := &deadConn{Conn: raw, wire: w, closed: make(chan struct{}), pass: len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")}
 	w.mu.Lock()
 	w.conns = append(w.conns, c)
 	w.mu.Unlock()
@@ -93,6 +120,9 @@ func (c *deadConn) Read(p []byte) (int, error) {
 }
 
 func (c *deadConn) Write(p []byte) (int, error) {
+	if c.wire.plain {
+		c.seen(p)
+	}
 	if c.silent.Load() {
 		select {
 		case <-c.closed:
@@ -124,7 +154,17 @@ type wiredSession struct {
 	ended  chan string
 }
 
-func wireSession(t *testing.T) *wiredSession {
+// wired is how a test wants its wire and its lines; the zero value is the app's: TLS, the real times.
+type wired struct {
+	plain               bool
+	pingAfter, pingWait time.Duration
+}
+
+func wireSession(t *testing.T, how ...wired) *wiredSession {
+	var o wired
+	if len(how) > 0 {
+		o = how[0]
+	}
 	code := bytes.Repeat([]byte{7}, 32)
 	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "the-pass", "fleet": map[string]any{"ok": true}, "gauges": map[string]any{}})
 	reg := consoletest.NewRegistry(t)
@@ -143,7 +183,7 @@ func wireSession(t *testing.T) *wiredSession {
 	token, session := p.c.MachineToken(macID), p.c.Session.Token
 	p.c.Relay.Forget() // the page's own session, made on the way in, is not this test's
 
-	s := &wiredSession{t: t, mac: mac, wire: &deadWire{}, notes: make(chan struct{}, 16), ended: make(chan string, 1)}
+	s := &wiredSession{t: t, mac: mac, wire: &deadWire{plain: o.plain}, notes: make(chan struct{}, 16), ended: make(chan string, 1)}
 	// The relay's front, as its own server is: it hands on at once, and speaks HTTP/2.
 	target, _ := url.Parse(reg.URL())
 	proxy := httputil.NewSingleHostReverseProxy(target)
@@ -154,16 +194,24 @@ func wireSession(t *testing.T) *wiredSession {
 		}
 		proxy.ServeHTTP(w, r)
 	}))
-	front.EnableHTTP2 = true
-	front.StartTLS()
-	t.Cleanup(func() { front.CloseClientConnections(); front.Close() })
-	pool := x509.NewCertPool()
-	pool.AddCert(front.Certificate())
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.Proxy, tr.DialContext, tr.TLSClientConfig, tr.ForceAttemptHTTP2 = nil, s.wire.dial, &tls.Config{RootCAs: pool}, true
+	tr.Proxy, tr.DialContext = nil, s.wire.dial
+	if o.plain {
+		only := &http.Protocols{}
+		only.SetUnencryptedHTTP2(true)
+		front.Config.Protocols, tr.Protocols = only, only
+		front.Start()
+	} else {
+		front.EnableHTTP2 = true
+		front.StartTLS()
+		pool := x509.NewCertPool()
+		pool.AddCert(front.Certificate())
+		tr.TLSClientConfig, tr.ForceAttemptHTTP2 = &tls.Config{RootCAs: pool}, true
+	}
+	t.Cleanup(func() { front.CloseClientConnections(); front.Close() })
 
 	// A relay of this test's own, on the page's session and the machine's code: the app's, but for its lines.
-	s.relay = &Relay{APIOrigin: front.URL, Session: session, Kept: kept, Client: &http.Client{Transport: &Lines{Base: tr}}, RetryEvery: 100 * time.Millisecond}
+	s.relay = &Relay{APIOrigin: front.URL, Session: session, Kept: kept, Client: &http.Client{Transport: &Lines{Base: tr, PingAfter: o.pingAfter, PingWait: o.pingWait}}, RetryEvery: 100 * time.Millisecond}
 	t.Cleanup(s.relay.Forget)
 	s.client = api.NewConsole(func() string { return token })
 	s.client.HTTP.Transport = s.relay
@@ -358,5 +406,155 @@ func TestARequestBehindAHandshakeEndsAtItsOwnTime(t *testing.T) {
 	s.relay.Renew()
 	if err := <-first; err != nil {
 		t.Fatalf("the request that began the handshake: %v", err)
+	}
+}
+
+// The app in front as its line dies, and nobody to say so: the connection is asked itself. Nothing
+// read for a while, it is pinged; no answer, it is left, and the session goes on over a new one with
+// its stream. It was never left: it carried streams, so it was never idle.
+func TestALineThatDiesWithNobodyToSayIsLeft(t *testing.T) {
+	s := wireSession(t, wired{pingAfter: 300 * time.Millisecond, pingWait: 200 * time.Millisecond})
+	s.wire.silence()
+	at := time.Now()
+	if err := s.ask(8 * time.Second); err != nil {
+		t.Fatalf("on a line that died: %v after %v", err, time.Since(at).Round(100*time.Millisecond))
+	}
+	if took := time.Since(at); took > 4*time.Second {
+		t.Fatalf("the first answer took %v", took)
+	}
+	if now, _ := s.relay.sealed(context.Background(), macID); now != s.link || s.link.Conn.Closed() {
+		t.Fatal("the session did not go on: another one was made")
+	}
+	s.note("after", 5*time.Second)
+}
+
+// The check is on the copy a Renew makes too. A phone calls Renew at each return, and its line can die
+// after that with nobody to say so: the check must not live only until the first return.
+func TestALineThatDiesAfterARenewIsLeftToo(t *testing.T) {
+	s := wireSession(t, wired{pingAfter: 300 * time.Millisecond, pingWait: 200 * time.Millisecond})
+	s.relay.Renew()
+	if err := s.ask(8 * time.Second); err != nil {
+		t.Fatalf("after a Renew on a healthy line: %v", err)
+	}
+	s.note("renewed", 5*time.Second)
+	s.wire.silence()
+	at := time.Now()
+	if err := s.ask(8 * time.Second); err != nil {
+		t.Fatalf("on a line that died after a Renew: %v after %v", err, time.Since(at).Round(100*time.Millisecond))
+	}
+	if took := time.Since(at); took > 4*time.Second {
+		t.Fatalf("the first answer took %v", took)
+	}
+	if now, _ := s.relay.sealed(context.Background(), macID); now != s.link || s.link.Conn.Closed() {
+		t.Fatal("the session did not go on: another one was made")
+	}
+	s.note("after", 5*time.Second)
+}
+
+// The check is set on a transport of Lines' own, again on each fresh one, and nowhere else: not on Go's
+// default transport, not on the one a caller gave to copy.
+func TestTheCheckIsOnLinesOwnTransportAlone(t *testing.T) {
+	checked := func(what string, rt http.RoundTripper, after, wait time.Duration) *http.Transport {
+		t.Helper()
+		tr, ok := rt.(*http.Transport)
+		if !ok || tr.HTTP2 == nil || tr.HTTP2.SendPingTimeout != after || tr.HTTP2.PingTimeout != wait {
+			t.Fatalf("%s: the check is not set to %v and %v on a transport of its own (%T)", what, after, wait, rt)
+		}
+		return tr
+	}
+	untouched := func(what string, tr *http.Transport) {
+		t.Helper()
+		if tr.HTTP2 != nil && (tr.HTTP2.SendPingTimeout != 0 || tr.HTTP2.PingTimeout != 0) {
+			t.Fatalf("%s was given the check: %+v", what, tr.HTTP2)
+		}
+	}
+	std := http.DefaultTransport.(*http.Transport)
+	l := &Lines{}
+	first := checked("the first", l.current(), LinesPingAfter, LinesPingWait)
+	l.Renew()
+	second := checked("after a Renew", l.current(), LinesPingAfter, LinesPingWait)
+	if first == std || second == std || first == second {
+		t.Fatal("Lines does not ride transports of its own")
+	}
+	untouched("Go's default transport", std)
+
+	given := std.Clone()
+	short := &Lines{Base: given, PingAfter: 3 * time.Second, PingWait: time.Second}
+	if checked("on a given base", short.current(), 3*time.Second, time.Second) == given {
+		t.Fatal("the base a caller gave is ridden itself")
+	}
+	untouched("the base a caller gave", given)
+}
+
+// A connection that is heard from is sent no ping; left with nothing to read, it is pinged: the check
+// is on. The real ratio is held by the first line alone: a quiet session's connection is read every
+// 40 s (measured), and the check waits a quarter longer at least. The timed part leaves a slow
+// runner room: something read every 0.5 s against a check at 2 s, for four checks' time.
+func TestAConnectionThatIsHeardFromIsNotPinged(t *testing.T) {
+	if beat, check := 40*time.Second, LinesPingAfter; check < beat+beat/4 {
+		t.Fatalf("the check comes due after %v: too close to a quiet session's %v", check, beat)
+	}
+	s := wireSession(t, wired{plain: true, pingAfter: 2 * time.Second, pingWait: time.Second})
+	for i := range 16 {
+		s.note(fmt.Sprint("beat ", i), 5*time.Second)
+		if i == 0 {
+			s.wire.pings.Store(0) // from here every gap between two things read is the beat's
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if got := s.wire.pings.Load(); got != 0 {
+		t.Fatalf("%d pings were sent on a connection heard from every 0.5 s, the check at 2 s", got)
+	}
+	waitFor(t, "a ping once nothing is read", func() bool { return s.wire.pings.Load() > 0 })
+	if err := s.ask(5 * time.Second); err != nil {
+		t.Fatalf("after a ping that was answered: %v", err)
+	}
+}
+
+// The device way's twin (a sandbox, reached with this device's own key): a request that waits for
+// a handshake another one began ends at its own time.
+func TestARequestBehindADeviceHandshakeEndsAtItsOwnTime(t *testing.T) {
+	const sandbox = "5c0ffee0-1234-4abc-9def-0123456789ab"
+	began, over := make(chan struct{}, 4), make(chan struct{})
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.HasPrefix(req.Header.Get(RelayRouteHeader), "~seal/hello") {
+			began <- struct{}{}
+			select { // a far end that never answers a hello
+			case <-over:
+			case <-req.Context().Done():
+			}
+		}
+		http.Error(w, "nothing here", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(func() { close(over); far.Close() })
+	dev, err := NewKeyDevice("phone", "A phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relay := &Relay{APIOrigin: far.URL, Session: func() string { return "s" }, Kept: &MemKV{},
+		Device: func(context.Context) (Device, error) { return dev, nil }}
+	relay.Learn([]AccountMachine{{ID: sandbox, Sandbox: &SandboxMark{}}})
+	ask := func(within time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), within)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "GET", relay.Base(sandbox)+"/api/fleet", nil)
+		res, err := relay.RoundTrip(req)
+		if err == nil {
+			res.Body.Close()
+		}
+		return err
+	}
+	go func() { _ = ask(30 * time.Second) }()
+	select {
+	case <-began:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no device handshake was begun")
+	}
+	at := time.Now()
+	if err := ask(time.Second); err == nil {
+		t.Fatal("a request was answered by a far end that says nothing")
+	}
+	if took := time.Since(at); took > 3*time.Second {
+		t.Fatalf("a request given 1 s ended after %v", took.Round(100*time.Millisecond))
 	}
 }

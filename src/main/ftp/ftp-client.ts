@@ -11,6 +11,9 @@ import tls from 'node:tls'
  * certificate comes from its own machine's CA, so it is trusted by its
  * SHA-256 fingerprint when one is given (pin), and otherwise only because the
  * line under it is the sealed tunnel to a machine of this account.
+ *
+ * THAT MACHINE MAY BE BROKEN, OR NO LONGER THE PERSON'S: what it says is
+ * counted as it comes, and past a bound the line is closed and the error says so.
  */
 
 export interface FtpTarget {
@@ -23,16 +26,33 @@ export interface FtpTarget {
   readonly timeoutMs?: number
 }
 
+/**
+ * The most one reply may be, all its lines: what the server takes of a command
+ * (ftp-server.ts). The longest that one says is about 400 bytes: a kept file's
+ * name (255 at most), size and hash. The app's client has the same bound
+ * (native/core/ftps · replyMax).
+ */
+export const REPLY_MAX = 4 * 1024
+/** Replies that may wait to be asked for: a transfer's last word, a goodbye. */
+const REPLIES_AHEAD = 16
+/** The most a folder's names may be: some 130,000 of them. A folder of 21,000 was 471 KB. */
+export const LISTING_MAX = 4 * 1024 * 1024
+
 interface Reply {
   readonly code: number
   readonly text: string
 }
 
 class Control {
-  private buffer = ''
+  /** The line that has not ended yet, and the bytes of its reply's lines before it. */
+  private held: Buffer = Buffer.alloc(0)
+  private before = 0
   private waiting: ((reply: Reply) => void) | null = null
   private readonly replies: Reply[] = []
   private failure: Error | null = null
+  private giveUp: (error: Error) => void = () => undefined
+  /** Rejects once this line said more than it may. */
+  readonly saidTooMuch = new Promise<never>((_, reject) => (this.giveUp = reject))
 
   constructor(public socket: net.Socket | tls.TLSSocket) {
     this.listen(socket)
@@ -40,7 +60,7 @@ class Control {
 
   listen(socket: net.Socket | tls.TLSSocket): void {
     this.socket = socket
-    socket.on('data', (chunk: Buffer) => this.take(chunk.toString('utf8')))
+    socket.on('data', (chunk: Buffer) => this.take(chunk))
     socket.on('error', (error) => this.fail(error))
     socket.on('close', () => this.fail(new Error('The FTP line closed.')))
   }
@@ -52,23 +72,34 @@ class Control {
     wake?.({ code: 0, text: error.message })
   }
 
-  private take(text: string): void {
-    this.buffer += text
-    // A reply ends on "ddd " (a multi-line one opens with "ddd-").
-    for (;;) {
-      const end = this.buffer.search(/(^|\r?\n)\d{3} [^\n]*\r?\n/)
-      if (end < 0) return
-      const tail = this.buffer.slice(end).replace(/^\r?\n/, '')
-      const stop = tail.indexOf('\n') + 1
-      const last = tail.slice(0, stop).replace(/\r?\n$/, '')
-      const consumed = this.buffer.length - tail.length + stop
-      this.buffer = this.buffer.slice(consumed)
-      const reply = { code: Number(last.slice(0, 3)), text: last.slice(4) }
+  /** The line is closed, and whoever waits is told why: for a reply, or for a transfer (session). */
+  private tooMuch(why: string): void {
+    const error = new Error(why)
+    this.fail(error)
+    this.giveUp(error)
+    this.held = Buffer.alloc(0)
+    this.replies.length = 0
+    this.socket.destroy()
+  }
+
+  private take(chunk: Buffer): void {
+    if (this.failure) return
+    this.held = this.held.length === 0 ? chunk : Buffer.concat([this.held, chunk])
+    for (let end = this.held.indexOf(0x0a); end >= 0; end = this.held.indexOf(0x0a)) {
+      this.before += end + 1
+      if (this.before > REPLY_MAX) break
+      const line = this.held.toString('utf8', 0, end).replace(/\r$/, '')
+      this.held = this.held.subarray(end + 1)
+      // A reply ends on "ddd " (a multi-line one opens with "ddd-").
+      if (!/^\d{3} /.test(line)) continue
+      this.before = 0
+      const reply = { code: Number(line.slice(0, 3)), text: line.slice(4) }
       const wake = this.waiting
       this.waiting = null
       if (wake) wake(reply)
-      else this.replies.push(reply)
+      else if (this.replies.push(reply) > REPLIES_AHEAD) return this.tooMuch('The FTP server sent more replies than it was asked for.')
     }
+    if (this.before > REPLY_MAX || this.before + this.held.length > REPLY_MAX) this.tooMuch('The FTP server’s reply is too long.')
   }
 
   next(): Promise<Reply> {
@@ -125,6 +156,8 @@ async function session<T>(target: FtpTarget, run: (c: Control, data: () => Promi
   const raw = await dial(target.host, target.port)
   raw.setTimeout(target.timeoutMs ?? 60_000, () => raw.destroy(new Error('The FTP server stopped answering.')))
   const control = new Control(raw)
+  control.saidTooMuch.catch(() => undefined)
+  const line: { data: net.Socket | null } = { data: null }
   try {
     expect(await control.next(), [220], 'greeting')
     await control.send('AUTH TLS', 234)
@@ -136,28 +169,27 @@ async function session<T>(target: FtpTarget, run: (c: Control, data: () => Promi
     await control.send('PROT P', 200)
     await control.send('TYPE I', 200)
     const ticket = (control.socket as tls.TLSSocket).getSession()
-    let dataRaw: Promise<net.Socket> | null = null
     const start = async (verb: string): Promise<void> => {
       const epsv = await control.send('EPSV', 229)
       const port = Number(/\(\|\|\|(\d+)\|\)/.exec(epsv.text)?.[1])
       if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`FTP EPSV: ${epsv.text}`)
-      dataRaw = dial(target.host, port)
-      await dataRaw
+      line.data = await dial(target.host, port)
       control.socket.write(`${verb}\r\n`)
       expect(await control.next(), [125, 150], verb)
       // The control line is quiet while the bytes move: no idle cut-off on it until the transfer's last word.
       raw.setTimeout(0)
     }
     const data = async (): Promise<tls.TLSSocket> => {
-      if (!dataRaw) throw new Error('No data line.')
-      return startTls(await dataRaw, target.pin, ticket)
+      if (!line.data) throw new Error('No data line.')
+      return startTls(line.data, target.pin, ticket)
     }
-    const result = await run(control, data, start)
+    const result = await Promise.race([run(control, data, start), control.saidTooMuch])
     control.socket.write('QUIT\r\n')
     control.socket.end()
     return result
   } catch (error) {
     control.socket.destroy()
+    line.data?.destroy()
     throw error
   }
 }
@@ -185,7 +217,12 @@ export function ftpList(target: FtpTarget, dir: string): Promise<string[]> {
   return session(target, async (control, data, start) => {
     await start(`NLST ${dir}`)
     const chunks: Buffer[] = []
-    for await (const chunk of await data()) chunks.push(chunk as Buffer)
+    let size = 0
+    for await (const chunk of await data()) {
+      size += (chunk as Buffer).length
+      if (size > LISTING_MAX) throw new Error('The FTP server’s listing is too long.')
+      chunks.push(chunk as Buffer)
+    }
     expect(await control.next(), [226, 250], 'NLST')
     return Buffer.concat(chunks).toString('utf8').split(/\r?\n/).filter((line) => line !== '')
   })

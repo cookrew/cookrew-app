@@ -28,16 +28,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cookrew/cookrew-app/native/core/seal2"
 )
 
 // Kind is the sealed stream kind of the FTP door (ftp-tunnel.ts · FTP_SEAL_KIND).
 const Kind = "ftp"
 
-// Line is one sealed stream: read, write, and close this end's writing.
+// Line is one sealed stream: read, write, close this end's writing, and end it both ways.
 type Line interface {
 	io.ReadWriter
 	CloseWrite() error
+	Abort(code int, reason string)
 }
+
+// replyMax is the most one reply may be, all its lines (ftp-client.ts · REPLY_MAX). The far end is a machine
+// of the account, and may be broken or no longer the person's.
+const replyMax = 4 * 1024
+
+var errReplyTooLong = errors.New("the machine's reply is too long")
 
 // Opener opens one sealed stream of kind "ftp" with these fields (in order) and
 // returns it once the far end answered 200; anything else is an error.
@@ -48,7 +57,7 @@ var dataPorts = []int{41001, 41002}
 
 // Get fetches path from the door into w. token is the credential a phone shows
 // for a connect-code session (ftp-tunnel.ts · codePeer); "" for a machine of the account.
-func Get(ctx context.Context, open Opener, token, path string, w io.Writer) error {
+func Get(ctx context.Context, open Opener, token, path string, w io.Writer) (err error) {
 	forward, err := randomWord(12)
 	if err != nil {
 		return err
@@ -70,11 +79,25 @@ func Get(ctx context.Context, open Opener, token, path string, w io.Writer) erro
 		return fmt.Errorf("the FTP door did not open: %w", err)
 	}
 	cc := &conn{line: control}
-	stop := context.AfterFunc(ctx, func() { _ = control.CloseWrite() })
-	defer stop()
-	defer func() { _ = cc.Close() }()
+	// Both ways, once it failed or the caller stopped: closing this end's writing leaves a read waiting on a
+	// far end that does not close its own.
+	lines := []Line{control}
+	stop := context.AfterFunc(ctx, func() { control.Abort(seal2.AbortCancel, "the caller stopped") })
+	defer func() {
+		stop()
+		for _, line := range lines {
+			if err != nil {
+				line.Abort(seal2.AbortCancel, "the fetch ended")
+			} else {
+				_ = line.CloseWrite()
+			}
+		}
+		if err != nil && ctx.Err() != nil {
+			err = ctx.Err()
+		}
+	}()
 
-	s := &session{r: bufio.NewReader(cc), w: cc}
+	s := newSession(cc)
 	if _, err := s.expect("greeting", 220); err != nil {
 		return err
 	}
@@ -85,7 +108,7 @@ func Get(ctx context.Context, open Opener, token, path string, w io.Writer) erro
 	if err := secured.HandshakeContext(ctx); err != nil {
 		return fmt.Errorf("FTP TLS: %w", err)
 	}
-	s = &session{r: bufio.NewReader(secured), w: secured}
+	s = newSession(secured)
 	for _, step := range []struct {
 		line string
 		ok   int
@@ -107,7 +130,9 @@ func Get(ctx context.Context, open Opener, token, path string, w io.Writer) erro
 		return fmt.Errorf("the FTP data line did not open: %w", err)
 	}
 	dc := &conn{line: data}
-	defer func() { _ = dc.Close() }()
+	lines = append(lines, data)
+	stopData := context.AfterFunc(ctx, func() { data.Abort(seal2.AbortCancel, "the caller stopped") })
+	defer stopData()
 	if _, err := s.send("RETR "+path, 125, 150); err != nil {
 		return err
 	}
@@ -159,6 +184,10 @@ type session struct {
 	w io.Writer
 }
 
+func newSession(line io.ReadWriter) *session {
+	return &session{r: bufio.NewReaderSize(line, replyMax), w: line}
+}
+
 func (s *session) send(line string, ok ...int) (string, error) {
 	if _, err := io.WriteString(s.w, line+"\r\n"); err != nil {
 		return "", err
@@ -172,12 +201,15 @@ func (s *session) send(line string, ok ...int) (string, error) {
 
 // expect reads one reply (a multi-line one opens "ddd-" and ends "ddd ") and checks its code.
 func (s *session) expect(what string, ok ...int) (string, error) {
-	for {
-		line, err := s.r.ReadString('\n')
+	for size := 0; ; {
+		read, err := s.r.ReadSlice('\n')
+		if size += len(read); errors.Is(err, bufio.ErrBufferFull) || size > replyMax {
+			return "", fmt.Errorf("FTP %s: %w", what, errReplyTooLong)
+		}
 		if err != nil {
 			return "", fmt.Errorf("FTP %s: the line closed (%v)", what, err)
 		}
-		line = strings.TrimRight(line, "\r\n")
+		line := strings.TrimRight(string(read), "\r\n")
 		if len(line) < 4 || line[3] != ' ' {
 			continue // a reply's middle lines, or its opening "ddd-"
 		}
