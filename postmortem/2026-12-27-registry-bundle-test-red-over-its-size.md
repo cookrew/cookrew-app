@@ -25,8 +25,10 @@ It is the second time: in 0.8.373 the page (`note-site/page.html`) changed witho
 
 ## Why nothing caught it
 
-- The size test says nothing while there is room: 600 bytes of room was as green as 60,000. It
-  runs with the whole suite in CI, not with the focused tests of a change to the registry.
+- The size test says nothing while there is room: 600 bytes of room was as green as 60,000.
+- A push to dev runs `vitest related`, which picks a test by what it imports. The size test builds
+  the registry in a child process and imported none of it: no change to the registry ever ran it
+  on dev. It went red on main, three releases in a row, after each was made.
 - The freshness test held one asset of 26, the page of 0.8.373.
 
 ## Fix
@@ -41,9 +43,12 @@ only, and the result is read again and has to be the same program. The bundle is
 - `tests/registry-assets-fresh.test.ts`: every asset of the committed bundle is its source as it
   stands, and the test names the stale ones; the cut keeps a template's text and a line's end.
 - `tests/registry-bundle.test.ts`: the budget, as before.
+- Both name the bundle's entry in an import that is never called, so a push to dev that changes
+  the registry, or a module it also runs as code, runs them.
 
-Not covered: the size test still does not say how much room is left (8,044 bytes on the day of
-the fix), and the harness code is still in the bundle.
+Not covered: a page, a page's script or a module that is only served (`host-kit`,
+`host-blackjack`) changed alone is held on main only. The size test still does not say how much
+room is left (8,044 bytes on the day of the fix), and the harness code is still in the bundle.
 
 ## If you see it again
 
