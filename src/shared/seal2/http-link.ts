@@ -2,6 +2,7 @@ import { boundedBody, boundedJson } from '../bounded-read'
 import { createRecordReader } from '../canvas-seal-wire'
 import { createSeal2Connection, type Seal2Connection, type Seal2ConnectionOptions } from './connection'
 import type { Seal2Session } from './records'
+import { RECORD_MAX } from './spec'
 
 /**
  * THE CALLER'S END OF A COOKREW-SEAL/2 SESSION OVER PLAIN HTTP, as the relay
@@ -21,11 +22,11 @@ import type { Seal2Session } from './records'
 const RETRY_MS = 1_000
 /** The most that is read of an answer to a hello or to records sent up (native/core/seal2/link.go · answerMax). */
 const ANSWER_MAX = 64 * 1024
-const UP_MS = 20_000
-const UP_TRIES = 6
+export const UP_MS = 20_000
+export const UP_TRIES = 6
 const DOWN_TRIES = 8
 const TICK_MS = 5_000
-const UP_BATCH = 1024 * 1024
+export const UP_BATCH = 1024 * 1024
 /**
  * POSTs on the line at once (owner 2026-11-25, "sealed之后整体反应变得卡顿"). One at a
  * time, a record sealed a moment after a POST left waited for that POST's whole
@@ -56,6 +57,25 @@ export const UP_SEQ_SPAN = 768
  * one upload. A batch larger than the room left still goes when it is alone.
  */
 export const UP_BYTES_IN_FLIGHT = 2 * 1024 * 1024
+/**
+ * WHAT IS ON THE LINE FOLLOWS THE LINE. A POST has UP_MS to cross, and under
+ * 52 KB/s a full batch does not: it went again as the same bytes until the
+ * session ended (1.5 MB at 22 KB/s, 2026-12-28). More time would not do: the
+ * relay hands on whole bodies only, and a far end that hears nothing for 90 s
+ * ends the session.
+ *
+ * So once a POST ran out of its time, no more than an UP_LINE_CUT-th of what was
+ * on the line with it goes on it at once, and what does not fit goes again in
+ * smaller batches: the far end takes records, each once, and does not know
+ * which POST brought one. A POST that filled that and crossed in a quarter of
+ * its time doubles it. A line that never ran out is as it was.
+ *
+ * A record is not cut: one of 256 KB (the longest) goes alone, which asks 13 KB/s.
+ * What decides is bytes and time, never what is sealed.
+ */
+export const UP_LINE_CUT = 8
+/** Never less than this at once: a round trip a POST is dear on such a line too. */
+export const UP_LINE_LEAST = 64 * 1024
 /**
  * How long a record waits for the ones sealed with it. Sealing is async, so a
  * page opening (eight requests) seals its records one by one over a few
@@ -142,18 +162,24 @@ interface Queued {
   readonly wire: Uint8Array
   readonly seq: number
   readonly urgent: boolean
+  /** How many times in a row a POST with it failed. */
+  readonly tries: number
 }
 
 /** One POST's records, from `first` on. */
 interface Batch {
   readonly first: number
+  readonly records: readonly Queued[]
   readonly body: Uint8Array
+  /** Bytes on the line once it was put there, its own among them. */
+  readonly among: number
 }
 
 /** The session, carried: a down stream kept open and an up queue sent in order. */
 export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options: LinkOptions = {}): Seal2Link {
   const fetchFn = fetcher(deps)
   const retryMs = deps.retryMs ?? RETRY_MS
+  const upMs = deps.upMs ?? UP_MS
   const stop = new AbortController()
   /** Sealed, not yet on the line. */
   const outgoing: Queued[] = []
@@ -164,6 +190,8 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
   /** POSTs not yet answered, retries included. */
   const inFlight = new Set<Batch>()
   let bytesInFlight = 0
+  /** The most to have on the line at once (UP_LINE_CUT). */
+  let lineMax = UP_BYTES_IN_FLIGHT
   let ended = false
   /** The far end refused or is gone: what is still queued would only be refused too. */
   let failed = false
@@ -182,7 +210,7 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     session,
     role: 'initiator',
     send: (wire, { seq, urgent }) => {
-      outgoing.push({ wire, seq, urgent })
+      outgoing.push({ wire, seq, urgent, tries: 0 })
       outgoingBytes += wire.length
       if (urgent) urgentWaiting += 1
       // A control record behind a POST on the line leaves when that POST is answered (flush, from carry's end).
@@ -205,18 +233,22 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
   }
   const at = (path: string): string => deps.url(`${path}${path.includes('?') ? '&' : '?'}s=${encodeURIComponent(connection.id)}`)
 
-  /** The status, or 0 for no answer at all. */
-  const postBatch = async (body: Uint8Array): Promise<number> => {
+  /** The status, or 0 for no answer at all; `late`: its time ran out. */
+  const postBatch = async (body: Uint8Array): Promise<{ readonly status: number; readonly late: boolean }> => {
     const hung = new AbortController()
-    const timer = setTimeout(() => hung.abort(), deps.upMs ?? UP_MS)
+    let late = false
+    const timer = setTimeout(() => {
+      late = true
+      hung.abort()
+    }, upMs)
     const release = (): void => hung.abort()
     stop.signal.addEventListener('abort', release, { once: true })
     try {
       const up = await fetchFn(at('/~seal/up'), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: body as BodyInit, signal: hung.signal })
       await boundedBody(up, ANSWER_MAX).catch(() => undefined)
-      return up.status
+      return { status: up.status, late: false }
     } catch {
-      return 0
+      return { status: 0, late }
     } finally {
       clearTimeout(timer)
       stop.signal.removeEventListener('abort', release)
@@ -229,7 +261,7 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
   /** How many records off the front of the queue go in the next POST: within its size, the bytes on the line, and the span. */
   const batchLength = (): number => {
     const alone = inFlight.size === 0
-    const bytesRoom = Math.min(UP_BATCH, UP_BYTES_IN_FLIGHT - bytesInFlight)
+    const bytesRoom = Math.min(UP_BATCH, lineMax - bytesInFlight)
     const spanEnd = oldestUnanswered() + UP_SEQ_SPAN
     let count = 0
     let size = 0
@@ -251,7 +283,7 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     const body = new Uint8Array(taken.reduce((size, { wire }) => size + wire.length, 0))
     taken.reduce((offset, { wire }) => (body.set(wire, offset), offset + wire.length), 0)
     urgentWaiting -= taken.filter(({ urgent }) => urgent).length
-    return { first: taken[0].seq, body }
+    return { first: taken[0].seq, records: taken, body, among: bytesInFlight + body.length }
   }
 
   let gathering: ReturnType<typeof setTimeout> | null = null
@@ -295,20 +327,40 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     }
   }
 
-  /** One batch to the far end; a failed POST goes again as the same bytes. */
-  async function carry({ body }: Batch): Promise<void> {
-    for (let tries = 0; !ended && !failed; ) {
-      const status = await postBatch(body)
+  /** What a POST's crossing, or its running out of time, says of the line. */
+  const crossed = (bytes: number, tookMs: number): void => {
+    if (lineMax < UP_BYTES_IN_FLIGHT && bytes * 2 >= lineMax && tookMs * 4 < upMs) lineMax = Math.min(UP_BYTES_IN_FLIGHT, lineMax * 2)
+  }
+  const ranOut = (among: number): void => {
+    // A small POST that ran out says the line is dead, not narrow.
+    if (among > RECORD_MAX) lineMax = Math.max(UP_LINE_LEAST, Math.min(lineMax, Math.floor(among / UP_LINE_CUT)))
+  }
+
+  /** Back in the queue in their order, to be put on the line anew. */
+  const giveBack = (records: readonly Queued[], tries: number): void => {
+    outgoing.push(...records.map((record) => ({ ...record, tries })))
+    outgoing.sort((a, b) => a.seq - b.seq)
+    urgentWaiting += records.filter(({ urgent }) => urgent).length
+  }
+
+  /** One batch to the far end; a failed POST goes again as the same bytes, or in smaller batches where the line is narrower than it. */
+  async function carry({ body, records, among }: Batch): Promise<void> {
+    for (let tries = Math.max(...records.map((record) => record.tries)); !ended && !failed; ) {
+      const from = Date.now()
+      const { status, late } = await postBatch(body)
+      if (late) ranOut(among)
       if (status >= 200 && status < 300) {
+        crossed(body.length, Date.now() - from)
         outgoingBytes -= body.length
         connection.drained()
         return
       }
       if (status === 404) return fail('the far end has no such session')
       if (status === 400 || status === 413) return fail(`the far end refused a record (${status})`)
-      // 409: ahead of what it can hold. 0, 5xx: the line. Both: the same bytes, a little later.
+      // 409: ahead of what it can hold. 0, 5xx: the line. Both: again, a little later.
       tries = status === 409 ? 0 : tries + 1
       if (tries > UP_TRIES) return fail('the line up stopped answering')
+      if (late && bytesInFlight > lineMax && (records.length > 1 || inFlight.size > 1)) return giveBack(records, tries)
       await sleep(retryMs * Math.min(tries + 1, 5))
     }
   }

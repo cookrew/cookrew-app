@@ -9,13 +9,14 @@
 // while one is on the line, the bytes on the line are capped, and nothing goes
 // past what the Mac's inbox holds out of order (SEAL_WINDOW).
 import { randomBytes } from 'node:crypto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRecordReader, SEAL_WINDOW } from '../src/shared/canvas-seal-wire'
 import { readBody, sealedFetch } from '../src/shared/seal2/http'
-import { runSeal2Link, type Seal2Link, Seal2RefusedError, shakeHandsOverHttp, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
+import { runSeal2Link, type Seal2Link, Seal2RefusedError, shakeHandsOverHttp, UP_BATCH, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_LINE_CUT, UP_LINE_LEAST, UP_MS, UP_SEQ_SPAN, UP_TRIES } from '../src/shared/seal2/http-link'
 import { createSeal2Session } from '../src/shared/seal2/records'
 import { longAnswer } from './support/long-answer'
-import { farLine, slowLine } from './support/seal2-slow-line'
+import { farLine, narrow, slowLine } from './support/seal2-slow-line'
 
 const session = () => createSeal2Session('s-test', randomBytes(32), randomBytes(32), 'toResponder')
 const settle = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -440,5 +441,165 @@ describe('what is read of an answer from a far end that has proved nothing', () 
     expect(answers[0].seen.letGo).toBe(true)
     // Taken for sent: the same records did not go again.
     expect(answers).toHaveLength(1)
+  })
+})
+
+// A LINE TOO NARROW FOR A FULL BATCH: 1 MB does not cross in its 20 s under 52 KB/s, went again as the same bytes, and
+// the session ended (1.5 MB at 22 KB/s, 2026-12-28). Here time runs twenty times as fast: 1 s for a POST, not 20.
+describe('an upload over a narrow line', () => {
+  const FASTER = 20
+  const MB = 1024 * 1024
+  const upload = async (kilobytesPerSecond: number, size: number) => {
+    let arrived = 0
+    const far = await farLine({
+      oneWayMs: 5,
+      onStream: (stream) =>
+        void readBody(stream.readable).then((body) => {
+          arrived = body.length
+          stream.respond(200, {})
+          return stream.writable.close()
+        })
+    })
+    farEnd = far
+    const line = narrow(far, kilobytesPerSecond * 1000 * FASTER)
+    const ended: string[] = []
+    link = runSeal2Link({ url, fetchFn: line.fetchFn, retryMs: 1000 / FASTER, upMs: UP_MS / FASTER }, far.session, { onClose: (why) => ended.push(why) })
+    const from = Date.now()
+    const status = await sealedFetch(link.connection, { method: 'POST', path: '/api/recording', body: new Uint8Array(size).fill(5) }).then(
+      (answer) => answer.status,
+      (error: Error) => error.message
+    )
+    return { status, arrived, ended, seconds: ((Date.now() - from) / 1000) * FASTER, line: line.spent, widen: line.widen, link }
+  }
+
+  it.each([
+    [22, 1.5],
+    [44, 1.5],
+    [14, 0.75]
+  ])('arrives at %d KB/s (%d MB), and what was cut costs less than it', async (speed, megabytes) => {
+    const size = megabytes * MB
+    const { status, arrived, ended, line } = await upload(speed, size)
+    expect([status, arrived, ended]).toEqual([200, size, []])
+    expect(line.cutBytes).toBeLessThan(size)
+  }, 30_000)
+
+  it('is sized again by what crosses, and the next one is not cut at all', async () => {
+    const first = await upload(22, 1.5 * MB)
+    const before = { ...first.line }
+    expect(before.cut).toBeGreaterThan(0)
+    const again = await sealedFetch(first.link.connection, { method: 'POST', path: '/api/again', body: new Uint8Array(MB).fill(6) })
+    expect(again.status).toBe(200)
+    expect(first.line.cut).toBe(before.cut)
+    // And a line that got wide has full batches again.
+    first.widen(50 * MB)
+    await sealedFetch(first.link.connection, { method: 'POST', path: '/api/wide', body: new Uint8Array(4 * MB).fill(7) })
+    const from = first.line.posts
+    await sealedFetch(first.link.connection, { method: 'POST', path: '/api/wide2', body: new Uint8Array(4 * MB).fill(8) })
+    expect(Math.max(...first.line.sizes.slice(from))).toBeGreaterThan(MB / 2)
+  }, 30_000)
+
+  it('pays nothing where the line carries it: no POST cut, and none smaller', async () => {
+    const { status, line } = await upload(2_000, 3 * MB)
+    expect(status).toBe(200)
+    expect(line.cut).toBe(0)
+    expect(Math.max(...line.sizes)).toBeGreaterThan(MB / 2)
+    expect(line.posts).toBeLessThanOrEqual(10)
+  }, 30_000)
+})
+
+describe('records returned to the upload queue', () => {
+  const clockMs = 200
+  const large = 96 * 1024
+
+  // The line only needs sequence numbers and sizes. Size the fixture records directly so
+  // the initial batch and its timeout do not depend on crypto worker scheduling.
+  function requeueLine(sizes: readonly number[], onClose?: (why: string) => void) {
+    vi.useFakeTimers()
+    const line = slowLine()
+    let seq = 0
+    const fake = {
+      ...session(),
+      seal: async () => {
+        const n = seq++
+        return { seq: n, box: new Uint8Array(sizes[n] ?? 32) }
+      }
+    }
+    const up = runSeal2Link({ url, fetchFn: line.fetchFn, upMs: clockMs, retryMs: 5 }, fake, { onClose })
+    return { line, up }
+  }
+
+  async function finish(up: Seal2Link) {
+    up.connection.close('test over')
+    await vi.advanceTimersByTimeAsync(30)
+    vi.useRealTimers()
+  }
+
+  it('puts timed-out records before more than a window of waiting records', async () => {
+    const { line, up } = requeueLine([large, large, large])
+    try {
+      for (let i = 0; i < 3; i++) up.connection.ping()
+      await vi.advanceTimersByTimeAsync(30)
+      expect(seqsOn(line)).toEqual([0, 1, 2])
+      const waiting = SEAL_WINDOW + 40
+      for (let i = 0; i < waiting; i++) up.connection.ping()
+      await vi.advanceTimersByTimeAsync(clockMs)
+      for (let i = 0; i < 16 && line.open().length; i++) {
+        for (const post of line.open()) post.answer(204)
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      expect(seqsOn(line).slice(3)).toEqual(Array.from({ length: waiting + 3 }, (_, n) => n))
+    } finally {
+      await finish(up)
+    }
+  })
+
+  it('lets a returned urgent record open a POST beside one still on the line', async () => {
+    const { line, up } = requeueLine([2048, 144 * 1024, 144 * 1024, 2048])
+    try {
+      quietly(up.connection.openStream('test').head)
+      up.connection.ping()
+      up.connection.ping()
+      await vi.advanceTimersByTimeAsync(60)
+      expect(line.ups).toHaveLength(1)
+      expect(seqsOf(line.ups[0].body)[0]).toBe(0)
+      quietly(up.connection.openStream('test').head)
+      await vi.advanceTimersByTimeAsync(30)
+      expect(line.ups).toHaveLength(2)
+      const beside = line.ups[1]
+      await vi.advanceTimersByTimeAsync(140)
+      expect(beside.answered()).toBe(false)
+      expect(line.open().some((post) => post !== beside && seqsOf(post.body)[0] === 0)).toBe(true)
+    } finally {
+      await finish(up)
+    }
+  })
+
+  it('counts the first timed-out batch against the retry limit after repartitioning', async () => {
+    const reasons: string[] = []
+    const { line, up } = requeueLine([large, large, large], (why) => reasons.push(why))
+    try {
+      for (let i = 0; i < 3; i++) up.connection.ping()
+      await vi.advanceTimersByTimeAsync(30)
+      expect(seqsOn(line)).toEqual([0, 1, 2])
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(reasons).toEqual(['the line up stopped answering'])
+      expect(line.ups).toHaveLength(UP_TRIES + 1)
+      expect(line.ups.slice(1).map((post) => seqsOf(post.body))).toEqual(Array.from({ length: UP_TRIES }, () => [0]))
+    } finally {
+      await finish(up)
+    }
+  })
+})
+
+describe('the app’s own link', () => {
+  it('sizes what it puts on the line by the same numbers (native/core/seal2/link.go)', () => {
+    const go = readFileSync(new URL('../native/core/seal2/link.go', import.meta.url), 'utf8')
+    const constant = (name: string): number => {
+      const said = new RegExp(`^\\t${name}\\s+= ([0-9* ]+?)(\\* time\\.(Second|Millisecond))?$`, 'm').exec(go)
+      if (said === null) throw new Error(`link.go has no ${name}`)
+      const number = said[1].split('*').map((part) => part.trim()).filter((part) => part !== '').reduce((product, part) => product * Number(part), 1)
+      return said[3] === 'Second' ? number * 1000 : number
+    }
+    expect(['upTimeout', 'upTries', 'upBatch', 'upInFlight', 'upSeqSpan', 'upBytesInFlight', 'upLineLeast', 'upLineCut'].map(constant)).toEqual([UP_MS, UP_TRIES, UP_BATCH, UP_IN_FLIGHT, UP_SEQ_SPAN, UP_BYTES_IN_FLIGHT, UP_LINE_LEAST, UP_LINE_CUT])
   })
 })

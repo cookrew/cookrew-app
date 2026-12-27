@@ -146,3 +146,33 @@ export async function farLine(options: FarLineOptions) {
     close: (): void => responder.close('test over')
   }
 }
+
+/**
+ * That line, this narrow: every POST on it shares `bytesPerSecond`, a body that is cut has spent what crossed
+ * of it, and none of it reached the far end (the relay hands on whole bodies only).
+ */
+export function narrow(far: { readonly fetchFn: typeof fetch }, bytesPerSecond: number) {
+  const PIECE = 4096
+  const spent = { posts: 0, cut: 0, cutBytes: 0, sizes: [] as number[] }
+  let due = 0
+  let speed = bytesPerSecond
+  const fetchFn: typeof fetch = async (input, init) => {
+    if (!String(input).includes('/~seal/up')) return far.fetchFn(input, init)
+    const size = (init?.body as Uint8Array).length
+    spent.posts += 1
+    spent.sizes.push(size)
+    for (let at = 0; at < size; at += PIECE) {
+      // A timer that fired late is made up for by the next piece; a line that stood idle is not.
+      if (performance.now() - due > 100) due = performance.now()
+      due += (Math.min(PIECE, size - at) * 1000) / speed
+      await sleep(Math.max(0, due - performance.now()))
+      if (init?.signal?.aborted) {
+        spent.cut += 1
+        spent.cutBytes += at
+        throw aborted()
+      }
+    }
+    return far.fetchFn(input, init)
+  }
+  return { fetchFn, spent, widen: (to: number): void => void (speed = to) }
+}
