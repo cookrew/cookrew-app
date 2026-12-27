@@ -266,7 +266,7 @@ func TestTheOldPicturesPictures(t *testing.T) {
 		t.Skip("COOKREW_MARK_SHOTS=<folder> to draw them")
 	}
 	for _, dark := range []bool{false, true} {
-		via := ""
+		var via toldVia
 		s, _ := nativeStore(t, "https://docs.example/start", nil)
 		mac := toldMac{&sharpMac{Source: s.src, far: true}, &via, ""}
 		s.src, s.Link, s.PathRelayed = mac, "live", true

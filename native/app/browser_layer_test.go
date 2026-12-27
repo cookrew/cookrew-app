@@ -157,7 +157,8 @@ func TestBrowserChromeAndTouch(t *testing.T) {
 	var kinds []string
 	for _, m := range sent {
 		k, _ := m["t"].(string)
-		if k == "viewport-offer" || k == "painted" {
+		// "stats" is the view's own report, every castStatsEvery: on a slow run one falls in here.
+		if k == "viewport-offer" || k == "painted" || k == "stats" {
 			continue
 		}
 		kinds = append(kinds, k)
