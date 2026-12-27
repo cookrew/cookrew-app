@@ -118,6 +118,7 @@ export async function streamOpen(
 ): Promise<StreamOpenAnswer | null> {
   const source = deps.stream.sourceOf(terminalId)
   if (source === null) return null
+  await deps.stream.unpacked?.(terminalId)
   // THE ROWS AND THE TAIL ARE READ TOGETHER. They share one materialisation
   // through the service's coalescer, and the tail's own reads (the chain, the
   // finality window) have nothing to wait for in the rows — so serialising
@@ -218,6 +219,7 @@ export async function streamBlocks(
 }> {
   const source = deps.stream.sourceOf(terminalId)
   if (source === null) return { blocks: [], marks: {}, total: 0 }
+  await deps.stream.unpacked?.(terminalId)
   const marks = deps.stream.marks(terminalId)
   const limit = limitOf(request, BLOCK_LIMIT)
   const withMarks = (
