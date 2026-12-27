@@ -213,7 +213,7 @@ func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) {
 			pill.TransformOrigin(0.5, 0.5).Scale(sx, sy)
 			c.AnimationFrame()
 		}
-		pill.Children(func() { s.dockIcons(c, k, s.dockPending()) })
+		pill.Children(func() { s.dockIcons(c, k, s.dockPending(), true) })
 		if motion {
 			s.gulpRing(c, k, t)
 			s.gulpGhosts(c, k, t)
