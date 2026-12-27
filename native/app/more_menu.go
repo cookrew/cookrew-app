@@ -265,7 +265,7 @@ func (s *Store) moreLabel(c *ui.Context, k Ink, label string) ui.Element {
 	up := strings.ToUpper(label)
 	lw, _ := c.MeasureText(0, ui.Span{Text: up, Font: Mono, Size: 9.5})
 	s.shell.moreWidest = max(s.shell.moreWidest, lw+0.76*float32(len([]rune(up))))
-	return ui.Text(c, up).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).MinWidth(0)
+	return ui.Text(c, up).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).NoWrap().Grow(1).MinWidth(0) // the menu is as wide as the widest: a hair of rounding is no reason to cut it
 }
 
 // moreRowH is the least height of a row of ⋯'s menu: 32, and under a finger the 44 a finger

@@ -33,7 +33,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		sep := func() {
 			ui.Text(c, "/").Font(k.face()).FontSize(13).TextColor(k.Dim).Width(10.1).TextAlign(ui.Center)
 		}
-		if !s.p6PhoneFullRoute(c, k) {
+		if !s.p6PhoneFullRoute(c, k, w) {
 			At(ui.Row(c).Height(25).AlignItems(ui.Center).Children(func() {
 				// The bar is higher than its keys: each takes the press as far over and under it as a finger needs (hit_slop.go).
 				m := hitSlop(c, 23, 21, 4, 12)
@@ -52,7 +52,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 					ui.Text(c, iconOf(ws)).FontSize(11).Width(14.1).NoWrap()
 					// It stops short of the bar's buttons at the right (magnifier, pinned, account, More).
 					title := ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).SingleLine().
-						MaxWidth(max(60, w-p6RouteNameRight))
+						MaxWidth(max(60, s.p6RouteRoom(w, p6RouteNameLeft)))
 					if k.sorbet != nil {
 						title.Font(sorbetHeavy).FontSize(sorbetTitle).FontWeight(800)
 					}
@@ -131,7 +131,7 @@ func (s *Store) p6PhoneSearchRight() float32 {
 // workspace steps fold into a round ‹ back to where it was opened from, and
 // beside it the workspace's name over how many agents or artifacts it holds.
 // False when nothing is in full.
-func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
+func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink, w float32) bool {
 	if !s.p6InFull() {
 		return false
 	}
@@ -155,7 +155,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		})
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {
-			ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(220).Height(13.65)
+			ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(max(60, min(220, s.p6RouteRoom(w, 74)))).Height(13.65)
 			ui.Text(c, Caps(fmt.Sprintf("%d %s", count, what))).Font(Mono).FontSize(10).LineHeight(1.1).LetterSpacing(1).TextColor(k.Muted).NoWrap().Height(11)
 		})
 	}), 40, 9) // measured against Chrome with the bar at 51

@@ -659,7 +659,7 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 		failed := o.State == "failed" && shownSentence(o.Error) != ""
 		row := ui.Row(c.Key("dock-order-"+o.ID)).FillWidth().Padding(0, 12).Gap(10).AlignItems(ui.Center)
 		if failed && wide {
-			// Why it failed is read whole (up to three lines), not cut to its first words.
+			// Why it failed is read whole, not cut to its first words; the dock scrolls.
 			row.MinHeight(dockRow).Padding(8, 12)
 		} else {
 			row.Height(dockRow)
@@ -679,7 +679,7 @@ func (s *Store) dockOrders(c *ui.Context, k Ink, wide bool, focus dockFocus) {
 				}
 				said := ui.Text(c, words).Font(Mono).FontSize(9.5).TextColor(k.Muted)
 				if failed {
-					said.LineHeight(1.35).Wrap().MaxLines(3)
+					said.LineHeight(1.35).Wrap().MaxLines(8)
 				} else {
 					said.SingleLine()
 				}

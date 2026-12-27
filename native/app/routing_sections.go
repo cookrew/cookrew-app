@@ -13,7 +13,7 @@ import (
 func (s *Store) routeHarnesses(c *ui.Context, k Ink, st *RouteState, w float32) {
 	routeSeg(c, k, "Harnesses", "installed · signed in · in dock · routes — a missing tick is the button", w)
 	for _, row := range st.Harnesses {
-		ui.Row(c).Width(w).Padding(5, 8).Gap(8).AlignItems(ui.Center).Label("Harness " + row.Name).Children(func() {
+		ui.Row(c).Width(w).Padding(5, 8).Gap(8).Wrap().AlignItems(ui.Center).Label("Harness " + row.Name).Children(func() {
 			ui.Text(c, row.Name).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink).SingleLine().Width(130)
 			for _, t := range harnessTicks(row) {
 				switch {
@@ -110,18 +110,32 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 	}
 	routeSeg(c, k, "Settings", "", w)
 	picks := func(label string, opts []string, on func(string) bool, set func(string), note string) {
-		ui.Row(c).Width(w).Gap(6).Padding(2, 8).AlignItems(ui.Center).Label(label).Children(func() {
-			ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft)
+		// On one row where it fits; a long list of models takes more rows, and a long note its own.
+		taken := 16 + wordsWidth(c, Caps(label), Mono, 9.5, 0) + float32(len([]rune(label)))
+		for _, id := range opts {
+			taken += 6 + wordsWidth(c, id, Mono, 11, 0) + 17
+		}
+		noted := wordsWidth(c, note, Sans, 11, 0)
+		under := note != "" && (noted > w/3 || taken+6+w/3 > w)
+		row := ui.Row(c).Width(w).Gap(6).Padding(2, 8).AlignItems(ui.Center).Label(label)
+		if taken > w || under {
+			row.Wrap()
+		}
+		row.Children(func() {
+			ui.Text(c, Caps(label)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 			for _, id := range opts {
 				bg, border, fg := k.Paper2, k.Hair2, k.Ink
 				if on(id) {
 					bg, border, fg = k.Gold, k.Rule, k.OnGold
 				}
 				tapFeel(ui.Box(c).Padding(2, 7).Background(bg).Border(1.5, border).Label(label+" "+id).OnClick(func() { set(id) }), k.Ink, 0).Children(func() {
-					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(fg).NoWrap()
+					ui.Text(c, id).Font(Mono).FontSize(11).TextColor(fg).MaxWidth(w - 16 - 17) // a longer name breaks inside its button
 				})
 			}
-			if note != "" {
+			switch {
+			case under:
+				ui.Text(c, note).Font(Sans).FontSize(11).TextColor(k.Muted).Width(w - 16)
+			case note != "":
 				ui.Text(c, note).Font(Sans).FontSize(11).TextColor(k.Muted).SingleLine().Width(w / 3)
 			}
 		})
@@ -184,9 +198,20 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				if m.ContextWindow != nil {
 					ctx = jsNum(jsRound(*m.ContextWindow/1000)) + "k"
 				}
+				if w < 640 {
+					// A phone: the model's name on its own line, what is known of it under.
+					ui.Column(c).Width(w-3).Padding(3, 10).Gap(1).Children(func() {
+						ui.Text(c, m.ID).Font(Mono).FontSize(11.5).TextColor(k.Ink)
+						ui.Text(c, owner+" · "+reason+" · "+ctx).Font(Mono).FontSize(10.5).TextColor(k.Muted)
+					})
+					continue
+				}
 				ui.Row(c).Padding(3, 10).Gap(6).Children(func() {
+					cols := []float32{230, 110, 170, 70}
+					// The names have the width the panel has to give: models differ at their ends.
+					cols[0] = max(cols[0], min(wordsWidth(c, m.ID, Mono, 11.5, 0)+2, w-20-3-18-110-170-70))
 					for i, cell := range []string{m.ID, owner, reason, ctx} {
-						ui.Text(c, cell).Font(Mono).FontSize(11.5).TextColor(k.Ink).SingleLine().Width([]float32{230, 110, 170, 70}[i])
+						ui.Text(c, cell).Font(Mono).FontSize(11.5).TextColor(k.Ink).SingleLine().Width(cols[i])
 					}
 				})
 			}
@@ -237,6 +262,10 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 			for _, win := range q.Windows {
 				v := windowViewOf(win, now)
 				barW := w - 16 - 110 - 120 - 110 - 30
+				if barW < 60 {
+					routeWindowNarrow(c, k, v, w-16) // a phone: no room for four columns
+					continue
+				}
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, v.Name).Font(Mono).FontSize(11).TextColor(k.InkSoft).SingleLine().Width(110)
 					ui.Box(c).Size(barW, 7).Border(1.5, k.Rule).Background(k.Card).Children(func() {
@@ -274,6 +303,40 @@ func routeAccount(c *ui.Context, k Ink, q RouteQuota, now float64, w float32) {
 		}
 	})
 	ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+}
+
+// routeWindowNarrow is an allowance's window on a phone: its name, what is left and when it comes
+// back on one wrapping line, the bar under them.
+func routeWindowNarrow(c *ui.Context, k Ink, v windowView, w float32) {
+	ink, fill := k.Ink, k.Gold
+	if v.Hot {
+		ink, fill = k.legible(routeRose), routeRose
+	}
+	ui.Row(c).Width(w).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+		for _, said := range []struct {
+			text string
+			ink  ui.Color
+		}{{v.Name, k.InkSoft}, {v.Left, ink}, {v.Resets, k.Muted}} {
+			if said.text != "" {
+				ui.Text(c, said.text).Font(Mono).FontSize(11).TextColor(said.ink).NoWrap()
+			}
+		}
+	})
+	ui.Box(c).Size(w, 7).Border(1.5, k.Rule).Background(k.Card).Children(func() {
+		if v.LeftFill != nil {
+			ui.Box(c).Size(float32(*v.LeftFill)*(w-3), 4).Background(fill)
+		}
+	})
+	detail := v.Tokens
+	if detail == "" {
+		detail = v.Note
+	}
+	if v.Value != "" {
+		detail = strings.TrimPrefix(detail+" · "+v.Value, " · ")
+	}
+	if detail != "" {
+		ui.Text(c, detail).Font(Mono).FontSize(10).TextColor(k.Muted).Width(w)
+	}
 }
 
 func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
@@ -314,6 +377,19 @@ func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
 		}
 		at := time.UnixMilli(int64(d.At)).Format("15:04:05")
 		id := d.TerminalID
+		if w < 700 {
+			// A phone: the columns do not fit, so it is said in a sentence that wraps.
+			words := at + "  " + name + " → " + routeHeadOf(d) + " → " + model
+			if facts := decisionFacts(d); facts != "" {
+				words += " · " + facts
+			}
+			tapFeel(ui.Text(c, words).Font(Mono).FontSize(11).TextColor(k.Ink).Width(w).Padding(4, 8).Label("Route of "+name).OnClick(func() {
+				s.routing.open = false
+				s.openFull(id)
+			}), k.Ink, 0)
+			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
+			continue
+		}
 		tapFeel(ui.Row(c).Width(w).Padding(4, 8).Gap(6).AlignItems(ui.Center).Label("Route of "+name).OnClick(func() {
 			s.routing.open = false
 			s.openFull(id)

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -318,32 +320,101 @@ func TestTheRemoteBarSaysWhyInFull(t *testing.T) {
 	}
 }
 
-// Under an agent's name on a narrow card the model's name went first: "Claude Code · cook…".
+// Under an agent's name on a narrow card the model's name went first: "Claude Code · cook…", then
+// "DeepSeek-V4.1-…" beside the state word. A short name has the state beside it, the model its line.
 func TestANarrowHeadStillNamesTheModel(t *testing.T) {
 	asShipped(t)
 	for _, w := range []int{1440, 390} {
 		sw := newSourceWorld(t, map[bool]string{true: sourceOwn, false: sourcePhone}[w > 700], w)
 		dockMergedOn = true
-		id := sw.s.openWorkspace().Agents[2].ID
-		longModels(sw.s, id)
-		sw.s.cards.tags = map[string]*AgentTuning{id: {Model: ptr("cookrew/DeepSeek-V4.1-Flash-HS"), Effort: ptr("high")}}
-		sw.s.openFull(id)
+		a := &sw.s.openWorkspace().Agents[2]
+		a.Name = "Sous"
+		longModels(sw.s, a.ID)
+		sw.s.cards.tags = map[string]*AgentTuning{a.ID: {Model: ptr("cookrew/DeepSeek-V4.1-Flash-HS"), Effort: ptr("high")}}
+		sw.s.openFull(a.ID)
 		if w > 700 {
 			sw.s.openItem("rr-note")
 		}
 		sw.settle()
-		found := false
+		var line ui.Rect
+		said := ""
 		for _, n := range sw.tt.AccessAll() {
-			if strings.HasPrefix(n.Name, "Model and effort: ") && !strings.Contains(n.Name, "DeepSeek") {
-				t.Errorf("at %d the line's own name lost the model: %q", w, n.Name)
+			if strings.HasPrefix(n.Name, "DeepSeek-V4.1-Flash-HS") && n.Bounds.Y < 130 && n.Bounds.Y > 40 {
+				line, said = n.Bounds, n.Name
 			}
-			found = found || strings.HasPrefix(n.Name[strings.LastIndex(n.Name, "/")+1:], "DeepSeek-V4.1") && !strings.Contains(n.Name, "effort: ") && n.Bounds.Y < 130
 		}
-		if !found {
-			t.Errorf("at %d the head does not name the model: %q", w, sw.tt.Texts())
+		if said == "" || line.W < 5.8*22 {
+			t.Errorf("at %d the head's model reads %q in %+v, not whole", w, said, line)
 		}
 	}
 	if got := metaShorter("Claude Code · cookrew/DeepSeek-V4.1-Flash-HS · High"); got[1] != "Claude Code · DeepSeek-V4.1-Flash-HS · High" || got[2] != "DeepSeek-V4.1-Flash-HS · High" {
 		t.Errorf("%q", got)
+	}
+}
+
+// The routing panel's default model: the choices stood on one row and ran off the panel, on a phone
+// after the second.
+func TestRoutingsModelChoicesStayInThePanel(t *testing.T) {
+	asShipped(t)
+	for _, w := range []int{1440, 390, 320} {
+		sw := newSourceWorld(t, map[bool]string{true: sourceOwn, false: sourcePhone}[w > 700], w)
+		dockMergedOn = true
+		sw.s.openRouting()
+		longModels(sw.s, "")
+		sw.s.routing.open = true
+		sw.settle()
+		n := 0
+		for _, a := range sw.tt.AccessAll() {
+			if strings.HasPrefix(a.Name, "Default ") {
+				n++
+				if a.Bounds.X < 18 || a.Bounds.X+a.Bounds.W > float32(w)-18 {
+					t.Errorf("at %d %q is outside the panel: %+v", w, a.Name, a.Bounds)
+				}
+			}
+		}
+		if n < 14 {
+			t.Errorf("at %d the panel offers %d choices", w, n)
+		}
+	}
+}
+
+// A decided request's chip stood past the account sheet's edge.
+func TestARequestsChipStaysInItsRow(t *testing.T) {
+	s := &Store{update: func(f func()) { f() }}
+	s.account.sheet = &accountSheet{matches: map[string]*string{}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		RegisterFonts()
+		s.requestRow(c, InkOf("", false), 400, requestRow{ID: "r", Initials: "FP", Lead: "Fixture phone joined @fixture", Detail: "approved here · 5 seconds ago", Chip: "DONE"})
+	}, 400, 120)
+	tt.Frame()
+	r, ok := tt.Find("DONE")
+	if !ok || r.X+r.W > 400-12+0.5 {
+		t.Fatalf("the chip is at %+v (found %v), past the row's 388", r, ok)
+	}
+}
+
+// The line a person runs on their other computer was clipped after some eighty letters.
+func TestTheGuidesInstallLineIsWhole(t *testing.T) {
+	s, settle := p5Store(t)
+	s.src = p5GuideSource{s.src.(p2DeskSource)}
+	s.stop = StopWorkspaces
+	s.first = &firstRun{stage: "preflight", rows: p5PreflightRows(t)}
+	s.routing = &routing{state: p5FreshRoute(t), read: true, available: true}
+	s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true}}
+	raw, err := os.ReadFile(filepath.Join("..", "parity", "ref-fixture", "p5-guide.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.modelGuide.peers = &source.ModelDesktops{}
+	if err := json.Unmarshal(raw, s.modelGuide.peers); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	tt := ui.NewTester(s.View, 1180, 2400)
+	tt.Frame()
+	for _, line := range modelInstallLines(s.modelGuide.peers.Desktops[len(s.modelGuide.peers.Desktops)-1]) {
+		if line.line != "" {
+			wholeWords(t, tt, line.line, 6.5, 16)
+		}
 	}
 }
