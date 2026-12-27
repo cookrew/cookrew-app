@@ -161,7 +161,7 @@ export function startRelayProxy(
         )
         response.writeHead(answer.status, { 'content-type': 'application/json' })
         response.end(JSON.stringify(answer.body))
-      })()
+      })().catch(() => gaveWay(response))
       return
     }
     const asked = read(request)
@@ -195,7 +195,7 @@ export function startRelayProxy(
         return
       }
       await carry(door.caller, asked, request, response, log)
-    })()
+    })().catch(() => gaveWay(response))
   }
 
   const server = createServer((request, response) => {
@@ -241,6 +241,13 @@ export function startRelayProxy(
   }
 
   return new Promise((settle) => {
+    // A listener nobody hears is an uncaught error, and that ends the daemon. Before it is bound
+    // the proxy is handed over with no port (a card reads "Cookrew is not running"); after, an
+    // accept that failed costs that one caller.
+    server.on('error', (error: NodeJS.ErrnoException) => {
+      log(`relay proxy listener: ${error.code ?? error.name}`)
+      if (!server.listening) settle(proxy)
+    })
     // LOOPBACK ONLY, stated as an address rather than a firewall rule: this
     // listener must not be reachable from the network under any configuration.
     server.listen(0, '127.0.0.1', () => {
@@ -252,6 +259,16 @@ export function startRelayProxy(
       settle(proxy)
     })
   })
+}
+
+/** An answer whose making threw: 502 when its head is still to come, and it ends either way (its caller hung). */
+function gaveWay(response: ServerResponse): void {
+  try {
+    if (!response.headersSent) response.writeHead(502)
+    response.end()
+  } catch {
+    response.destroy()
+  }
 }
 
 /** `/@handle/team/rest` → which door, and the path the door will answer. */
