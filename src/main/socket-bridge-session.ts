@@ -28,7 +28,7 @@
 
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import type http from 'node:http'
-import { startSse, type SseSend } from './mobile-http'
+import { startSse, type SseStream } from './mobile-http'
 import type { LoopbackSocket } from './ws-client'
 import { isVideoChunk } from '../shared/cast-video'
 
@@ -89,7 +89,7 @@ export interface BridgeUp {
 
 interface Listener {
   readonly response: http.ServerResponse
-  readonly send: SseSend
+  readonly send: SseStream
   readonly beat: ReturnType<typeof setInterval>
 }
 
@@ -199,7 +199,7 @@ export class BridgeSession {
     this.listener = null
     if (!old) return
     clearInterval(old.beat)
-    if (!old.response.writableEnded) old.response.end()
+    old.send.end()
   }
 
   /**
@@ -283,10 +283,10 @@ export class BridgeSession {
     const listener = this.listener
     if (!listener) return
     listener.send('v', text)
-    if (this.paused || listener.response.writableLength <= SOCKET_BRIDGE_HIGH) return
+    if (this.paused || listener.send.backlog() <= SOCKET_BRIDGE_HIGH) return
     this.paused = true
     this.upstream?.pause()
-    listener.response.once('drain', () => {
+    listener.send.drained(() => {
       this.paused = false
       this.upstream?.resume()
     })
@@ -305,10 +305,10 @@ export class BridgeSession {
     const listener = this.listener
     if (!listener) return
     listener.send('c', [n, text])
-    if (this.paused || listener.response.writableLength <= SOCKET_BRIDGE_HIGH) return
+    if (this.paused || listener.send.backlog() <= SOCKET_BRIDGE_HIGH) return
     this.paused = true
     this.upstream?.pause()
-    listener.response.once('drain', () => {
+    listener.send.drained(() => {
       this.paused = false
       this.upstream?.resume()
     })

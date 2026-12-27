@@ -208,7 +208,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     const flushFrame = (): void => {
       frameTimer = null
       if (ended || heldFrame === null) return
-      if (response.writableLength > SOCKET_BRIDGE_FRAME_BACKLOG) {
+      if (send.backlog() > SOCKET_BRIDGE_FRAME_BACKLOG) {
         frameTimer = setTimeout(flushFrame, SOCKET_BRIDGE_FRAME_MS / 5)
         return
       }
@@ -224,7 +224,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
       sessions.delete(id)
       layouts.delete(id)
       upstream.close()
-      if (!response.writableEnded) response.end()
+      send.end()
     }
     const upstream: LoopbackSocket = (deps.dial ?? dialLoopbackSocket)({
       port: deps.port ?? 8639,
@@ -240,10 +240,10 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
           return
         }
         send('m', text)
-        if (!paused && response.writableLength > SOCKET_BRIDGE_HIGH) {
+        if (!paused && send.backlog() > SOCKET_BRIDGE_HIGH) {
           paused = true
           upstream.pause()
-          response.once('drain', () => {
+          send.drained(() => {
             paused = false
             upstream.resume()
           })
