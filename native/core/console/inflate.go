@@ -43,8 +43,9 @@ const (
 )
 
 // inflatedEventMax is the most one event of such a stream may inflate to: a socket's message is 16 MB at most
-// (ws-client.ts), and base64 inside JSON. The stream itself has no end to count to.
-const inflatedEventMax = api.InflatedEventMax
+// (ws-client.ts), and base64 inside JSON. It is held to what it took on the line as well (api · InflateBudget).
+// The stream itself has no end to count to.
+const inflatedEventMax = 17 << 20
 
 // offersGzip says whether a request may have its answer compressed. An event stream is left as it is, but for
 // the live view's (isBridgeStream).
@@ -70,19 +71,33 @@ func inflated(res *http.Response, stream bool) *http.Response {
 	res.Header.Del("Content-Encoding")
 	res.Header.Del("Content-Length")
 	res.ContentLength, res.Uncompressed = -1, true
-	res.Body = &inflatedBody{sealed: res.Body, left: inflatedMax, stream: stream}
+	res.Body = &inflatedBody{sealed: &sentBody{ReadCloser: res.Body}, left: inflatedMax, stream: stream}
 	return res
+}
+
+// sentBody counts what the line brought.
+type sentBody struct {
+	io.ReadCloser
+	n int64
+}
+
+func (b *sentBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	b.n += int64(n)
+	return n, err
 }
 
 // inflatedBody inflates a sealed body as it is read, a piece at a time.
 type inflatedBody struct {
-	sealed io.ReadCloser
+	sealed *sentBody
 	plain  *gzip.Reader
 	left   int64
 	err    error
-	// stream: an event stream, counted by the event. event is how long this one is, lineAt where its last line began.
+	// stream: an event stream, counted by the event. event is how long this one is, lineAt where its last line began,
+	// before what the line had brought when it began (the reader is a few KB ahead of it, which the budget covers).
 	stream        bool
 	event, lineAt int
+	before        int64
 }
 
 func (b *inflatedBody) Read(p []byte) (int, error) {
@@ -112,7 +127,8 @@ func (b *inflatedBody) tooLong(p []byte) bool {
 		b.left -= int64(len(p))
 		return b.left < 0
 	}
-	for len(p) > 0 && b.event <= inflatedEventMax {
+	most := int(min(inflatedEventMax, api.InflateBudget(b.sealed.n-b.before)))
+	for len(p) > 0 && b.event <= most {
 		n := bytes.IndexByte(p, '\n')
 		if n < 0 {
 			b.event += len(p)
@@ -120,11 +136,11 @@ func (b *inflatedBody) tooLong(p []byte) bool {
 		}
 		b.event, p = b.event+n+1, p[n+1:]
 		if b.event-b.lineAt == 1 { // an empty line ends the event
-			b.event = 0
+			b.event, b.before = 0, b.sealed.n
 		}
 		b.lineAt = b.event
 	}
-	return b.event > inflatedEventMax
+	return b.event > most
 }
 
 func (b *inflatedBody) Close() error { return b.sealed.Close() }

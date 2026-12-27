@@ -77,7 +77,6 @@ export interface LayoutSessionOptions {
   readonly card: LayoutCard
   readonly line: LayoutLine
   readonly viewerId: string
-  readonly gzip: boolean
   readonly encoder?: CastEncoderHost
   /** May this viewer drive the card now (no agent holds it, the viewer may steer)? */
   readonly mayDrive: () => boolean
@@ -212,7 +211,7 @@ export class LayoutSession {
     if (cdp === null) return false
     this.gen += 1
     this.images.reset()
-    this.doc = new LayoutDocument(this.gen, this.images, this.options.gzip)
+    this.doc = new LayoutDocument(this.gen, this.images)
     try {
       this.page = await startLayoutPage(cdp, {
         onSignal: (signal) => this.onSignal(signal),
@@ -264,7 +263,7 @@ export class LayoutSession {
     if (this.ended) return
     this.gen += 1
     this.images.reset()
-    this.doc = new LayoutDocument(this.gen, this.images, this.options.gzip)
+    this.doc = new LayoutDocument(this.gen, this.images)
     this.turned = Promise.resolve()
     this.schedule()
   }

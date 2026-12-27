@@ -1,6 +1,6 @@
 // What the layout stream says, read strictly on both ends (shared/layout-wire.ts).
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_CHUNK, LAYOUT_MOVE_POINTS_MAX, LAYOUT_TEXT_MAX, isLayoutSocketPath, layoutEncodingAsked, layoutParts, layoutSocketPath, readLayoutDown, readLayoutUp } from '../src/shared/layout-wire'
+import { LAYOUT_CHUNK, LAYOUT_MOVE_POINTS_MAX, LAYOUT_TEXT_MAX, isLayoutSocketPath, layoutParts, layoutSocketPath, readLayoutDown, readLayoutUp } from '../src/shared/layout-wire'
 import { layoutLineRefused } from '../src/main/layout/layout-line'
 
 describe('phone → Mac', () => {
@@ -55,11 +55,10 @@ describe('Mac → phone', () => {
 
 describe('the door is the card layout socket', () => {
   it('the layout path is its own socket, refused on the plain relay line', () => {
-    const path = layoutSocketPath('card 1', true)
-    expect(path).toBe('/api/browser/card%201/layout?enc=gzip')
+    const path = layoutSocketPath('card 1')
+    expect(path).toBe('/api/browser/card%201/layout')
     const url = new URL(path, 'http://x')
     expect(isLayoutSocketPath(url.pathname)).toBe(true)
-    expect(layoutEncodingAsked(url.searchParams)).toBe('gzip')
     expect(layoutLineRefused(path, true)).toBe(true)
     expect(layoutLineRefused(path, false)).toBe(false)
     expect(isLayoutSocketPath(`/api/browser/${'x'.repeat(300)}/layout`)).toBe(true)

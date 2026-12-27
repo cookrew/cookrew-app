@@ -5,6 +5,7 @@ import net from 'node:net'
 import { createGunzip, gunzipSync } from 'node:zlib'
 import { Writable } from 'node:stream'
 import { respondJson, SSE_HEARTBEAT_MS, startSse, STREAM_GZIP_EVENT, STREAM_GZIP_HEADER, type SseSend, type StreamKind } from '../src/main/mobile-http'
+import { OPENING_MAX, packedOpeningFrame } from '../src/main/opening-snapshot'
 import { sealProofHeaders } from '../src/main/seal-proof'
 
 /**
@@ -346,7 +347,7 @@ describe('a compressed stream, by its route, its reader and the seal', () => {
     for (const ask of asks) {
       for (const beside of [{}, seal, { ...seal, ...gzip }]) {
         const [first, again] = await firstAndAgain({ ...ask, ...beside }, { pictures: true })
-        expect(again).toBeGreaterThanOrEqual(first * 0.9)
+        expect(again).toBe(first)
       }
     }
   })
@@ -385,6 +386,13 @@ describe('a compressed stream, by its route, its reader and the seal', () => {
     const said = readdirSync(new URL('../src/main', import.meta.url), { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts') && /startSse\([^)]*pictures/.test(readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')))
     expect(said.sort()).toEqual(['socket-bridge-session.ts', 'socket-bridge.ts'])
+  })
+
+  it('an opening is packed up to the bound the app inflates one to (core/api/opening_snapshot.go), and plain past it', () => {
+    const app = /const OpeningMax = (\d+) << 20/.exec(readFileSync(new URL('../native/core/api/opening_snapshot.go', import.meta.url), 'utf8'))
+    expect(Number(app?.[1]) * 2 ** 20).toBe(OPENING_MAX)
+    expect(packedOpeningFrame('workspace', `"${'x'.repeat(OPENING_MAX - 2)}"`)).toMatch(/^event: workspace-gzip\n/)
+    expect(packedOpeningFrame('workspace', `"${'x'.repeat(OPENING_MAX - 1)}"`)).toBeNull()
   })
 
   it('the app asks in the word this machine knows (core/console/inflate.go), and not in the one 0.8.397 answers with a window', () => {

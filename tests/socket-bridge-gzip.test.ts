@@ -1,5 +1,6 @@
 import http from 'node:http'
 import type net from 'node:net'
+import { randomBytes } from 'node:crypto'
 import { createGunzip, gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { STREAM_GZIP_EVENT, STREAM_GZIP_HEADER } from '../src/main/mobile-http'
@@ -87,6 +88,35 @@ describe('a bridged stream that is compressed', () => {
     })
     expect(again.statusCode).toBe(200)
     expect(again.headers['content-encoding']).toBe(expected)
+  })
+
+  /** What is on the line for one message of the upstream's, after the stream has opened. */
+  const costOf = async (v: number, message: string): Promise<number> => {
+    const { upstream, response } = await open(v, { ...sealProofHeaders(), [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT })
+    const plain = createGunzip()
+    let [bytes, text] = [0, '']
+    plain.on('data', (part: Buffer) => (text += part.toString()))
+    response.on('data', (part: Buffer) => ((bytes += part.length), plain.write(part)))
+    upstream.onOpen()
+    await expect.poll(() => text).toMatch(/event: id\n.*\n\n/)
+    const before = bytes
+    upstream.onMessage(message)
+    // Read whole with nothing behind it.
+    await expect.poll(() => text).toMatch(/event: (?:m|c|v|f)\ndata: .*\n\n/)
+    return bytes - before
+  }
+
+  it.each([1, 2])('v%s: words are as long on the line as they are, whatever they say; a picture is packed', async (v) => {
+    const copied = (text: string): string => JSON.stringify({ t: 'copy', text })
+    const [same, mixed] = ['a'.repeat(4000), Buffer.from(Array.from({ length: 2000 }, (_, i) => (i * 7919) % 251)).toString('hex')]
+    expect(same.length).toBe(mixed.length)
+    expect(await costOf(v, copied(same))).toBe(await costOf(v, copied(mixed)))
+    expect(await costOf(v, copied(same))).toBeGreaterThan(4000)
+    for (const t of ['status', 'error']) expect(await costOf(v, JSON.stringify({ t, message: same })), t).toBeGreaterThan(4000)
+    for (const t of ['vframe', 'frame']) {
+      const picture = JSON.stringify({ t, seq: 1, n: 1, data: randomBytes(12_000).toString('base64'), meta: { revision: 1 } })
+      expect(await costOf(v, picture), t).toBeLessThan(picture.length * 0.8)
+    }
   })
 
   it('is plain for a caller that asks for nothing', async () => {

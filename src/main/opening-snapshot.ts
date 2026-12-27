@@ -17,11 +17,14 @@ export function asksPackedOpening(request: http.IncomingMessage, query: URLSearc
   return query?.get('opening') === 'gzip' && carriesSealProof(request)
 }
 
+/** The most the app inflates an opening to (native/core/api · OpeningMax): a longer one goes plain. */
+export const OPENING_MAX = 12 * 1024 * 1024
+
 /** Each opening part stands alone. Serialize the member and its pad into one SSE frame. */
 export function packedOpeningFrame(kind: 'snapshot' | 'rest' | 'workspace', json: string): string | null {
   const bytes = Buffer.byteLength(json)
-  // Match the app's bound (core/api · InflatedEventMax). Small events cross plain as one-shot answers do.
-  if (bytes < SEALED_COMPRESS_MIN || bytes > 32 * 1024 * 1024) return null
+  // A small one crosses plain, as a one-shot answer does.
+  if (bytes < SEALED_COMPRESS_MIN || bytes > OPENING_MAX) return null
   const member = padded(gzipSync(json, { level: DYNAMIC_GZIP_LEVEL })).toString('base64')
   return `event: ${kind}-gzip\ndata: "${member}"\n\n`
 }

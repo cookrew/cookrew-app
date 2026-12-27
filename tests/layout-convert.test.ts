@@ -45,7 +45,7 @@ describe('the list', () => {
       style: { 'background-color': 'rgb(255, 0, 0)', 'border-top-style': 'solid', 'border-top-width': '2px', 'border-top-color': 'rgb(0, 0, 255)', 'border-top-left-radius': '8px', 'border-top-right-radius': '8px', 'border-bottom-right-radius': '8px', 'border-bottom-left-radius': '8px' }
     }
     const snap = fakeSnapshot([page(text('Hello'), frame, styled), page(text('INSIDE THE FRAME'))])
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(snap, 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(snap, 0, VIEW)
     expect(out.kind).toBe('messages')
     const list = out.kind === 'messages' ? listOf(out.messages) : null
     expect(list).not.toBeNull()
@@ -60,7 +60,7 @@ describe('the list', () => {
     const url = 'https://cdn.example.com/secret-path/photo.png?token=abc'
     const { images, ready } = imagesWith({ [url]: PNG })
     const img: FakeNode = { tag: 'IMG', attrs: { src: url }, box: [0, 0, 100, 100] }
-    const doc = new LayoutDocument(1, images, false)
+    const doc = new LayoutDocument(1, images)
     const first = doc.take(fakeSnapshot([page(img)]), 0, VIEW)
     expect(first.kind === 'messages' && first.messages.some((m) => m.t === 'limg')).toBe(false)
     // While its bytes are on their way: a neutral placeholder, never an ROI.
@@ -81,7 +81,7 @@ describe('the list', () => {
     const { images, ready } = imagesWith({})
     const img: FakeNode = { tag: 'IMG', attrs: { src: 'https://cdn.example.com/gone.png' }, box: [10, 20, 100, 80] }
     const bg: FakeNode = { tag: 'DIV', box: [0, 200, 100, 100], style: { 'background-image': 'url("https://cdn.example.com/bg.png")' } }
-    const doc = new LayoutDocument(1, images, false)
+    const doc = new LayoutDocument(1, images)
     doc.take(fakeSnapshot([page(img, bg)]), 0, VIEW)
     await ready()
     const out = doc.take(fakeSnapshot([page(img, bg)]), 0, VIEW)
@@ -94,7 +94,7 @@ describe('the list', () => {
   it('a subtree with filter, clip-path, mask or backdrop-filter is an effect ROI: its text is never sent', () => {
     for (const style of [{ filter: 'blur(4px)' }, { 'clip-path': 'inset(0 0 0 0)' }, { 'mask-image': 'linear-gradient(#000,#0000)' }, { 'backdrop-filter': 'blur(8px)' }]) {
       const cover: FakeNode = { tag: 'DIV', box: [0, 50, 300, 120], style, children: [text('SECRETISH TEXT', 60)] }
-      const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(cover)]), 0, VIEW)
+      const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(cover)]), 0, VIEW)
       const list = out.kind === 'messages' ? listOf(out.messages) : null
       const ops = list!.e.flatMap((e) => e.o)
       expect(ops, JSON.stringify(style)).toContainEqual([9, 0, 50, 300, 120, 'effect'])
@@ -115,7 +115,7 @@ describe('the list', () => {
         { tag: 'a', attrs: { href: 'https://evil.example/' }, box: [0, 0, 10, 10] }
       ]
     }
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(svg)]), 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(svg)]), 0, VIEW)
     const list = out.kind === 'messages' ? listOf(out.messages) : null
     const markup = markupOf(list!, (op) => op[5])
     expect(markup).toContain('<path')
@@ -136,7 +136,7 @@ describe('the list', () => {
         { tag: 'use', attrs: { href: '/relative/icon.svg#a' }, box: [0, 0, 10, 10] }
       ]
     }
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(svg)]), 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(svg)]), 0, VIEW)
     const list = out.kind === 'messages' ? listOf(out.messages) : null
     const markup = markupOf(list!, (op) => op[5])
     expect(markup).toContain('d="M0 0L10 10"')
@@ -150,7 +150,7 @@ describe('the list', () => {
 
   it('identical svg markup is one table entry (however many nodes draw it)', () => {
     const icon: FakeNode = { tag: 'svg', attrs: { viewBox: '0 0 10 10' }, box: [0, 0, 20, 20], children: [{ tag: 'path', attrs: { d: 'M0 0L10 10' }, box: [0, 0, 10, 10] }] }
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(icon, icon, icon)]), 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(icon, icon, icon)]), 0, VIEW)
     const list = out.kind === 'messages' ? listOf(out.messages) : null
     expect(list!.svgs).toHaveLength(1)
     const ids = list!.e.flatMap((e) => e.o).filter((op) => op[0] === 8).map((op) => op[5])
@@ -162,17 +162,20 @@ describe('the list', () => {
     const d = 'M0 0' + 'L1 1'.repeat(4000)
     const icons = Array.from({ length: 200 }, (_, i) => ({ tag: 'svg', attrs: { viewBox: '0 0 10 10' }, box: [0, i, 10, 10], children: [{ tag: 'path', attrs: { d: d + i }, box: [0, i, 10, 10] }] }) as FakeNode)
     const started = performance.now()
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(...icons)]), 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(...icons)]), 0, VIEW)
     const ms = performance.now() - started
     expect(out).toEqual({ kind: 'sealed', reason: 'overflow' })
     expect(ms).toBeLessThan(3000)
   })
 
-  it('first a list, then a delta, then only an echo when nothing changed; gzip when asked and smaller', () => {
+  it('first a list, then a delta, then only an echo when nothing changed; none of it compressed', () => {
     const many = Array.from({ length: 80 }, (_, i) => text(`line number ${i}`, i * 20))
-    const doc = new LayoutDocument(7, imagesWith({}).images, true)
+    const doc = new LayoutDocument(7, imagesWith({}).images)
     const a = doc.take(fakeSnapshot([page(...many)]), 0, VIEW)
-    expect(a.kind === 'messages' && a.messages[0]).toMatchObject({ t: 'lupd', kind: 'list', gen: 7, seq: 1, enc: 'gzip' })
+    if (a.kind !== 'messages') throw new Error('no list')
+    expect(a.messages[0]).toMatchObject({ t: 'lupd', kind: 'list', gen: 7, seq: 1 })
+    expect(a.messages[0]).not.toHaveProperty('enc')
+    expect(JSON.stringify(a.messages)).toContain('line number 79')
     const b = doc.take(fakeSnapshot([page(...many.slice(0, 79), text('changed', 79 * 20))]), 3, VIEW)
     expect(b.kind === 'messages' && b.messages[0]).toMatchObject({ t: 'lupd', kind: 'delta', seq: 2, echo: 3 })
     const c = doc.take(fakeSnapshot([page(...many.slice(0, 79), text('changed', 79 * 20))]), 5, VIEW)
@@ -186,7 +189,7 @@ describe('the list', () => {
 
   it('a text field draws its value and placeholder; masked text (-webkit-text-security) draws bullets', () => {
     const masked: FakeNode = { text: 'abcd1234', box: [0, 400, 100, 20], style: { '-webkit-text-security': 'disc' } }
-    const out = new LayoutDocument(1, imagesWith({}).images, false).take(fakeSnapshot([page(input({ type: 'text' }, 'plain'), input({ placeholder: 'Search' }, '', 140), masked)]), 0, VIEW)
+    const out = new LayoutDocument(1, imagesWith({}).images).take(fakeSnapshot([page(input({ type: 'text' }, 'plain'), input({ placeholder: 'Search' }, '', 140), masked)]), 0, VIEW)
     const said = JSON.stringify(out)
     expect(said).toContain('plain')
     expect(said).toContain('Search')
