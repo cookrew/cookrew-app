@@ -19,7 +19,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 /** A ConfigMap holds at most 1 MiB of data. */
 const CONFIGMAP_MAX = 1_048_576
-/** Fail well before the ceiling: the registry bundle grows with every lane. */
+/**
+ * Fail well before the ceiling: the registry bundle grows with every lane. Red here? Read what
+ * fills it before raising the number: postmortem/2026-12-27-registry-bundle-test-red-over-its-size.md
+ */
 const BUNDLE_BUDGET = 1_000_000
 const PASSWORD = 'correct horse battery staple'
 
