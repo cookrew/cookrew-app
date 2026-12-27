@@ -81,18 +81,40 @@ func (l castMacLog) acks() (apart, queued, receipts int, newest float64) {
 func watchCast(t *testing.T, base string, dec h264dec.Decoder, chunks int) (castMacLog, time.Duration) {
 	t.Helper()
 	prev := newCastDecoder
-	newCastDecoder = func() (h264dec.Decoder, error) { return dec, nil }
 	t.Cleanup(func() { newCastDecoder = prev })
+	started := time.Now()
+	var log castMacLog
+	log, _ = followCast(t, base, func() (h264dec.Decoder, error) { return dec, nil }, func(*castView) bool {
+		log = castMacSaid(t, base)
+		_, _, _, newest := log.acks()
+		return log.Last >= chunks && int(newest) >= log.Last
+	})
+	return log, time.Since(started)
+}
+
+func castMacSaid(t *testing.T, base string) (log castMacLog) {
+	t.Helper()
+	res, err := http.Get(base + "/__log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	json.NewDecoder(res.Body).Decode(&log)
+	return log
+}
+
+// followCast shows a card's cast from base until enough says so; what the Mac was sent, and the view.
+func followCast(t *testing.T, base string, dec func() (h264dec.Decoder, error), enough func(*castView) bool) (castMacLog, *castView) {
+	t.Helper()
+	newCastDecoder = dec
 	c := api.NewConsole(func() string { return "session" })
 	c.Enter(api.Scope{Base: base})
 	s, _ := nativeStore(t, "https://docs.example/start", nil)
 	s.src = &source.Remote{API: c}
 	updates := make(chan func(), 1024)
 	s.update = func(fn func()) { updates <- fn }
-	started := time.Now()
-	s.openCast("c1", "", nil)
+	v := s.openCast("c1", "", nil)
 	t.Cleanup(s.closeCast)
-	var log castMacLog
 	look := time.NewTicker(50 * time.Millisecond)
 	defer look.Stop()
 	for deadline := time.After(testSlow * 20 * time.Second); ; {
@@ -100,18 +122,12 @@ func watchCast(t *testing.T, base string, dec h264dec.Decoder, chunks int) (cast
 		case fn := <-updates:
 			fn()
 		case <-look.C:
-			res, err := http.Get(base + "/__log")
-			if err != nil {
-				t.Fatal(err)
-			}
-			log = castMacLog{}
-			json.NewDecoder(res.Body).Decode(&log)
-			res.Body.Close()
-			if _, _, _, newest := log.acks(); log.Last >= chunks && int(newest) >= log.Last {
-				return log, time.Since(started)
+			if enough(v) {
+				return castMacSaid(t, base), v
 			}
 		case <-deadline:
-			t.Fatalf("the Mac sent %d of %d chunks and was posted %v", log.Last, chunks, log.Posts)
+			log := castMacSaid(t, base)
+			t.Fatalf("not enough: the Mac sent %d chunks and was posted %v", log.Last, log.Posts)
 		}
 	}
 }

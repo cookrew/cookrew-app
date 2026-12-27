@@ -84,14 +84,16 @@ func barWords(c *ui.Context, ls []uline, w float32) (under bool, more float32) {
 // useFrame draws a card's page w×h at top, with what stands over it.
 func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top float32, onEnd func()) {
 	st, d := v.device, s.cardDeskOf(id)
-	reconnecting := v.ended && v.frame != nil
-	if !reconnecting {
+	connection := v.connection(c)
+	reconnecting := connection == "reconnecting"
+	ended := v.ended && v.frame != nil
+	if !ended {
 		d.endedAt = 0
 	} else if d.endedAt == 0 {
 		d.endedAt = nowMs()
 	}
 	lineLost := d.endedAt > 0 && nowMs()-d.endedAt >= lineLostMs
-	if reconnecting && !lineLost {
+	if ended && !lineLost {
 		c.Invalidate() // the cover is due at LINE_LOST_MS
 	}
 	var heard *float64
@@ -112,13 +114,9 @@ func (s *Store) useFrame(c *ui.Context, k Ink, id string, v *castView, w, h, top
 	if cover == nil && !gone {
 		ctl = remoteBarControl(st)
 	}
-	live := v.open && v.frame != nil
-	connection := "stalled"
-	switch {
-	case reconnecting:
-		connection = "reconnecting"
-	case live:
-		connection = "live"
+	live := v.open && v.frame != nil && connection == "live"
+	if !live && !reconnecting {
+		connection = "stalled"
 	}
 	where, reach := s.useWhere(), s.useReach()
 	var model barModel

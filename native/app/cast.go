@@ -88,6 +88,14 @@ type castView struct {
 	hand  screenHand // the fingers on a computer's screen (cast_screen_fingers.go)
 	zoom  castZoom   // how near its picture is (cast_zoom.go)
 	zoomH float32    // the view's height as last drawn
+	sight castSight  // whether anybody can see it (cast_sight.go)
+	// What the view knows of its pictures stopping (cast_watch.go): the watch, and what it says.
+	watch     castWatch
+	away      atomic.Bool // the line is being dialled again
+	resuming  bool        // the same, for the view
+	redialled bool        // this view stands for one whose line ended
+	awaySince time.Time
+	waiting   bool // the machine is there and its picture is not
 	// path is the badge of the line this page is watched over (pathView), set by the store.
 	path func() p7PathView
 }
@@ -214,6 +222,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 			s.update(func() {
 				if *slot == v {
 					v.open = true
+					v.sightOpen()
 					v.offer(true)
 					// A line across the relay takes H.264 where this system decodes it (cast-video.ts).
 					if castVideoWanted(v.line) {
@@ -228,16 +237,32 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 				seq, _ := num(m, "seq")
 				v.meter.frame(int(seq), msgBytes(m), kind == "vframe", nowMs())
 			}
-			if m = v.videoMessage(m); m == nil {
-				return
+			if kind == "frame" || kind == "vframe" || kind == "same" {
+				v.watch.heard(kind == "vframe", time.Now())
+			}
+			if kind == "frame" {
+				v.watch.made() // a whole picture: whatever chunk was owed is past
 			}
 			if kind == "vframe" {
-				seq, _ := num(m, "seq")
-				v.meter.decoded(int(seq), nowMs())
+				if cv := v.video.Load(); cv != nil {
+					v.meter.queued()
+					cv.enqueue(queuedChunk{m, nowMs()}, func(q queuedChunk) { v.decode(cv, q) })
+				}
+				return
 			}
-			if !v.passOver(m) {
+			if m = v.videoMessage(m); m != nil && !v.passOver(m) {
 				v.retake(m)
 			}
+		},
+		OnBeat: v.watch.beat,
+		OnResuming: func(on bool) {
+			v.away.Store(on)
+			v.watch.anew()
+			s.update(func() {
+				if *slot == v {
+					v.resuming = on
+				}
+			})
 		},
 		OnClose: func() {
 			if cv := v.video.Swap(nil); cv != nil {
@@ -248,6 +273,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 					return
 				}
 				v.open, v.ended = false, true
+				v.sightGone()
 				// The Mac ends a card's lines when its page is replaced (browser-cast-ipc.ts ·
 				// drop: "each reopens on the new one"), and a line can drop on its own: dial
 				// again by itself, as useBrowserStream.ts · fail does, the last picture kept.
@@ -258,7 +284,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 					s.update(func() {
 						if *slot == v && v.ended {
 							v.cancel()
-							s.openCastAt(slot, v.id, v.tab, v)
+							s.openCastAt(slot, v.id, v.tab, v).redialled = true
 						}
 					})
 				})
@@ -266,6 +292,13 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		},
 	})
 	v.out.Store(&castOut{v.line})
+	go v.watchPictures(ctx, func(waiting bool) {
+		s.update(func() {
+			if *slot == v {
+				v.waiting = waiting
+			}
+		})
+	})
 	go v.reportStats(ctx, time.Duration(castStatsEvery)*time.Millisecond)
 	go followCastLine(ctx, v.line, castLineLook, func() {
 		s.update(func() {
@@ -294,6 +327,24 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	return v
 }
 
+// decode takes one chunk on the decoder's goroutine: the picture it makes goes to the view.
+func (v *castView) decode(cv *castVideo, q queuedChunk) {
+	v.meter.dequeued(nowMs() - q.at)
+	if v.video.Load() != cv {
+		return // the receiver was made anew: this one's chunks are done with
+	}
+	m := v.videoMessage(q.m)
+	if m == nil {
+		return
+	}
+	v.watch.made()
+	seq, _ := num(m, "seq")
+	v.meter.decoded(int(seq), nowMs())
+	if !v.passOver(m) {
+		v.retake(m)
+	}
+}
+
 // castRedial is browser-stream.ts · reconnectDelayMs: 1 s doubling, 10 s at most.
 func castRedial(attempt int) time.Duration {
 	return time.Duration(min(10_000, 1000<<max(0, min(attempt, 4)))) * time.Millisecond
@@ -308,6 +359,7 @@ func closeCastAt(slot **castView) {
 		return
 	}
 	*slot = nil
+	v.sightGone()
 	if v.cancel != nil {
 		v.cancel()
 	}
@@ -421,7 +473,7 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 	case "frame":
 		seq, _ := num(m, "seq")
 		if img != nil {
-			v.frame, v.seq = img, int(seq)
+			v.frame, v.seq, v.waiting = img, int(seq), false
 			v.frameW, v.frameH = iw, ih
 			rev, ok := num(m, "revision")
 			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {
@@ -431,9 +483,6 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 			if ok {
 				v.frameRev = int(rev)
 			}
-		}
-		if v.meter != nil {
-			v.meter.paint(int(seq), nowMs())
 		}
 		receipt(v.line, m, int(seq)) // drawn or passed over, the cast is paced by it
 	case "same":
@@ -497,8 +546,11 @@ func (v *castView) rescale() {
 	}
 }
 
-// drawnAt is the window drawing the page at this many pixels to a point.
+// drawnAt is the window drawing the page at this many pixels to a point, with the frame it holds.
 func (v *castView) drawnAt(pixels float32) {
+	if v.frame != nil {
+		v.meter.paint(v.seq, nowMs()) // once for each: it is known by its arrival
+	}
 	if pixels != v.pixels {
 		v.pixels = pixels
 		v.rescale()
@@ -585,6 +637,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 	ui.Box(c).Size(w, h).Children(func() {
 		v.pageView(c, k, label, w, h)
 		v.lineMark(c, k)
+		v.pictureLine(c, k, w)
 		// The frame's buttons stand over the page, beside it in the tree rather than in it: the
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
@@ -600,6 +653,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 
 // pageView is the page itself: its picture (or what the line is doing) and what is done on it.
 func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
+	v.windowHidden(c.WindowHidden())
 	v.fit(w, h)
 	v.flushCopy(c)
 	// The system's web view draws the page itself when it can; the line stays

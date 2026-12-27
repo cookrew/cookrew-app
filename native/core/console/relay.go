@@ -421,6 +421,10 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	}
 	// The relay's session is the relay's: the machine never gets it, sealed or not.
 	delete(headers, RelaySessionHeader)
+	offered := offersGzip(req)
+	if offered {
+		headers["accept-encoding"] = "gzip"
+	}
 	// The body goes up as it is read (seal2 · FetchFrom): it was read whole up to
 	// 8 MB and no further, so a 40 MB file arrived as its first 8 MB, kept as an
 	// artifact of that shorter hash. The machine's own cap answers a body too big.
@@ -436,8 +440,12 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	for k, v := range res.Header {
 		h.Set(k, v)
 	}
-	return &http.Response{StatusCode: res.Status, Status: http.StatusText(res.Status), Header: h, Body: sealedBody{res.Body},
-		Request: req, ProtoMajor: 1, ProtoMinor: 1, ContentLength: -1}, nil
+	out := &http.Response{StatusCode: res.Status, Status: http.StatusText(res.Status), Header: h, Body: sealedBody{res.Body},
+		Request: req, ProtoMajor: 1, ProtoMinor: 1, ContentLength: -1}
+	if offered {
+		return inflated(out), nil
+	}
+	return out, nil
 }
 
 type sealedBody struct{ s *seal2.Stream }

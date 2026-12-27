@@ -29,13 +29,13 @@ const (
 // newCastDecoder makes a view's decoder; a var so a test can watch one with its own.
 var newCastDecoder = h264dec.New
 
-// castVideo runs on the line's goroutine (source.CastHandlers), never the UI's.
+// castVideo runs on a goroutine of its own (enqueue), never the UI's.
 type castVideo struct {
 	newDecoder func() (h264dec.Decoder, error)
 	send       func(map[string]any)
 	now        func() time.Time
 
-	mu       sync.Mutex // push on the line's goroutine, close from the view's too
+	mu       sync.Mutex // push on the decoder's goroutine, close from the view's too
 	dec      h264dec.Decoder
 	expected int
 	broken   bool
@@ -43,16 +43,56 @@ type castVideo struct {
 	failures int
 	gaveUp   bool
 	closed   bool
+
+	// Chunks wait here for the decoder, off the line's goroutine: what waits is known (cast_stats.go),
+	// and a decoder that never answers holds up nothing else. A full queue holds the line, as the
+	// decoder did itself: acknowledged only as its turn comes, a chunk keeps the Mac at its speed.
+	queue chan queuedChunk
+	done  chan struct{}
+	start sync.Once
+	stop  sync.Once
 }
 
+type queuedChunk struct {
+	m  map[string]any
+	at float64 // when it came, ms
+}
+
+// castVideoQueue bounds the chunks waiting for the decoder.
+const castVideoQueue = 32
+
 func newCastVideo(send func(map[string]any)) *castVideo {
-	return &castVideo{newDecoder: newCastDecoder, send: send, now: time.Now, broken: true}
+	return &castVideo{newDecoder: newCastDecoder, send: send, now: time.Now, broken: true,
+		queue: make(chan queuedChunk, castVideoQueue), done: make(chan struct{})}
+}
+
+// enqueue hands a chunk to the decoder's own goroutine, which takes them in order with each.
+func (cv *castVideo) enqueue(q queuedChunk, each func(queuedChunk)) {
+	cv.start.Do(func() {
+		go func() {
+			for {
+				select {
+				case <-cv.done:
+					return
+				case q := <-cv.queue:
+					each(q)
+				}
+			}
+		}()
+	})
+	select {
+	case cv.queue <- q:
+	case <-cv.done:
+	}
 }
 
 // castVideoWanted says whether a view on this line asks for H.264.
-func castVideoWanted(line any) bool {
+func castVideoWanted(line any) bool { return castVideoLine(line) && h264dec.Available() }
+
+// castVideoLine is a line that crosses a network.
+func castVideoLine(line any) bool {
 	r, ok := line.(interface{ Remote() bool })
-	return ok && r.Remote() && h264dec.Available()
+	return ok && r.Remote()
 }
 
 // push takes one `vframe`; the picture it made, or nil.
@@ -132,11 +172,35 @@ func (cv *castVideo) drop() {
 	}
 }
 
+// close lets the decoder go; one busy with a chunk is let go when it is done with it, and nobody waits.
 func (cv *castVideo) close() {
-	cv.mu.Lock()
-	defer cv.mu.Unlock()
-	cv.closed = true
-	cv.drop()
+	cv.stop.Do(func() {
+		if cv.done != nil {
+			close(cv.done)
+		}
+	})
+	end := func() {
+		defer cv.mu.Unlock()
+		cv.closed = true
+		cv.drop()
+	}
+	if cv.mu.TryLock() {
+		end()
+		return
+	}
+	go func() {
+		cv.mu.Lock()
+		end()
+	}()
+}
+
+// newVideo is a receiver for this view's line.
+func (v *castView) newVideo() *castVideo {
+	return newCastVideo(func(msg map[string]any) {
+		if out := v.out.Load(); out != nil && out.line != nil {
+			out.line.Send(msg)
+		}
+	})
 }
 
 // videoMessage takes the line's H.264 words off the line's goroutine: `video`
@@ -148,13 +212,10 @@ func (v *castView) videoMessage(m map[string]any) map[string]any {
 		if codec, _ := m["codec"].(string); codec != "" {
 			out := v.out.Load()
 			if v.video.Load() == nil && out != nil && castVideoWanted(out.line) {
-				v.video.Store(newCastVideo(func(msg map[string]any) {
-					if out := v.out.Load(); out != nil && out.line != nil {
-						out.line.Send(msg)
-					}
-				}))
+				v.video.Store(v.newVideo())
 			}
 		} else if cv := v.video.Swap(nil); cv != nil {
+			v.meter.emptied()
 			cv.close()
 		}
 		if _, told := num(m, "scaleMax"); told {

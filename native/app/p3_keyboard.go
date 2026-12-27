@@ -301,7 +301,8 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 		return
 	}
 	// What is typed while the page is between two sizes waits in the field and goes once it can.
-	if p3CanType(v) && v.kbd.field != p3KbdPad {
+	taken := p3CanType(v) && v.kbd.field != p3KbdPad
+	if taken {
 		for _, in := range p3InputsOf(p3KbdPad, v.kbd.field) {
 			v.p3Forward(in, now)
 		}
@@ -320,9 +321,16 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 	if s.browser.full {
 		z = 401 // over the page in full screen (art_full.go), which is where the typing goes
 	}
-	ui.Column(c).Absolute().Left(0).Top(wh - 47).Width(ww).ZIndex(z).Children(func() {
+	// A press on its keys leaves the hidden field the focus, or the phone's keyboard goes down under it.
+	ui.Column(c).Absolute().Left(0).Top(wh - 47).Width(ww).ZIndex(z).KeepFocus().Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).Opacity(0).Children(func() {
-			p3FieldInput(imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field), mode).Label("Typing into the page").Size(1, 1).
+			in := p3FieldInput(imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field), mode)
+			if taken {
+				// The seed is whole again, and the caret goes back behind it: left where a Backspace
+				// put it, it reached the front after 24 of them and there was nothing more to delete.
+				in.SetTextSelection(len(p3KbdPad), len(p3KbdPad))
+			}
+			in.Label("Typing into the page").Size(1, 1).
 				AutoFocus().OnSubmit(func() { v.p3Forward(p3Input{Type: "insertLineBreak"}, nowMs()) })
 		})
 		remoteKeyBar(c, k, ww, "", v.kbd.typed, mode, nil, keyBarActs{

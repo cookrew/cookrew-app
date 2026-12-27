@@ -204,3 +204,69 @@ func TestP3KeyboardStaysWhileThePageChangesSize(t *testing.T) {
 		t.Fatal("the keyboard stayed over a page an agent holds")
 	}
 }
+
+// onEveryKeyboard is onEveryScreen with the phone's keyboard up over the card.
+func onEveryKeyboard(t *testing.T, use string, check func(t *testing.T, w *screenWorld, tt *ui.Tester)) {
+	onEveryScreen(t, use, func(t *testing.T, w *screenWorld) {
+		w.store.cast = w.v
+		tt := ui.NewTester(func(c *ui.Context) {
+			k := InkOf(w.store.Skin, false)
+			ui.Box(c).Size(390, 480).Children(func() {
+				w.v.view(c, k, "page", 390, 480)
+				w.store.p3KeyLayer(c, k, 390, 480)
+			})
+		}, 390, 480)
+		tt.SetPreferences(ui.Preferences{TextScale: 1, Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse})
+		tt.Frame()
+		if err := tt.Click("Show keyboard"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Frame()
+		check(t, w, tt)
+	})
+}
+
+// keys are the keys and text the machine was sent since the last look.
+func (w *screenWorld) keys() (out []map[string]any) {
+	w.mac.mu.Lock()
+	defer w.mac.mu.Unlock()
+	for _, m := range w.mac.sent {
+		if m["t"] == "key" || m["t"] == "text" {
+			out = append(out, m)
+		}
+	}
+	w.mac.sent = nil
+	return out
+}
+
+// The field the phone's keyboard types into is always whole: a held Backspace goes on past the
+// field's own length, what is typed after it is that letter alone, and a press on the bar leaves the
+// keyboard up.
+func TestTheHiddenFieldNeverRunsOut(t *testing.T) {
+	onEveryKeyboard(t, "", func(t *testing.T, w *screenWorld, tt *ui.Tester) {
+		w.keys()
+		for range len(p3KbdPad) + 6 {
+			tt.Key(0, ui.KeyBackspace)
+			tt.Frame()
+			tt.Frame()
+			if got := w.keys(); len(got) != 1 || got[0]["key"] != "Backspace" {
+				t.Fatalf("a Backspace sent %v", got)
+			}
+		}
+		if err := tt.Click("Select all in the page’s field"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if active, _ := tt.TextInputActive(); !active {
+			t.Fatal("a press on the bar took the phone's keyboard away")
+		}
+		w.keys()
+		tt.Type("b")
+		tt.Frame()
+		tt.Frame()
+		if got := w.keys(); len(got) != 1 || got[0]["key"] != "b" {
+			t.Fatalf("b after them sent %v", got)
+		}
+	})
+}

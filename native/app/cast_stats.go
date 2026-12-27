@@ -45,6 +45,9 @@ type castMeter struct {
 	inputs      int
 	pendingAt   float64 // the input still waiting for a frame that arrived after it; <0 none
 	h264        bool
+	waiting     int // chunks waiting for the decoder now
+	backlog     int // the most that waited in this stretch, and the longest one did, ms
+	backlogMs   float64
 	drawn       []float64 // when pictures were drawn, the last castDrawnFor of them (now)
 	dpr, scale  float64   // the window's pixels to a point, and the scale last asked (cast.go · offer)
 }
@@ -83,6 +86,38 @@ func (m *castMeter) frame(seq, bytes int, video bool, at float64) {
 	}
 }
 
+// queued: a chunk joined those waiting for the decoder; the one it is busy with waits no more.
+func (m *castMeter) queued() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.waiting++
+}
+
+// dequeued: the decoder took one, which had waited this long.
+func (m *castMeter) dequeued(waited float64) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.waiting = max(0, m.waiting-1)
+	m.backlog = max(m.backlog, m.waiting) // those it left behind
+	m.backlogMs = max(m.backlogMs, waited)
+}
+
+// emptied: the chunks that waited are done with, their decoder let go.
+func (m *castMeter) emptied() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.waiting = 0
+}
+
 // decoded: an H.264 chunk's picture came out of the decoder.
 func (m *castMeter) decoded(seq int, at float64) {
 	m.mu.Lock()
@@ -95,8 +130,12 @@ func (m *castMeter) decoded(seq int, at float64) {
 	m.decodeWaits = append(m.decodeWaits, at-arrived)
 }
 
-// paint: the frame was drawn, or passed over (the web view draws the page).
+// paint: the window drew the frame, or it was passed over (the web view draws the page). A frame
+// counts once, however often it is drawn; one a newer frame replaced before it was drawn never does.
 func (m *castMeter) paint(seq int, at float64) {
+	if m == nil {
+		return
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	arrived, ok := m.arrivals[seq]
@@ -189,8 +228,8 @@ func (m *castMeter) report(now float64, line string) map[string]any {
 			"paintP95":            castPercentile(m.paintWaits, 95),
 			"decodeP50":           castPercentile(m.decodeWaits, 50),
 			"decodeP95":           castPercentile(m.decodeWaits, 95),
-			"decodeBacklogMs":     0,
-			"decodeBacklogFrames": 0,
+			"decodeBacklogMs":     math.Round(m.backlogMs),
+			"decodeBacklogFrames": m.backlog,
 			"inputP50":            castPercentile(m.inputWaits, 50),
 			"inputP95":            castPercentile(m.inputWaits, 95),
 			"inputs":              m.inputs,
@@ -200,6 +239,7 @@ func (m *castMeter) report(now float64, line string) map[string]any {
 	}
 	m.since = now
 	m.frames, m.bytes, m.painted, m.inputs = 0, 0, 0, 0
+	m.backlog, m.backlogMs = 0, 0
 	m.decodeWaits, m.paintWaits, m.inputWaits = nil, nil, nil
 	// Arrivals and a pending input carry over: a frame drawn after the report
 	// still answers what came before it (as the React meter keeps them).

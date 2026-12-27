@@ -91,6 +91,9 @@ func consoleShell() *app.ConsoleApp {
 	// The app's own version and its updates (app/phone_update.go), looked for again on coming back.
 	shell.PhoneUpdater = newPhoneUpdater()
 	mygo.App.OnDidBecomeActive(shell.PhoneUpdateWake)
+	// Out of sight, its live views ask for no pictures (app/cast_sight.go).
+	mygo.App.OnDidBecomeActive(func() { app.CastsInSight(true) })
+	mygo.App.OnDidResignActive(func() { app.CastsInSight(false) })
 	// Android keeps the app running out of sight (app/phone_live.go); an iPhone does not.
 	if live := newPhoneLive(notes); live != nil {
 		shell.PhoneLive = live

@@ -169,6 +169,8 @@ export class CastViewer {
   private videoAsked = false
   /** The viewer said it decodes H.264, perhaps before Chrome was up to start it. */
   private wantsVideo = false
+  /** Its view is out of sight: its line stays up, and no picture is made or sent for it. */
+  private unseen = false
   /**
    * The page copied: this viewer's clipboard gets it only if this viewer just
    * acted on the page. A page copying on its own, or after another viewer's
@@ -289,7 +291,8 @@ export class CastViewer {
       viewportWidth: viewport.width,
       viewportHeight: viewport.height
     }
-    instance.frameListeners.add(this.frameListener)
+    if (this.unseen) instance.viewerHidden?.(this.id, true)
+    else instance.frameListeners.add(this.frameListener)
     instance.statusListeners?.add(this.statusListener)
     instance.copyListeners?.add(this.copyListener)
     this.reportedAt = Date.now()
@@ -429,6 +432,10 @@ export class CastViewer {
       else if (!codecs.h264) this.stopVideo('the viewer could not decode it')
       return
     }
+    if (typeof raw === 'object' && raw !== null && (raw as Record<string, unknown>).t === 'visibility') {
+      this.seen((raw as Record<string, unknown>).hidden !== true)
+      return
+    }
     const instance = this.instance
     if (!instance) return
     const viewportMessage = sanitizeViewportMessage(raw)
@@ -445,10 +452,6 @@ export class CastViewer {
     }
     if (typeof raw !== 'object' || raw === null) return
     const input = raw as Record<string, unknown>
-    if (input.t === 'visibility') {
-      instance.viewerHidden?.(this.id, input.hidden === true)
-      return
-    }
     if (input.t === CAST_STATS_TYPE) {
       this.recordStats(raw)
       return
@@ -501,6 +504,26 @@ export class CastViewer {
     for (const command of commands) this.dispatch(instance, command)
     this.lastInputAt = Date.now()
     this.remember(raw as Record<string, unknown>, frameContext?.ctx ?? this.ctx)
+  }
+
+  /**
+   * The view went out of sight, or came back; said before the page is up, it is kept until then.
+   * Out of sight it hears no frame, so none is decoded, encoded or sent for it, and an instance
+   * nobody looks at rests as one nobody watches. A screen's polling asks for itself (viewerHidden).
+   * Back, the next picture goes out as any other: no chunk was made meanwhile, so none is missing.
+   */
+  private seen(seen: boolean): void {
+    if (this.unseen === !seen) return
+    this.unseen = !seen
+    const instance = this.instance
+    if (!instance) return
+    if (seen) instance.frameListeners.add(this.frameListener)
+    else {
+      instance.frameListeners.delete(this.frameListener)
+      this.latest = null
+      this.latestContext = null
+    }
+    instance.viewerHidden?.(this.id, !seen)
   }
 
   /**
