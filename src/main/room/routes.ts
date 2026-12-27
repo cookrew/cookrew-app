@@ -484,7 +484,7 @@ function stream(request: http.IncomingMessage, response: http.ServerResponse, ur
     if (!open) return
     open = false
     for (const stop of stops) stop()
-    if (!response.writableEnded && !response.destroyed) response.end()
+    send.end()
   }
   const push = (message: RoomMessage): void => {
     // Check at emission as well as on the timer: a busy event loop may run

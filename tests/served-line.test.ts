@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { EventEmitter } from 'node:events'
 import { handleServedLineRoute, type LinePtyView, type ServedLineDeps } from '../src/main/served-line'
 import type { ServedTemplate } from '../src/main/session-served'
+import { wholeGzip } from './support/whole-gzip'
 
 /**
  * THE CALLER'S LINE — route behavior over a real socket.
@@ -321,6 +322,26 @@ describe('the caller line — served PTY over the door', () => {
     expect(text).toContain('event: exit')
     expect(ended).toBe(true)
     expect(open.view.listenerCount('data')).toBe(0)
+  })
+
+  it('compressed, the orch exiting is still said, and the gzip is whole', async () => {
+    open = await harness()
+    const line = wholeGzip(`${open.origin}/line`, { authorization: 'Bearer good' })
+    await expect.poll(() => open!.view.listenerCount('exit')).toBe(1)
+    open.view.emit('exit')
+    expect(await line).toContain('event: exit')
+  })
+
+  it('compressed, a line that is superseded has what was said before it, and its gzip is whole', async () => {
+    const view = new FakeView()
+    // Said to the first line in the same turn as the second takes its place.
+    const attach = async (): Promise<LinePtyView> => (view.emit('data', 'the last words'), view)
+    open = await harness({ attach })
+    const first = wholeGzip(`${open.origin}/line`, { authorization: 'Bearer good' })
+    await expect.poll(() => view.listenerCount('data')).toBe(1)
+    const second = await fetch(`${open.origin}/line`, { headers: { authorization: 'Bearer good' } })
+    expect(await first).toContain('the last words')
+    await second.body!.cancel()
   })
 
   it('keystrokes ride the submit primitive; a refusal is a 409, not a drop', async () => {

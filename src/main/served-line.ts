@@ -207,7 +207,7 @@ export async function handleServedLineRoute(
     const onExit = (): void => {
       send('exit', {})
       detach()
-      response.end()
+      send.end()
     }
     live.on('data', onData)
     live.on('replay', onReplay)
@@ -225,7 +225,7 @@ export async function handleServedLineRoute(
     }
     const supersede = (): void => {
       detach()
-      response.end()
+      send.end()
     }
     liveLines.set(lineKey, supersede)
     input.request.on('close', detach)

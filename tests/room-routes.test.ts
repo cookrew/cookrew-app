@@ -1,4 +1,5 @@
-import type http from 'node:http'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { StopAnswer } from '../src/main/stop-turn'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
@@ -31,6 +32,7 @@ import { LooseWords, looseDoor } from '../src/main/loose-words'
 import { setMenuAnswerer } from '../src/main/menu-answer'
 import { ROOM_AGENTS_MOST, type RoomMakeAsk, type RoomMaker } from '../src/main/room/room-make'
 import { deviceKey, GUEST, NOW, OWNER, PROOF_HEADER, proofHeader, registry, SANDBOX } from './support/room-fixtures'
+import { wholeGzip } from './support/whole-gzip'
 
 /**
  * THE ROOM'S ROUTES ON A SANDBOX DEVICE (S6), through the server's own
@@ -304,6 +306,18 @@ describe('a room whose sandbox has ended', () => {
     const stream = await r.send('GET', '/api/room/stream?after=0', r.owner)
     expect(stream.status).toBe(200)
     expect(stream.body).toContain('event: ended')
+  })
+
+  it('compressed, the ended event is still read, and the gzip is whole', async () => {
+    const r = room({ state: 'ended' })
+    const server = http.createServer((request, response) => void handle(request, response, r.deps))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const { port } = server.address() as AddressInfo
+      expect(await wholeGzip(`http://127.0.0.1:${port}/api/room/stream?after=0`, { ...r.owner, host: HOST })).toContain('event: ended')
+    } finally {
+      server.close()
+    }
   })
 
   it('a room that ends while its stream is open is ended by the stream’s own check', async () => {
