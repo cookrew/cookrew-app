@@ -1115,6 +1115,7 @@ describe('the member’s live stream', () => {
     expect(written).toEqual([SSE_HEARTBEAT_FRAME])
   })
 
+  // See postmortem/2026-12-27-a-room-members-stream-could-carry-the-owners-frames.md
   it('is plain and by name whatever its request asks: a member turns no compression on', async () => {
     const { MEMBER_STREAM_EVENTS } = await import('../src/main/mobile-server')
     const { STREAM_GZIP_HEADER } = await import('../src/main/mobile-http')
