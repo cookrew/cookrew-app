@@ -257,6 +257,89 @@ func TestALinkMovesToAnotherLineAndLosesNothing(t *testing.T) {
 	}
 }
 
+// A record posted into a line that carries nothing moves with the link (Rehome): it is
+// sent again at once on the new line, and what a person asks next does not wait behind
+// it for the post's 20 s.
+func TestAPostOnADeadLineMovesWithTheLink(t *testing.T) {
+	code := make([]byte, 32)
+	for i := range code {
+		code[i] = byte(0x60 + i)
+	}
+	base := startFakeMac(t, map[string]any{
+		"code": base64.RawURLEncoding.EncodeToString(code), "machineId": "11111111-2222-8333-8444-555555555555",
+		"grant": "g", "fleet": map[string]any{}, "gauges": map[string]any{},
+	})
+	var dead, second atomic.Bool
+	var lost, moved atomic.Int32
+	k := Carrier{URL: func(p string) string { return base + p }, RetryEvery: 100 * time.Millisecond, Do: func(r *http.Request) (*http.Response, error) {
+		if strings.Contains(r.URL.Path, "/~seal/up") {
+			if second.Load() {
+				moved.Add(1)
+			} else if dead.Load() {
+				lost.Add(1) // the old line: it takes the bytes and says nothing, ever
+				<-r.Context().Done()
+				return nil, r.Context().Err()
+			}
+		}
+		return relayed(r)
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	started, err := Handshake(ctx, k, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := RunLink(k, started, nil)
+	defer link.Close()
+	ask := func() error {
+		res, err := link.Conn.Fetch(ctx, "GET", "/api/pair", nil, nil)
+		if err != nil {
+			return err
+		}
+		body, _ := io.ReadAll(res.Body)
+		if res.Status != 200 || !strings.Contains(string(body), "11111111-2222-8333-8444-555555555555") {
+			return fmt.Errorf("%d %s", res.Status, body)
+		}
+		return nil
+	}
+	if err := ask(); err != nil {
+		t.Fatal(err)
+	}
+	dead.Store(true)
+	answered := make(chan error, 1)
+	go func() { answered <- ask() }()
+	deadline := time.Now().Add(3 * time.Second)
+	for lost.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if lost.Load() == 0 {
+		t.Fatal("nothing was posted into the dead line")
+	}
+	second.Store(true)
+	at := time.Now()
+	link.Rehome()
+	select {
+	case err := <-answered:
+		if err != nil {
+			t.Fatalf("the ask posted into the dead line: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the ask posted into the dead line was not answered 5 s after the move")
+	}
+	if took := time.Since(at); took > 3*time.Second {
+		t.Fatalf("answered %v after the move", took)
+	}
+	if moved.Load() == 0 {
+		t.Fatal("nothing was posted on the new line")
+	}
+	if err := ask(); err != nil {
+		t.Fatalf("after the move: %v", err)
+	}
+	if link.Conn.Closed() {
+		t.Fatal("the move closed the session")
+	}
+}
+
 // The Mac's own inbox (canvas-seal-wire.ts · createInbox) puts back in order what the
 // line up mixed: POSTs that overtake each other, that are lost before or after they
 // arrived, and that the relay refuses for now.

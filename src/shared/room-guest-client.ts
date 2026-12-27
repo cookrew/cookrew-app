@@ -1,4 +1,5 @@
 import type { AccountResult } from './account-v2'
+import { boundedJson } from './bounded-read'
 import { GUEST_PROOF_HEADER, guestProofMessage, parseRoomMessage, type RoomMessage } from './room'
 import { isGuestRoute } from './room-guest-routes'
 
@@ -32,6 +33,8 @@ export interface GuestClientDeps {
   readonly mintPass: (owner: string, deviceId: string) => Promise<AccountResult<{ pass: string; exp: number }>>
   readonly relayed: (deviceId: string, route: string, init: RequestInit) => Promise<{ ok: true; response: Response } | { ok: false; reason: string }>
   readonly now?: () => number
+  /** CALL_MS, shortened by a test. */
+  readonly callMs?: number
 }
 
 export interface RoomKey {
@@ -72,6 +75,11 @@ export const PASS_REFRESH_MS = 8 * 60_000
 const PASS_MARGIN_MS = 60_000
 /** The most a JSON answer brings back: a diff of 1 MB, quoted. */
 const ANSWER_MAX = 3 * 1024 * 1024
+/**
+ * How long a call may take, its answer read: ANSWER_MAX on a line of 22 KB/s, and the relay's half minute for
+ * a first word. The relay ends an answer that goes silent, not one that comes a byte at a time.
+ */
+export const CALL_MS = 180_000
 
 const keyOf = (room: RoomKey): string => `${room.owner}/${room.deviceId}`
 
@@ -151,24 +159,16 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
     await first.body?.cancel().catch(() => undefined)
     return send(room, method, route, text, true, init)
   }
-  const exchange = (room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown): Promise<Response | null> =>
-    exchangeText(room, method, route, body === undefined ? undefined : JSON.stringify(body))
+  const exchange = (room: RoomKey, method: 'GET' | 'POST', route: string, body?: unknown, init?: GuestFetchInit): Promise<Response | null> =>
+    exchangeText(room, method, route, body === undefined ? undefined : JSON.stringify(body), init)
 
   return {
     call: async (room, method, route, body) => {
-      const response = await exchange(room, method, route, body).catch(() => null)
+      const late = AbortSignal.timeout(deps.callMs ?? CALL_MS)
+      const response = await exchange(room, method, route, body, { signal: late }).catch(() => null)
       if (response === null) return { status: 0, body: null }
-      const said = Number(response.headers.get('content-length'))
-      if (Number.isFinite(said) && said > ANSWER_MAX) {
-        await response.body?.cancel().catch(() => undefined)
-        return { status: response.status, body: null }
-      }
-      const text = await response.text().catch(() => '')
-      try {
-        return { status: response.status, body: text === '' || text.length > ANSWER_MAX ? null : (JSON.parse(text) as unknown) }
-      } catch {
-        return { status: response.status, body: null }
-      }
+      const said = await boundedJson(response, ANSWER_MAX)
+      return { status: said === null && late.aborted ? 0 : response.status, body: said }
     },
     stream: (room, after, onMessage, onEnd) => {
       let stopped = false

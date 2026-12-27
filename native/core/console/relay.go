@@ -180,6 +180,29 @@ type sealLink struct {
 	err      error
 	done     chan struct{}
 	failedAt time.Time
+	// again ends the handshake under way, for Renew (rest.go): moved says it was, so it is made anew.
+	again context.CancelFunc
+	moved bool
+}
+
+// shaken makes a link's handshake, with 20 s for it, and again at once each time Renew ended it: the
+// connections it began on were left, and nothing says they still carry (lines.go).
+func (r *Relay) shaken(entry *sealLink, shake func(context.Context) (*seal2.Started, error)) (*seal2.Started, error) {
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		r.mu.Lock()
+		entry.again, entry.moved = cancel, false
+		r.mu.Unlock()
+		started, err := shake(ctx)
+		cancel()
+		r.mu.Lock()
+		moved := entry.moved
+		entry.again = nil
+		r.mu.Unlock()
+		if err == nil || !moved {
+			return started, err
+		}
+	}
 }
 
 // sealRetry is how long a failed sealed try waits before the next (seal-plane.ts: 5 s doubling to 5 min).
@@ -303,9 +326,9 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 		Do:         func(req *http.Request) (*http.Response, error) { return r.carry(machine, req) },
 		RetryEvery: r.RetryEvery,
 	}
-	shake, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	started, err := seal2.Handshake(shake, carrier, seal2.FromB64u(code))
-	cancel()
+	started, err := r.shaken(entry, func(shake context.Context) (*seal2.Started, error) {
+		return seal2.Handshake(shake, carrier, seal2.FromB64u(code))
+	})
 	r.mu.Lock()
 	if r.fails == nil {
 		r.fails = map[string]int{}
@@ -370,17 +393,17 @@ func (r *Relay) deviceLink(machine string) (*seal2.Link, error) {
 		Do:         func(req *http.Request) (*http.Response, error) { return r.plain(req) },
 		RetryEvery: r.RetryEvery,
 	}
-	shake, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	var started *seal2.Started
-	d, err := r.Device(shake)
-	if err == nil && d == nil {
-		err = errors.New("this device has no key")
-	}
-	if err == nil {
+	started, err := r.shaken(entry, func(shake context.Context) (*seal2.Started, error) {
+		d, err := r.Device(shake)
+		if err == nil && d == nil {
+			err = errors.New("this device has no key")
+		}
+		if err != nil {
+			return nil, err
+		}
 		p := d.Payload()
-		started, err = seal2.HandshakeDevice(shake, carrier, seal2.DeviceSigner{ID: p.ID, JWK: p.JWK, Sign: d.Sign}, machine)
-	}
-	cancel()
+		return seal2.HandshakeDevice(shake, carrier, seal2.DeviceSigner{ID: p.ID, JWK: p.JWK, Sign: d.Sign}, machine)
+	})
 	r.mu.Lock()
 	if err == nil {
 		entry.link = seal2.RunLink(carrier, started, nil)

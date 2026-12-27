@@ -67,6 +67,10 @@ func New(p Platform) *Console {
 	if p.Now == nil {
 		p.Now = time.Now
 	}
+	if p.Client == nil {
+		// The default transport, on connections the relay can leave (lines.go · Renew).
+		p.Client = &http.Client{Transport: &Lines{}}
+	}
 	c := &Console{Config: p.Config, Router: p.Router, Kept: p.Kept, platform: p}
 	registry := RegistryAt(p.Config.APIOrigin, p.Client)
 	c.Registry = registry

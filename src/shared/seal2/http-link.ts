@@ -1,3 +1,4 @@
+import { boundedBody, boundedJson } from '../bounded-read'
 import { createRecordReader } from '../canvas-seal-wire'
 import { createSeal2Connection, type Seal2Connection, type Seal2ConnectionOptions } from './connection'
 import type { Seal2Session } from './records'
@@ -18,6 +19,8 @@ import type { Seal2Session } from './records'
  */
 
 const RETRY_MS = 1_000
+/** The most that is read of an answer to a hello or to records sent up (native/core/seal2/link.go · answerMax). */
+const ANSWER_MAX = 64 * 1024
 const UP_MS = 20_000
 const UP_TRIES = 6
 const DOWN_TRIES = 8
@@ -107,9 +110,9 @@ export async function shakeHandsOverHttp<T extends { readonly finish: unknown }>
   const post = (path: string, body: unknown): Promise<Response> =>
     fetchFn(deps.url(path), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   const hello = await post('/~seal/hello', started.hello)
-  if (hello.status === 403) throw await onRefused((await hello.json().catch(() => null)) as Record<string, unknown> | null)
+  if (hello.status === 403) throw await onRefused((await boundedJson(hello, ANSWER_MAX)) as Record<string, unknown> | null)
   if (!hello.ok) throw new Error(`The sealed session did not open (${hello.status}).`)
-  const answer = (await hello.json().catch(() => null)) as { session?: unknown; accept?: unknown } | null
+  const answer = (await boundedJson(hello, ANSWER_MAX)) as { session?: unknown; accept?: unknown } | null
   const done = await started.finish(answer?.accept).catch(() => null)
   if (done === null || typeof answer?.session !== 'string') throw new Seal2RefusedError('proof', 'The other end could not prove who it is.')
   const finish = await post('/~seal/finish', { session: answer.session, ...(done.finish as Record<string, unknown>) })
@@ -210,7 +213,7 @@ export function runSeal2Link(deps: HttpLinkDeps, session: Seal2Session, options:
     stop.signal.addEventListener('abort', release, { once: true })
     try {
       const up = await fetchFn(at('/~seal/up'), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: body as BodyInit, signal: hung.signal })
-      await up.arrayBuffer().catch(() => undefined)
+      await boundedBody(up, ANSWER_MAX).catch(() => undefined)
       return up.status
     } catch {
       return 0

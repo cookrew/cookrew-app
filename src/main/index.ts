@@ -210,14 +210,14 @@ import { relayLineHeaders, sealProofHeaders } from './seal-proof'
 import { createSealMarks } from './seal-marks'
 import { createSealDevice } from './seal-device'
 import { createSealPeers, SealPeerRelayError } from './seal-peers'
-import { RELAY_UNAUTHENTICATED } from '../shared/machine-relay'
 import { createSealPinStore } from './seal-pins'
 import { answerPeer, blockedDesktopHoldings as blockedHoldingsOf, createBlockedLanes, forgetBlocked } from './seal-blocked'
 import { createSealWatchKeys } from './seal-watch-keys'
 import { forgetWatchSeal, watchDeviceHttp, watchSealHost } from './seal-watch-gate'
 import { createSandboxOwnerSeal } from './sandbox-owner-seal'
 import { createMachineRoad } from './machine-road'
-import { boundedBody, boundedJson } from './road-read'
+import { refusedSession } from './relay-refusal'
+import { boundedJson, boundedText } from '../shared/bounded-read'
 import { createPeerLines, LINE_ANSWER_MAX, type LinePort } from './peer-lines'
 import { readRowRelayNodes } from './relay-caller-nodes'
 import { isTrustedRtcNode } from './rtc-trusted-node'
@@ -2250,10 +2250,7 @@ const sealPeers = createSealPeers({
   relayed: async (deviceId, route, init) => {
     const sent = await accounts.relayed(deviceId, route, init)
     if (!sent.ok) throw new SealPeerRelayError(sent.reason)
-    if (sent.response.status === 401 && /^\/?~seal\/(hello|finish)$/.test(route)) {
-      const body = (await sent.response.clone().json().catch(() => null)) as { error?: unknown } | null
-      if (body?.error === RELAY_UNAUTHENTICATED) throw new SealPeerRelayError('session-expired')
-    }
+    if (/^\/?~seal\/(hello|finish)$/.test(route) && (await refusedSession(sent.response))) throw new SealPeerRelayError('session-expired')
     return sent.response
   },
   pins: sealPins,
@@ -2274,8 +2271,8 @@ const peerLines = createPeerLines({
     if (key === null) return null
     const sent = await machineRoad.relayed(machine, route, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(20_000) })
     if (!sent.ok) return null
-    const said = await boundedBody(sent.response, LINE_ANSWER_MAX)
-    return said === null ? null : { status: sent.response.status, body: said.toString('utf8') }
+    const said = await boundedText(sent.response, LINE_ANSWER_MAX)
+    return said === null ? null : { status: sent.response.status, body: said }
   },
   road: (machine, road) => sealPeers.road(machine, road),
   may: (machine) => !IN_SANDBOX && !machineRoad.sealed(machine),

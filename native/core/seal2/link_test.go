@@ -435,3 +435,37 @@ func TestWhatTheFarEndSaysToAPost(t *testing.T) {
 		f.far.Close("test over")
 	})
 }
+
+// The answer to a POST is its status: what a far end says beside it is not read to its end.
+func TestAPostsAnswerIsNotReadToItsEnd(t *testing.T) {
+	body := &endless{left: 8 << 20}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	k := Carrier{URL: func(p string) string { return "http://far.test" + p }, Do: func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}, Body: body, Request: r}, nil
+	}}
+	_, started := newFarLine(t, 0, nil)
+	l := &Link{k: k, ctx: ctx, Conn: NewConn(ConnOptions{Session: started.Session, Send: func([]byte, uint64, bool) {}})}
+	if status, moved := l.postBatch([]byte("records")); status != http.StatusNoContent || moved {
+		t.Fatalf("status %d", status)
+	}
+	if taken := 8<<20 - body.left; taken > 64<<10 || !body.closed {
+		t.Fatalf("%d bytes taken, let go %v", taken, body.closed)
+	}
+}
+
+type endless struct {
+	left   int
+	closed bool
+}
+
+func (e *endless) Read(p []byte) (int, error) {
+	if e.left == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), e.left)
+	e.left -= n
+	return n, nil
+}
+
+func (e *endless) Close() error { e.closed = true; return nil }

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
@@ -94,6 +95,8 @@ type ConsoleApp struct {
 	// PhoneLive keeps the phone app running out of sight (phone_live.go); nil where the system does not.
 	PhoneLive PhoneLive
 	live      phoneLiveState
+	// phoneLeft is when the phone app left the screen, on the wall's clock; 0 in front (phone_return.go).
+	phoneLeft atomic.Int64
 
 	// wrote is the address the view last wrote (followZoom): written once per change.
 	wrote console.Route

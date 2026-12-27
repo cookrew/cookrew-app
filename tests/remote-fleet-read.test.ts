@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { createMachineGuestDoor } from '../src/main/machine-guest'
 import { createMachineRoad } from '../src/main/machine-road'
+import { refusedSession } from '../src/main/relay-refusal'
 import { createRemoteRevalidation } from '../src/main/remote-revalidate'
 import { readFleetAnswer, type RemoteRead } from '../src/main/zoom-fleet'
 import type { SealedResponse } from '../src/shared/seal2/http'
+import { longAnswer } from './support/long-answer'
 
 const machine = '00000000-0000-4000-8000-000000000001'
 const json = new TextEncoder()
@@ -88,6 +91,22 @@ describe('the daemon’s own reads of another machine', () => {
     }
     expect(refused).toEqual([machine])
     expect(Math.max(0, ...parsed)).toBeLessThan(64 * 1024)
+  })
+
+  it('tells the relay’s word on the session from a machine’s own 401, by no more than a sentence', async () => {
+    const said = (error: string, status = 401) => refusedSession(new Response(JSON.stringify({ error }), { status }))
+    expect([await said('unauthenticated'), await said('Unauthorized'), await said('unauthenticated', 403)]).toEqual([true, false, false])
+    const { response, seen } = longAnswer(MiB, 401, '{"error":"unauthenticated"}')
+    expect(await refusedSession(response)).toBe(false)
+    expect(seen.taken).toBeLessThan(128 * 1024)
+  })
+
+  it('reads a refused handshake that way, where the sessions to other machines are made', () => {
+    // index.ts cannot be imported: its text is what can be held.
+    const index = readFileSync('src/main/index.ts', 'utf8')
+    const peers = index.slice(index.indexOf('const sealPeers = createSealPeers('), index.indexOf('const peerLines = createPeerLines('))
+    expect(peers).toContain('refusedSession(sent.response)')
+    expect(peers).not.toMatch(/\.(json|text|arrayBuffer)\(\)/)
   })
 
   it('leaves the road’s larger page reads unchanged', async () => {
