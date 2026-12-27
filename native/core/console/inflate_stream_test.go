@@ -3,8 +3,10 @@ package console
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"errors"
 	"io"
+	"math/rand"
 	"net/http"
 	"strings"
 	"testing"
@@ -68,6 +70,13 @@ func TestAStreamsEventComesWithNothingBehindIt(t *testing.T) {
 	}
 }
 
+// letters is n letters of base64 with nothing in them that repeats, as a picture's are.
+func letters(n int) string {
+	b := make([]byte, n*3/4+3)
+	rand.New(rand.NewSource(1)).Read(b)
+	return base64.StdEncoding.EncodeToString(b)[:n]
+}
+
 func TestAStreamIsCountedByTheEvent(t *testing.T) {
 	read := func(s string) (int64, error) {
 		res := &http.Response{Header: http.Header{"Content-Encoding": {"gzip"}}, Body: io.NopCloser(strings.NewReader(string(gz([]byte(s)))))}
@@ -75,16 +84,28 @@ func TestAStreamIsCountedByTheEvent(t *testing.T) {
 		defer body.Close()
 		return io.Copy(io.Discard, body)
 	}
-	line := "data: " + strings.Repeat("a", 1<<20) + "\n"
-	if long := strings.Repeat(line+"\n", 65); len(long) > inflatedMax {
-		if n, err := read(long); n != int64(len(long)) || err != nil {
-			t.Errorf("a long stream of small events: %d bytes of %d, %v", n, len(long), err)
+	words := "data: " + strings.Repeat("a", 1<<19) + "\n\n"
+	picture := "event: f\ndata: " + letters(16<<20) + "\n\n"
+	for name, s := range map[string]string{
+		"small events past an answer's limit together": strings.Repeat(words, 130),
+		"the largest picture a socket brings":          picture,
+		"words that repeat, after a picture":           picture + words,
+	} {
+		if n, err := read(s); n != int64(len(s)) || err != nil {
+			t.Errorf("%s: %d bytes of %d, %v", name, n, len(s), err)
 		}
-	} else {
+	}
+	if len(words)*130 <= inflatedMax {
 		t.Fatal("the stream is not past an answer's limit")
 	}
+	line := "data: " + strings.Repeat("a", 1<<20) + "\n"
 	for name, s := range map[string]string{
-		"one line": strings.Repeat("a", inflatedEventMax+1), "many lines": strings.Repeat(line, 33),
+		"a picture":  "data: " + letters(inflatedEventMax+1),
+		"many lines": strings.Repeat("data: "+letters(1<<20)+"\n", 18),
+		// Under the bound, and a few KB on the line.
+		"far more than it took on the line":           strings.Repeat("a", 4<<20),
+		"the same in lines":                           strings.Repeat(line, 4),
+		"the same, after a picture that paid in full": picture + strings.Repeat(line, 4),
 	} {
 		if _, err := read(s); !errors.Is(err, errInflatedTooLong) {
 			t.Errorf("an event too long, %s: %v", name, err)

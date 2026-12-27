@@ -436,6 +436,9 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 		if errors.Is(err, errOpeningSnapshot) {
 			opening = 0 // retry this stream in the ordinary format
 		}
+		if errors.Is(err, errEventTooLong) {
+			delay = o.MaxDelay // it is likely as long again: not read over and over
+		}
 		if held.revived {
 			// Asked to start again: at once, and from a snapshot.
 			state(Reconnecting)
@@ -495,7 +498,7 @@ func (c *Client) streamOnce(ctx context.Context, path string, emit func(Event), 
 		emit = func(Event) {}
 	}
 	if opening != 0 {
-		return readEventsWith(body, openingEvents(opening, emit), retry, openingWireMax)
+		return readEventsWith(body, openingEvents(opening, emit), retry, EventMax)
 	}
 	return readEvents(body, emit, retry)
 }

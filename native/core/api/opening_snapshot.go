@@ -10,8 +10,9 @@ import (
 	"io"
 )
 
-// InflatedEventMax bounds one compressed event, including the live view's frames.
-const InflatedEventMax = 32 << 20
+// OpeningMax is the most a packed opening may inflate to, twenty times the largest seen (0.6 MB); a longer one is asked for
+// again plain, where the machine pays for every byte (EventMax).
+const OpeningMax = 12 << 20
 
 // OpeningSnapshot identifies the frames a stream can bring in padded gzip members.
 // The zero value leaves all events as they arrive.
@@ -23,12 +24,6 @@ const (
 )
 
 const openingSnapshotQuery = "opening=gzip"
-
-// Deflate overhead and the gzip header's pad can enlarge an incompressible
-// member. Allow room for those bytes and the SSE wrapper, still with a 32 MiB
-// limit on the inflated event.
-const openingMemberMax = InflatedEventMax + (64 << 10)
-const openingWireMax = (openingMemberMax+2)/3*4 + 1024
 
 var errOpeningSnapshot = errors.New("invalid compressed opening snapshot")
 
@@ -95,7 +90,7 @@ func isFleetFirst(data []byte) bool {
 // The wire value is a JSON string of base64 without escapes. Read one member,
 // its checksum, and no trailing bytes. The pad is part of the gzip header.
 func unpackOpening(data []byte) ([]byte, error) {
-	if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' || len(data)-2 > base64.StdEncoding.EncodedLen(openingMemberMax) {
+	if len(data) < 2 || data[0] != '"' || data[len(data)-1] != '"' {
 		return nil, errOpeningSnapshot
 	}
 	source := bufio.NewReader(base64.NewDecoder(base64.StdEncoding.Strict(), bytes.NewReader(data[1:len(data)-1])))
@@ -105,8 +100,9 @@ func unpackOpening(data []byte) ([]byte, error) {
 	}
 	defer reader.Close()
 	reader.Multistream(false)
-	plain, err := io.ReadAll(io.LimitReader(reader, InflatedEventMax+1))
-	if err != nil || len(plain) > InflatedEventMax || !json.Valid(plain) {
+	most := min(OpeningMax, InflateBudget(int64(base64.StdEncoding.DecodedLen(len(data)-2))))
+	plain, err := io.ReadAll(io.LimitReader(reader, most+1))
+	if err != nil || int64(len(plain)) > most || !json.Valid(plain) {
 		return nil, errOpeningSnapshot
 	}
 	if _, err := source.ReadByte(); err != io.EOF {
