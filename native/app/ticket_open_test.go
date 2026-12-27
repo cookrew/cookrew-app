@@ -82,6 +82,8 @@ func TestOnlyAnArtifactIsATicket(t *testing.T) {
 // The console in a browser shows no page in a card: a ticket there is a card with one press that
 // opens the table in a tab of its own, and any other page keeps its file face.
 func TestWhereNoPageIsShownATicketOpensItsTableInATab(t *testing.T) {
+	// What a page names is kept for the life of the process: a run after another in it starts with none.
+	ticketSeen = map[string]string{}
 	var opened []string
 	prev := externalOpener
 	externalOpener = func(href string) { opened = append(opened, href) }

@@ -147,6 +147,10 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink, w float32) bool {
 	if count != 1 {
 		what += "s"
 	}
+	holds := fmt.Sprintf("%d %s", count, what)
+	if s.item != "" && s.fleetShort() {
+		holds = "artifacts" // how many is still on its way (fleet_parts.go)
+	}
 	At(ui.Row(c).Height(30).Gap(4).AlignItems(ui.Center).Children(func() {
 		m := hitSlop(c, 30, 30, 4, 7)
 		tapFeelIn(slopBox(c, 30, 30, m).Key("route-back").Label(label).OnClick(back), k.Ink, k.R(15), m).Children(func() {
@@ -158,7 +162,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink, w float32) bool {
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {
 			ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LineHeight(1.05).TextColor(k.Ink).SingleLine().MaxWidth(max(60, min(220, s.p6RouteRoom(w, 74)))).Height(13.65)
-			ui.Text(c, Caps(fmt.Sprintf("%d %s", count, what))).Font(Mono).FontSize(10).LineHeight(1.1).LetterSpacing(1).TextColor(k.Muted).NoWrap().Height(11)
+			ui.Text(c, Caps(holds)).Font(Mono).FontSize(10).LineHeight(1.1).LetterSpacing(1).TextColor(k.Muted).NoWrap().Height(11)
 		})
 	}), 40, 9) // measured against Chrome with the bar at 51
 	return true

@@ -73,8 +73,8 @@ func (s *Store) artifactColumn(c *ui.Context, k Ink, id string, w, h float32, do
 	ui.Box(c.Key("chat-item")).Width(w).FillHeight().MinHeight(0).Clip().Children(func() {
 		s.fullCol = true
 		defer func() { s.fullCol = false }()
-		if !s.artifactCardIn(c, k, id, float64(w), float64(h), docked) && id == s.item {
-			s.openItem("") // gone: the conversation again
+		if !s.artifactCardIn(c, k, id, float64(w), float64(h), docked) {
+			s.itemAbsent(c, k, id, float64(w), float64(h))
 		}
 	})
 }

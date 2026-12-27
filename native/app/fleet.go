@@ -102,6 +102,8 @@ type FleetSnapshot struct {
 	} `json:"machine"`
 	FocusedWorkspaceID *string          `json:"focusedWorkspaceId"`
 	Workspaces         []FleetWorkspace `json:"workspaces"`
+	// short: it is a first part, and what it lacks is still on its way (fleet_parts.go).
+	short bool
 }
 
 // FleetEvent is one frame of the feed: a snapshot, then deltas.
@@ -116,6 +118,10 @@ type FleetEvent struct {
 	WorkspaceID string          `json:"workspaceId"`
 	Agent       *FleetAgent     `json:"agent"`
 	Workspace   *FleetWorkspace `json:"workspace"`
+	// More: the snapshot's resting agents come without some of their words, which the "rest" event
+	// after it brings in Workspaces (fleet_parts.go).
+	More       bool        `json:"more"`
+	Workspaces []fleetRest `json:"workspaces"`
 }
 
 // Apply folds an event into a snapshot. False means a gap (the rev is not

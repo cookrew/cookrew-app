@@ -1,0 +1,424 @@
+{
+ "whole": {
+  "v": 1,
+  "rev": 41,
+  "at": 1800000000000,
+  "machine": {
+   "name": "Studio",
+   "appVersion": "0.8.402",
+   "profile": {
+    "kind": "desktop",
+    "label": "Mac mini",
+    "os": "darwin"
+   }
+  },
+  "focusedWorkspaceId": "w1",
+  "workspaces": [
+   {
+    "id": "w1",
+    "name": "Release Room",
+    "icon": null,
+    "traits": [],
+    "state": "focused",
+    "agents": [
+     {
+      "id": "a1",
+      "name": "Planner",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "thinking",
+      "phaseSince": 1800000000000,
+      "task": "Draft the notes",
+      "reply": null,
+      "status": null,
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b1",
+        "kind": "browser",
+        "title": "Draft",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ]
+     },
+     {
+      "id": "a2",
+      "name": "Checker",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Check the links",
+      "reply": "All 12 resolve.",
+      "status": "done",
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b2",
+        "kind": "browser",
+        "title": "Links",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       },
+       {
+        "id": "b3",
+        "kind": "browser",
+        "title": "Notes",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "saidBy": "reply",
+      "saidAt": 1799999999995,
+      "lastReply": {
+       "endedAt": 1799999999995,
+       "seen": true
+      }
+     },
+     {
+      "id": "a3",
+      "name": "Reviewer",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Check the links",
+      "reply": "All 12 resolve.",
+      "status": "done",
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b4",
+        "kind": "browser",
+        "title": "Diff",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "saidBy": "reply",
+      "saidAt": 1799999999995,
+      "lastReply": {
+       "endedAt": 1799999999996
+      }
+     },
+     {
+      "id": "a4",
+      "name": "Runner",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Never answered",
+      "reply": null,
+      "status": null,
+      "turns": 2,
+      "attachments": [],
+      "lastReply": {}
+     },
+     {
+      "id": "a5",
+      "name": "Not read yet",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Check the links",
+      "reply": "All 12 resolve.",
+      "status": "done",
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b5",
+        "kind": "browser",
+        "title": "Kept",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "saidBy": "reply",
+      "saidAt": 1799999999995
+     }
+    ],
+    "loose": [
+     {
+      "id": "b6",
+      "kind": "browser",
+      "title": "Loose one",
+      "host": "notes.example/a",
+      "tabs": 1,
+      "shared": false,
+      "owner": true
+     }
+    ],
+    "newest": {
+     "id": "b6",
+     "kind": "browser",
+     "title": "Loose one",
+     "host": "notes.example/a",
+     "tabs": 1,
+     "shared": false,
+     "owner": true
+    },
+    "counts": {
+     "agents": 5,
+     "notes": 0,
+     "browsers": 6
+    }
+   },
+   {
+    "id": "w2",
+    "name": "Garden",
+    "icon": "🌱",
+    "traits": [],
+    "state": "background",
+    "agents": [],
+    "loose": [],
+    "counts": {
+     "agents": 0,
+     "notes": 0,
+     "browsers": 0
+    }
+   }
+  ]
+ },
+ "first": {
+  "v": 1,
+  "rev": 41,
+  "at": 1800000000000,
+  "machine": {
+   "name": "Studio",
+   "appVersion": "0.8.402",
+   "profile": {
+    "kind": "desktop",
+    "label": "Mac mini",
+    "os": "darwin"
+   }
+  },
+  "focusedWorkspaceId": "w1",
+  "workspaces": [
+   {
+    "id": "w1",
+    "name": "Release Room",
+    "icon": null,
+    "traits": [],
+    "state": "focused",
+    "agents": [
+     {
+      "id": "a1",
+      "name": "Planner",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "thinking",
+      "phaseSince": 1800000000000,
+      "task": "Draft the notes",
+      "reply": null,
+      "status": null,
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b1",
+        "kind": "browser",
+        "title": "Draft",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ]
+     },
+     {
+      "id": "a2",
+      "name": "Checker",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "turns": 2,
+      "saidBy": "reply",
+      "saidAt": 1799999999995,
+      "lastReply": {
+       "endedAt": 1799999999995,
+       "seen": true
+      }
+     },
+     {
+      "id": "a3",
+      "name": "Reviewer",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Check the links",
+      "reply": "All 12 resolve.",
+      "status": "done",
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b4",
+        "kind": "browser",
+        "title": "Diff",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "saidBy": "reply",
+      "saidAt": 1799999999995,
+      "lastReply": {
+       "endedAt": 1799999999996
+      }
+     },
+     {
+      "id": "a4",
+      "name": "Runner",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "reply": null,
+      "status": null,
+      "turns": 2,
+      "attachments": [],
+      "lastReply": {}
+     },
+     {
+      "id": "a5",
+      "name": "Not read yet",
+      "harness": "claude",
+      "orch": false,
+      "model": null,
+      "phase": "offline",
+      "phaseSince": 1800000000000,
+      "task": "Check the links",
+      "reply": "All 12 resolve.",
+      "status": "done",
+      "turns": 2,
+      "attachments": [
+       {
+        "id": "b5",
+        "kind": "browser",
+        "title": "Kept",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "saidBy": "reply",
+      "saidAt": 1799999999995
+     }
+    ],
+    "loose": [],
+    "newest": {
+     "id": "b6",
+     "kind": "browser",
+     "title": "Loose one",
+     "host": "notes.example/a",
+     "tabs": 1,
+     "shared": false,
+     "owner": true
+    },
+    "counts": {
+     "agents": 5,
+     "notes": 0,
+     "browsers": 6
+    }
+   },
+   {
+    "id": "w2",
+    "name": "Garden",
+    "icon": "🌱",
+    "traits": [],
+    "state": "background",
+    "agents": [],
+    "loose": [],
+    "counts": {
+     "agents": 0,
+     "notes": 0,
+     "browsers": 0
+    }
+   }
+  ]
+ },
+ "rest": {
+  "workspaces": [
+   {
+    "loose": [
+     {
+      "id": "b6",
+      "kind": "browser",
+      "title": "Loose one",
+      "host": "notes.example/a",
+      "tabs": 1,
+      "shared": false,
+      "owner": true
+     }
+    ],
+    "agents": [
+     {},
+     {
+      "attachments": [
+       {
+        "id": "b2",
+        "kind": "browser",
+        "title": "Links",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       },
+       {
+        "id": "b3",
+        "kind": "browser",
+        "title": "Notes",
+        "host": "notes.example/a",
+        "tabs": 1,
+        "shared": false,
+        "owner": true
+       }
+      ],
+      "said": "All 12 resolve.",
+      "reply": "All 12 resolve.",
+      "task": "Check the links",
+      "status": "done"
+     },
+     {},
+     {
+      "task": "Never answered"
+     },
+     {}
+    ]
+   },
+   {
+    "loose": [],
+    "agents": []
+   }
+  ]
+ }
+}
