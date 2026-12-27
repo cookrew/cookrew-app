@@ -106,6 +106,10 @@ type FleetSnapshot struct {
 
 // FleetEvent is one frame of the feed: a snapshot, then deltas.
 type FleetEvent struct {
+	Mark        string          `json:"mark"`
+	Tag         string          `json:"tag"`
+	Have        string          `json:"have"`
+	At          float64         `json:"at"`
 	Type        string          `json:"type"`
 	Rev         int             `json:"rev"`
 	Snapshot    *FleetSnapshot  `json:"snapshot"`

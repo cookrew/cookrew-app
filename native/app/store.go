@@ -491,7 +491,8 @@ type Store struct {
 	// replica is the page copy drawn over the canvas (p2_replica.go); off unless the page asks.
 	replica p2Replica
 	// fleetGap: this machine's feed missed a delta and was asked to start over; deltas wait for its snapshot.
-	fleetGap bool
+	fleetGap            bool
+	fleetMark, fleetTag string
 	// accountArrive: a machine just made, for runAccount to look for now (machineArriving).
 	accountArrive chan string
 	// firstCanvas, set before Run, is a canvas already read for this store (a room's probe):
@@ -795,6 +796,15 @@ func (s *Store) applyFleet(e FleetEvent) {
 		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
 	}
 	m := &s.Machines[0]
+	if e.Type == "resume" {
+		if m.Snapshot == nil || s.fleetGap || e.Have == "" || (e.Have != s.fleetMark && e.Have != s.fleetTag) {
+			s.resyncFleet()
+			return
+		}
+		m.Snapshot.Rev, m.Snapshot.At = e.Rev, e.At
+		s.holdFleet(e.Mark, e.Tag)
+		return
+	}
 	if m.Snapshot == nil {
 		if e.Type != "snapshot" {
 			return
@@ -809,17 +819,30 @@ func (s *Store) applyFleet(e FleetEvent) {
 		// A missed delta (use-zoom-fleet.ts · onEvent): the feed starts over on a
 		// snapshot. What was drawn stays meanwhile; it was blanked and never asked
 		// for again, so a page sat on it until it was reloaded.
-		s.fleetGap = true
-		if r, ok := s.src.(source.FleetResync); ok {
-			r.ResyncFleet()
-		}
+		s.resyncFleet()
 		return
 	}
 	if e.Type == "snapshot" {
 		s.fleetGap = false
 	}
+	s.holdFleet(e.Mark, e.Tag)
 	if e.Type == "snapshot" || e.Type == "workspace" {
 		s.applyWorkspaceNames()
+	}
+}
+
+func (s *Store) holdFleet(mark, tag string) {
+	s.fleetMark, s.fleetTag = mark, tag
+	if r, ok := s.src.(interface{ HoldFleet(string, string) }); ok {
+		r.HoldFleet(mark, tag)
+	}
+}
+
+func (s *Store) resyncFleet() {
+	s.fleetGap = true
+	s.holdFleet("", "")
+	if r, ok := s.src.(source.FleetResync); ok {
+		r.ResyncFleet()
 	}
 }
 

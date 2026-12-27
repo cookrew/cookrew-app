@@ -70,3 +70,17 @@ func TestFleetGapAsksForASnapshotAndKeepsTheView(t *testing.T) {
 		t.Fatalf("the snapshot did not end the gap: %s", phase())
 	}
 }
+
+func TestFleetResumeUsesTheAppliedMarkAndTag(t *testing.T) {
+	src := &resyncFake{m17Fake: newM17Fake(t)}
+	s := &Store{src: src}
+	s.applyFleet(fleetEvent(t, map[string]any{"type": "snapshot", "mark": "r.1", "tag": "T1", "snapshot": map[string]any{"v": 1, "rev": 1, "workspaces": []any{}}}))
+	s.applyFleet(fleetEvent(t, map[string]any{"type": "resume", "have": "T1", "mark": "r.2", "tag": "T1", "rev": 2, "at": 123.0}))
+	if src.asked != 0 || s.localMachine().Snapshot.Rev != 2 || s.fleetMark != "r.2" || s.fleetTag != "T1" {
+		t.Fatalf("resume: asked %d rev %d mark %q tag %q", src.asked, s.localMachine().Snapshot.Rev, s.fleetMark, s.fleetTag)
+	}
+	s.applyFleet(fleetEvent(t, map[string]any{"type": "resume", "have": "other", "mark": "r.3", "tag": "T2", "rev": 3, "at": 124.0}))
+	if src.asked != 1 || s.fleetMark != "" || s.fleetTag != "" {
+		t.Fatalf("mismatch: asked %d mark %q tag %q", src.asked, s.fleetMark, s.fleetTag)
+	}
+}

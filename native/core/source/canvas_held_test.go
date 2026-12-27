@@ -178,3 +178,15 @@ func TestAMemberAsksThePlainRoutes(t *testing.T) {
 		t.Fatalf("it asks %q and %q", r.canvasPath(), r.canvasQuery(true))
 	}
 }
+
+func TestFleetQueryHoldsTheAppliedMark(t *testing.T) {
+	r := &Remote{API: api.NewConsole(nil)}
+	r.HoldFleet("run.7", "tag-1")
+	if got := r.fleetQuery(false); got != "fleet=1&have=tag-1" {
+		t.Fatalf("fleet query = %q", got)
+	}
+	r.HoldFleet("run.7", "")
+	if got := r.fleetQuery(false); got != "fleet=1&have=run.7" {
+		t.Fatalf("fleet mark query = %q", got)
+	}
+}
