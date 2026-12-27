@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import type { LaunchFailure } from '../shared/launch-failure'
 
 export interface AgentRegistryEntry {
@@ -78,8 +79,8 @@ export class AgentRegistry {
 
   private save(): void {
     try {
-      mkdirSync(path.dirname(this.file), { recursive: true })
-      writeFileSync(this.file, JSON.stringify(this.entries, null, 2), 'utf8')
+      mkdirSync(path.dirname(this.file), { recursive: true, mode: PRIVATE_DIR_MODE })
+      writeFileSync(this.file, JSON.stringify(this.entries, null, 2), { encoding: 'utf8', mode: PRIVATE_FILE_MODE })
     } catch (error) {
       console.error('Failed to save agent registry:', error)
     }

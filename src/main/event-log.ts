@@ -17,6 +17,7 @@ import { EventEmitter } from 'node:events'
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import { IndexedFile, parseLine, type Wanted } from './event-index'
 
 export type EventActor = 'orch' | 'agent' | 'user'
@@ -199,9 +200,9 @@ export class EventLog extends EventEmitter {
     const lines = this.buffer
     this.buffer = []
     try {
-      mkdirSync(path.dirname(this.file), { recursive: true })
+      mkdirSync(path.dirname(this.file), { recursive: true, mode: PRIVATE_DIR_MODE })
       this.rotateIfNeeded()
-      appendFileSync(this.file, lines.join('\n') + '\n', 'utf8')
+      appendFileSync(this.file, lines.join('\n') + '\n', { encoding: 'utf8', mode: PRIVATE_FILE_MODE })
     } catch (error) {
       console.error('Event log write failed:', error)
     }

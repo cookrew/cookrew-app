@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { closeStateRoot, narrowKeptState } from './private-state'
 import { forgetTerminalSession, readTerminalSession } from './terminal-session'
 import { createStaleRecovery } from './herdr-stale-recovery'
 import { herdrSessionDir } from './herdr-session-claim'
@@ -695,6 +696,8 @@ installLineageSpill(new LineageSpill())
 // Asked before the store writes its first file: after that, every home looks
 // like an upgrade, and `installed` must not fire for everyone already here.
 const freshInstall = isFreshInstall()
+// Before anything is written into it: this account's alone (private-state.ts).
+closeStateRoot(cookrewHome())
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
 // The steps before a crash (crash-trail.ts): this run's usage counts, on disk the moment they happen.
 const crashTrail = createCrashTrail()
@@ -10326,6 +10329,9 @@ app.whenReady().then(async () => {
     void sendUsage()
     setInterval(() => void sendUsage(), 6 * 3_600_000).unref?.()
   }, 5_000)
+
+  // What an older version left readable by other accounts, once a start; the folder itself is closed already.
+  setTimeout(() => void narrowKeptState(cookrewHome()), 5_000)
 
   // Reclaim what the stores leaked. Deferred rather than awaited: it walks
   // ~/.cookrew and must never sit between the user and a window. It is also
