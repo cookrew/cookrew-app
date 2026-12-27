@@ -163,7 +163,9 @@ func TestP5Parity(t *testing.T) {
 		}
 		settle()
 		// DevicesGuide alone (.cr-devices); Preflight places it.
-		p5ShotAt(t, "guide", "Your computers", s, 1180, 2400, image.Pt(280, 1552), image.Pt(620, 710), 4.5, 0.06)
+		// Down to Codex's line: the reference clipped it on one row, here it is whole (owner 12-27), and what
+		// follows stands that much lower.
+		p5ShotAt(t, "guide", "Your computers", s, 1180, 2400, image.Pt(280, 1552), image.Pt(620, 465), 4.5, 0.06)
 	})
 	t.Run("setup", func(t *testing.T) {
 		s, settle := p5Store(t)

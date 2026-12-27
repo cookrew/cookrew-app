@@ -139,9 +139,11 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 		s.promptPictures(c, k, d)
 		// What Enter does with the words on the chat page: wait for an @, or go with what waits.
 		if says := s.loosePreview(*d, rows); says != "" && to == "" && s.looseOn() && !sug.shown() && !p.newPick {
+			shown := firstThatFits(loosePreviewWords(says),
+				float32(pw)-24, func(t string) float32 { return wordsWidth(c, t, k.metaFace(), 12, 0) })
 			ui.Row(c).AlignSelf(ui.Start).Height(22).Padding(0, 10).AlignItems(ui.Center).Radius(k.R(11)).
 				Background(k.Card).InsetShadow(0, 0, 0, 1, k.Hair2).PassThrough().Key("loose-preview").Label(says).Children(func() {
-				ui.Text(c, says).Font(k.metaFace()).FontSize(12).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
+				ui.Text(c, shown).Font(k.metaFace()).FontSize(12).TextColor(k.InkSoft).SingleLine().MaxWidth(max(1, float32(pw)-24)).PassThrough()
 			})
 		} else {
 			steadyGap(c)

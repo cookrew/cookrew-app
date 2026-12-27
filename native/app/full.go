@@ -202,6 +202,9 @@ func (ac agentCard) head(look fullCardLook, sw float64, g fullGeo, activityBelow
 			// no room for, it stands on the line under, as on a narrow card.
 			word, _ := s.shownWord(a.ID, status, agentWord(*a, status))
 			stateW := wordsWidth(c, Caps(word), k.Face, g.state, 700) + 9
+			if narrow && wordsWidth(c, a.Name, sorbetHeavy, g.title, 600)+4 <= whoW-stateW {
+				narrow = false // a short name has room for the state beside it: the model's line has its own
+			}
 			if g.phone && !s.recordless(a) && wordsWidth(c, a.Name, sorbetHeavy, headNameLeast, 600) > whoW-stateW {
 				narrow = true
 			}

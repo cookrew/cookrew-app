@@ -465,7 +465,21 @@ func (s *Store) loosePreview(words string, rows []whoRow) string {
 		}
 		return s.agentName(m.ID, rows) + " will receive " + ideaCount(n) + " with this prompt"
 	}
-	return "Save here, or start with @ to pick an agent"
+	return looseSaves
+}
+
+// looseSaves is what the box says of words with no @; a phone's box has room for looseSavesShort.
+const (
+	looseSaves      = "Save here, or start with @ to pick an agent"
+	looseSavesShort = "Save here, or @ an agent"
+)
+
+// loosePreviewWords is says as the line may say it, longest first.
+func loosePreviewWords(says string) []string {
+	if says == looseSaves {
+		return []string{looseSaves, looseSavesShort}
+	}
+	return []string{says}
 }
 
 func ideaCount(n int) string {

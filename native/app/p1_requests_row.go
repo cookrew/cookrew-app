@@ -30,17 +30,23 @@ func (s *Store) requestRow(c *ui.Context, k Ink, w float32, row requestRow) {
 			// The row is a wrap: whatever does not fit above (the field, the
 			// verbs, a refusal) takes the next line, as it does there.
 			ui.Column(c).Width(inner).Gap(10).Children(func() {
-				ui.Row(c).Width(inner).Height(32).Gap(10).AlignItems(ui.Center).Children(func() {
+				// The sentence has what the initials and the chip leave: at the row's whole width it pushed
+				// the chip out of the sheet.
+				said := inner - 34
+				if row.Chip != "" {
+					said -= wordsWidth(c, row.Chip, Mono, 8, 0) + .48*float32(len(row.Chip)) + 12
+				}
+				ui.Row(c).Width(inner).MinHeight(32).Gap(10).AlignItems(ui.Center).Children(func() {
 					// .cr-acct-avatar.cr-acct-claimed, 24: the initials, no face picture.
 					ui.Box(c).Size(24, 24).Radius(k.R(12)).Background(k.Gold).Border(2, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 						ui.Text(c, row.Initials).Font(Mono).FontSize(8.5).LetterSpacing(.34).TextColor(k.OnGold)
 					})
-					ui.Column(c).Grow(1).Height(32).Children(func() {
-						ui.Text(c, row.Lead).Font(Sans).FontSize(13).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(60, inner-34))
-						ui.Text(c, row.Detail).Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).NoWrap()
+					ui.Column(c).Grow(1).Shrink(1).MinWidth(0).MinHeight(32).Children(func() {
+						ui.Text(c, row.Lead).Font(Sans).FontSize(13).LineHeight(1.3).TextColor(k.Ink).Wrap().Width(max(60, said))
+						ui.Text(c, row.Detail).Font(Sans).FontSize(12).LineHeight(1.25).TextColor(k.InkSoft).Wrap().Width(max(60, said))
 					})
 					if row.Chip != "" {
-						ui.Text(c, row.Chip).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(k.Muted).NoWrap()
+						ui.Text(c, row.Chip).Font(Mono).FontSize(8).LetterSpacing(.48).TextColor(k.Muted).NoWrap().Shrink(0)
 					}
 				})
 				if !row.Waiting {

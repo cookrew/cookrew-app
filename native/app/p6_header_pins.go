@@ -10,10 +10,19 @@ import (
 // press opens the pinned artifact as its card, the sheet every artifact opens as (owner 12-25:
 // one card, no pinned panel of its own). The other pins stand first in the Shelf.
 
-// p6RouteNameRight is the bar's width that is not the workspace's name: the mark and the
-// device step before it (≈100), and the buttons after it at their widest (More, the account,
-// the magnifier, Pinned, with their gaps ≈152).
-const p6RouteNameRight = 252
+// p6RouteNameLeft is where the workspace's name starts in the phone's bar: after the mark, the
+// device step, the / and the workspace's own picture.
+const p6RouteNameLeft = 97
+
+// p6RouteRoom is the room a name starting at left has in a bar w wide, up to the buttons that
+// stand there now: the bar kept the room of all four, and cut a name beside an empty stretch.
+func (s *Store) p6RouteRoom(w, left float32) float32 {
+	right := s.p6PhoneSearchRight() + 30
+	if s.p6HeaderPinned() != "" {
+		right += 8 + 30
+	}
+	return w - right - 10 - left
+}
 
 // p6HeaderPinned is the artifact the phone's bar opens: the pane's own card, "" with none or off the Agents stop.
 func (s *Store) p6HeaderPinned() string {

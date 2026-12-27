@@ -61,7 +61,11 @@ func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {
 	ui.Row(c).Width(w).Gap(8).Margin(10, 0, 4, 0).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, Caps(title)).Font(Mono).FontSize(8.5).LetterSpacing(1).TextColor(k.InkSoft).NoWrap()
 		if hint != "" {
-			ui.Text(c, hint).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Width(w - 200)
+			if room := w - 200; wordsWidth(c, hint, Mono, 10, 0) <= room {
+				ui.Text(c, hint).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine().Width(room)
+			} else {
+				ui.Text(c, hint).Font(Mono).FontSize(10).TextColor(k.Muted).Grow(1).Shrink(1).MinWidth(0)
+			}
 		}
 	})
 }
@@ -135,10 +139,20 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 	case "offline":
 		bg, border, lamp = routeRose.Alpha(.07), routeRose, routeRose
 	}
-	ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status").Children(func() {
+	// Beside its tick and its button on a wide panel; on a narrow one what it says has the row's width.
+	narrow := w-420 < wordsWidth(c, line.Text, Sans, 13, 0)
+	row := ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status")
+	if narrow {
+		row.Wrap()
+	}
+	row.Children(func() {
 		ui.Box(c).Size(10, 10).Radius(k.R(5)).Background(lamp).Border(1.5, k.Rule)
 		ui.Text(c, "MAGPIE").Font(Mono).FontSize(11).LetterSpacing(1.1).TextColor(fg)
-		ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
+		if narrow {
+			ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).Width(max(120, w-24-4-10-10-60-12))
+		} else {
+			ui.Text(c, line.Text).Font(Sans).FontSize(13).TextColor(fg).SingleLine().Width(w - 420)
+		}
 		if line.Source != "" {
 			ui.Text(c, line.Source).Font(Mono).FontSize(10.5).TextColor(routeOKInk).Padding(1, 6).Border(1, routeOK).Background(routeTickBg).NoWrap()
 		}

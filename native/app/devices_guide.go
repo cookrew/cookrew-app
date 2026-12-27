@@ -469,11 +469,10 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 								ui.Row(c).Height(18.85).AlignItems(ui.End).Children(func() {
 									up(ui.Text(c, line.name).Font(Mono).FontSize(13.0 / 1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap())
 								})
-								// .cr-devices-line: the line on one row, clipped, its Copy beside it.
-								ui.Row(c).Width(iw).Height(24).Gap(6).AlignItems(ui.Center).Children(func() {
-									ui.Box(c).Grow(1).MinWidth(0).Clip().Children(func() {
-										up(ui.Text(c, line.line).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).NoWrap())
-									})
+								// .cr-devices-line: the line whole, on as many rows as it takes (what a person is asked to
+								// run is read before it is copied), its Copy beside it.
+								ui.Row(c).Width(iw).MinHeight(24).Gap(6).AlignItems(ui.Center).Children(func() {
+									up(ui.Text(c, line.line).Font(Mono).FontSize(11).LineHeight(1.45).TextColor(k.Ink).Grow(1).Shrink(1).MinWidth(0))
 									label := "Copy"
 									copyID := d.ID + "/" + line.name
 									if g.copied == copyID {

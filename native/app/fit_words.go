@@ -112,7 +112,7 @@ const headNameLeast = 13.5
 func metaShorter(meta string) []string {
 	parts := strings.Split(meta, " · ")
 	if len(parts) != 3 {
-		return []string{meta}
+		return []string{meta, parts[0]} // no model said yet: the harness, whole
 	}
 	model := parts[1][strings.LastIndex(parts[1], "/")+1:]
 	return []string{meta, parts[0] + " · " + model + " · " + parts[2], model + " · " + parts[2], model}
