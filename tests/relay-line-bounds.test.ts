@@ -2,11 +2,11 @@
 import http, { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BODY_BUDGET, BODY_DEADLINE_MS, CANVAS_BODY_MAX, canvasName, createCanvasRelay, SEALED_ANSWER_MAX, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
+import { BODY_BUDGET, BODY_DEADLINE_MS, CANVAS_BODY_MAX, canvasName, createCanvasRelay, SEALED_ANSWER_MAX, SEALED_LINE_MAX, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
 import type { CanvasGate, RelayCaller } from '../relay/src/gate'
-import { SEAL_BODY_MS, SEAL_OUTBOX_HARD } from '../src/main/canvas-seal-terminus'
+import { SEAL_BODY_MS, SEAL_MAX_SESSIONS, SEAL_OUTBOX_HARD, SEAL_OUTBOX_HIGH } from '../src/main/canvas-seal-terminus'
 import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
-import { HARD_LIMIT } from '../src/shared/seal2/spec'
+import { HARD_LIMIT, HIGH_WATER } from '../src/shared/seal2/spec'
 
 const cleanup: Array<() => unknown> = []
 afterEach(async () => {
@@ -204,6 +204,51 @@ describe('a sealed answer its reader takes slowly', () => {
     expect(res.complete).toBe(false)
     expect(got).toBeLessThan(19 * 1024 * 1024)
     // The line goes on.
+    expect(relay.live('ann', MACHINES.ann)).toBe(true)
+  })
+
+  it('shares its line’s room with the others there: the one that would pass it is given up', async () => {
+    // Every session a machine holds at once, each at the mark where its writers wait.
+    expect(SEALED_LINE_MAX).toBe(SEAL_MAX_SESSIONS * HIGH_WATER)
+    expect(SEALED_LINE_MAX).toBe(SEAL_MAX_SESSIONS * SEAL_OUTBOX_HIGH)
+    const { relay, machine, ask } = await stand({ sealedLineMax: 16 * 1024 * 1024 })
+    const [ann, bob] = [await machine('ann'), await machine('bob')]
+    const piece = Buffer.alloc(256 * 1024, 7).toString('base64')
+    /** One more sealed read, headed, its reader taking nothing. */
+    const read = async (at: typeof ann, account: Account) => {
+      const before = at.opens().length
+      const one = ask(account, { method: 'GET', route: '~seal/v2/down' })
+      one.request.end()
+      await until(() => at.opens().length === before + 1, 'the machine asked')
+      const id = at.opens()[before]
+      at.says({ t: 'head', id, status: 200, headers: {} })
+      const more = (mb: number): void => {
+        for (let n = 0; n < mb * 4; n += 1) at.says({ t: 'chunk', id, data: piece })
+      }
+      more(1)
+      const res = await one.answer
+      if (res === null) throw new Error('no answer')
+      return { id, more, res, told: () => at.heard.some((frame) => frame.t === 'end' && frame.id === id) }
+    }
+    const [first, second] = [await read(ann, 'ann'), await read(ann, 'ann')]
+    first.more(11)
+    await pause(100)
+    second.more(11)
+    await until(second.told, 'the one that passed it given up')
+    // Another line has its own room; and the first, which kept inside it, comes whole.
+    const other = await read(bob, 'bob')
+    other.more(11)
+    ann.says({ t: 'end', id: first.id })
+    let got = 0
+    first.res.on('data', (chunk: Buffer) => (got += chunk.byteLength))
+    await until(() => first.res.complete, 'the first')
+    expect(got).toBe(12 * 1024 * 1024)
+    expect([first.told(), other.told()]).toEqual([false, false])
+    // Its room is free again.
+    const next = await read(ann, 'ann')
+    next.more(11)
+    await pause(100)
+    expect(next.told()).toBe(false)
     expect(relay.live('ann', MACHINES.ann)).toBe(true)
   })
 })
