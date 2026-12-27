@@ -196,6 +196,13 @@ export interface SseStream extends SseSend {
  * The app asks for a compressed stream by this header, not `accept-encoding`: a machine older than it
  * compresses when asked and then loses the last words of a stream it ends, so there it has to stay plain
  * (core/console/inflate.go · streamGzipHeader).
+ *
+ * EACH EVENT OF SUCH A STREAM IS COMPRESSED BY ITSELF (a full flush after it: the compressor forgets what it
+ * sent). The stream travels inside the seal, and whoever carries the line still sees how long each event is. With
+ * a window kept from event to event, that length says whether an event repeats words of an earlier one, and a
+ * stream goes on for as long as somebody wishes. A picture loses nothing by it: what compression takes back
+ * there is base64's third, inside one chunk (12 chunks of 60 KB: 75.8 % of their size either way). A reader that
+ * offers gzip itself keeps the window, which is what makes a snapshot sent again small.
  */
 export const STREAM_GZIP_HEADER = 'x-cookrew-stream-gzip'
 
@@ -260,7 +267,8 @@ export function pipeInto(gzip: Gzip, response: http.ServerResponse): void {
 
 export function startSse(response: http.ServerResponse): SseStream {
   const asked = response.req?.headers
-  const compressed = acceptsGzip(asked?.['accept-encoding']) || asked?.[STREAM_GZIP_HEADER] === '1'
+  const alone = asked?.[STREAM_GZIP_HEADER] === '1'
+  const compressed = alone || acceptsGzip(asked?.['accept-encoding'])
   response.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
@@ -293,7 +301,7 @@ export function startSse(response: http.ServerResponse): SseStream {
       return
     }
     gzip.write(frame)
-    gzip.flush(zlibConstants.Z_SYNC_FLUSH)
+    gzip.flush(alone ? zlibConstants.Z_FULL_FLUSH : zlibConstants.Z_SYNC_FLUSH)
   }
 
   write(':ok\n\n')

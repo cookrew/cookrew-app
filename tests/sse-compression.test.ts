@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import http from 'node:http'
 import net from 'node:net'
-import { createGunzip } from 'node:zlib'
+import { createGunzip, gunzipSync } from 'node:zlib'
 import { Writable } from 'node:stream'
-import { respondJson, SSE_HEARTBEAT_MS, startSse, type SseSend } from '../src/main/mobile-http'
+import { respondJson, SSE_HEARTBEAT_MS, startSse, STREAM_GZIP_HEADER, type SseSend } from '../src/main/mobile-http'
 
 /**
  * Measured on a working canvas, 30 s of /api/events to one phone:
@@ -295,5 +295,55 @@ describe('a stream the server ended while its reader had stalled', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+/**
+ * A stream the app asks for travels inside the seal, where whoever carries the line still sees how long each
+ * event is. A compressor that remembers the events before makes that length say whether an event repeats their
+ * words, and a stream can be asked again and again. So each of the app's events is compressed by itself. A reader
+ * that offers gzip itself keeps the window: it is what makes a snapshot sent again small (the numbers above).
+ */
+describe('a compressed stream, by who asks for it', () => {
+  const cleanup: Array<() => void> = []
+  afterEach(() => {
+    for (const run of cleanup.splice(0)) run()
+  })
+
+  /** The whole stream as it crossed the line: opened, the events sent, ended by the machine. */
+  const crossed = async (headers: Record<string, string>, events: string[]): Promise<Buffer> => {
+    const server = http.createServer((_request, response) => {
+      const send = startSse(response)
+      for (const words of events) send('c', words)
+      send.end()
+    })
+    cleanup.push(() => server.close())
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    return new Promise<Buffer>((resolve, reject) => {
+      const request = http.get({ host: '127.0.0.1', port: (server.address() as net.AddressInfo).port, path: '/', headers }, (response) => {
+        const parts: Buffer[] = []
+        response.on('data', (part: Buffer) => parts.push(part))
+        response.on('end', () => resolve(Buffer.concat(parts)))
+        response.on('error', reject)
+      })
+      request.on('error', reject)
+    })
+  }
+  const words = 'a title somebody chose, and beside it a line of a terminal: 4f9c1e07a2b85d36c0de'
+  /** What a first event costs, and what the same event costs again right after it. */
+  const firstAndAgain = async (headers: Record<string, string>): Promise<[number, number]> => {
+    const [none, once, twice] = [await crossed(headers, []), await crossed(headers, [words]), await crossed(headers, [words, words])]
+    expect(gunzipSync(twice).toString().split(JSON.stringify(words)).length - 1).toBe(2)
+    return [once.byteLength - none.byteLength, twice.byteLength - once.byteLength]
+  }
+
+  it('compresses each event by itself for the app: one that repeats the last costs as much again', async () => {
+    const [first, again] = await firstAndAgain({ [STREAM_GZIP_HEADER]: '1' })
+    expect(again).toBeGreaterThanOrEqual(first * 0.9)
+  })
+
+  it('keeps its window for a reader that offers gzip itself: a repeat costs a fraction', async () => {
+    const [first, again] = await firstAndAgain({ 'accept-encoding': 'gzip' })
+    expect(again).toBeLessThan(first / 3)
   })
 })
