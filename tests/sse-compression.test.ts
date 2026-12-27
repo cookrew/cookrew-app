@@ -280,10 +280,11 @@ describe('a stream the server ended while its reader had stalled', () => {
       const response = stalled(encoding)
       const send = startSse(response)
       send('activity', { n: 1 })
-      await aTurn()
       expect(response.listenerCount('error')).toBeGreaterThan(0)
       const errors: unknown[] = []
       response.on('error', (error) => errors.push(error))
+      // Ended in the same turn: what the compressor was given is still with it (it works on another thread),
+      // and comes out after the end. On a slow runner it did so even a turn later, and was written.
       response.end()
       const wrote = vi.spyOn(response, 'write')
       vi.advanceTimersByTime(SSE_HEARTBEAT_MS * 3)

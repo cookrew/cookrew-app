@@ -17,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createGzip, constants as zlibConstants } from 'node:zlib'
 import type { FleetEvent, FleetSnapshot } from '../../shared/fleet'
 import { acceptsGzip, etagMatches, sendBody, validatorOf } from '../http-compress'
-import { respondJson } from '../mobile-http'
+import { pipeInto, respondJson } from '../mobile-http'
 import type { GaugeReader } from '../machine-gauges'
 import { handleGaugeRoute } from './gauges-route'
 import type { FleetService } from './service'
@@ -121,7 +121,7 @@ export function openStream(
   })
   const gzip = compressed ? createGzip() : null
   if (gzip) {
-    gzip.pipe(response)
+    pipeInto(gzip, response)
     gzip.on('error', () => response.destroy())
   }
   let open = true
