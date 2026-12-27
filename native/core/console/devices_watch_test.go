@@ -78,7 +78,12 @@ func TestTheFleetsReadForTheDevicesLevelEndWithIt(t *testing.T) {
 				before = 2
 				eventually(t, "the first read", func() bool { asked, _ := h.counts(); return asked == 1 })
 				h.answer <- nil // it failed, and the list is asked for again
-				eventually(t, "the first answer", func() bool { v.mu.Lock(); defer v.mu.Unlock(); return len(v.asking) == 0 })
+				eventually(t, "the first answer", func() bool {
+					v.mu.Lock()
+					defer v.mu.Unlock()
+					asked, _ := h.counts() // the watch and the list each ask: the later may have begun already
+					return len(v.asking) == 0 || asked == 2
+				})
 				again(v)
 			}
 			eventually(t, "a read under way", func() bool { asked, _ := h.counts(); return asked == before })
@@ -92,6 +97,24 @@ func TestTheFleetsReadForTheDevicesLevelEndWithIt(t *testing.T) {
 			h.answer <- json.RawMessage(`{"v":1}`)
 			eventually(t, "the machine to be live", func() bool { return v.Get().Machines[0].Standing == "live" })
 		})
+	}
+}
+
+// A read that was still to be sent when the level was left is not sent, and keeps no place of the next watch's.
+func TestAReadNotSentWhenTheLevelWasLeftIsNotSent(t *testing.T) {
+	h := &heldFleets{answer: make(chan json.RawMessage)}
+	v := watchedDevices(h)
+	unwatch := v.Watch()
+	defer v.Start()()
+	eventually(t, "a read under way", func() bool { asked, _ := h.counts(); return asked == 1 })
+	v.mu.Lock()
+	left := v.summaries
+	v.mu.Unlock()
+	unwatch()
+	eventually(t, "the read to end", func() bool { _, ended := h.counts(); return ended == 1 })
+	v.askOne(left, watchedMachine)
+	if asked, _ := h.counts(); asked != 1 {
+		t.Fatalf("%d reads sent, the last after the level was left", asked)
 	}
 }
 
