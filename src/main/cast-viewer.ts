@@ -96,6 +96,8 @@ export interface CastViewerOptions {
   readonly relayed?: boolean
   /** Its chunks go through HTTP acknowledgement POSTs (socket-bridge.ts). */
   readonly ackPosts?: boolean
+  /** Its view said as it dialled that it decodes H.264 (native/core/source/bridge_line.go): known before the first picture. */
+  readonly video?: boolean
   /** Where its live-view reports go; the real log by default (cast-stats-log.ts). */
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
@@ -108,6 +110,12 @@ function percentile(values: readonly number[], p: number): number {
   const sorted = [...values].sort((a, b) => a - b)
   return Math.round(sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))])
 }
+
+/**
+ * How long a viewer that takes H.264 goes without a JPEG while its first key frame is made. A new encoder answers
+ * in 40 ms, the first of a run of the app in 0.8 s (2026-12-27); one that takes longer is not waited for.
+ */
+export const KEY_WAIT_MS = 1500
 
 /** How long a screen's first picture waits for its viewer to say how large it shows it. */
 const SIZE_WAIT_MS = 1000
@@ -178,7 +186,10 @@ export class CastViewer {
   private video: VideoOut | null = null
   private videoAsked = false
   /** The viewer said it decodes H.264, perhaps before Chrome was up to start it. */
-  private wantsVideo = false
+  private wantsVideo: boolean
+  /** Its first key frame is not coming, or not soon: JPEG goes until one does. */
+  private keyless = false
+  private keyTimer: ReturnType<typeof setTimeout> | null = null
   /** Its view is out of sight: its line stays up, and no picture is made or sent for it. */
   private unseen = false
   /** Whether the instance has it as looking: it is in sight, and has said how large it shows the picture. */
@@ -205,7 +216,42 @@ export class CastViewer {
     readonly browserId: string,
     private readonly who: ViewerWho = UNNAMED_VIEWER,
     private readonly options: CastViewerOptions = {}
-  ) {}
+  ) {
+    this.wantsVideo = options.video === true
+  }
+
+  /**
+   * A key frame is the next picture, so no JPEG goes before it. It went too, until the first chunk was out: a
+   * screen's is 360 to 590 KB beside a key frame of 160, and at 20 KB/s the first thing seen came after 31 s
+   * instead of 9 (2026-12-27).
+   */
+  private keyAwaited(): boolean {
+    return this.wantsVideo && !this.keyless && this.options.encoder !== undefined && castTuning().h264 && this.video?.flowing !== true
+  }
+
+  /** Keeps a picture for the key frame, for KEY_WAIT_MS at most: wherever one is held, something goes out. */
+  private holdForKey(frame: OutboundFrame, context: MapContext): void {
+    this.latest = frame
+    this.latestContext = context
+    this.keyTimer ??= setTimeout(this.withoutKey, KEY_WAIT_MS)
+  }
+
+  /** The picture held for the key frame goes as JPEG after all, and those after it. */
+  private readonly withoutKey = (): void => {
+    this.keyless = true
+    this.keyCame()
+    const held = this.latest
+    const context = this.latestContext
+    if (!held || !context || this.closed || this.unseen || this.video?.flowing) return
+    this.latest = null
+    this.latestContext = null
+    this.sendJpeg(held, context)
+  }
+
+  private keyCame(): void {
+    if (this.keyTimer) clearTimeout(this.keyTimer)
+    this.keyTimer = null
+  }
 
   /**
    * The most device scale this viewer may have now: what the instance can
@@ -242,11 +288,12 @@ export class CastViewer {
     this.videoAsked = true
     const ok = await encoder.supported(CAST_CODEC, VIDEO_CHECK_SIZE.width, VIDEO_CHECK_SIZE.height)
     const instance = this.instance
-    if (!ok || this.closed || !instance) return
+    if (this.closed || !instance) return
+    if (!ok) return this.withoutKey()
     const aim = this.videoAim()
     const session = encoder.open({ codec: CAST_CODEC, ...aim })
     // As many encoders as the Mac will run are open: this viewer keeps JPEG.
-    if (!session) return
+    if (!session) return this.withoutKey()
     this.video = new VideoOut({
       session,
       codec: CAST_CODEC,
@@ -261,9 +308,17 @@ export class CastViewer {
     // The encoder's input is the screencast: sharp enough that it is not the blur.
     instance.preferSourceQuality?.(this.id, tuning.h264SourceQuality)
     this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: CAST_CODEC, scaleMax: this.allowedScale() })
+    // A picture that came while the encoder was asked for is its first.
+    if (this.latest && this.latestContext) this.video.offer(this.latest, this.latestContext)
   }
 
   private videoDelivered(frame: OutboundFrame, context: MapContext, bytes: number, made = frame.size): void {
+    // The first chunk is out: a JPEG held for it must not follow it.
+    if (this.keyTimer) {
+      this.keyCame()
+      this.latest = null
+      this.latestContext = null
+    }
     this.sentFrames += 1
     this.sentBytes += bytes
     if (made) this.sentSize = made
@@ -282,6 +337,7 @@ export class CastViewer {
     if (why === undefined) return
     console.error('The live view went back to JPEG:', why)
     if (!this.closed) this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: null, scaleMax: this.allowedScale() })
+    this.withoutKey()
   }
 
   get isClosed(): boolean {
@@ -387,8 +443,8 @@ export class CastViewer {
       }
     }
     if (this.video) {
-      // H.264: the picture waits, not the chunk (cast-video-out.ts). Until the
-      // first chunk is out, JPEG goes on too, so the switch has no frozen picture.
+      // H.264: the picture waits, not the chunk (cast-video-out.ts). A first chunk
+      // that does not come (KEY_WAIT_MS) lets JPEG go on beside it, so no picture is frozen.
       this.video.offer(frame, frameContext)
       if (this.video.flowing) {
         // A JPEG still waiting for the line must not follow the chunks out.
@@ -397,6 +453,11 @@ export class CastViewer {
         return
       }
     }
+    if (this.keyAwaited()) return this.holdForKey(frame, frameContext)
+    this.sendJpeg(frame, frameContext)
+  }
+
+  private sendJpeg(frame: OutboundFrame, frameContext: MapContext): void {
     if (this.sink.frameReady()) {
       this.latest = null
       this.latestContext = null
@@ -428,6 +489,7 @@ export class CastViewer {
       const pending = this.latest
       const context = this.latestContext
       if (!pending || !context || this.closed) return
+      if (this.keyAwaited()) return this.holdForKey(pending, context)
       this.latest = null
       this.latestContext = null
       this.deliver(pending, context)
@@ -567,6 +629,8 @@ export class CastViewer {
       instance.frameListeners.delete(this.frameListener)
       this.latest = null
       this.latestContext = null
+      // Nobody waits now: the wait begins again with the first picture after it is back.
+      this.keyCame()
     }
     instance.viewerHidden?.(this.id, !looking)
   }
@@ -760,6 +824,7 @@ export class CastViewer {
     this.held = null
     this.unwatchFields?.()
     this.unwatchFields = null
+    this.keyCame()
     this.stopVideo()
     this.frameContexts.clear()
     this.instance?.frameListeners.delete(this.frameListener)

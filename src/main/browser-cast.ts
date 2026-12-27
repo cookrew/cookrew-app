@@ -172,7 +172,7 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
     const relayed = bridged && req.headers[DIRECT_LINE_MARKER] !== '1'
     // The RTC bridge is marked as a relay too, but acknowledges over the channel.
     const ackPosts = bridged && req.headers[CAST_ACK_POST_MARKER] === '1'
-    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts }, deps.encoder)
+    const client = new ClientConn(socket, () => clients.delete(client), browserId, who, { relayed, ackPosts, video: url.searchParams.get('h264') === '1' }, deps.encoder)
     clients.add(client)
     if (socket.destroyed) {
       client.close()
@@ -214,7 +214,7 @@ class ClientConn {
     onClosed: () => void,
     readonly browserId: string,
     who: ViewerWho | undefined,
-    transport: { relayed: boolean; ackPosts: boolean },
+    transport: { relayed: boolean; ackPosts: boolean; video: boolean },
     encoder?: CastEncoderHost
   ) {
     const sink: ViewerSink = {

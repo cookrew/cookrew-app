@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/h264dec"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -220,6 +221,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		})
 	}
 	v.line = casts.OpenCast(id, source.CastHandlers{
+		H264: h264dec.Available(),
 		OnOpen: func() {
 			s.update(func() {
 				if *slot == v {
