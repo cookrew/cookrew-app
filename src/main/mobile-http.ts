@@ -1,6 +1,6 @@
 import type http from 'node:http'
 import { timingSafeEqual, createHash } from 'node:crypto'
-import { createGzip, constants as zlibConstants } from 'node:zlib'
+import { createGzip, constants as zlibConstants, type Gzip } from 'node:zlib'
 import type { JsonAnswer } from './canvas-json'
 import { acceptsGzip, etagParamOf, sendBody, sendTagged, validatorOf } from './http-compress'
 
@@ -220,6 +220,27 @@ const SNAPSHOT_EVENTS = new Set(['board', 'workspace', 'workspaces', 'route'])
 export const SSE_HEARTBEAT_MS = 10_000
 export const SSE_HEARTBEAT_FRAME = 'event: hb\ndata: 1\n\n'
 
+/**
+ * A COMPRESSOR'S OUTPUT INTO ITS ANSWER, NEVER INTO ONE THE SERVER HAS ENDED. `pipe` does not look: a piece the
+ * compressor still held when the answer was ended (its work is done on another thread) was written after the
+ * end, which Node answers with an 'error' on the answer. Here each piece is looked at first. A reader slower
+ * than the compressor holds it back, and the compressor's end ends the answer, both as `pipe` did.
+ */
+export function pipeInto(gzip: Gzip, response: http.ServerResponse): void {
+  gzip.on('data', (chunk: Buffer) => {
+    if (response.writableEnded || response.destroyed) {
+      gzip.destroy()
+      return
+    }
+    if (response.write(chunk)) return
+    gzip.pause()
+    response.once('drain', () => gzip.resume())
+  })
+  gzip.once('end', () => {
+    if (!response.writableEnded && !response.destroyed) response.end()
+  })
+}
+
 export function startSse(response: http.ServerResponse): SseSend {
   const compressed = acceptsGzip(response.req?.headers['accept-encoding'])
   response.writeHead(200, {
@@ -233,7 +254,7 @@ export function startSse(response: http.ServerResponse): SseSend {
 
   const gzip = compressed ? createGzip() : null
   if (gzip) {
-    gzip.pipe(response)
+    pipeInto(gzip, response)
     // The response outliving its compressor, or the reverse, leaks one per
     // phone that backgrounds the page. iOS reaps those connections often.
     response.on('close', () => gzip.destroy())
