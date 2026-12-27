@@ -32,6 +32,17 @@ export interface CastInUse {
   readonly quality: number
 }
 
+/**
+ * A screen's pictures over the report's window (from 2026-12-27): how many new ones the device gave, whoever they were
+ * for, and how long each was in the making, in ms, from the ask to the picture in hand. It is the half of a frame's
+ * cost that comes before CastVideoTimings.encode*. Absent for a page: Chrome makes its pictures.
+ */
+export interface CastCapture {
+  readonly pictures: number
+  readonly p50: number
+  readonly p95: number
+}
+
 /** An H.264 viewer's Mac-side timings over the report's window, in ms (cast-video-out.ts). */
 export interface CastVideoTimings {
   readonly windowKB: number
@@ -82,6 +93,7 @@ export interface CastStatsEntry {
   readonly phone: CastStats
   readonly sent: CastSent
   readonly inUse: CastInUse
+  readonly capture?: CastCapture
   readonly video?: CastVideoTimings
   readonly asks?: CastAsks
 }

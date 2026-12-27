@@ -4,6 +4,7 @@ import path from 'node:path'
 import { sanitizeAttachmentName, shellQuotePath } from '../shared/attach'
 import type { CliRequest } from '../shared/model'
 import { imageMimeOf, imagePathTokens } from '../shared/prompt-images'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import { MAX_ATTACHMENT_BYTES } from './attachments'
 
 /**
@@ -42,7 +43,7 @@ async function copyIntoStore(file: string, store: string, realStore: string): Pr
     const name = sanitizeAttachmentName(`${base.slice(0, dot)}-${hash}${base.slice(dot).toLowerCase()}`)
     const target = path.join(store, name)
     // Same name, same bytes: a copy already there is this one.
-    await writeFile(target, bytes, { flag: 'wx' }).catch((error: NodeJS.ErrnoException) => {
+    await writeFile(target, bytes, { flag: 'wx', mode: PRIVATE_FILE_MODE }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== 'EEXIST') throw error
     })
     return target
@@ -57,7 +58,7 @@ export async function adoptPictures(text: string, store: string): Promise<string
   if (tokens.length === 0) return text
   let realStore: string
   try {
-    await mkdir(store, { recursive: true })
+    await mkdir(store, { recursive: true, mode: PRIVATE_DIR_MODE })
     realStore = await realpath(store)
   } catch {
     return text

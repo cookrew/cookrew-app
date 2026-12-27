@@ -312,11 +312,35 @@ var errWrongBytes = errors.New("the machine has other bytes under that name now"
 
 // fetchedPath is where keepFetched keeps a file's bytes.
 func fetchedPath(hash, name string) (string, error) {
+	return filepath.Join(fetchedFolder(), filepath.Base(hash), filepath.Base(name)), nil
+}
+
+// fetchedFolder holds every file fetched from a machine.
+func fetchedFolder() string {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		dir = os.TempDir()
 	}
-	return filepath.Join(dir, "cookrew-files", filepath.Base(hash), filepath.Base(name)), nil
+	return filepath.Join(dir, "cookrew-files")
+}
+
+// makeFetchedFolder makes the folder of the file at, in a folder nobody else of this computer
+// enters: an older version left it open to all.
+func makeFetchedFolder(at string) error {
+	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(fetchedFolder(), 0o700)
+}
+
+// ForgetFetched removes the files this device fetched and the pages it made to play them: a phone's
+// sign-out. They are the person's, and the cache would hold them until the system wants the room.
+func ForgetFetched() error {
+	err := os.RemoveAll(fetchedFolder())
+	if players, perr := playerDir(); perr == nil {
+		err = errors.Join(err, os.RemoveAll(players))
+	}
+	return err
 }
 
 // foreignPage is whether a file card's page came from someone else, and so runs sealed (network off, no

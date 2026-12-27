@@ -114,3 +114,32 @@ func TestAcknowledgementsAreSpacedOnTheRelayOnly(t *testing.T) {
 		}
 	}
 }
+
+// A view that decodes H.264 says so as it dials, so the machine sends no JPEG before the first key frame.
+func TestAViewSaysItTakesH264AsItDials(t *testing.T) {
+	for h264, want := range map[bool]string{
+		true:  "/api/browser/a%20b/stream?w=1280&h=800&h264=1",
+		false: "/api/browser/a%20b/stream?w=1280&h=800",
+	} {
+		dialled := make(chan string, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				dialled <- r.URL.Query().Get("path")
+			}
+			w.WriteHeader(404)
+		}))
+		c := api.NewConsole(nil)
+		c.Enter(api.Scope{Base: srv.URL})
+		line := (&Remote{API: c}).OpenCast("a b", CastHandlers{H264: h264})
+		select {
+		case got := <-dialled:
+			if got != want {
+				t.Errorf("H.264 %v dials %q, want %q", h264, got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("nothing was dialled")
+		}
+		line.Close()
+		srv.Close()
+	}
+}

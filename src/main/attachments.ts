@@ -4,6 +4,7 @@ import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
 import { sanitizeAttachmentName } from '../shared/attach'
 import { MAX_ATTACHMENT_BYTES, SEALED_RELAY_BODY_MAX } from '../shared/attachment-limit'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import { splitSlugRoute } from './mobile-slug-route'
 
 /** Hard cap for a single uploaded attachment (decoded bytes); the phone reads the same one. */
@@ -59,9 +60,9 @@ export function saveAttachment(dir: string, name: string, data: Buffer): string 
   if (data.length > MAX_ATTACHMENT_BYTES) {
     throw new Error(`Attachment too large (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024}MB)`)
   }
-  mkdirSync(dir, { recursive: true })
+  mkdirSync(dir, { recursive: true, mode: PRIVATE_DIR_MODE })
   const target = freeTarget(dir, sanitizeAttachmentName(name))
-  writeFileSync(target, data)
+  writeFileSync(target, data, { mode: PRIVATE_FILE_MODE })
   return target
 }
 

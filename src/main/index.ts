@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process'
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, session, shell, systemPreferences } from 'electron'
 import path from 'node:path'
 import { cookrewHome } from './cookrew-home'
+import { closeStateRoot, narrowKeptState } from './private-state'
+import { removeOldPhoneBeacon } from './phone-beacon-log'
 import { forgetTerminalSession, readTerminalSession } from './terminal-session'
 import { createStaleRecovery } from './herdr-stale-recovery'
 import { herdrSessionDir } from './herdr-session-claim'
@@ -183,7 +185,7 @@ import { AgentExportStore } from './agent-export'
 import { isOwnerPage, isOwnerSender } from './owner-grant'
 import { Accounts, DEFAULT_LOCK_AFTER_MS, registryOrigin, signWithDevice } from './account-v2'
 import { consoleOrigin, siteOrigin } from './registry-origin'
-import { createMachineKeyStore, createRefusedMachines, enterMachines } from './machine-keys'
+import { createMachineKeyStore, createRefusedMachines, dropMachineKeys, enterMachines, removedFromAccount } from './machine-keys'
 import { createMachineTrust } from './machine-trust-state'
 import { parseAccountMachines } from '../shared/zoom-fleet'
 import { GRANT_PATHS } from '../shared/account-pair'
@@ -336,6 +338,7 @@ import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { windowsHandFor, type ShellApp } from './windows-input'
 import { shellFrameEncoderFor } from './shell-image'
+import { createSmallPictures } from './small-picture'
 import { shellStreamerFor } from './shell-stream'
 import { shellFocusReaderFor } from './shell-focus'
 import { createRemoteDesk, remoteGate } from './remote-desk'
@@ -695,6 +698,8 @@ installLineageSpill(new LineageSpill())
 // Asked before the store writes its first file: after that, every home looks
 // like an upgrade, and `installed` must not fire for everyone already here.
 const freshInstall = isFreshInstall()
+// Before anything is written into it: this account's alone (private-state.ts).
+closeStateRoot(cookrewHome())
 startTelemetry({ appVersion: app.getVersion(), defaultOn: app.isPackaged && TELEMETRY_DEFAULT_ON })
 // The steps before a crash (crash-trail.ts): this run's usage counts, on disk the moment they happen.
 const crashTrail = createCrashTrail()
@@ -1472,6 +1477,8 @@ const accounts = new Accounts({
   // web ends this session; nothing local would ever notice. Pushing the status
   // is what turns that into a password prompt the owner can actually answer.
   onChange: () => {
+    // No account: signed out or deleted here, or found gone at the registry. First, whatever comes of the rest.
+    if (accounts.account() === null) dropMachineKeys(machineKeys)
     // A different person at this Mac must find none of the last one's door
     // Bearers, shown quotes or bought-seat stand-ins (serve-gate.ts).
     gateAccountChanged?.()
@@ -2752,6 +2759,8 @@ const v2CallTokens = RELAY_ORIGIN
         if (watchPairing.revoked(revoked)) console.error('Watch withdrawn: it was revoked at the registry')
         // A machine revoked at the account: the key this one held for it goes too.
         machineKeys.forget(revoked)
+        // And this machine itself, taken out of the account from another: it keeps its file, and no key to the others.
+        if (removedFromAccount(accounts.account()?.deviceId ?? null, revoked)) dropMachineKeys(machineKeys)
         forgetRemoteAnswers(revoked)
         for (const device of admittedDevices.prune(revoked)) {
           if (device.via === 'machine') sealTerminus.endPeer(device.deviceId, 'device revoked')
@@ -2793,9 +2802,9 @@ const v2CallTokens = RELAY_ORIGIN
 const REVOCATION_SWEEP_MS = 60_000
 function sweepRevocations(): void {
   if (!v2CallTokens) return
-  // Nothing admitted is nothing to withdraw, and a Mac with no phone paired to
-  // it should not be asking the registry a question it has no use for.
-  if (admittedDevices.list().length === 0) return
+  // Nothing admitted and no key held is nothing to withdraw, and a Mac with no phone paired
+  // to it should not be asking the registry a question it has no use for.
+  if (admittedDevices.list().length === 0 && machineKeys.ids().length === 0) return
   void v2CallTokens.refresh()
 }
 setInterval(sweepRevocations, REVOCATION_SWEEP_MS).unref()
@@ -10327,6 +10336,10 @@ app.whenReady().then(async () => {
     setInterval(() => void sendUsage(), 6 * 3_600_000).unref?.()
   }, 5_000)
 
+  // What an older version left readable by other accounts, once a start; the folder itself is closed already.
+  setTimeout(() => void narrowKeptState(cookrewHome()), 5_000)
+  removeOldPhoneBeacon()
+
   // Reclaim what the stores leaked. Deferred rather than awaited: it walks
   // ~/.cookrew and must never sit between the user and a window. It is also
   // deliberately quiet on the happy path — a sweep that frees nothing is the
@@ -11292,6 +11305,7 @@ app.whenReady().then(async () => {
     ftpMachines: () => ftpDoor.machines(),
     ftpSend: (cardId, machineId) => sendFileCard(cardId, machineId),
     promptImage: promptImages,
+    smallPictures: createSmallPictures({ encode: shellFrameEncoder }),
     browserThumb: (id) => browserThumbs.frame(id),
     interactiveBrowserEnabled,
     browserThumbRequested: noteBrowserViewed,
@@ -11798,6 +11812,10 @@ function registerIpc(handlers: RestoreHandlers): void {
     // canvas link re-reads the account and finds none to hold a line for.
     // Workspaces, cards and terminals are not touched.
     signedOut: async () => {
+      // The keys to the account's other machines went with the account's file (accounts · onChange).
+      // NOT cleared, on purpose: the sites the person is signed in to in their cards, kept by the
+      // sign-in jar (signin-jar.ts) and the cards' cookie vault (card-cookie-vault.ts). Whether leaving
+      // Cookrew's account also signs them out of those is the owner's choice, and is being asked.
       for (const template of serving.served.list()) {
         serving.stop(template.serviceId)
         await relayServing?.withdraw(template.slug).catch(() => undefined)

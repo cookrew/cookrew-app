@@ -38,6 +38,7 @@ import { upgradeNode } from './node-upgrades'
 import { multiInstanceDefault } from './launch-defaults'
 import { isWorkspaceIcon } from '../shared/workspace-door'
 import { slotsAmong, swapped } from '../shared/crew-slots'
+import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import type { RecoverableSnapshot } from './recoverable'
 
 const DATA_DIR = cookrewHome()
@@ -68,6 +69,10 @@ function isDuration(value: number | undefined): value is number {
 // against a temp directory instead of the real ~/.cookrew.
 /** Parked workspace states held parsed; a canvas has a handful, not a fleet. */
 const PARKED_STATE_CAP = 32
+
+/** A person's words: made for this account alone (private-state.ts narrows those of older versions). */
+const PRIVATE_DIR = { recursive: true, mode: PRIVATE_DIR_MODE } as const
+const PRIVATE_FILE = { encoding: 'utf8', mode: PRIVATE_FILE_MODE } as const
 
 const registryFile = (base: string): string => path.join(base, 'registry.json')
 const workspacesDir = (base: string): string => path.join(base, 'workspaces')
@@ -414,9 +419,9 @@ export class WorkspaceStore extends EventEmitter {
     try {
       const notesDir = path.join(workspacesDir(this.baseDir), meta.id, 'notes')
       const notes = nodes.filter((n): n is NoteNodeData => n.kind === 'note')
-      if (notes.length > 0) mkdirSync(notesDir, { recursive: true })
+      if (notes.length > 0) mkdirSync(notesDir, PRIVATE_DIR)
       for (const note of notes) {
-        writeFileSync(path.join(notesDir, `${note.id}.md`), note.content, 'utf8')
+        writeFileSync(path.join(notesDir, `${note.id}.md`), note.content, PRIVATE_FILE)
       }
     } catch (error) {
       console.error('Failed to mirror forked note files:', error)
@@ -1598,8 +1603,8 @@ export class WorkspaceStore extends EventEmitter {
   private persistNoteFile(note: NoteNodeData, workspaceId = this.here): Promise<void> {
     const dir = this.notesDirOf(workspaceId)
     return this.queueNoteFile(note.id, async () => {
-      await fs.mkdir(dir, { recursive: true })
-      await fs.writeFile(path.join(dir, `${note.id}.md`), note.content, 'utf8')
+      await fs.mkdir(dir, PRIVATE_DIR)
+      await fs.writeFile(path.join(dir, `${note.id}.md`), note.content, PRIVATE_FILE)
     })
   }
 
@@ -1670,7 +1675,7 @@ function loadRegistry(base: string, seed?: WorkspaceStoreOptions['seed']): Regis
 /** Build the first registry: adopt a legacy single-workspace, or start fresh (in `seed`, when given). */
 function migrateOrSeed(base: string, seed?: WorkspaceStoreOptions['seed']): Registry {
   const id = randomUUID()
-  mkdirSync(path.join(workspacesDir(base), id), { recursive: true })
+  mkdirSync(path.join(workspacesDir(base), id), PRIVATE_DIR)
 
   if (existsSync(legacyWorkspaceFile(base))) {
     try {
@@ -1780,8 +1785,8 @@ function saveWorkspaceState(base: string, id: string, state: WorkspaceState): vo
     const text = JSON.stringify(state, null, 2)
     const tag = digest(text)
     if (onDisk.get(id) === tag) return
-    mkdirSync(path.join(workspacesDir(base), id), { recursive: true })
-    writeFileSync(workspaceFile(base, id), text, 'utf8')
+    mkdirSync(path.join(workspacesDir(base), id), PRIVATE_DIR)
+    writeFileSync(workspaceFile(base, id), text, PRIVATE_FILE)
     onDisk.set(id, tag)
   } catch (error) {
     console.error('Failed to save workspace state:', error)
@@ -1790,8 +1795,8 @@ function saveWorkspaceState(base: string, id: string, state: WorkspaceState): vo
 
 function saveRegistry(base: string, registry: Registry): void {
   try {
-    mkdirSync(base, { recursive: true })
-    writeFileSync(registryFile(base), JSON.stringify(registry, null, 2), 'utf8')
+    mkdirSync(base, PRIVATE_DIR)
+    writeFileSync(registryFile(base), JSON.stringify(registry, null, 2), PRIVATE_FILE)
   } catch (error) {
     console.error('Failed to save registry:', error)
   }

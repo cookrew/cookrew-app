@@ -69,7 +69,8 @@ export interface BrowserInstance {
   navigate(url: string): Promise<void>
   pageInfo(): Promise<HeadlessPageState & { viewport: string }>
 
-  registerViewportViewer(id: string): void
+  /** `looking` false: it is here, and is not to be shown anything yet (viewerHidden says when). */
+  registerViewportViewer(id: string, looking?: boolean): void
   offerViewport(id: string, metrics: ViewportMetrics): void
   claimViewport(id: string, metrics: ViewportMetrics): boolean
   releaseViewport(id: string): void
@@ -85,8 +86,15 @@ export interface BrowserInstance {
    * whatever a viewer asks, so no viewer is invited to ask.
    */
   readonly scaleCeiling?: number
+  /** Its pictures are made as large as its viewers show them (a computer's screen): an offer's `scale` is shownScale's. */
+  readonly sizedByViewers?: boolean
   /** The JPEG quality the frames now streaming were started with (cast-tuning.ts); absent where it is not Chrome's to say. */
   readonly frameQualityInUse?: number
+  /**
+   * How long each new picture taken since `at` (epoch ms) was in the making, in ms: from asking the device to having
+   * it in hand. Only for the viewers' report (cast-stats-log.ts · CastCapture). Absent where Chrome makes them.
+   */
+  capturesSince?(at: number): readonly number[]
   /**
    * A viewer wants the screencast at least this sharp (an H.264 viewer: the
    * JPEG is the encoder's input), or no longer does (null). The stream runs at

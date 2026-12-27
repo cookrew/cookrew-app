@@ -71,6 +71,8 @@ function rig() {
   const watch = (who: ViewerWho) => {
     const line = sink()
     const viewer = new CastViewer(line, () => undefined, 'card', who)
+    // As every view does while its line opens.
+    viewer.handleMessage({ t: 'viewport-offer', width: 1000, height: 800, mobile: false })
     viewer.attach(instance as never)
     return { line, viewer }
   }
@@ -87,7 +89,8 @@ const frame = (instance: PixelInstance): void => {
 
 const tapOn = (viewer: CastViewer, instance: PixelInstance): void => {
   const revision = instance.viewportState.revision
-  for (const t of ['down', 'up']) viewer.handleMessage({ t, x: 10, y: 10, button: 'left', revision, frameSeq: 1 })
+  const frameSeq = (viewer as unknown as { seq: number }).seq // the newest it was sent
+  for (const t of ['down', 'up']) viewer.handleMessage({ t, x: 10, y: 10, button: 'left', revision, frameSeq })
 }
 
 describe('a viewer of the Mac', () => {
@@ -210,6 +213,7 @@ describe('a viewer of the Mac', () => {
     const instance = new PixelInstance({ url: 'screen://main', device, schedule: () => () => undefined })
     const line = sink()
     const viewer = new CastViewer(line, () => undefined, 'card', phone)
+    viewer.handleMessage({ t: 'viewport-offer', width: 1000, height: 800, mobile: false })
     viewer.attach(instance as never)
     // A Retina frame: 2000x1600 pixels of a 1000x800 point screen (a JPEG's SOF0 is all the viewer reads).
     const sof = Buffer.alloc(24)

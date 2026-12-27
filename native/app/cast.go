@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/h264dec"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -88,7 +89,9 @@ type castView struct {
 	hand  screenHand // the fingers on a computer's screen (cast_screen_fingers.go)
 	zoom  castZoom   // how near its picture is (cast_zoom.go)
 	zoomH float32    // the view's height as last drawn
+	shows castShows  // how large its picture is shown, as the machine is told (cast_zoom.go)
 	sight castSight  // whether anybody can see it (cast_sight.go)
+	ring  tapRing    // where a finger last tapped it (cast_ring.go)
 	// What the view knows of its pictures stopping (cast_watch.go): the watch, and what it says.
 	watch     castWatch
 	away      atomic.Bool // the line is being dialled again
@@ -178,7 +181,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	if prev != nil {
 		v.mark = prev.mark // a view opened again because its line moved says the move
 		if prev.tab == tab {
-			v.zoom = prev.zoom
+			v.zoom, v.shows, v.pixels = prev.zoom, prev.shows, prev.pixels
 		}
 		v.attempt = prev.attempt + 1
 		v.still = prev.still
@@ -218,6 +221,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		})
 	}
 	v.line = casts.OpenCast(id, source.CastHandlers{
+		H264: h264dec.Available(),
 		OnOpen: func() {
 			s.update(func() {
 				if *slot == v {
@@ -474,6 +478,10 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		seq, _ := num(m, "seq")
 		if img != nil {
 			v.frame, v.seq, v.waiting = img, int(seq), false
+			if v.screen && v.frameW > 0 && v.frameW != iw && v.fields != nil {
+				f := v.fields.onFrame(float64(iw / v.frameW)) // the same screen, captured at another size
+				v.fields = &f
+			}
 			v.frameW, v.frameH = iw, ih
 			rev, ok := num(m, "revision")
 			if meta, isMap := m["meta"].(map[string]any); !ok && isMap {
@@ -522,7 +530,7 @@ func (v *castView) offer(first bool) {
 	}
 	msg := map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false}
 	v.askedScale = v.scale()
-	if v.askedScale > 1 {
+	if v.askedScale > 1 || v.screen && v.pixels > 0 {
 		msg["scale"] = v.askedScale
 	}
 	v.meter.sharpness(float64(v.pixels), v.askedScale)
@@ -533,6 +541,9 @@ func (v *castView) offer(first bool) {
 // viewportAsk, browser-stream.ts · viewScale): its window's own in half steps, up to what the Mac
 // allows it. This Mac's own window asks none: its frames stay 1x.
 func (v *castView) scale() float64 {
+	if v.screen {
+		return v.shownScale()
+	}
 	if r, ok := v.line.(interface{ Remote() bool }); !ok || !r.Remote() {
 		return 1
 	}
@@ -673,7 +684,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			dw, dh = float32(iw), float32(ih)
 		}
 	}
-	v.keepTypedInView(h, ph)
+	v.keepTypedInView(h)
 	// Where the frame stands in the view (contain, or nearer), and a view point as a page point.
 	fitRect := func() (x, y, fw, fh float32) {
 		if pw <= 0 || ph <= 0 || v.w <= 0 {
@@ -706,6 +717,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			if v.overlay != nil {
 				v.overlay(c, fx, fy, fw, fh)
 			}
+			v.drawRing(c, fx, fy, fw, fh)
 		} else {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {

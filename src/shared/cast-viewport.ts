@@ -56,6 +56,19 @@ export function capViewportScale(metrics: ViewportMetrics, max: number): Viewpor
   return scale > 1 ? { ...rest, scale } : rest
 }
 
+/** The most pixels to a point of its box a view of a computer's screen says: a 3x phone's, brought nearer. */
+export const SHOWN_SCALE_MAX = 8
+
+/**
+ * What a view of a computer's screen says of itself with its box: the pixels it has for a point of
+ * it, times how near its picture is brought. Not a page's scale: nothing is laid out by it, the
+ * picture is only made as large as it is shown. Null for a view that says nothing.
+ */
+export function shownScale(raw: unknown): number | null {
+  const scale = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).scale : undefined
+  return finite(scale) && scale > 0 ? Math.min(Math.max(scale, 0.5), SHOWN_SCALE_MAX) : null
+}
+
 export type ViewportWireMessage =
   | { type: 'offer'; metrics: ViewportMetrics }
   | { type: 'claim'; metrics: ViewportMetrics }

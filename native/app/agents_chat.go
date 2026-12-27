@@ -819,6 +819,16 @@ func (s *Store) chatJumpFoot() {
 	s.chatScroll.ScrollTo(0, math.MaxFloat32, ui.Smooth)
 }
 
+// chatOwnSend takes the feed to its end as the person says something on the chat page: their
+// words are the newest there, and they read on from them. The new-message pill is for what was
+// said while they read older turns: it stood over their own words, which they had to press it
+// to see.
+func (s *Store) chatOwnSend() {
+	if s.full == "" && s.stop == StopAgents {
+		s.chatJumpFoot()
+	}
+}
+
 // chatNewPill is the quiet way down: while older messages are being read, a new arrival
 // shows here (not as a surprise edit at the foot). Pressing it glides to the newest message.
 func (s *Store) chatNewPill(c *ui.Context, k Ink, n int) {

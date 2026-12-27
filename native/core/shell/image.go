@@ -68,6 +68,7 @@ func goFit(src []byte, f Fit) ([]byte, int, int, error) {
 	if err != nil {
 		return nil, 0, 0, err
 	}
+	img = onWhite(img)
 	var out image.Image
 	if w == area.Dx() && h == area.Dy() && area == b {
 		out = img
@@ -82,6 +83,18 @@ func goFit(src []byte, f Fit) ([]byte, int, int, error) {
 		return nil, 0, 0, err
 	}
 	return buf.Bytes(), w, h, nil
+}
+
+// onWhite is a picture with nothing to see through: a JPEG has no transparency, and what showed
+// through would be black. An opaque one is itself.
+func onWhite(img image.Image) image.Image {
+	if o, ok := img.(interface{ Opaque() bool }); !ok || o.Opaque() {
+		return img
+	}
+	dst := image.NewRGBA(img.Bounds())
+	draw.Draw(dst, dst.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(dst, dst.Bounds(), img, img.Bounds().Min, draw.Over)
+	return dst
 }
 
 // fitImage answers `$shell:image` · {op: "jpeg", bytes, crop?, maxSide, quality?}.

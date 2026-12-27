@@ -29,6 +29,9 @@ type Platform struct {
 	AppBack bool
 	// Direct opens a machine's direct line (direct.go · RTCDirect); nil keeps every session on the relay (tests).
 	Direct DirectDial
+	// SignedOut is told that nobody is signed in: what this device holds of the person's outside Kept and
+	// Pending goes. It may be told again, and must not block. nil where there is nothing.
+	SignedOut func()
 	// Network names the network this device is on (Relay.Network); nil where nothing tells (a page).
 	Network func() string
 }
@@ -127,6 +130,8 @@ func New(p Platform) *Console {
 	c.Runtime = NewRuntime(RuntimeDeps{
 		Session: c.Session, Gate: c.Gate, Devices: c.Devices, Router: p.Router, Now: p.Now,
 		OpenDoor: c.openDoor,
+		// The key alone: the door is asked again at once, sealed with the machine's connect code; and its pin
+		// outlives a refusal, or a machine reached sealed could be reached in the clear after one.
 		ForgetDoor: func(id string) {
 			p.Kept.Remove(TokenKey(id))
 		},
@@ -147,6 +152,9 @@ func New(p Platform) *Console {
 						p.Kept.Remove(k)
 					}
 				}
+			}
+			if p.SignedOut != nil {
+				p.SignedOut()
 			}
 		},
 	})

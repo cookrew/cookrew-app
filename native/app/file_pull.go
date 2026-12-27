@@ -150,11 +150,11 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 		if !canPull && !canFetch {
 			return pulled{}, errNoFetch
 		}
-		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+		if err := makeFetchedFolder(at); err != nil {
 			return pulled{}, err
 		}
 		part = at + ".part"
-		f, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE, 0o644)
+		f, err := os.OpenFile(part, os.O_RDWR|os.O_CREATE, 0o600)
 		if err != nil {
 			return pulled{}, err
 		}

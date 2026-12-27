@@ -251,9 +251,9 @@ export class VideoOut {
   }
 
   /**
-   * A first chunk has gone out. Until then the viewer keeps its JPEG frames:
-   * setting an encoder up took ~3 s on real Chrome (measured 11-24), and a
-   * picture frozen that long is worse than a JPEG one.
+   * A first chunk has gone out. Until then no JPEG goes either, for KEY_WAIT_MS
+   * at most (cast-viewer.ts · keyAwaited): the app's encoder has its key frame in
+   * 40 ms, 0.8 s the first time, and a JPEG on the line before it only delays it.
    */
   get flowing(): boolean {
     return this.count > 0

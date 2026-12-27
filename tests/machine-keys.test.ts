@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { expectMode } from './support/file-mode'
-import { createMachineKeyStore, createRefusedMachines, enterMachines, type MachineKeysDeps } from '../src/main/machine-keys'
+import { createMachineKeyStore, createRefusedMachines, dropMachineKeys, enterMachines, removedFromAccount, type MachineKeysDeps } from '../src/main/machine-keys'
 import { pairTranscript } from '../src/shared/account-pair'
 
 /**
@@ -57,6 +57,49 @@ describe('a machine collecting keys for the account’s others', () => {
     ;(d.relay as ReturnType<typeof vi.fn>).mockClear()
     expect(await enterMachines(d)).toEqual([])
     expect(d.relay).not.toHaveBeenCalled()
+  })
+
+  it('leaving the account takes the keys, file and all; signed in again, they are collected anew', async () => {
+    const d = deps()
+    await enterMachines(d)
+    dropMachineKeys(d.store)
+    expect(existsSync(d.store.file)).toBe(false)
+    expect([d.store.token('solis-id'), d.store.ids()]).toEqual([null, []])
+    expect(() => dropMachineKeys(d.store)).not.toThrow() // none held
+    expect(await enterMachines(d)).toEqual(['solis-id'])
+  })
+
+  it('keys that cannot be removed are said, without a path, and stop nothing', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'machine-keys-'))
+    const said: string[] = []
+    // A folder at the file's name: rm without recursive refuses it on every system.
+    expect(() => dropMachineKeys({ file: dir }, (line) => void said.push(line))).not.toThrow()
+    expect(said).toHaveLength(1)
+    expect(said[0]).not.toContain(dir)
+  })
+
+  it('this machine is removed from the account when the registry\'s list names it, and only then', () => {
+    expect(removedFromAccount('self-id', ['other', 'SELF-ID'])).toBe(true)
+    expect([removedFromAccount('self-id', ['other']), removedFromAccount('self-id', []), removedFromAccount(null, ['self-id'])]).toEqual([false, false, false])
+  })
+
+  it('a key that comes back after the account is left is not kept', async () => {
+    let left = false
+    const base = deps()
+    const d = deps({
+      self: () => (left ? null : base.self()),
+      relay: async (desktopId, route, body) => {
+        const answer = await base.relay(desktopId, route, body)
+        if (route === 'api/pair') {
+          left = true
+          dropMachineKeys(base.store)
+        }
+        return answer
+      },
+      store: base.store
+    })
+    expect(await enterMachines(d)).toEqual([])
+    expect(existsSync(base.store.file)).toBe(false)
   })
 
   it('signs nothing for a machine answering in another’s name, and keeps no key it was not meant to get', async () => {

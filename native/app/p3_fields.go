@@ -98,6 +98,19 @@ func parseCastFields(m map[string]any) (castFields, bool) {
 	return out, true
 }
 
+// onFrame is the fields as they are on a frame `by` times as large.
+func (f castFields) onFrame(by float64) castFields {
+	fields := make([]castField, len(f.fields))
+	for i, field := range f.fields {
+		for j := range field.rect {
+			field.rect[j] *= by
+		}
+		fields[i] = field
+	}
+	f.fields = fields
+	return f
+}
+
 // at is browser-stream.ts · fieldAt: the field under a frame point, a finger's slack around it (frame px).
 func (f castFields) at(x, y, slack float64) (castField, bool) {
 	for _, field := range f.fields {

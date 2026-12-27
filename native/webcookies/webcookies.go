@@ -11,6 +11,7 @@ package webcookies
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -101,6 +102,25 @@ func List(ctx context.Context, pageURL string) ([]Cookie, error) {
 		cookies = append(cookies, fromMyGo(c))
 	}
 	return cookies, nil
+}
+
+// ErrNoClear is a build whose web views cannot be cleared from here.
+var ErrNoClear = errors.New("webcookies: the web views cannot be cleared here")
+
+// Clear takes every site's cookies and page storage out of the web views' one store. It answers
+// once they are gone.
+func Clear(ctx context.Context) error {
+	if runtime.GOOS != "android" {
+		return ErrNoClear
+	}
+	var out struct{ Cleared bool }
+	if err := mygo.Native(pluginID).Call(ctx, "clear", map[string]any{}, &out); err != nil {
+		return err
+	}
+	if !out.Cleared {
+		return ErrNoClear
+	}
+	return nil
 }
 
 // SetCookieLine is c as a Set-Cookie header value for a page of host: a

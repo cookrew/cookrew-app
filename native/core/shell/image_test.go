@@ -92,3 +92,23 @@ func TestImageAsk(t *testing.T) {
 		t.Fatal("no bytes was answered")
 	}
 }
+
+// A picture with something to see through is laid on white: a JPEG would show black there.
+func TestATransparentPictureIsLaidOnWhite(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 400, 200)) // nothing in it at all
+	var src bytes.Buffer
+	if err := png.Encode(&src, img); err != nil {
+		t.Fatal(err)
+	}
+	for name, fit := range map[string]func([]byte, Fit) ([]byte, int, int, error){"as asked": fitJPEG, "in Go": goFit} {
+		for _, side := range []int{100, 0} { // fitted, and at its own size
+			out, _, _, err := fit(src.Bytes(), Fit{MaxSide: side})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r, g, b, _ := decodeJPEG(t, out).At(20, 20).RGBA(); min(r, g, b) < 0xf000 {
+				t.Errorf("%s, side %d: %x %x %x, want white", name, side, r, g, b)
+			}
+		}
+	}
+}

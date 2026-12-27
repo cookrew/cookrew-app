@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -37,6 +38,11 @@ func (k *fileKV) Set(key, value string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.load()[key] = value
+	return k.write()
+}
+
+// write puts what is held in the file's place in one step: a write cut short leaves the old file whole.
+func (k *fileKV) write() error {
 	raw, err := json.Marshal(k.held)
 	if err != nil {
 		return err
@@ -49,13 +55,16 @@ func (k *fileKV) Set(key, value string) error {
 	return os.Rename(tmp, k.file)
 }
 
+// Remove takes a key out. A key is often a secret, so one that stays on the disk is said, by no name.
 func (k *fileKV) Remove(key string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	delete(k.load(), key)
-	raw, err := json.Marshal(k.held)
-	if err == nil {
-		_ = os.WriteFile(k.file, raw, 0o600)
+	if _, ok := k.load()[key]; !ok {
+		return
+	}
+	delete(k.held, key)
+	if err := k.write(); err != nil {
+		log.Printf("[cookrew] what was removed from %s is still on the disk: %s", filepath.Base(k.file), failureKind(err))
 	}
 }
 

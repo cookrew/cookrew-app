@@ -82,6 +82,9 @@ export const STREAM_PACE: PixelPace = { fastMs: 33, watchedMs: 50, settleMs: 16 
 export const PIXEL_MIN_GAP_MS = 16
 export const PIXEL_FAST_WINDOW_MS = 3000
 export const PIXEL_HEARTBEAT_MS = 700
+/** Capture times are kept for two of a viewer's reports (5 s each), at 30 pictures a second. */
+const CAPTURES_KEPT_MS = 12_000
+const CAPTURES_KEPT = 400
 /**
  * A phone or camera nobody watches: one frame every few seconds, enough for the
  * card's thumbnail, instead of an adb round trip every 800 ms. A viewer arriving
@@ -197,10 +200,26 @@ export interface ElementOutcome {
  * pixels. Absent: the device's own defaults.
  */
 export interface CaptureWant {
-  /** JPEG quality of the source picture. */
-  readonly quality: number
+  /** JPEG quality of the source picture; absent: the device's own. */
+  readonly quality?: number
   /** Its long side at most, in pixels. */
   readonly maxSide: number
+}
+
+/**
+ * The sizes a computer's screen is captured at for its viewers: the least of these that has every
+ * pixel the largest of them shows. Few, as each change is another stream and a key frame; none
+ * smaller, as a pinch brings a part of it nearer the next moment. The device never enlarges.
+ */
+export const PIXEL_SHOWN_SIDES = [1280, 1600, 1920, 2560] as const
+/** What a screen is captured at for viewers that get JPEG, and at most: SCREEN_FRAME_MAX_SIDE. */
+export const PIXEL_JPEG_MAX_SIDE = 1920
+
+/** The long side a view shows of a picture of `points`, contained in its box: in its own pixels. */
+export function shownSide(points: ScreenPoints, view: ViewportMetrics): number | null {
+  if (view.scale === undefined || !(points.width > 0) || !(points.height > 0)) return null
+  const fit = Math.min(view.width / points.width, view.height / points.height)
+  return Math.max(points.width, points.height) * fit * view.scale
 }
 
 /** A screen watched as H.264 is captured this sharp (Retina text stays text) and this large at most. */
@@ -314,6 +333,10 @@ export class PixelInstance {
   private readonly viewers = new Set<string>()
   /** Viewers that encode the frames again, and the source quality each wants (preferSourceQuality). */
   private readonly sourceQuality = new Map<string, number>()
+  /** How large each viewer shows the picture, as it last said (a computer's screen). */
+  private readonly shownBy = new Map<string, ViewportMetrics>()
+  /** The new pictures of late and how long each was in the making, for the viewers' reports. */
+  private captured: readonly { readonly at: number; readonly ms: number }[] = []
   /** Viewers whose page is hidden: still connected, looking at nothing. */
   private readonly hidden = new Set<string>()
   private subject: number | null = null
@@ -449,6 +472,7 @@ export class PixelInstance {
         this.opened = true
       }
       const want = this.captureWant()
+      const askedAt = this.now()
       const frame = await withDeadline(want ? this.opts.device.capture(want) : this.opts.device.capture(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
       if (frame.points) this.adoptPoints(frame.points)
       this.subject = frame.subject ?? null
@@ -456,6 +480,7 @@ export class PixelInstance {
       this.lastFrameAt = this.now()
       this.setStatus('live', null)
       const changed = frame.jpeg !== this.latest
+      if (changed) this.captured = [...this.captured.filter((c) => this.now() - c.at < CAPTURES_KEPT_MS), { at: this.now(), ms: this.now() - askedAt }].slice(-CAPTURES_KEPT)
       const due = this.now() - this.lastEmitAt >= PIXEL_HEARTBEAT_MS
       this.latest = frame.jpeg
       if (changed || due) this.emit(frame.jpeg)
@@ -908,11 +933,39 @@ export class PixelInstance {
         this.armRest()
       }
       this.agentRefused()
+    } else if ((this.captureWant()?.maxSide ?? PIXEL_JPEG_MAX_SIDE) < PIXEL_JPEG_MAX_SIDE && this.statusNow.state === 'live') {
+      const whole = await this.lookWhole()
+      this.agentRefused() // Stop can land while it is taken
+      if (whole !== null) return whole
     }
     // An old picture never answers for a screen that could not be read.
     const frame = this.statusNow.state === 'live' ? this.latest : null
     this.seen = frame === null ? null : { subject: this.subject }
     return frame
+  }
+
+  /**
+   * A look while the viewers' picture is smaller than an agent reads a screen at: one of its own, in
+   * turn with theirs and not sent to them, who would be shown it and then their own again. Null when
+   * it could not be taken: that says nothing of the viewers' stream, whose picture answers instead.
+   */
+  private async lookWhole(): Promise<string | null> {
+    while (this.ticking) await this.ticking
+    const taking = withDeadline(this.opts.device.capture({ maxSide: PIXEL_JPEG_MAX_SIDE }), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
+    this.ticking = taking.then(() => undefined, () => undefined).finally(() => {
+      this.ticking = null
+      this.schedule(PIXEL_FAST_POLL_MS)
+    })
+    try {
+      const frame = await taking
+      this.subject = frame.subject ?? null
+      this.seen = { subject: this.subject }
+      return frame.jpeg
+    } catch (error) {
+      // Locked, or the grant gone: no held picture stands in for that. The viewers' own look finds it now, and says it.
+      if (error instanceof DeviceBlockedError) await this.readNow()
+      return null
+    }
   }
 
   /**
@@ -1011,8 +1064,16 @@ export class PixelInstance {
     }
   }
 
-  registerViewportViewer(id: string): void {
+  registerViewportViewer(id: string, looking = true): void {
     this.viewers.add(id)
+    if (!looking) {
+      this.hidden.add(id)
+      this.viewportCoordinator.registerViewer(id)
+      // It is told of a screen on its way, not of a resting one; and one that never looks lets it rest again.
+      this.wakeFromRest()
+      this.idleIfUnwatched()
+      return
+    }
     const rested = this.wakeFromRest()
     this.viewportCoordinator.registerViewer(id)
     // A viewer arrived at a card that was idling unwatched: a frame now.
@@ -1020,8 +1081,17 @@ export class PixelInstance {
     else if (!this.closed && !this.polling) this.schedule(PIXEL_FAST_POLL_MS)
   }
 
+  /** A computer's screen is captured as large as it is shown; a phone's is its own size whoever looks. */
+  get sizedByViewers(): boolean {
+    return this.opts.device.target.use === 'computer'
+  }
+
   offerViewport(id: string, metrics: ViewportMetrics): void {
-    this.viewportCoordinator.offer(id, metrics)
+    // How near a viewer looks is no change of the viewport: it would be another revision, and input
+    // is refused until a frame of that one is out.
+    const { scale: _shown, ...box } = metrics
+    this.viewportCoordinator.offer(id, this.sizedByViewers ? box : metrics)
+    if (this.sizedByViewers && this.viewers.has(id)) this.shownBy.set(id, metrics)
   }
 
   claimViewport(_id: string, _metrics: ViewportMetrics): boolean {
@@ -1047,14 +1117,35 @@ export class PixelInstance {
     return this.captureWant()?.quality ?? 0
   }
 
+  capturesSince(at: number): readonly number[] {
+    return this.captured.filter((c) => c.at > at).map((c) => c.ms)
+  }
+
+  /** What the next frame is captured at; null: the device's own defaults. */
   private captureWant(): CaptureWant | null {
-    if (this.sourceQuality.size === 0) return null
-    return { quality: Math.max(...this.sourceQuality.values()), maxSide: PIXEL_VIDEO_MAX_SIDE }
+    const video = this.sourceQuality.size > 0
+    const most = video ? PIXEL_VIDEO_MAX_SIDE : PIXEL_JPEG_MAX_SIDE
+    const maxSide = Math.min(most, this.shownStep() ?? most)
+    if (!video) return maxSide === most ? null : { maxSide }
+    return { quality: Math.max(...this.sourceQuality.values()), maxSide }
+  }
+
+  /** The step that serves every viewer that looks; null while one of them has not said how large it shows it. */
+  private shownStep(): number | null {
+    const looking = [...this.viewers].filter((id) => !this.hidden.has(id))
+    const sides = looking.map((id) => {
+      const view = this.shownBy.get(id)
+      return view ? shownSide(this.points, view) : null
+    })
+    if (sides.length === 0 || sides.includes(null)) return null
+    const largest = Math.max(...(sides as number[]))
+    return PIXEL_SHOWN_SIDES.find((side) => side >= Math.floor(largest)) ?? PIXEL_VIDEO_MAX_SIDE
   }
 
   unregisterViewportViewer(id: string): void {
     this.viewers.delete(id)
     this.sourceQuality.delete(id)
+    this.shownBy.delete(id)
     this.hidden.delete(id)
     this.viewportCoordinator.unregisterViewer(id)
     this.idleIfUnwatched()

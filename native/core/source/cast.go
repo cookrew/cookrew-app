@@ -30,6 +30,8 @@ type CastHandlers struct {
 	// OnResuming is the line dropped and dialled again (true), then back (false); it is still open.
 	OnBeat     func()
 	OnResuming func(on bool)
+	// H264 is said as such a line is dialled: the view decodes it, and the machine need send no JPEG first.
+	H264 bool
 }
 
 // CastLine is an open stream: what the view says to the page's cast.

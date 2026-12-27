@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { pairTranscript } from '../shared/account-pair'
 
@@ -84,6 +84,24 @@ export function createMachineKeyStore(file: string, now: () => number = Date.now
   }
 }
 
+/**
+ * This machine left the account: the keys it held for the account's others go with it, file and all
+ * (nothing is kept of them in memory). Signed in again, it collects new ones by its pass. It is
+ * hygiene: each of those machines stops honouring a removed one's key by itself (admitted-devices.ts ·
+ * prune). Never throws: what else is done as an account is left goes on.
+ */
+export function dropMachineKeys(store: Pick<MachineKeyStore, 'file'>, log: (line: string) => void = (line) => console.error(line)): void {
+  try {
+    rmSync(store.file, { force: true })
+  } catch (error) {
+    log(`[cookrew] the keys to the account's other machines could not be removed (${(error as NodeJS.ErrnoException).code ?? 'unknown'})`)
+  }
+}
+
+/** Whether the registry's list of what was taken back names this machine: removed from the account's devices, here or elsewhere. */
+export const removedFromAccount = (deviceId: string | null, revoked: readonly string[]): boolean =>
+  deviceId !== null && revoked.some((id) => id.toLowerCase() === deviceId.toLowerCase())
+
 /** One machine, entered with the pass: its key, or null. */
 async function enterOne(deps: MachineKeysDeps, machine: MachineRow, grant: string, self: NonNullable<ReturnType<MachineKeysDeps['self']>>): Promise<string | null> {
   const meant = machine.id.toLowerCase()
@@ -120,6 +138,8 @@ export async function enterMachines(deps: MachineKeysDeps): Promise<string[]> {
     try {
       const token = await enterOne(deps, machine, grant, self)
       if (token === null) continue
+      // Signed out while it was being asked: a key kept now would outlive the account here.
+      if (deps.self()?.deviceId !== self.deviceId) break
       deps.store.keep(machine.id, machine.name, token)
       deps.log?.(`machine keys: holding a key for ${machine.name}`)
       entered.push(machine.id)
