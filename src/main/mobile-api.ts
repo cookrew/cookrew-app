@@ -2989,16 +2989,9 @@ export async function handleMobileApi(
       send("workspace", canvasOf(scopedState()));
     }
     send("workspaces", ops.listWorkspaces());
-    // The HITL book (shared/hitl-book.ts · compactBook) rides the stream's
-    // opening frames, so a phone's bar has it without a boot request of its own
-    // (perf budget: tests/perf/budgets.ts). The owner's only: it names cards.
-    if (deps.hitl && (hasPairing || !deps.pairingToken)) {
-      try {
-        send("hitl-book", deps.hitl.book());
-      } catch (error) {
-        console.error("The HITL book could not be read for a stream:", error);
-      }
-    }
+    // The HITL book is read where it is asked for (GET /api/hitl/book), never sent here: it rode
+    // these opening frames for the React phone page, no client since has read it from the stream, and
+    // it was 48 KB of every dial.
     // Guides ride the stream to the owner's own devices: the HITL box's walk-through.
     if (deps.guides && ownerPairing) {
       const guides = deps.guides;
