@@ -1,6 +1,7 @@
 package dev.mygo
 
 import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.webkit.CookieManagerCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
@@ -9,11 +10,21 @@ import org.json.JSONObject
 // The web views' cookies on Android (native/webcookies): MyGo 0.10 has none on phones.
 // set takes Set-Cookie lines for one page address; list answers the page's cookies as
 // Set-Cookie lines with their attributes (androidx.webkit getCookieInfo), or, on a
-// WebView without it, as name=value pairs.
+// WebView without it, as name=value pairs; clear leaves no site's cookies or storage.
 class WebCookiesPlugin : MyGoPlugin {
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         val cm = CookieManager.getInstance()
         cm.setAcceptCookie(true)
+        // Sign-out: every site's cookies, and the page storage of every origin. Called on the UI
+        // thread, where both must be.
+        if (method == "clear") {
+            WebStorage.getInstance().deleteAllData()
+            cm.removeAllCookies {
+                cm.flush()
+                reply.success(JSONObject().put("cleared", true))
+            }
+            return
+        }
         val url = args.optString("url")
         if (url.isEmpty()) {
             reply.failure(PluginFailure("Failed", "no url"))

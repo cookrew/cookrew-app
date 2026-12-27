@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -19,6 +20,7 @@ import (
 	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 	"github.com/cookrew/cookrew-app/native/speech"
+	"github.com/cookrew/cookrew-app/native/webcookies"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/imagepicker"
 )
@@ -61,7 +63,8 @@ func consoleShell() *app.ConsoleApp {
 		Router: router,
 		// The sign-in is COLLECTED by this app (signin-ux 12-08): the phone's browser answers
 		// the request and is told to go back; the app, which holds the verifier, takes the session.
-		AppBack: true,
+		AppBack:   true,
+		SignedOut: func() { go forgetPerson() },
 		// On the same network as the machine the session leaves the relay (console · direct.go).
 		Direct:  console.RTCDirect,
 		Network: rtcplane.LocalNetwork,
@@ -171,6 +174,21 @@ func phoneStores() map[string]string {
 		signinTrace("%s", line)
 	}
 	return at
+}
+
+// forgetPerson is a sign-out on a phone, past the console's own stores: the sites a card's page was
+// signed in to here, and the files fetched from a machine. What could not go is said, in kinds.
+func forgetPerson() {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := webcookies.Clear(ctx); errors.Is(err, webcookies.ErrNoClear) {
+		signinTrace("signed out: the web views' sites stay (no clear in this build)")
+	} else if err != nil {
+		signinTrace("signed out: the web views' sites stay: %s", failureKind(err))
+	}
+	if err := app.ForgetFetched(); err != nil {
+		signinTrace("signed out: some fetched files stay: %s", failureKind(err))
+	}
 }
 
 // fileDevices keeps this device's key in its own file (console/device.go · PrivateJSON).

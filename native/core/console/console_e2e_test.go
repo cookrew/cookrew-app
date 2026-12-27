@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,11 +18,12 @@ import (
 const macID = "1f2e3d4c-5b6a-8798-a9b0-c1d2e3f40516"
 
 type page struct {
-	c      *Console
-	router *MemRouter
-	mu     sync.Mutex
-	went   []string
-	scope  []string
+	c         *Console
+	router    *MemRouter
+	mu        sync.Mutex
+	went      []string
+	scope     []string
+	signedOut atomic.Int32 // times the device was told nobody is signed in
 }
 
 func (p *page) lastNavigation() string {
@@ -46,6 +48,7 @@ func openPage(t *testing.T, reg *consoletest.Registry, kept, pending *MemKV, key
 			p.mu.Unlock()
 		},
 		Router: p.router, RetryEvery: 100 * time.Millisecond,
+		SignedOut: func() { p.signedOut.Add(1) },
 	})
 	p.c.OnScope(func(id string) {
 		p.mu.Lock()
@@ -189,6 +192,26 @@ func TestConsoleSignInToTheAccountsMachines(t *testing.T) {
 	if len(entered) == 0 || entered[len(entered)-1] != macID {
 		t.Fatalf("scope %v", entered)
 	}
+	// It refuses this browser's key: its door is asked again with the connect code held, sealed, and the
+	// pin that keeps it from ever being reached in the clear stands.
+	kept.Set(TokenKey(macID), "a key it no longer takes")
+	plain := plainReads(t, mac)
+	p.c.Runtime.KeyRefused(macID)
+	waitFor(t, "the machine again", func() bool {
+		key, _ := kept.Get(TokenKey(macID))
+		return key != "" && key != "a key it no longer takes" && viewOf(p).Kind == "machine"
+	})
+	for _, key := range []string{CodeKey(macID), pinKey(macID)} {
+		if _, ok := kept.Get(key); !ok {
+			t.Fatalf("a refused key took %s with it", key)
+		}
+	}
+	if plainReads(t, mac) != plain {
+		t.Fatal("a machine that spoke sealed was read in the clear after it refused a key")
+	}
+	if n := p.signedOut.Load(); n != 0 {
+		t.Fatalf("told %d times of a sign-out while signed in", n)
+	}
 	// A machine that joined the account after the list was read (a sandbox opened the moment its
 	// order is ready) is found by one more read: the person is told about it, not that it is not theirs.
 	const late = "00000000-0000-8000-8000-0000000000aa"
@@ -243,6 +266,9 @@ func TestConsoleSignInToTheAccountsMachines(t *testing.T) {
 		if k == TokenKey(macID) || k == CodeKey(macID) || k == GrantKey || k == SessionKey {
 			t.Fatalf("%s outlived the sign-out", k)
 		}
+	}
+	if p.signedOut.Load() == 0 {
+		t.Fatal("what the device holds outside its stores was not told of the sign-out")
 	}
 }
 
