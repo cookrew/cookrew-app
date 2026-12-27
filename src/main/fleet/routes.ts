@@ -13,8 +13,9 @@
 // needs multi-instance.
 
 import type http from 'node:http'
+import { createHash, randomBytes } from 'node:crypto'
 import { createGzip, constants as zlibConstants } from 'node:zlib'
-import type { FleetEvent } from '../../shared/fleet'
+import type { FleetEvent, FleetSnapshot } from '../../shared/fleet'
 import { acceptsGzip, etagMatches, sendBody, validatorOf } from '../http-compress'
 import { respondJson } from '../mobile-http'
 import type { GaugeReader } from '../machine-gauges'
@@ -32,6 +33,20 @@ export interface FleetRouteDeps {
   heartbeatMs?: number
   /** The machine's gauges; the process's shared watch when absent. */
   gauges?: GaugeReader
+}
+
+// Revisions identify a folded feed only within one daemon run. The content
+// tag lets a client holding a whole snapshot keep it across a daemon restart.
+const fleetRun = randomBytes(8).toString('hex')
+const fleetTags = new WeakMap<FleetSnapshot, string>()
+
+function fleetTag(snapshot: FleetSnapshot): string {
+  const held = fleetTags.get(snapshot)
+  if (held !== undefined) return held
+  const { rev: _rev, at: _at, ...content } = snapshot
+  const tag = createHash('sha256').update(JSON.stringify(content)).digest('base64url').slice(0, 22)
+  fleetTags.set(snapshot, tag)
+  return tag
 }
 
 const FLEET_PATH = /^\/api\/fleet(?:\/(stream))?\/?$/
@@ -61,7 +76,7 @@ export function handleFleetRoutes(
     return true
   }
   try {
-    if (match[1]) openStream(request, response, service, deps.heartbeatMs ?? FLEET_HEARTBEAT_MS)
+    if (match[1]) openStream(request, response, service, deps.heartbeatMs ?? FLEET_HEARTBEAT_MS, undefined, url.searchParams)
     else answerSnapshot(request, response, service)
   } catch (error) {
     console.error('Fleet route failed:', error)
@@ -93,7 +108,8 @@ export function openStream(
   response: http.ServerResponse,
   service: FleetService,
   heartbeatMs: number = FLEET_HEARTBEAT_MS,
-  shape?: (event: FleetEvent) => FleetEvent | null
+  shape?: (event: FleetEvent) => FleetEvent | null,
+  query?: URLSearchParams
 ): void {
   const compressed = acceptsGzip(request.headers['accept-encoding'])
   response.writeHead(200, {
@@ -118,9 +134,16 @@ export function openStream(
     gzip.write(frame)
     gzip.flush(zlibConstants.Z_SYNC_FLUSH)
   }
+  const resumable = !shape && query?.get('fleet') === '1'
+  const have = resumable ? query?.get('have') : null
+  let opening = true
   const send = (event: FleetEvent): void => {
     const shown = shape ? shape(event) : event
-    if (shown !== null) write(`data: ${JSON.stringify(shown)}\n\n`)
+    if (shown === null) return
+    const first = opening
+    opening = false
+    const frame = resumable ? fleetFrame(shown, first ? have : null) : shown
+    write(`data: ${JSON.stringify(frame)}\n\n`)
   }
   let unsubscribe: () => void
   try {
@@ -142,4 +165,15 @@ export function openStream(
     unsubscribe()
     gzip?.destroy()
   })
+}
+
+function fleetFrame(event: FleetEvent, have: string | null | undefined) {
+  if (event.type !== 'snapshot') return { ...event, mark: `${fleetRun}.${event.rev}` }
+  const { snapshot } = event
+  const mark = `${fleetRun}.${snapshot.rev}`
+  const tag = fleetTag(snapshot)
+  if (have === mark || have === tag) {
+    return { type: 'resume', rev: snapshot.rev, at: snapshot.at, mark, tag, have }
+  }
+  return { ...event, mark, tag }
 }

@@ -117,9 +117,11 @@ func TestAcknowledgementsAreSpacedOnTheRelayOnly(t *testing.T) {
 
 // A view that decodes H.264 says so as it dials, so the machine sends no JPEG before the first key frame.
 func TestAViewSaysItTakesH264AsItDials(t *testing.T) {
-	for h264, want := range map[bool]string{
-		true:  "/api/browser/a%20b/stream?w=1280&h=800&h264=1",
-		false: "/api/browser/a%20b/stream?w=1280&h=800",
+	for says, want := range map[[2]bool]string{
+		{true, false}:  "/api/browser/a%20b/stream?w=1280&h=800&h264=1",
+		{true, true}:   "/api/browser/a%20b/stream?w=1280&h=800&h264=1&preview=1",
+		{false, true}:  "/api/browser/a%20b/stream?w=1280&h=800", // its first JPEG is the picture itself
+		{false, false}: "/api/browser/a%20b/stream?w=1280&h=800",
 	} {
 		dialled := make(chan string, 1)
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -130,11 +132,11 @@ func TestAViewSaysItTakesH264AsItDials(t *testing.T) {
 		}))
 		c := api.NewConsole(nil)
 		c.Enter(api.Scope{Base: srv.URL})
-		line := (&Remote{API: c}).OpenCast("a b", CastHandlers{H264: h264})
+		line := (&Remote{API: c}).OpenCast("a b", CastHandlers{H264: says[0], Preview: says[1]})
 		select {
 		case got := <-dialled:
 			if got != want {
-				t.Errorf("H.264 %v dials %q, want %q", h264, got, want)
+				t.Errorf("H.264, no picture %v dials %q, want %q", says, got, want)
 			}
 		case <-time.After(5 * time.Second):
 			t.Error("nothing was dialled")

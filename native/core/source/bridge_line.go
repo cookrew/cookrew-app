@@ -105,10 +105,13 @@ type bridgeLine struct {
 
 // castStreamPath is browser-stream.ts · streamPath with no desktop token: the Mac
 // adds the credential to the socket it dials, from the bridge's own request.
-func castStreamPath(browserID string, w, h int, h264 bool) string {
+func castStreamPath(browserID string, w, h int, h264, preview bool) string {
 	path := fmt.Sprintf("/api/browser/%s/stream?w=%d&h=%d", url.PathEscape(browserID), w, h)
 	if h264 {
 		path += "&h264=1" // a machine from before this is told by `codecs` once the line is open
+		if preview {
+			path += "&preview=1"
+		}
 	}
 	return path
 }
@@ -117,7 +120,7 @@ func openBridge(c *api.Client, browserID string, h CastHandlers) *bridgeLine {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &bridgeLine{api: c, h: h, ctx: ctx, end: cancel, nextSeq: 1, lossHeard: -1, posts: map[*int]context.CancelFunc{}}
 	b.mu.Lock()
-	b.listen("/api/socket-bridge?path=" + url.QueryEscape(castStreamPath(browserID, bridgeDialW, bridgeDialH, h.H264)) + "&v=2")
+	b.listen("/api/socket-bridge?path=" + url.QueryEscape(castStreamPath(browserID, bridgeDialW, bridgeDialH, h.H264, h.Preview)) + "&v=2")
 	b.unlock()
 	return b
 }

@@ -3,6 +3,7 @@ import type { ArtifactDesk } from "./artifact-desk";
 import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
+import { createActivityParts } from "./activity-parts";
 import { activityOnWire, createActivityPace } from "./activity-wire";
 import { createCardRoutePace, type CardRouteRow } from "./card-route-wire";
 import type { SmallPictures } from "./small-picture";
@@ -3152,7 +3153,9 @@ export async function handleMobileApi(
     const tell = (to: (activity: TerminalActivity) => void) => (activity: TerminalActivity): void => {
       if (inScopedCanvas(activity.terminalId)) to(activityOnWire(activity));
     };
-    const pace = createActivityPace(tell((activity) => send("activity", activity)));
+    // A client that keeps what it was sent is sent what changed since (activity-parts.ts).
+    const tellActivity = url.searchParams.get("keep") === "1" ? createActivityParts(send) : (activity: TerminalActivity): void => send("activity", activity);
+    const pace = createActivityPace(tell(tellActivity));
     onClose(pace.close);
     const onActivity = tell(pace.push);
     turns.list().forEach(onActivity);

@@ -140,6 +140,21 @@ describe('ScreenDevice', () => {
     expect(asks[2]).toMatchObject({ maxSide: 2560, quality: 90, since: 0 })
   })
 
+  it('its small first picture is made of the size a viewer is given most, 360 on the long side', async () => {
+    const asks: StreamAsk[] = []
+    const fits: Array<[string, number, number | undefined]> = []
+    const { device } = bed('screen://2', {
+      stream: async (ask) => (asks.push(ask), { same: false, seq: 1, jpeg: Buffer.from('whole'), width: 1280, height: 720 }),
+      encode: (jpeg, _crop, maxSide, quality) => (fits.push([jpeg.toString(), maxSide, quality]), Buffer.from('small'))
+    })
+    await device.open()
+    const small = await device.preview()
+    expect(small.jpeg).toBe(Buffer.from('small').toString('base64'))
+    expect(small.points).toEqual({ width: 1920, height: 1080 })
+    expect(asks).toMatchObject([{ maxSide: 1280 }])
+    expect(fits).toEqual([['whole', 360, 35]])
+  })
+
   it('a refused stream falls back to screencapture at once, says why once, and is asked again when the refusal may be over', async () => {
     let refuse: string | null = 'the screen is locked'
     let asked = 0

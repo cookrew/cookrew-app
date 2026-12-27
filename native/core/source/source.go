@@ -244,7 +244,8 @@ type Remote struct {
 	// refused in the file's words before it leaves (AttachLimit).
 	BodyMax int
 
-	canvas heldCanvas // the document this device holds, and its tag (canvas_held.go)
+	fleetMark, fleetTag string     // set only after the app applies an event
+	canvas              heldCanvas // the document this device holds, and its tag (canvas_held.go)
 
 	mu         sync.Mutex
 	seat       string
@@ -340,7 +341,30 @@ type Reviver interface {
 }
 
 // ResyncFleet ends the fleet stream; it reconnects at once, on a snapshot.
-func (r *Remote) ResyncFleet() { r.API.Revive("/api/fleet/stream") }
+func (r *Remote) ResyncFleet() {
+	r.HoldFleet("", "")
+	r.API.Revive("/api/fleet/stream")
+}
+
+// HoldFleet records the last fleet event the app successfully applied.
+func (r *Remote) HoldFleet(mark, tag string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fleetMark, r.fleetTag = mark, tag
+}
+
+func (r *Remote) fleetQuery(bool) string {
+	if r.API.NoRouteSchema {
+		return ""
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	have := r.fleetTag
+	if have == "" {
+		have = r.fleetMark
+	}
+	return "fleet=1&have=" + url.QueryEscape(have)
+}
 
 // Revive ends every stream this page holds; each reconnects at once, on a snapshot.
 func (r *Remote) Revive() { r.API.Revive("") }
@@ -365,6 +389,7 @@ func (o *Owner) ResyncFleet() {
 func (r *Remote) followFleet(ctx context.Context, fn func(Change)) {
 	r.API.Events(ctx, api.StreamOptions{
 		Path:                "/api/fleet/stream",
+		Query:               r.fleetQuery,
 		KeepInitialSnapshot: true,
 		MaxDelay:            8 * time.Second,
 		OnEvent: func(e api.Event) {
@@ -528,18 +553,37 @@ func streamKind(name string) (Kind, bool) {
 func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 	go r.followFleet(ctx, fn)
 	first := true
+	// Whole activities alone, after a part that did not fit (activity_parts.go). A room's member asks for
+	// no parts: the address of their stream is held to its boot nonce (shared/room-guest-routes.ts).
+	plain := r.RoomLoose
 	for ctx.Err() == nil {
 		r.mu.Lock()
 		streamCtx, stop := context.WithCancel(ctx)
 		r.stopStream = stop
 		seat := r.seat
 		r.mu.Unlock()
+		path := "/api/events"
+		if !plain {
+			path += "?keep=1"
+		}
+		plain = r.RoomLoose
+		parts := activityParts{}
 		r.API.Events(streamCtx, api.StreamOptions{
-			Path:                seated("/api/events", seat),
+			Path:                seated(path, seat),
 			KeepInitialSnapshot: !first,
 			Query:               r.canvasQuery,
 			OnEvent: func(e api.Event) {
 				if streamCtx.Err() != nil {
+					return
+				}
+				if e.Name == "activity-part" {
+					whole, ok := parts.laid(e.Data)
+					if !ok {
+						plain = true
+						stop() // dial again, for whole ones
+						return
+					}
+					fn(Change{Kind: ActivityChanged, Payload: whole})
 					return
 				}
 				kind, ok := streamKind(e.Name)
@@ -548,6 +592,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 				}
 				payload := e.Data
 				switch kind {
+				case ActivityChanged:
+					parts.whole(e.Data)
 				case WorkspaceChanged:
 					r.canvas.streamed(payload)
 				case WorkspacesChanged:

@@ -216,6 +216,26 @@ describe('GET /api/fleet', () => {
 })
 
 describe('GET /api/fleet/stream', () => {
+  it('resumes a held revision or identical snapshot and sends the whole after a change', async () => {
+    const desk = fakeDesktop()
+    const base = await serve(desk.service)
+    const open = async (query: string) => {
+      const { events } = await readStream(`${base}/api/fleet/stream${query}`, (events) => events.length > 0)
+      return events[0] as FleetEvent & { mark: string; tag: string }
+    }
+    const first = await open('?fleet=1')
+    expect(first.type).toBe('snapshot')
+    for (const have of [first.mark, first.tag]) {
+      const resumed = await open(`?fleet=1&have=${have}`)
+      expect(resumed).toMatchObject({ type: 'resume', have, mark: first.mark, tag: first.tag })
+      expect(resumed).not.toHaveProperty('snapshot')
+    }
+    expect(await open(`?have=${first.tag}`)).not.toHaveProperty('tag')
+    expect((await open(`?fleet=1&have=another-run.1`)).type).toBe('snapshot')
+    desk.rename('w2', 'Renamed')
+    expect((await open(`?fleet=1&have=${first.tag}`)).type).toBe('snapshot')
+  })
+
   it('opens with a snapshot, then deltas with rev = previous + 1, each within a second', async () => {
     const desk = fakeDesktop()
     const base = await serve(desk.service)

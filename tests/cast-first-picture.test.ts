@@ -35,12 +35,17 @@ interface Viewer {
   readonly says: 'dialling' | 'open' | 'never'
   /** How long the first key frame takes to make; null: no encoder is free. */
   readonly encodeMs?: number | null
+  /** It has no picture of this screen to show meanwhile, and says so as it dials. */
+  readonly bare?: boolean
 }
+
+/** A screen's small first picture (screen-device.ts · preview): its size, and how long the machine takes over it. */
+const SMALL = { w: 360, h: 232, kb: 16, ms: 60 }
 
 interface Seen {
   /** When something is seen first, and what; when the first H.264 picture is (0: never); ms. */
   first: number
-  what: 'jpeg' | 'video' | ''
+  what: 'jpeg' | 'small' | 'video' | ''
   video: number
   jpegs: number
 }
@@ -70,7 +75,7 @@ async function watch(scene: Scene, kbps: number, viewer: Viewer): Promise<Seen> 
   const began = Date.now()
   const at = (): number => Date.now() - began
   const seen: Seen = { first: 0, what: '', video: 0, jpegs: 0 }
-  const shown = (what: 'jpeg' | 'video'): void => {
+  const shown = (what: 'jpeg' | 'small' | 'video'): void => {
     if (seen.first === 0) Object.assign(seen, { first: at(), what })
     if (what === 'video' && seen.video === 0) seen.video = at()
   }
@@ -84,7 +89,9 @@ async function watch(scene: Scene, kbps: number, viewer: Viewer): Promise<Seen> 
     frameListeners: listeners, viewport: state, viewportState: state, ...(scene.screen ? { sizedByViewers: true } : { scaleCeiling: 2 }),
     registerViewportViewer: nothing, unregisterViewportViewer: nothing, offerViewport: nothing, claimViewport: () => true,
     releaseViewport: nothing, onViewportState: () => nothing, dispatchInput: nothing,
-    preferSourceQuality: (_id: string, asked: number | null) => void (quality = asked)
+    preferSourceQuality: (_id: string, asked: number | null) => void (quality = asked),
+    // A page gives none: its viewer has a still.
+    ...(scene.screen ? { preview: () => new Promise((resolve) => setTimeout(() => resolve({ jpeg: jpegOf(SMALL.w, SMALL.h, SMALL.kb), meta: { deviceWidth: state.width, deviceHeight: state.height, revision: 1 } }), SMALL.ms)) } : {})
   } as unknown as BrowserInstance
   const paint = (): void => {
     const jpeg = jpegOf(scene.w, scene.h, quality === null ? scene.jpeg : scene.source)
@@ -98,7 +105,7 @@ async function watch(scene: Scene, kbps: number, viewer: Viewer): Promise<Seen> 
       frameReady: () => true, onceReady: nothing, close: nothing
     },
     nothing, 'b', undefined,
-    { relayed: true, ackPosts: true, video: viewer.says === 'dialling', encoder: encoderOf(scene, viewer), report: nothing }
+    { relayed: true, ackPosts: true, video: viewer.says === 'dialling', preview: viewer.bare === true, encoder: encoderOf(scene, viewer), report: nothing }
   )
   session.bind({ send: (text) => cast.handleMessage(JSON.parse(text)), close: nothing, pause: nothing, resume: nothing } as LoopbackSocket)
 
@@ -109,9 +116,11 @@ async function watch(scene: Scene, kbps: number, viewer: Viewer): Promise<Seen> 
       up({ m: [JSON.stringify({ t: 'viewport-offer', width: 368, height: 250, mobile: false, scale: 3 })] })
       if (viewer.says !== 'never') up({ m: ['{"t":"codecs","h264":true}'] })
     } else if (event === 'f') {
-      seen.jpegs += 1
-      up({ a: (JSON.parse(JSON.parse(data)) as { seq: number }).seq })
-      setTimeout(() => shown('jpeg'), DRAW_MS)
+      const frame = JSON.parse(JSON.parse(data)) as { seq: number; data: string }
+      const small = frame.data.length < 100_000 && scene.screen
+      if (!small) seen.jpegs += 1
+      up({ a: frame.seq })
+      setTimeout(() => shown(small ? 'small' : 'jpeg'), DRAW_MS)
     } else if (event === 'v') {
       up({ v: (JSON.parse(JSON.parse(data)) as { n: number }).n })
       setTimeout(() => shown('video'), DRAW_MS)
@@ -148,6 +157,19 @@ describe('the first picture of a viewer that takes H.264', () => {
       expect(seen).toMatchObject({ what: 'video', jpegs: 0 })
       expect(seen.first).toBeLessThan(within)
     }
+  })
+
+  it('of a screen it has no picture of is a small one, and the key frame comes hardly later for it', async () => {
+    for (const [kbps, within, later] of [[20, 2000, 900], [130, 1300, 200], [1000, 1100, 100]] as const) {
+      const without = await watch(SCREEN, kbps, { says: 'dialling' })
+      const seen = await watch(SCREEN, kbps, { says: 'dialling', bare: true })
+      expect(seen).toMatchObject({ what: 'small', jpegs: 0 })
+      expect(seen.first).toBeLessThan(within)
+      expect(seen.video - without.video).toBeLessThan(later)
+    }
+    // A page has its still; a viewer of JPEGs is sent the picture itself.
+    expect(await watch(PAGE, 20, { says: 'dialling', bare: true })).toMatchObject({ what: 'video', jpegs: 0 })
+    expect((await watch(SCREEN, 1000, { says: 'never', bare: true })).what).toBe('jpeg')
   })
 
   it('said once the line is open: a page may have sent one JPEG, and sends no second', async () => {
@@ -234,5 +256,30 @@ describe('the first picture of a viewer that takes H.264', () => {
     expect(a.sent[0]).toBe('video')
     expect(a.sent).not.toContain('jpeg')
     a.viewer.close()
+  })
+
+  it('a small picture that cannot be sent is a rejection somebody hears', async () => {
+    const unheard: unknown[] = []
+    const hear = (why: unknown): void => void unheard.push(why)
+    process.on('unhandledRejection', hear)
+    const nothing = (): void => undefined
+    const state = { width: 1280, height: 826, mobile: false, revision: 1 }
+    let tried = 0
+    const instance = {
+      frameListeners: new Set(), viewport: state, viewportState: state, registerViewportViewer: nothing, unregisterViewportViewer: nothing,
+      offerViewport: nothing, releaseViewport: nothing, onViewportState: () => nothing,
+      preview: async () => ({ jpeg: jpegOf(SMALL.w, SMALL.h, 1), meta: { deviceWidth: 1280, deviceHeight: 826, revision: 1 } })
+    } as unknown as BrowserInstance
+    const viewer = new CastViewer(
+      { sendControl: nothing, sendFrame: () => { tried += 1; throw new Error('the line is gone') }, frameReady: () => true, onceReady: nothing, close: nothing },
+      nothing, 'b', undefined, { video: true, preview: true, encoder: { supported: async () => false, open: () => null }, report: nothing }
+    )
+    viewer.attach(instance)
+    vi.useRealTimers()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    process.off('unhandledRejection', hear)
+    viewer.close()
+    expect(tried).toBe(1)
+    expect(unheard).toEqual([])
   })
 })

@@ -3,6 +3,7 @@
 import { EventEmitter } from 'node:events'
 import type http from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useOneClock } from './support/one-clock'
 import { CableSignalBus } from '../src/main/cable-signal'
 import { createCardRoutePace, type CardRouteRow } from '../src/main/card-route-wire'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
@@ -28,7 +29,7 @@ const again = (n: number): CardRouteRow =>
 describe('one stream’s card routes, paced', () => {
   afterEach(() => vi.useRealTimers())
   const paced = () => {
-    vi.useFakeTimers()
+    useOneClock()
     const sent: CardRouteRow[] = []
     return { sent, pace: createCardRoutePace((one) => void sent.push(one)) }
   }
@@ -62,7 +63,7 @@ describe('one stream’s card routes, paced', () => {
   })
 
   it('go out so on /api/events, and stop with the stream', async () => {
-    vi.useFakeTimers()
+    useOneClock()
     const written: string[] = []
     const request = Object.assign(new EventEmitter(), { method: 'GET', headers: {}, url: '/api/events' }) as unknown as http.IncomingMessage
     const response = Object.assign(new EventEmitter(), {

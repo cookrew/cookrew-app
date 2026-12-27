@@ -147,6 +147,7 @@ const (
 	remoteBytes = "fetched from a machine away; its own window reads them off this disk"
 	// A route with a method here and no view that asks it.
 	remoteUnused = "no view asks it yet"
+	remoteFleet  = "the fleet mark is acknowledged by a Remote follower; the window holds its feed per window"
 )
 
 var ledgerRemoteOnly = map[string][]string{
@@ -162,6 +163,9 @@ var ledgerRemoteOnly = map[string][]string{
 	},
 	remoteUnused: {
 		"SwapCrew",
+	},
+	remoteFleet: {
+		"HoldFleet",
 	},
 }
 
