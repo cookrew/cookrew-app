@@ -35,6 +35,12 @@ type farLine struct {
 	// way is how long POST n takes to arrive, and what becomes of it: 0 to be taken by the far end,
 	// or the status the line answers in its place (-1: lost, no answer at all). Nil: oneWay, taken.
 	way func(n int) (time.Duration, int)
+	// speed is what the line carries, in bytes a second, every POST on it sharing; 0 is no bound. A body
+	// that is cut has spent what crossed of it, and none of it reached the far end.
+	speed int
+	due   time.Time
+	cut   int // POSTs cut while they crossed, and what they spent
+	cutB  int
 
 	far     *Conn
 	mu      sync.Mutex
@@ -101,6 +107,9 @@ func (f *farLine) do(req *http.Request) (*http.Response, error) {
 	if f.way != nil {
 		wait, instead = f.way(n)
 	}
+	if err := f.cross(ctx, len(body)); err != nil {
+		return nil, err
+	}
 	if err := pause(ctx, wait); err != nil {
 		return nil, err
 	}
@@ -130,6 +139,28 @@ func (f *farLine) do(req *http.Request) (*http.Response, error) {
 	post.status = status
 	f.mu.Unlock()
 	return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+}
+
+// cross is a body's way over a narrow line, a piece at a time beside the others on it.
+func (f *farLine) cross(ctx context.Context, size int) error {
+	const piece = 4096
+	for at := 0; f.speed > 0 && at < size; at += piece {
+		f.mu.Lock()
+		if now := time.Now(); f.due.Before(now) {
+			f.due = now
+		}
+		f.due = f.due.Add(time.Duration(min(piece, size-at)) * time.Second / time.Duration(f.speed))
+		wait := time.Until(f.due)
+		f.mu.Unlock()
+		if err := pause(ctx, wait); err != nil {
+			f.mu.Lock()
+			f.cut++
+			f.cutB += at
+			f.mu.Unlock()
+			return err
+		}
+	}
+	return nil
 }
 
 // farDown is the one long answer: whatever the far end has sent, in order.
@@ -446,7 +477,7 @@ func TestAPostsAnswerIsNotReadToItsEnd(t *testing.T) {
 	}}
 	_, started := newFarLine(t, 0, nil)
 	l := &Link{k: k, ctx: ctx, Conn: NewConn(ConnOptions{Session: started.Session, Send: func([]byte, uint64, bool) {}})}
-	if status, moved := l.postBatch([]byte("records")); status != http.StatusNoContent || moved {
+	if status, moved, _ := l.postBatch([]byte("records")); status != http.StatusNoContent || moved {
 		t.Fatalf("status %d", status)
 	}
 	if taken := 8<<20 - body.left; taken > 64<<10 || !body.closed {
@@ -469,3 +500,51 @@ func (e *endless) Read(p []byte) (int, error) {
 }
 
 func (e *endless) Close() error { e.closed = true; return nil }
+
+// A line too narrow for a full batch: 1 MB does not cross in its 20 s under 52 KB/s, went again as the same
+// bytes, and the session ended. Times are the line's own (synctest).
+func TestAnUploadArrivesOverANarrowLine(t *testing.T) {
+	const mb = 1 << 20
+	for _, one := range []struct {
+		speed, size int
+		most        time.Duration
+	}{
+		{22_000, mb * 3 / 2, 120 * time.Second},
+		{44_000, mb * 3 / 2, 75 * time.Second},
+		{14_000, mb * 3 / 4, 100 * time.Second},
+	} {
+		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
+			f.speed = one.speed
+			took := ask(t, l, "/sum", bytes.Repeat([]byte{5}, one.size))
+			t.Logf("%d KB at %d KB/s: %v, %d POSTs, %d cut with %d KB", one.size>>10, one.speed/1000, took.Round(time.Second), f.count(), f.cut, f.cutB>>10)
+			if took > one.most || f.cutB >= one.size {
+				t.Errorf("%d bytes at %d a second took %v and spent %d on POSTs that were cut", one.size, one.speed, took, f.cutB)
+			}
+			// It knows the line now: the next is not cut at all.
+			before := f.cut
+			ask(t, l, "/sum", bytes.Repeat([]byte{6}, mb))
+			if f.cut != before {
+				t.Errorf("at %d a second the next upload was cut %d times", one.speed, f.cut-before)
+			}
+			// And a line that got wide again has full batches again.
+			f.speed = 0
+			ask(t, l, "/sum", bytes.Repeat([]byte{7}, 4*mb))
+			if l.mu.Lock(); l.most() < upBatch {
+				t.Errorf("after %d a second and then a wide line, %d bytes at once", one.speed, l.most())
+			}
+			l.mu.Unlock()
+		})
+	}
+}
+
+// Where the line carries it, nothing is cut and the POSTs are the ones there always were.
+func TestAnUploadOverAWideLineIsAsItWas(t *testing.T) {
+	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
+		f.speed = 2_000_000
+		took := ask(t, l, "/sum", bytes.Repeat([]byte{5}, 3<<20))
+		t.Logf("3 MB at 2 MB/s: %v, %d POSTs", took.Round(10*time.Millisecond), f.count())
+		if f.cut != 0 || f.count() > 10 {
+			t.Errorf("%d POSTs, %d cut", f.count(), f.cut)
+		}
+	})
+}

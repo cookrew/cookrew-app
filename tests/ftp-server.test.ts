@@ -2,11 +2,15 @@
 // the tree is the machine's file artifacts (artifacts-volume.ts). Real sockets,
 // real TLS, the daemon's own client (ftp-client.ts) on the other end.
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 import { PassThrough, Readable, Writable } from 'node:stream'
+import { setTimeout as pause } from 'node:timers/promises'
+import tls from 'node:tls'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ensureCert } from '../src/main/cert'
 import { keepAsCard, type StoredFile } from '../src/main/file-artifacts'
@@ -106,6 +110,77 @@ describe('a file sent in', () => {
     const { target, nodes } = await door({ maxFileBytes: 1024 })
     await expect(ftpPut(target, '/apps/big.bin', Readable.from([Buffer.alloc(64 * 1024)]))).rejects.toThrow(/552/)
     expect(nodes.get('w1')).toHaveLength(0)
+  })
+})
+
+/** Start a real transfer, but let the test decide when (or whether) data TLS begins. */
+async function beforeDataTls(target: FtpTarget, run: (data: net.Socket, reply: () => Promise<string | undefined>) => Promise<void>) {
+  const raw = net.connect(target.port, target.host)
+  try {
+    const [greeting] = await once(raw, 'data')
+    expect(String(greeting)).toMatch(/^220 /)
+    const auth = once(raw, 'data')
+    raw.write('AUTH TLS\r\n')
+    expect(String((await auth)[0])).toMatch(/^234 /)
+    const control = tls.connect({ socket: raw, rejectUnauthorized: false })
+    const replies = createInterface({ input: control, crlfDelay: Infinity })
+    const lines = replies[Symbol.asyncIterator]()
+    const reply = async () => (await lines.next()).value as string | undefined
+    const ask = async (line: string) => {
+      control.write(`${line}\r\n`)
+      return reply()
+    }
+    try {
+      await once(control, 'secureConnect')
+      for (const [command, code] of [[`USER ${target.user}`, '331'], [`PASS ${target.password}`, '230'], ['PBSZ 0', '200'], ['PROT P', '200'], ['TYPE I', '200']]) {
+        expect(await ask(command)).toMatch(new RegExp(`^${code} `))
+      }
+      const port = Number(/\(\|\|\|(\d+)\|\)/.exec((await ask('EPSV')) ?? '')?.[1])
+      const data = net.connect(port, target.host)
+      try {
+        await once(data, 'connect')
+        expect(await ask('STOR /apps/test.bin')).toMatch(/^150 /)
+        await run(data, reply)
+      } finally {
+        data.destroy()
+      }
+    } finally {
+      replies.close()
+      control.destroy()
+    }
+  } finally {
+    raw.destroy()
+  }
+}
+
+describe('the data line’s TLS wait', () => {
+  const dataWaitMs = 150
+  const stillMs = 1200
+
+  it('takes TLS after the shorter passive-port wait has elapsed', async () => {
+    const { target, nodes } = await door({ dataWaitMs, stillMs })
+    await beforeDataTls(target, async (data, reply) => {
+      const closed = once(data, 'close').then(() => true)
+      expect(await Promise.race([closed, pause(dataWaitMs * 2, false)])).toBe(false)
+      const secured = tls.connect({ socket: data, rejectUnauthorized: false })
+      await once(secured, 'secureConnect')
+      secured.end('hello')
+      expect(await reply()).toMatch(/^226 /)
+    })
+    expect(nodes.get('w1')?.[0]).toMatchObject({ file: { name: 'test.bin', size: 5 } })
+  })
+
+  it('closes a data line whose TLS never starts, says why, and discards the part file', async () => {
+    const { target, nodes, store } = await door({ dataWaitMs, stillMs: 500 })
+    await beforeDataTls(target, async (data, reply) => {
+      const closed = once(data, 'close')
+      const start = performance.now()
+      expect(await reply()).toBe('425 No TLS data line came.')
+      await closed
+      expect(performance.now() - start).toBeGreaterThan(350)
+      await expect.poll(() => readdirSync(path.join(store, '.incoming'))).toEqual([])
+    })
+    expect(nodes.get('w1')).toEqual([])
   })
 })
 

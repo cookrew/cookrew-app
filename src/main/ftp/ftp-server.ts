@@ -499,14 +499,14 @@ class Session {
     return data
   }
 
-  /** A data line made TLS, or null when its handshake fails or never comes. */
+  /** After 150 the transfer has begun: its idle budget also covers TLS queued behind data on a slow line. */
   private secured(raw: Duplex): Promise<tls.TLSSocket | null> {
     return new Promise((resolve) => {
       const secured = new tls.TLSSocket(raw, { isServer: true, secureContext: this.ctx.secureContext })
       const timer = setTimeout(() => {
         secured.destroy()
         resolve(null)
-      }, this.ctx.limits.dataWaitMs)
+      }, this.ctx.limits.stillMs)
       secured.once('error', () => {
         clearTimeout(timer)
         resolve(null)

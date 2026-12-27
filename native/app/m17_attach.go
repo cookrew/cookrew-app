@@ -65,7 +65,8 @@ func (t *termConn) pasteImages(images [][]byte) {
 	}
 	stamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		// No time for the paste as a whole: each picture has what its bytes need (attachWithin).
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		if paths, err := saveClipboardImages(ctx, pr, images, stamp); err == nil {
 			if paste := m17BuildAttachmentPaste(paths); paste != "" {
@@ -124,18 +125,22 @@ var errNoAttach = errors.New("this machine takes no attachments")
 func (s *Store) fullDropped(id string, files []string) {
 	pr, _ := s.src.(source.Prompting)
 	remote := dropsAreBytes
-	later(s, 60*time.Second, func(ctx context.Context) ([]string, error) {
-		return pathsForDropped(ctx, pr, files, remote)
-	}, func(got []string, err error) {
-		if err != nil {
-			s.p2NoteClip(id, "Could not attach: "+err.Error())
-			return
-		}
-		if paste := m17BuildAttachmentPaste(got); paste != "" {
-			s.noteInput(id)
-			s.typeKeys(id, paste)
-		}
-	})
+	// No time for the drop as a whole: each file has what its bytes need (attachWithin).
+	go func() {
+		ctx, cancel := context.WithCancel(s.ctx)
+		defer cancel()
+		got, err := pathsForDropped(ctx, pr, files, remote)
+		s.update(func() {
+			if err != nil {
+				s.p2NoteClip(id, "Could not attach: "+err.Error())
+				return
+			}
+			if paste := m17BuildAttachmentPaste(got); paste != "" {
+				s.noteInput(id)
+				s.typeKeys(id, paste)
+			}
+		})
+	}()
 }
 
 // dropFiles is AttachButton.tsx · attachFilesToTerminal for this terminal: the files' paths,
@@ -144,7 +149,8 @@ func (t *termConn) dropFiles(paths []string) {
 	pr, _ := t.src.(source.Prompting)
 	remote := dropsAreBytes
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		// As fullDropped: the drop has no time of its own.
+		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		if got, err := pathsForDropped(ctx, pr, paths, remote); err == nil {
 			if paste := m17BuildAttachmentPaste(got); paste != "" {

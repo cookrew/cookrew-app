@@ -2,6 +2,7 @@ package seal2
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +24,11 @@ import (
 //	POST /~seal/finish  { session, proof }
 //	POST /~seal/up?s    records, console to Mac
 //	GET  /~seal/down?s&from  records, Mac to console, one long stream
+
+// SlowestLine is the slowest line that still carries a session, in bytes a second: a record may be
+// RecordMax long and has one POST's time (upTimeout) to cross, so a line under this never gets a
+// large one across and the link gives the session up. What a sender allows a slow line reads it here.
+const SlowestLine = RecordMax / int(upTimeout/time.Second)
 
 const (
 	retryEvery = time.Second
@@ -43,6 +50,12 @@ const (
 	// Bytes on the line at once, all POSTs together (UP_BYTES_IN_FLIGHT): the relay
 	// buffers each POST whole. A record larger than the room left goes when it is alone.
 	upBytesInFlight = 2 * 1024 * 1024
+	// What is on the line follows the line (UP_LINE_CUT, with the reasons): once a POST ran out of its
+	// time, no more than this part of what was on the line with it goes on it at once, and what does not
+	// fit goes again in smaller batches. A POST that filled that and crossed in a quarter of its time
+	// doubles it. A record is not cut: the longest goes alone.
+	upLineCut   = 8
+	upLineLeast = 64 * 1024
 	// How long a record waits for the ones sealed with it (UP_GATHER_MS). The goroutine
 	// that sends a record seals it, so no queue of records is still being sealed when
 	// this is over, which is what the other end's longer wait (UP_GATHER_MAX_MS) is for.
@@ -159,12 +172,17 @@ type upRecord struct {
 	wire   []byte
 	seq    uint64
 	urgent bool
+	// tries is how many times in a row a POST with it failed.
+	tries int
 }
 
 // upPost is one POST's records, from first on.
 type upPost struct {
-	first uint64
-	body  []byte
+	first   uint64
+	records []upRecord
+	body    []byte
+	// among is the bytes on the line once it was put there, its own among them.
+	among int
 }
 
 // Link is a running session over the carrier (http-link.ts · runSeal2Link).
@@ -184,7 +202,9 @@ type Link struct {
 	// The POSTs not yet answered, retries included, and their bytes.
 	inFlight      map[*upPost]struct{}
 	bytesInFlight int
-	gathering     bool
+	// The most to have on the line at once (upLineCut); 0 is upBytesInFlight, a line that never ran out.
+	lineMax   int
+	gathering bool
 	// The far end refused or is gone: what is still waiting would only be refused too.
 	failed bool
 	// The answer being read down, and whether it was ended to be asked again elsewhere (Rehome).
@@ -311,7 +331,7 @@ func (l *Link) fail(why string) {
 func (l *Link) send(wire []byte, seq uint64, urgent bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.outgoing = append(l.outgoing, upRecord{wire, seq, urgent})
+	l.outgoing = append(l.outgoing, upRecord{wire: wire, seq: seq, urgent: urgent})
 	l.bytesOut += len(wire)
 	if urgent {
 		l.urgentWaiting++
@@ -341,7 +361,7 @@ func (l *Link) flush() {
 		l.inFlight[post] = struct{}{}
 		l.bytesInFlight += len(post.body)
 		go func() {
-			taken := l.carry(post.body)
+			taken := l.carry(post)
 			l.mu.Lock()
 			delete(l.inFlight, post)
 			l.bytesInFlight -= len(post.body)
@@ -373,7 +393,7 @@ func (l *Link) take() *upPost {
 	for post := range l.inFlight {
 		oldest = min(oldest, post.first)
 	}
-	room := min(upBatch, upBytesInFlight-l.bytesInFlight)
+	room := min(upBatch, l.most()-l.bytesInFlight)
 	size, n := 0, 0
 	for ; n < len(l.outgoing); n++ {
 		next := l.outgoing[n]
@@ -386,8 +406,8 @@ func (l *Link) take() *upPost {
 	if n == 0 {
 		return nil
 	}
-	post := &upPost{first: l.outgoing[0].seq, body: make([]byte, 0, size)}
-	for _, r := range l.outgoing[:n] {
+	post := &upPost{first: l.outgoing[0].seq, records: slices.Clone(l.outgoing[:n]), body: make([]byte, 0, size), among: l.bytesInFlight + size}
+	for _, r := range post.records {
 		post.body = append(post.body, r.wire...)
 		if r.urgent {
 			l.urgentWaiting--
@@ -397,12 +417,66 @@ func (l *Link) take() *upPost {
 	return post
 }
 
-// carry posts one body until the far end took it, the same bytes each time; false when the link is over.
-func (l *Link) carry(body []byte) bool {
-	for tries := 0; l.ctx.Err() == nil; {
-		status, moved := l.postBatch(body)
+// most is the most to have on the line at once, under mu.
+func (l *Link) most() int {
+	if l.lineMax == 0 {
+		return upBytesInFlight
+	}
+	return l.lineMax
+}
+
+// crossed and ranOut are what a POST says of the line, by getting through or by running out of its time.
+func (l *Link) crossed(size int, took time.Duration) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if most := l.most(); most < upBytesInFlight && size*2 >= most && took*4 < upTimeout {
+		l.lineMax = min(upBytesInFlight, most*2)
+	}
+}
+
+func (l *Link) ranOut(among int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// A small POST that ran out says the line is dead, not narrow.
+	if among > RecordMax {
+		l.lineMax = max(upLineLeast, min(l.most(), among/upLineCut))
+	}
+}
+
+// gaveBack puts a post's records in the queue again, in sequence, to go on the line anew; false when it fits as it is.
+func (l *Link) gaveBack(post *upPost, tries int) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.bytesInFlight <= l.most() || len(post.records) == 1 && len(l.inFlight) == 1 {
+		return false
+	}
+	for _, r := range post.records {
+		r.tries = tries
+		l.outgoing = append(l.outgoing, r)
+		if r.urgent {
+			l.urgentWaiting++
+		}
+	}
+	slices.SortFunc(l.outgoing, func(a, b upRecord) int { return cmp.Compare(a.seq, b.seq) })
+	return true
+}
+
+// carry posts one batch until the far end took it: the same bytes each time, or in smaller batches where the
+// line is narrower than it. False when it was not taken: the link is over, or its records wait again.
+func (l *Link) carry(post *upPost) bool {
+	tries := 0
+	for _, r := range post.records {
+		tries = max(tries, r.tries)
+	}
+	for l.ctx.Err() == nil {
+		from := time.Now()
+		status, moved, late := l.postBatch(post.body)
+		if late {
+			l.ranOut(post.among)
+		}
 		switch {
 		case status >= 200 && status < 300:
+			l.crossed(len(post.body), time.Since(from))
 			return true
 		case moved:
 			continue // ended here to move it (Rehome): again at once, and no miss
@@ -421,6 +495,9 @@ func (l *Link) carry(body []byte) bool {
 			l.fail("the line up stopped answering")
 			return false
 		}
+		if late && l.gaveBack(post, tries) {
+			return false
+		}
 		select {
 		case <-l.ctx.Done():
 			return false
@@ -430,8 +507,9 @@ func (l *Link) carry(body []byte) bool {
 	return false
 }
 
-// postBatch posts body once: the far end's status, 0 when none came; moved is that Rehome ended it.
-func (l *Link) postBatch(body []byte) (status int, moved bool) {
+// postBatch posts body once: the far end's status, 0 when none came; moved is that Rehome ended it, late that
+// its time ran out.
+func (l *Link) postBatch(body []byte) (status int, moved, late bool) {
 	ctx, cancel := context.WithTimeout(l.ctx, upTimeout)
 	defer cancel()
 	l.mu.Lock()
@@ -446,19 +524,20 @@ func (l *Link) postBatch(body []byte) (status int, moved bool) {
 		delete(l.posting, &cancel)
 		moved = status == 0 && l.homes != homes
 		l.mu.Unlock()
+		late = status == 0 && !moved && ctx.Err() == context.DeadlineExceeded
 	}()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.at("/~seal/up"), bytes.NewReader(body))
 	if err != nil {
-		return 0, false
+		return 0, false, false
 	}
 	req.Header.Set("content-type", "application/octet-stream")
 	res, err := l.k.Do(req)
 	if err != nil {
-		return 0, false
+		return 0, false, false
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
-	return res.StatusCode, false
+	return res.StatusCode, false, false
 }
 
 // readDown reads one long answer of records; true when it opened.
