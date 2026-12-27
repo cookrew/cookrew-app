@@ -55,12 +55,23 @@ async function twoComputers() {
   cleanup.push(() => peers.close())
   const road = () => {
     let end: () => void = () => undefined
-    const state = { carried: [] as string[], closed: 0, broken: false }
+    const state = { carried: [] as string[], closed: 0, broken: false, breakDown: (): void => undefined }
     const made: PeerRoad = {
       fetch: async (path, init) => {
         if (state.broken) throw new Error('the line is gone')
         state.carried.push(path.split('?')[0])
-        return fetch(`${world.mac.origin}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), [RELAY_MARKER]: '1' } })
+        const answer = await fetch(`${world.mac.origin}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), [RELAY_MARKER]: '1' } })
+        if (!path.startsWith('/~seal/down')) return answer
+        const reader = (answer.body as ReadableStream<Uint8Array>).getReader()
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) => void (state.breakDown = () => controller.error(new Error('the line is gone'))),
+          pull: async (controller) => {
+            const { done, value } = await reader.read()
+            if (!done) controller.enqueue(value)
+          },
+          cancel: () => reader.cancel()
+        })
+        return new Response(body, { status: answer.status })
       },
       ended: new Promise<void>((resolve) => (end = resolve)),
       close: () => void (state.closed += 1)
@@ -128,6 +139,28 @@ describe('a session between two computers', () => {
     await ask('after it broke')
     expect(direct.state.closed).toBe(1)
     expect(relayed.slice(from)).toEqual(expect.arrayContaining(['/~seal/up', '/~seal/down']))
+  }, 20_000)
+
+  it('a road whose long read breaks off, and says so only later, costs no wait', async () => {
+    const { peers, mac, ask, relayed, road } = await twoComputers()
+    await ask('first')
+    const direct = road()
+    await peers.road(mac, direct.made)
+    await until(() => direct.state.carried.includes('/~seal/down'), 'the long read on the road')
+    await ask('on the road')
+    const from = relayed.length
+    const began = Date.now()
+    direct.state.broken = true
+    direct.state.breakDown()
+    await until(() => relayed.slice(from).includes('/~seal/down'), 'the long read on the relay', 1_000)
+    await ask('after it broke')
+    // A retry's wait is 4 s here.
+    expect(Date.now() - began).toBeLessThan(2_000)
+    const asks = relayed.filter((route) => route === '/~seal/down').length
+    direct.end()
+    await ask('after it said so')
+    // Its end, said late, moves nothing any more.
+    expect(relayed.filter((route) => route === '/~seal/down').length).toBe(asks)
   }, 20_000)
 
   it('takes no road with no session, closes the one it is on when another comes, and when it ends', async () => {

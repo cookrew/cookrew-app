@@ -30,8 +30,9 @@ type restState struct {
 }
 
 // Rest puts the relay to rest, or wakes it.
-func (r *Relay) Rest(on bool) {
-	s := &r.rest
+func (r *Relay) Rest(on bool) { r.rest.set(on) }
+
+func (s *restState) set(on bool) {
 	s.mu.Lock()
 	if on == (s.awake != nil) {
 		s.mu.Unlock()
@@ -57,10 +58,12 @@ func (r *Relay) Rest(on bool) {
 }
 
 // Resting says whether it rests now.
-func (r *Relay) Resting() bool {
-	r.rest.mu.Lock()
-	defer r.rest.mu.Unlock()
-	return r.rest.awake != nil
+func (r *Relay) Resting() bool { return r.rest.resting() }
+
+func (s *restState) resting() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.awake != nil
 }
 
 // wait holds until the relay is awake, or ctx ends.

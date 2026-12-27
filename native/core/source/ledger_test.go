@@ -124,7 +124,7 @@ var ledgerOwnerOnly = map[string][]string{
 		"OpenAgentMagpie", "OpenExternal", "OpenMagpiePage", "SetUpdateCheck", "SettleRemote", "UpdateStatus",
 	},
 	ownerDoors: {
-		"Dispatch", "GuestBoot", "GuestDoor", "Own", "OwnDoor", "RoomDoor",
+		"Dispatch", "GuestBoot", "GuestDoor", "Own", "OwnDoor", "PeerLinesPort", "RoomDoor",
 	},
 	ownerAccount: {
 		"ChatCardCall", "ChatCardGrant", "ChatCards", "ChatCollab", "ChatLeave", "ChatPost", "ChatRoom", "ChatRooms",

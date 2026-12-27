@@ -37,6 +37,8 @@ export interface SealPeersDeps {
   readonly pins?: SealPinStore
   /** A session to this desktop opened: first contact is when its words are offered to the owner. */
   onContact?(peer: string): void
+  /** A session to this desktop is open, until `ended` settles. */
+  onOpen?(peer: string, ended: Promise<void>): void
   readonly retryMs?: number
   log?(line: string): void
 }
@@ -102,6 +104,27 @@ interface PeerSession extends Seal2Link {
 
 const isDown = (route: string): boolean => route.startsWith('/~seal/down')
 
+/** An answer that says when its body stops coming, ended or broken: before its reader sees it. */
+function watched(answer: Response, stopped: () => void): Response {
+  if (answer.body === null) return answer
+  const reader = answer.body.getReader()
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read()
+        if (!done) return controller.enqueue(value)
+        stopped()
+        controller.close()
+      } catch (error) {
+        stopped()
+        controller.error(error)
+      }
+    },
+    cancel: (reason) => reader.cancel(reason)
+  })
+  return new Response(body, { status: answer.status, headers: answer.headers })
+}
+
 export function createSealPeers(deps: SealPeersDeps): SealPeers {
   const links = new Map<string, Promise<PeerSession>>()
   const log = deps.log ?? ((): void => undefined)
@@ -134,8 +157,14 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
     const carry = async (route: string, init: RequestInit): Promise<Response> => {
       const road = on
       if (road === null) return deps.relayed(peer, route, init)
+      const back = (): void => {
+        if (leave(road)) link.rehome()
+      }
       try {
-        return await road.fetch(route, init)
+        const answer = await road.fetch(route, init)
+        // The long answer broke off: asked again through the relay at once. Taken for a miss, all that
+        // comes in stood still for a retry's wait, unless the road had said its end first.
+        return isDown(route) ? watched(answer, back) : answer
       } catch (error) {
         // The asker stopped it: not the road's doing.
         if (init.signal?.aborted) throw error
@@ -144,14 +173,18 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
         return deps.relayed(peer, route, init)
       }
     }
+    let over: () => void = () => undefined
+    const ended = new Promise<void>((resolve) => (over = resolve))
     const link = runSeal2Link({ ...http, fetchFn: ((input, init) => carry(String(input), init ?? {})) as typeof fetch }, done.session, {
       onClose: (why) => {
         log(`seal peers: the session to ${peer} ended, ${why}`)
         if (on !== null) leave(on)
+        over()
         onEnded()
       },
       log
     })
+    deps.onOpen?.(peer, ended)
     return {
       ...link,
       take(road) {

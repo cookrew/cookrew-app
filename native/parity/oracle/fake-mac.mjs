@@ -51,7 +51,8 @@ const config = JSON.parse(process.argv[2] ?? '{}')
 
 // The direct link's end, bundled only when asked (werift is large). Its requests go to `port` with
 // the bridge's marker, as main's go to 8639, so the sealed terminus takes the session's from it.
-async function rtcEnd(port) {
+// `own` is the machine's device key when it has one (device: true): its answers are bound to that id.
+async function rtcEnd(port, own) {
   const { createRequire } = await import('node:module')
   const { generateKeyPairSync, sign } = await import('node:crypto')
   const source = `
@@ -67,7 +68,7 @@ export { readRtcReport } from './src/main/rtc-links-log.ts'
   })
   globalThis.__fakeMacRequire = createRequire(repo)
   const r = await import(`data:text/javascript;base64,${Buffer.from(built.contents).toString('base64')}`)
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const { privateKey, publicKey } = own ?? generateKeyPairSync('ed25519')
   const jwk = { kty: 'OKP', crv: 'Ed25519', x: publicKey.export({ format: 'jwk' }).x }
   const id = await r.deviceIdOfKey(jwk)
   const host = r.createRtcHost({
@@ -267,6 +268,7 @@ if (config.device) {
   const vouched = new Set()
   device = {
     deviceId,
+    keys: { privateKey, publicKey },
     deps: {
       self: () => self,
       verify: async (key, message, sig) => {
@@ -329,7 +331,7 @@ const outer = http.createServer(async (req, res) => {
   void machine(req, res, false)
 })
 await new Promise((resolve) => outer.listen(0, '127.0.0.1', resolve))
-if (config.rtc) rtc = await rtcEnd(outer.address().port)
+if (config.rtc) rtc = await rtcEnd(outer.address().port, device?.keys)
 process.stdout.write(JSON.stringify({
   port: outer.address().port,
   ...(device ? { deviceId: device.deviceId } : {}),

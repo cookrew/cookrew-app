@@ -18,7 +18,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/console"
 	"github.com/cookrew/cookrew-app/native/core/daemon"
+	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 	"github.com/cookrew/cookrew-app/native/core/shell"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo"
@@ -77,6 +79,7 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	// The daemon's own asks (a screen frame, the window's picture): the app's hands (core/shell · Ask).
 	// The CLI's pipe on Windows is narrowed to this user by the app (core/daemon · PipeAsk).
 	d.Link.SetAsk(d.PipeAsk(bridge.Ask))
+	go carryPeerLines(owner)
 	bridge.Power("resume") // the app has just started: the screen's state is read again, as powerMonitor's resume did
 	daemonBridge, deskDaemon = bridge, d
 	crashNote("daemon_started", nil)
@@ -89,6 +92,24 @@ func connect(ctx context.Context) (source.Source, func(), error) {
 	}()
 	// The app goes only after the daemon's own drain (quitsWithTheDaemon).
 	return owner, quitsWithTheDaemon, nil
+}
+
+// carryPeerLines makes this app the wire of the daemon's sessions to the account's other
+// computers: on the same network they leave the relay (core/console · PeerLines).
+func carryPeerLines(owner *source.Owner) {
+	var send func(map[string]any)
+	opened := make(chan struct{})
+	lines := console.NewPeerLines(func(m map[string]any) {
+		<-opened
+		send(m)
+	})
+	lines.Direct, lines.Network = console.RTCDirect, rtcplane.LocalNetwork
+	say, err := owner.PeerLinesPort(context.Background(), lines.Handle, lines.Close)
+	if err != nil {
+		return // the daemon went, or has no such lines: its sessions stay on the relay
+	}
+	send = say
+	close(opened)
 }
 
 // The daemon and the shell's words to it: the window's focus, links, second launches, power.
