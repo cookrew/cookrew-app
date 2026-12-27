@@ -109,6 +109,9 @@ func TestALiveViewOnTheDirectLinkIsPacedAsOne(t *testing.T) {
 	}
 
 	onRelay := watch("relay")
+	if held := from.Held(); held != relay.HeldOf(relay.Base(id)+"/") {
+		t.Fatalf("the source says the session is held by %q, the relay by %q", held, relay.HeldOf(relay.Base(id)+"/"))
+	}
 	if !onRelay.Relayed || onRelay.Video.AimKbps > 800 {
 		t.Fatalf("on the relay the Mac says %+v", onRelay)
 	}

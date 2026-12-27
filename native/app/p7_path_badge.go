@@ -359,7 +359,9 @@ func p7PathPill(c *ui.Context, k Ink, v p7PathView) ui.Element {
 func (s *Store) pathView() p7PathView {
 	in := p7PathInput{origin: s.PathOrigin, relayed: s.PathRelayed, desktopName: s.PathDesktop}
 	if in.relayed {
-		in.plane = p7PlaneOf(s.lineVia())
+		if in.plane = p7PlaneOf(s.lineVia()); in.plane == "" {
+			in.held = heldOfSource(s.src)
+		}
 	}
 	if in.origin == "" {
 		in.origin = p7PageOrigin()
@@ -402,6 +404,14 @@ func p7PlaneOf(via string) string {
 // lineVia names the direct line the machine's session rides now; "" on the relay.
 func (s *Store) lineVia() string { return viaOfSource(s.src) }
 
+// heldOfSource says why the session is still on the relay (p7HeldSentences); "" when nothing is known.
+func heldOfSource(src source.Source) string {
+	if line, ok := src.(interface{ Held() string }); ok {
+		return line.Held()
+	}
+	return ""
+}
+
 func viaOfSource(src source.Source) string {
 	if line, ok := src.(interface{ Via() string }); ok {
 		return line.Via()
@@ -436,10 +446,11 @@ type pathTrip struct {
 // pathLook is how often a machine away is looked at for the line its session rides.
 var pathLook = 2 * time.Second
 
-// followPath draws the window again when the session moves between the relay and a direct line:
+// followPath draws the window again when the session moves between the relay and a direct line, or
+// stays on the relay for another reason:
 // nothing else tells the badge.
 func followPath(ctx context.Context, src source.Source, update Updater) {
-	was := viaOfSource(src)
+	was, held := viaOfSource(src), heldOfSource(src)
 	tick := time.NewTicker(pathLook)
 	defer tick.Stop()
 	for {
@@ -447,8 +458,8 @@ func followPath(ctx context.Context, src source.Source, update Updater) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			if via := viaOfSource(src); via != was {
-				was = via
+			if via, why := viaOfSource(src), heldOfSource(src); via != was || why != held {
+				was, held = via, why
 				update(func() {})
 			}
 		}

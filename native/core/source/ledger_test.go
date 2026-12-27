@@ -151,7 +151,7 @@ const (
 
 var ledgerRemoteOnly = map[string][]string{
 	remoteAway: {
-		"Beacon", "CardStorage", "FetchFile", "ForwardClaim", "GrantAsk", "GrantReveal", "GrantStatus", "Loopback",
+		"Beacon", "CardStorage", "FetchFile", "ForwardClaim", "GrantAsk", "GrantReveal", "GrantStatus", "Held", "Loopback",
 		"LoopbackLive", "OpenReplica", "PullFile", "Revive", "Seat", "TakeSeat", "Unlock", "UnlockBegin", "UnlockForget", "Via",
 	},
 	remoteRoom: {

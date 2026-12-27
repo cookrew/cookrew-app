@@ -266,21 +266,41 @@ func (b *bridgeLine) Via() string { return viaOf(b.api) }
 // Via names the direct line this machine's session rides now (viaOf); "" through the relay.
 func (r *Remote) Via() string { return viaOf(r.API) }
 
+// Held says why this machine's session is still on the relay (console · Relay.HeldOf); "" when it
+// is not, or nothing is known.
+func (r *Remote) Held() string {
+	teller, at := lineTeller[interface{ HeldOf(string) string }](r.API)
+	if at == "" {
+		return ""
+	}
+	return teller.HeldOf(at)
+}
+
 // viaOf is the direct line a client's requests ride, as its transport says it (console ·
 // Relay.ViaOf); "" through the relay, and on a transport that names none.
 func viaOf(c *api.Client) string {
+	teller, at := lineTeller[interface{ ViaOf(string) string }](c)
+	if at == "" {
+		return ""
+	}
+	return teller.ViaOf(at)
+}
+
+// lineTeller is a client's transport as one that tells of its line, and the address to ask it
+// about; "" when it tells nothing.
+func lineTeller[T any](c *api.Client) (teller T, at string) {
 	if c == nil || c.HTTP == nil {
-		return ""
+		return teller, ""
 	}
-	teller, ok := c.HTTP.Transport.(interface{ ViaOf(string) string })
+	teller, ok := c.HTTP.Transport.(T)
 	if !ok {
-		return ""
+		return teller, ""
 	}
-	u, err := c.URL("/")
+	at, err := c.URL("/")
 	if err != nil {
-		return ""
+		return teller, ""
 	}
-	return teller.ViaOf(u)
+	return teller, at
 }
 
 func (b *bridgeLine) deliver(text string) {
