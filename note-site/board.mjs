@@ -22,10 +22,18 @@ export const emptyDoc = () => ({ rev: 0, next: 1, lines: [], roster: {}, log: []
 
 const oneLine = (text) => String(text).replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT)
 
-/** "Name: rest" → {name, rest}; the name is at most 32 characters, with no colon. */
+/**
+ * "Name: rest" → {name, rest}; the name is at most 32 characters, with no colon.
+ * Split at the first colon, of either width: the name is what stands before it, without the
+ * spaces around it, and has no line break in it.
+ */
 export function splitCommand(value) {
-  const m = /^\s*([^:：\n]{1,32}?)\s*[:：]\s*([\s\S]*)$/.exec(String(value))
-  return m && m[1].trim() ? { name: m[1].trim(), rest: m[2].trim() } : null
+  const text = String(value)
+  const at = text.search(/[:：]/)
+  if (at < 0) return null
+  const name = text.slice(0, at).trim()
+  if (!name || name.length > 32 || name.includes('\n')) return null
+  return { name, rest: text.slice(at + 1).trim() }
 }
 
 const kindOf = (doc, name) => doc.roster[name]?.kind ?? 'executor'
