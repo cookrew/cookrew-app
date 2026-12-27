@@ -185,6 +185,17 @@ type sealLink struct {
 	moved bool
 }
 
+// shakenBy waits for the handshake another request began, no longer than ctx: the handshake goes on
+// for those still waiting, and the one that began it stays with it.
+func shakenBy(ctx context.Context, held *sealLink) error {
+	select {
+	case <-held.done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // shaken makes a link's handshake, with 20 s for it, and again at once each time Renew ended it: the
 // connections it began on were left, and nothing says they still carry (lines.go).
 func (r *Relay) shaken(entry *sealLink, shake func(context.Context) (*seal2.Started, error)) (*seal2.Started, error) {
@@ -285,7 +296,7 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 	code, ok := r.Kept.Get(CodeKey(machine))
 	if !ok || !codeShape.MatchString(code) {
 		if r.DeviceSealed(machine) {
-			return r.deviceLink(machine)
+			return r.deviceLink(ctx, machine)
 		}
 		return nil, nil
 	}
@@ -308,7 +319,9 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 			}
 		default:
 			r.mu.Unlock()
-			<-held.done
+			if err := shakenBy(ctx, held); err != nil {
+				return nil, err
+			}
 			if held.err == nil {
 				return held.link, nil
 			}
@@ -357,7 +370,7 @@ func (r *Relay) sealed(ctx context.Context, machine string) (*seal2.Link, error)
 
 // deviceLink is the sandbox's sealed link in device mode, dialled once at a time and again after a
 // wait once it failed. It never falls back to plain: a sandbox answers nothing in the clear.
-func (r *Relay) deviceLink(machine string) (*seal2.Link, error) {
+func (r *Relay) deviceLink(ctx context.Context, machine string) (*seal2.Link, error) {
 	r.mu.Lock()
 	if r.links == nil {
 		r.links = map[string]*sealLink{}
@@ -378,7 +391,9 @@ func (r *Relay) deviceLink(machine string) (*seal2.Link, error) {
 			}
 		default:
 			r.mu.Unlock()
-			<-held.done
+			if err := shakenBy(ctx, held); err != nil {
+				return nil, err
+			}
 			if held.err != nil {
 				return nil, held.err
 			}
