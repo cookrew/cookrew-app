@@ -2,7 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame, type RelayFrame, type StreamId } from '../shared/relay-frame'
 import type { CallerTransport } from './relay-caller'
-import { textLines } from './text-lines'
+import { faultKind, peerLines } from './text-lines'
 
 /**
  * REACHING A DOOR THROUGH THE RELAY.
@@ -77,18 +77,25 @@ export function reachOverHttp(options: RelayReachOptions): CallerTransport {
         res.setEncoding('utf8')
         res.on(
           'data',
-          textLines((line) => {
-            if (line.length === 0) return
-            // Retired BEFORE delivering, so the response ending behind a
-            // terminal frame reads as a finished exchange rather than as the
-            // relay having dropped one.
-            const frame = decodeFrame(line)
-            if (frame && (frame.t === 'end' || frame.t === 'abort')) {
-              exchanges.delete(frame.id)
-              bodied.delete(frame.id)
+          peerLines(
+            (line) => {
+              if (line.length === 0) return
+              // Retired BEFORE delivering, so the response ending behind a
+              // terminal frame reads as a finished exchange rather than as the
+              // relay having dropped one.
+              const answered = decodeFrame(line)
+              if (answered && (answered.t === 'end' || answered.t === 'abort')) {
+                exchanges.delete(answered.id)
+                bodied.delete(answered.id)
+              }
+              deliver(line)
+            },
+            (error) => {
+              // The caller is told its exchange is over: one left waiting on a frame nobody could read hangs.
+              log(`relay: a frame of exchange ${frame.id} could not be handled (${faultKind(error)})`)
+              if (exchanges.delete(frame.id)) fail(frame.id, 'a frame could not be handled')
             }
-            deliver(line)
-          })
+          )
         )
         res.on('end', () => {
           // The stream ending without an `end` frame is the relay or the

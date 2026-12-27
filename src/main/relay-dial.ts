@@ -2,7 +2,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { decodeFrame, encodeFrame } from '../shared/relay-frame'
 import type { RelaySocket } from './relay-client'
-import { textLines } from './text-lines'
+import { faultKind, peerLines } from './text-lines'
 
 /**
  * DIALLING OUT TO THE RELAY, from a laptop nobody can dial into.
@@ -130,7 +130,7 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
     res.setEncoding('utf8')
     res.on(
       'data',
-      textLines((line) => {
+      peerLines((line) => {
         if (line.length === 0) return
         const frame = decodeFrame(line)
         // `ready` is the relay confirming the name; it is answered here rather
@@ -161,7 +161,7 @@ export function dialRelay(options: RelayDialOptions): RelayDial {
           return
         }
         listeners.forEach((l) => l(line))
-      })
+      }, (error) => log(`relay: a frame for this door could not be handled (${faultKind(error)})`))
     )
     res.on('end', () => shutDown('the relay closed the line'))
     res.on('error', (error) => shutDown(String(error)))

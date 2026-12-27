@@ -269,9 +269,22 @@ export class RelayCaller {
   ): void {
     // The door's ephemeral arrives here. This is what makes the reply channel
     // forward-secret without a round trip of its own.
+    // One head an exchange. A second would be handed to a caller that has answered already (relay-proxy.ts
+    // writes its own head from it, and a second `writeHead` throws).
+    if (entry.head) {
+      this.abandon(id, entry, 'the door answered twice')
+      return
+    }
     const doorEphemeral = wire[SEAL_EPHEMERAL]
     if (doorEphemeral && entry.finishSeal) {
-      entry.seal = entry.finishSeal({ e: doorEphemeral })
+      // The relay can write this field as well as the door. One that is no key makes the derivation throw,
+      // inside the line's listener, where nobody would catch it.
+      try {
+        entry.seal = entry.finishSeal({ e: doorEphemeral })
+      } catch {
+        this.abandon(id, entry, 'the door’s hello was no key')
+        return
+      }
       entry.finishSeal = null
     }
     const sealedHeaders = wire[SEAL_HEADERS]
@@ -287,7 +300,13 @@ export class RelayCaller {
       return
     }
     entry.head = { status, headers }
-    entry.onHead?.(status, headers)
+    // Whoever takes the head writes it somewhere (an HTTP answer refuses a header with a line break in it, or
+    // a status it does not know): what it throws ends this exchange, not the listener it runs in.
+    try {
+      entry.onHead?.(status, headers)
+    } catch {
+      this.abandon(id, entry, 'the door’s answer could not be passed on')
+    }
   }
 
   /**

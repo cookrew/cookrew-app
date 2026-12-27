@@ -287,6 +287,9 @@ async function carry(
       asked.path,
       headers,
       (status, answered) => {
+        // Thrown from here (a header Node refuses, a status it does not know), the caller ends the line and
+        // tells this function below, which answers 502.
+        if (response.headersSent) return
         response.writeHead(status, answered)
         // FLUSHED, because a line that is open and silent is still open. Node
         // holds a head until the first body byte, so without this the card
