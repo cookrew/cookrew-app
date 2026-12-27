@@ -479,6 +479,14 @@ func (k keyWatch) ViaOf(u string) string {
 	return ""
 }
 
+// HeldOf passes on the relay's word for why that session is still on it (console · Relay.HeldOf).
+func (k keyWatch) HeldOf(u string) string {
+	if teller, ok := k.next.(interface{ HeldOf(string) string }); ok {
+		return teller.HeldOf(u)
+	}
+	return ""
+}
+
 func (k keyWatch) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := k.next.RoundTrip(req)
 	if err != nil || res.StatusCode != http.StatusUnauthorized {

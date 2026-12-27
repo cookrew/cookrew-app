@@ -24,6 +24,10 @@ const (
 	dockIconD    = 34
 	dockPendingW = 340
 	dockRowH     = 48
+	// The free space beside an icon in its capsule, pill or folded: the capsule's inset on the
+	// icon's outer side, and the gap to the seam on its inner side.
+	dockIconOut = 6
+	dockIconIn  = 3
 )
 
 // dockPendingData is what wants the owner, in the inbox's one order (p6_bar.go · p6Bar).
@@ -116,7 +120,7 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 			bar = bar.Shadow(0, 8, 24, 0, k.shadow(k.Shadow))
 		}
 		bar.Children(func() {
-			s.dockIcons(c, k, d)
+			s.dockIcons(c, k, d, false)
 			// No face here (owner 12-15: 删掉 avatar&+号): ⏎ opens the box, Reply or an agent aims it.
 		})
 	})
@@ -125,12 +129,13 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 }
 
 // dockIcons are the capsule's two icons, agents then artifacts with a seam between (owner 12-18:
-// agents left, artifacts right): in the folded capsule, or as the pill at the box's left (gulp_pill.go).
-func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
-	s.dockAgentsIcon(c, k, d)
+// agents left, artifacts right): in the folded capsule, or as the pill at the box's left
+// (gulp_pill.go), which is a card in every look.
+func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData, pill bool) {
+	s.dockAgentsIcon(c, k, d, pill)
 	ui.Box(c).Size(1, 22).Background(k.Hair2).IgnoreInput(true)
 	n := len(d.asks) + len(d.items) + len(d.ritems)
-	arts := s.dockIcon(c, k, "artifacts", "notes", n, len(d.asks) > 0, dockArtifactsLabel(d))
+	arts := s.dockIcon(c, k, "artifacts", "notes", n, len(d.asks) > 0, dockArtifactsLabel(d), pill)
 	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
 		// Where another machine's card stands.
 		s.p6.itemsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
@@ -143,7 +148,7 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData) {
 
 // dockAgentsIcon is the agents half: the agent glyph, or the face of the agent in full, or of the
 // one the pill is swallowing words for, popping as they land (gulp_pill.go).
-func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
+func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData, pill bool) {
 	agentsLabel := dockCountLabel("Agents", len(d.faces), "want you")
 	if d.waiting > 0 {
 		agentsLabel += ", " + itoa(d.waiting) + " waiting"
@@ -162,7 +167,7 @@ func (s *Store) dockAgentsIcon(c *ui.Context, k Ink, d dockPendingData) {
 		agentsLabel += " · " + a.Name + " in view"
 		icon = func(ui.Color) { s.barAgentFace(c, k, a, dockIconD-6) }
 	}
-	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel).
+	el := s.dockIconWith(c, k, "agents", icon, len(d.faces), d.waiting > 0, agentsLabel, pill).
 		Draw(func(_ *ui.Painter, r ui.Rect) {
 			s.p6.agentsIcon = rect{float64(r.X), float64(r.Y - s.headH()), float64(r.W), float64(r.H)}
 		})
@@ -199,13 +204,25 @@ func (s *Store) barAgentFace(c *ui.Context, k Ink, a *FleetAgent, d float32) {
 
 // dockIcon is one of the capsule's two icons: a round button, lit while its list is open,
 // its count in a coin at its top right (the wait's red when someone waits on the owner).
-func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot bool, label string) ui.Element {
-	return s.dockIconWith(c, k, which, func(fg ui.Color) { k.Glyph(c, glyph, fg, 17).IgnoreInput(true) }, n, hot, label)
+func (s *Store) dockIcon(c *ui.Context, k Ink, which, glyph string, n int, hot bool, label string, pill bool) ui.Element {
+	return s.dockIconWith(c, k, which, func(fg ui.Color) { k.Glyph(c, glyph, fg, 17).IgnoreInput(true) }, n, hot, label, pill)
+}
+
+// dockIconColors is one of the capsule's icons, lit or not: its round and what is drawn on it.
+// The folded capsule of a theme whose strip is dark stands on that band and is drawn in the
+// strip's light ink; the pill at the box's left is a card in every look, and its icons are
+// the card's ink (the strip's light ink on it could not be seen by day).
+func (k Ink) dockIconColors(lit, pill bool) (bg, fg ui.Color) {
+	bg, fg = k.stopColors(lit)
+	if !lit && pill && k.darkStrip() {
+		fg = k.InkSoft
+	}
+	return bg, fg
 }
 
 // dockIconWith is dockIcon round any picture: the agent in full's face is not filled when lit,
 // only ringed, so it stays a face.
-func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot bool, label string) ui.Element {
+func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.Color), n int, hot bool, label string, pill bool) ui.Element {
 	press := func() {
 		if s.p6.pending == which {
 			s.p6.pending = ""
@@ -214,42 +231,50 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 		}
 	}
 	lit := s.p6.pending == which
-	bg, fg := k.stopColors(lit)
-	if !lit && k.darkStrip() {
-		fg = k.stripInk()
-	}
-	el := ui.Box(c.Key("dock-"+which)).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).
-		AlignItems(ui.Center).Justify(ui.Center)
-	if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
-		el.Background(ui.Transparent)
-		if lit {
-			el.InsetShadow(0, 0, 0, 2, k.Ink)
+	bg, fg := k.dockIconColors(lit, pill)
+	// Under a finger the icon's half of the capsule takes its press (hit_slop.go): out to the
+	// capsule's end, in to the seam, and as far over and under the round as a finger needs.
+	var m slop
+	if d := (pressFloor(c) - dockIconD) / 2; d > 0 {
+		m = slop{top: d, right: dockIconIn, bottom: d, left: dockIconOut}
+		if which != "agents" {
+			m.left, m.right = dockIconIn, dockIconOut
 		}
 	}
-	el.Children(func() {
-		pic(fg)
-		if n > 0 {
-			coinBG, coinFG := k.Gold, k.OnGold
-			if hot {
-				coinBG, coinFG = k.Wait, k.Card
+	var el ui.Element
+	tapFeelIn(slopBox(c.Key("dock-"+which), dockIconD, dockIconD, m).Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2), m).Children(func() {
+		el = ui.Box(c).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
+		if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
+			el.Background(ui.Transparent)
+			if lit {
+				el.InsetShadow(0, 0, 0, 2, k.Ink)
 			}
-			ring := k.Card
-			if k.darkStrip() {
-				ring = k.stripBG()
-			}
-			words := itoa(n)
-			if n > 99 {
-				words = "99+"
-			}
-			ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
-				Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
-				ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
-			})
-		} else {
-			steadyGap(c)
 		}
+		el.Children(func() {
+			pic(fg)
+			if n > 0 {
+				coinBG, coinFG := k.Gold, k.OnGold
+				if hot {
+					coinBG, coinFG = k.Wait, k.Card
+				}
+				ring := k.Card
+				if k.darkStrip() && !pill {
+					ring = k.stripBG()
+				}
+				words := itoa(n)
+				if n > 99 {
+					words = "99+"
+				}
+				ui.Box(c).Absolute().Right(-4).Top(-3).Height(16).MinWidth(16).Padding(0, 4).Radius(k.R(8)).Background(coinBG).
+					Shadow(0, 0, 0, 1.5, k.shadow(ring)).AlignItems(ui.Center).Justify(ui.Center).IgnoreInput(true).Children(func() {
+					ui.Text(c, words).Font(k.metaFace()).FontSize(9.5).FontWeight(700).LineHeight(1).TextColor(coinFG).NoWrap()
+				})
+			} else {
+				steadyGap(c)
+			}
+		})
 	})
-	return tapFeel(el.Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2))
+	return el
 }
 
 // dockPendingList is the open icon's list, over the capsule: its head (what it is, how many,

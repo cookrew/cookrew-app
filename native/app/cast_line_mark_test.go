@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 	"github.com/egoist/mygo/ui"
 )
@@ -27,8 +29,11 @@ func (l toldLine) RoundTrip() time.Duration { return l.trip }
 
 type toldMac struct {
 	*sharpMac
-	via *string
+	via  *string
+	held string
 }
+
+func (m toldMac) Held() string { return m.held }
 
 func (m toldMac) OpenCast(id string, h source.CastHandlers) source.CastLine {
 	m.sharpMac.OpenCast(id, h)
@@ -78,7 +83,7 @@ func TestTheLiveDotTellsTheLine(t *testing.T) {
 	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
 		s := sw.s
 		via := ""
-		mac := toldMac{&sharpMac{Source: s.src, far: sw.kind != sourceOwn}, &via}
+		mac := toldMac{&sharpMac{Source: s.src, far: sw.kind != sourceOwn}, &via, ""}
 		s.src, s.Link = mac, "live"
 		const w, h = 368, 560
 		var slot *castView
@@ -169,6 +174,39 @@ func TestTheLiveDotTellsTheLine(t *testing.T) {
 	})
 }
 
+// Why a session is still on the relay is said in Connection and on the corner's plate, on every way
+// in, in the app's own sentence for it; a reason with no sentence keeps the plain one, and a direct
+// line has none.
+func TestConnectionSaysWhyItIsOnTheRelay(t *testing.T) {
+	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
+		s := sw.s
+		if sw.kind == sourceOwn {
+			return // it wears no badge
+		}
+		via := ""
+		for _, held := range []string{"old-mac", "unproved", "unpaired", "sealing", "ice", "", "something new"} {
+			s.src, s.Link = toldMac{&sharpMac{Source: s.src, far: true}, &via, held}, "live"
+			want, known := p7HeldSentences[held]
+			if !known {
+				want = p7PathSentences["RELAY"]
+			}
+			if got := s.pathView(); got.word != "RELAY" || got.sentence != want {
+				t.Errorf("held %q: %q %q", held, got.word, got.sentence)
+			}
+			tt := ui.NewTester(func(c *ui.Context) { s.p7PathOpen = true; s.p7PathSheet(c, InkOf(s.Skin, false), 1180, 760) }, 1180, 760)
+			if !slices.Contains(tt.Texts(), want) {
+				t.Errorf("held %q: the sheet says %q", held, tt.Texts())
+			}
+		}
+		via = "192.168.1.20"
+		s.src = toldMac{&sharpMac{Source: s.src, far: true}, &via, "ice"}
+		if got := s.pathView(); got.sentence != p7PathSentences["LAN"] {
+			t.Errorf("on a direct line: %q", got.sentence)
+		}
+		s.p7PathOpen = false
+	})
+}
+
 // A machine whose session moves to a direct line has its window drawn again by itself, and its
 // round trip is the one timed on the line it rides.
 func TestTheBadgeFollowsTheLine(t *testing.T) {
@@ -218,6 +256,8 @@ type movedSource struct {
 	via *atomic.Value
 }
 
+func (m movedSource) Held() string { return "" }
+
 func (m movedSource) Via() string { return m.via.Load().(string) }
 
 func TestTheLinesNumbers(t *testing.T) {
@@ -257,7 +297,7 @@ func TestTheLiveDotsPictures(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			via := "direct:stun"
 			s, _ := nativeStore(t, "https://docs.example/start", nil)
-			mac := toldMac{&sharpMac{Source: s.src, far: true}, &via}
+			mac := toldMac{&sharpMac{Source: s.src, far: true}, &via, ""}
 			s.src, s.Link, s.PathRelayed = mac, "live", true
 			v := s.openCast("c1", "", nil)
 			mac.h.OnOpen()
@@ -282,7 +322,7 @@ func TestTheLiveDotsPictures(t *testing.T) {
 		kind := map[int]string{1180: sourceConsole, 390: sourcePhone}[w]
 		sw := newSourceWorld(t, kind, w)
 		via := "192.168.1.20"
-		sw.s.src, sw.s.Link = toldMac{&sharpMac{Source: sw.s.src, far: true}, &via}, "live"
+		sw.s.src, sw.s.Link = toldMac{&sharpMac{Source: sw.s.src, far: true}, &via, ""}, "live"
 		sw.settle()
 		markShot(t, sw.tt, fmt.Sprintf("header-lan-%d", w))
 		sw.s.moreOpen = true
@@ -292,5 +332,27 @@ func TestTheLiveDotsPictures(t *testing.T) {
 		sw.s.pathTrip = pathTrip{via, 12}
 		sw.settle()
 		markShot(t, sw.tt, fmt.Sprintf("header-lan-%d-connection", w))
+		via = ""
+		for _, held := range []string{"ice", "unpaired", "sealing"} {
+			sw.s.src = toldMac{&sharpMac{Source: sw.s.src, far: true}, &via, held}
+			sw.settle()
+			markShot(t, sw.tt, fmt.Sprintf("header-held-%s-%d", held, w))
+		}
+	}
+}
+
+type tellingRoad struct{ http.RoundTripper }
+
+func (tellingRoad) ViaOf(string) string  { return "direct:stun" }
+func (tellingRoad) HeldOf(string) string { return "ice" }
+
+// The console's own wrap on the relay passes both of its words on.
+func TestTheConsolesRoadTellsOfItsLine(t *testing.T) {
+	c := api.NewConsole(func() string { return "key" })
+	c.HTTP = &http.Client{Transport: keyWatch{tellingRoad{}, func() {}}}
+	c.Enter(api.Scope{Base: "http://127.0.0.1:9"})
+	src := &source.Remote{API: c}
+	if src.Via() != "direct:stun" || src.Held() != "ice" {
+		t.Fatalf("via %q, held %q", src.Via(), src.Held())
 	}
 }

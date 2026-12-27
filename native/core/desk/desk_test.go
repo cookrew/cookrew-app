@@ -40,6 +40,9 @@ func TestAKeyIsPressedWithItsModifiersHeld(t *testing.T) {
 		{"tab", "shift", 0x09, []uint16{0x10}},
 		{"z", "ctrl+cmd", 0x5A, []uint16{0x11}}, // the two shortcut keys are one here
 		{"home", "", 0x24, nil},
+		{",", "cmd", 0xBC, []uint16{0x11}},
+		{"=", "shift+cmd", 0xBB, []uint16{0x11, 0x10}},
+		{"\\", "ctrl", 0xDC, []uint16{0x11}},
 		{"forwarddelete", "win+x", 0x2E, nil}, // not a modifier: nothing is held
 	} {
 		ev, err := Plan(Gesture{Method: "input.key", Params: map[string]any{"name": c.name, "mods": c.mods}}, Points{W: 1, H: 1}, left)

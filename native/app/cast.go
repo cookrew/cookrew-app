@@ -789,9 +789,8 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 					l := string(rune('a' + (ev.Key - ui.KeyA)))
 					name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
 				}
-				if ev.Key >= ui.Key0 && ev.Key <= ui.Key9 && m&(2|4) != 0 && v.isComputer() && v.device.Input {
-					d := string(rune('0' + (ev.Key - ui.Key0)))
-					name, ok = [2]string{d, "Digit" + d}, true
+				if !ok && m&(2|4) != 0 && v.isComputer() && v.device.Input {
+					name, ok = signOrDigit(ev.Key)
 				}
 			}
 			if !ok {

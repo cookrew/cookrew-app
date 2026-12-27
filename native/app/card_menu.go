@@ -155,11 +155,12 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 		Shadow(3, 3, 0, 0, k.shadow(k.Rule)), "menu").Key("card-menu").Label("Edit " + n.Name)
 	menu.Children(func() {
 		ui.Row(c).FillWidth().Padding(6, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			sl := hitSlop(c, 18, 18, 6, 6) // the head's keys are 18 square: their press reaches into its padding (hit_slop.go)
 			if m.mode != "root" {
-				tapFeel(ui.Box(c).Padding(2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }), k.Ink, 0).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
+				tapFeelIn(sl.grow(ui.Box(c), 2, 2, 2, 2).Key("menu-back").Label("Back").OnClick(func() { m.goTo("root", n) }), k.Ink, 0, sl).Children(func() { k.CrGlyph(c, "prev", k.InkSoft, 14) })
 			}
 			ui.Text(c, Caps(title)).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			tapFeel(ui.Box(c).Padding(2).Key("menu-close").Label("Close").OnClick(close), k.Ink, 0).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
+			tapFeelIn(sl.grow(ui.Box(c), 2, 2, 2, 2).Key("menu-close").Label("Close").OnClick(close), k.Ink, 0, sl).Children(func() { k.CrGlyph(c, "close", k.InkSoft, 14) })
 		})
 		ui.Box(c).FillWidth().Height(2).Background(k.Rule) // .cr-cardmenu-head's 2px rule
 		switch m.mode {

@@ -52,11 +52,20 @@ type cardKey struct {
 func cardKeysW(n int) float64 { return float64(n)*fullKeyD + float64(n-1)*2 + 4 }
 
 // cardKeyEl is one round key of a head pill: its glyph in the soft ink, its words as its tip.
+//
+// What takes its press is larger than the round drawn (hit_slop.go): across to the middle of the
+// gap on each side and the pill's whole height, and under a finger as far over and under the
+// pill as a finger needs. The head it stands in is higher than that.
 func cardKeyEl(c *ui.Context, k Ink, key cardKey) ui.Element {
-	el := ui.Box(c).Size(fullKeyD, fullKeyD).Radius(k.R(fullKeyD / 2)).AlignItems(ui.Center).Justify(ui.Center).
+	m := cardKeySlop(c)
+	el := slopBox(c, fullKeyD, fullKeyD, m).
 		Key(key.id).Label(key.label).Tooltip(key.label).Children(func() { key.glyph(c, k, k.InkSoft) })
-	return tapButton(el, k.Ink, k.R(fullKeyD/2), false, key.do)
+	return tapButtonIn(el, k.Ink, k.R(fullKeyD/2), m, false, key.do)
 }
+
+// cardKeySlop is how far past its round a head pill's key takes its press: to the middle of
+// the gap on each side, and over and under the pill as far as this device needs.
+func cardKeySlop(c *ui.Context) slop { return evenSlop(1, max(2, (pressFloor(c)-fullKeyD)/2)) }
 
 // keyWord is a key whose glyph is a character in the card's face (‹, ×).
 func keyWord(t string, size float32) func(c *ui.Context, k Ink, col ui.Color) {
@@ -81,22 +90,34 @@ func closeKey(id, name string, do func()) cardKey {
 
 // deckArrow is one of a pager's arrows (deck.css · .cr-deck-arrow): it steps the deck by d,
 // or, at the deck's end that way, stands faded and takes no press.
+//
+// It is drawn 24 by 22 in a row 30 high, 6 from what stands beside it: its press reaches into
+// that space (hit_slop.go).
 func deckArrow(c *ui.Context, k Ink, key, glyph, label string, off bool, step func()) {
-	b := ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-		ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
-	}).Key(key).Label(label)
+	m := hitSlop(c, 24, 22, 3, 4)
+	var face ui.Element
+	b := slopBox(c.Key(key), 24, 22, m).Label(label).Children(func() {
+		face = ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
+		})
+	})
 	if off {
-		b.Opacity(deckArrowOff)
+		face.Opacity(deckArrowOff) // the arrow drawn fades, as it did: a faded box round it would be drawn from other pixels
 		return
 	}
-	tapButton(b, k.Ink, k.R(7), false, step)
+	tapButtonIn(b, k.Ink, k.R(7), m, false, step)
 }
 
 // deckArrowOff is an arrow at the deck's end (DeckPager: disabled at .35).
 const deckArrowOff = 0.35
 
-// pipPress gives a pager's pip the press language: the veil round its dot, the width of its slot.
-func pipPress(pip ui.Element, k Ink) ui.Element { return tapFeel(pip, k.Ink, k.R(12)) }
+// pipSlop is how far over and under its strip a pager's pip takes its press: the strip is 24
+// high and the pips stand side by side, so under a finger a press beside the strip is the pip's.
+func pipSlop(c *ui.Context) slop { return hitSlop(c, fingerFloor, 24, 0, 10) }
+
+// pipPress gives a pager's pip, with its slop m, the press language: the veil round its dot, the
+// width of its slot.
+func pipPress(pip ui.Element, k Ink, m slop) ui.Element { return tapFeelIn(pip, k.Ink, k.R(12), m) }
 
 // itemMoreRows is the standing artifact card's own block of the menu, as the agent's
 // (p2_full_more.go · fullMoreRows): its name as the group head, each holder, a page's way to a
@@ -113,7 +134,7 @@ func (s *Store) itemMoreRows(c *ui.Context, k Ink) {
 		ui.Text(c, strings.ToUpper(t.Title)).Font(Mono).FontSize(8).LineHeight(1.25).LetterSpacing(0.8).TextColor(k.Muted).
 			Padding(8, 8, 3, 8).SingleLine().FillWidth()
 		row := func(icon, label string, press func()) {
-			r := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).Children(func() {
+			r := ui.Row(c).FillWidth().MinHeight(moreRowH(c)).Padding(6, 8).Gap(9).AlignItems(ui.Center).Label(label).Key("more-" + label).Children(func() {
 				k.CrGlyph(c, icon, k.Ink, 13)
 				s.moreLabel(c, k, label)
 			})

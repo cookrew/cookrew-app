@@ -36,6 +36,24 @@ var screenKeys = []screenKey{
 	{face: "→", label: "Right", key: "ArrowRight"},
 }
 
+// signKeys are the signs a shortcut is made with, each by the key it is on.
+var signKeys = map[ui.Key][2]string{
+	ui.KeyMinus: {"-", "Minus"}, ui.KeyEqual: {"=", "Equal"}, ui.KeyComma: {",", "Comma"}, ui.KeyPeriod: {".", "Period"},
+	ui.KeySlash: {"/", "Slash"}, ui.KeySemicolon: {";", "Semicolon"}, ui.KeyQuote: {"'", "Quote"}, ui.KeyBackquote: {"`", "Backquote"},
+	ui.KeyBracketLeft: {"[", "BracketLeft"}, ui.KeyBracketRight: {"]", "BracketRight"}, ui.KeyBackslash: {"\\", "Backslash"},
+}
+
+// signOrDigit is a digit's or a sign's key, for a shortcut on a computer's screen: a page has its
+// letters alone, and leaves these to Cookrew's own shortcuts.
+func signOrDigit(key ui.Key) ([2]string, bool) {
+	if key >= ui.Key0 && key <= ui.Key9 {
+		d := string(rune('0' + (key - ui.Key0)))
+		return [2]string{d, "Digit" + d}, true
+	}
+	name, ok := signKeys[key]
+	return name, ok
+}
+
 // screenKeyMsg is a key as the machine's own keyboard would press it. Control held here is
 // Control: unmarked, a letter with it is the machine's shortcut key (vphone-input.ts), as the
 // key bar's own Copy means it.

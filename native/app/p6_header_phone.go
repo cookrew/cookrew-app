@@ -35,9 +35,13 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		}
 		if !s.p6PhoneFullRoute(c, k) {
 			At(ui.Row(c).Height(25).AlignItems(ui.Center).Children(func() {
-				tapFeel(ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
-					k.Glyph(c, "device", btn, 13)
-				}).Key("route-device").Label(s.machineName()).OnClick(s.dockTitlePress), k.Ink, k.R(6))
+				// The bar is higher than its keys: each takes the press as far over and under it as a finger needs (hit_slop.go).
+				m := hitSlop(c, 23, 21, 4, 12)
+				tapFeelIn(slopBox(c, 23, 21, m).Key("route-device").Label(s.machineName()).OnClick(s.dockTitlePress), k.Ink, k.R(6), m).Children(func() {
+					ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+						k.Glyph(c, "device", btn, 13)
+					})
+				})
 				ws := s.routeWorkspace()
 				if ws == nil {
 					return
@@ -81,14 +85,16 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				s.accountAvatarButtonAt(c, k, 46)
 			}
 		}
-		tapFeel(ui.Box(c).Absolute().Right(searchRight).Top(10+dy).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).
-			Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6)).Children(func() {
-			At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
-			// While the board is open its box covers the magnifier and carries the count itself.
-			if n := s.needsYouHere(); n > 0 && (s.board == nil || s.boardBehindSheet()) {
-				ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
-					Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
-			}
+		m := hitSlop(c, 30, 28, 3, 8)
+		tapFeelIn(slopBoxAt(c, searchRight, 10+dy, 30, 28, m).Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6), m).Children(func() {
+			ui.Box(c).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+				At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
+				// While the board is open its box covers the magnifier and carries the count itself.
+				if n := s.needsYouHere(); n > 0 && (s.board == nil || s.boardBehindSheet()) {
+					ui.Text(c, fmt.Sprint(n)).Font(Mono).FontSize(10).FontWeight(700).LineHeight(1.4).TextColor(k.OnWait).TextAlign(ui.Center).
+						Size(14, 14).Radius(k.R(7)).Background(k.WaitFill).Absolute().Right(-7).Top(-7)
+				}
+			})
 		})
 		// The pinned artifacts' button, left of the magnifier (p6_header_pins.go).
 		s.p6HeaderPins(c, k, searchRight+30+8, 10+dy)
@@ -99,10 +105,12 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		if s.moreOpen {
 			moreBg = k.GoldSoft
 		}
-		tapFeel(ui.Box(c).Absolute().Right(10).Top(10+dy).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
-			At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
-			s.moreUpdateDot(c, k)
-		}).Label(s.moreButtonLabel()).OnClick(s.toggleMore), k.Ink, k.R(6))
+		tapFeelIn(slopBoxAt(c, 10, 10+dy, 30, 28, m).Label(s.moreButtonLabel()).OnClick(s.toggleMore), k.Ink, k.R(6), m).Children(func() {
+			ui.Box(c).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+				At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
+				s.moreUpdateDot(c, k)
+			})
+		})
 	})
 }
 
@@ -138,10 +146,12 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink) bool {
 		what += "s"
 	}
 	At(ui.Row(c).Height(30).Gap(4).AlignItems(ui.Center).Children(func() {
-		tapFeel(ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).
-			Key("route-back").Label(label).OnClick(back), k.Ink, k.R(15)).Children(func() {
-			// The ‹ is set in p6BackFace, 1 lower than its 3 padding puts it in MyGo.
-			ui.Text(c, "‹").Font(p6BackFace(k)).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
+		m := hitSlop(c, 30, 30, 4, 7)
+		tapFeelIn(slopBox(c, 30, 30, m).Key("route-back").Label(label).OnClick(back), k.Ink, k.R(15), m).Children(func() {
+			ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				// The ‹ is set in p6BackFace, 1 lower than its 3 padding puts it in MyGo.
+				ui.Text(c, "‹").Font(p6BackFace(k)).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
+			})
 		})
 		// MyGo's line boxes for these two stand lower than Chrome's: the pair is lifted back.
 		ui.Column(c).Margin(-3, 0, 0, 0).Children(func() {

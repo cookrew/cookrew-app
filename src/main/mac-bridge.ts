@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { SHIFTED } from './ansi-signs'
 
 /**
  * THE MAC, AS A COMPUTER-USE SCREEN: WHAT IS ON IT, AND A HAND TO DRIVE IT.
@@ -477,7 +478,6 @@ export interface MacKeystroke {
 }
 
 const SYMBOL_KEYS: Readonly<Record<string, number>> = { ' ': 49, '-': 27, '=': 24, '[': 33, ']': 30, '\\': 42, ';': 41, "'": 39, ',': 43, '.': 47, '/': 44, '`': 50 }
-const SHIFTED: Readonly<Record<string, string>> = { '!': '1', '@': '2', '#': '3', $: '4', '%': '5', '^': '6', '&': '7', '*': '8', '(': '9', ')': '0', _: '-', '+': '=', '{': '[', '}': ']', '|': '\\', ':': ';', '"': "'", '<': ',', '>': '.', '?': '/', '~': '`' }
 
 /** ANSI positions, as the rest of this file assumes. */
 export function macKeystrokes(text: string): MacKeystroke[] {

@@ -377,7 +377,7 @@ func (s *Store) fullTranslateRows(c *ui.Context, k Ink) {
 	if t.showing != nil {
 		bg, ink = k.Gold, k.primaryInk()
 	}
-	row := ui.Row(c).FillWidth().MinHeight(32).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Key("more-translate").Label(title).Children(func() {
+	row := ui.Row(c).FillWidth().MinHeight(moreRowH(c)).Padding(6, 8).Gap(9).AlignItems(ui.Center).Background(bg).Key("more-translate").Label(title).Children(func() {
 		deepGlyph(c, translateSVG, ink, 13)
 		s.moreLabel(c, k, "Translate").TextColor(ink)
 	})

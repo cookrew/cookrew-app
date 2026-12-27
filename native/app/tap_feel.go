@@ -29,6 +29,12 @@ const (
 // dark; radius is b's corner radius, which the veil keeps. A disabled
 // element keeps its look: it takes no press.
 func tapFeel(b ui.Element, veil ui.Color, radius float32) ui.Element {
+	return tapFeelIn(b, veil, radius, slop{})
+}
+
+// tapFeelIn is tapFeel for what takes the press of a key drawn smaller inside it (hit_slop.go):
+// the veil covers the key, and not the clear slop m round it.
+func tapFeelIn(b ui.Element, veil ui.Color, radius float32, m slop) ui.Element {
 	if b.IsDisabled() {
 		return b
 	}
@@ -47,7 +53,7 @@ func tapFeel(b ui.Element, veil ui.Color, radius float32) ui.Element {
 			return
 		}
 		if a := tapVeil(b.Pressed(), b.Hovered()); a > 0 {
-			p.Fill(r, veilOf(veil, a), radius)
+			p.Fill(m.key(r), veilOf(veil, a), radius)
 		}
 	})
 	return b
@@ -60,10 +66,16 @@ const tapDisabledOpacity = 0.5
 // and the give; or, disabled, faded at tapDisabledOpacity, read as
 // unavailable by assistive technology, and deaf to the pointer.
 func tapButton(b ui.Element, veil ui.Color, radius float32, disabled bool, do func()) ui.Element {
+	return tapButtonIn(b, veil, radius, slop{}, disabled, do)
+}
+
+// tapButtonIn is tapButton for a key with its slop m (hit_slop.go): the press is the whole
+// box's, the veil the key's.
+func tapButtonIn(b ui.Element, veil ui.Color, radius float32, m slop, disabled bool, do func()) ui.Element {
 	if disabled {
 		return b.Disabled(true).DimDisabled(false).Opacity(tapDisabledOpacity)
 	}
-	return tapFeel(b.OnClick(do), veil, radius)
+	return tapFeelIn(b.OnClick(do), veil, radius, m)
 }
 
 // tapGiveMost is the most a press takes off an element, side to side: a button gives its 3%,

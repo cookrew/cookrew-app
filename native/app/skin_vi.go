@@ -157,13 +157,19 @@ func cornerMarks(p *ui.Painter, r ui.Rect, c ui.Color, arm, thickness float32) {
 
 // focusMarks draws the VI's focus frame over an element when it has the focus.
 func (k Ink) focusMarks(el ui.Element, focused bool) ui.Element {
+	return k.focusMarksIn(el, focused, slop{})
+}
+
+// focusMarksIn is focusMarks for a key that takes its press past what it shows (hit_slop.go):
+// the frame stands round the key, not round its slop.
+func (k Ink) focusMarksIn(el ui.Element, focused bool, sl slop) ui.Element {
 	m := k.VI
 	if !focused || m == nil || m.Shape.Mark == nil || !k.marks() {
 		return el
 	}
 	arm, thick := float32(m.Shape.Mark.Arm), float32(m.Shape.Mark.Thickness)
 	return el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		cornerMarks(p, r, k.markInk(), arm, thick)
+		cornerMarks(p, sl.key(r), k.markInk(), arm, thick)
 	})
 }
 

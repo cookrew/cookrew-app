@@ -74,7 +74,7 @@ func (s *Store) routingAgentsPanel(c *ui.Context, k Ink, w, h float32) {
 			ui.Column(c).Width(pw - 4).Padding(14).Gap(8).Children(func() {
 				ui.Row(c).Width(inner).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, "▤ AGENTS").Font(Mono).FontSize(11).LetterSpacing(1.3).TextColor(k.Ink).Grow(1)
-					routeBtn(c, k, "✕", false, false, closePage).Label("Close agents")
+					routeClose(c, k, "Close agents", closePage)
 				})
 				if !page.loaded {
 					routeEmpty(c, k, "READING AGENTS…", "one moment", inner)

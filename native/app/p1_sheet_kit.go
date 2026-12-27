@@ -56,9 +56,11 @@ func p1SheetFrameHead(c *ui.Context, k Ink, w, h, width, headH float32, label st
 	})
 }
 
-// p1Close is .gs-x: a bare ✕ in ink-soft, 4/8 around it.
+// p1Close is .gs-x: a bare ✕ in ink-soft, 4/8 around it. Under a finger it takes its press
+// further round it, into the head's own space (hit_slop.go).
 func p1Close(c *ui.Context, k Ink, closeIt func()) {
-	tapFeel(ui.Box(c).Height(26).Padding(0, 8).AlignItems(ui.Center).Justify(ui.Center).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt), k.Ink, 0).Children(func() {
+	m := hitSlop(c, 27, 26, 8, 9)
+	tapFeelIn(m.grow(ui.Box(c).Height(26+m.top+m.bottom), 0, 8, 0, 8).AlignItems(ui.Center).Justify(ui.Center).Label(lit("ProfileSheet.tsx", "Close")).OnClick(closeIt), k.Ink, 0, m).Children(func() {
 		ui.Text(c, "✕").Font(Sans).FontSize(15).TextColor(k.InkSoft)
 	})
 }

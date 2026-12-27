@@ -245,7 +245,7 @@ func TestTheOldPicturesPictures(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		via := ""
 		s, _ := nativeStore(t, "https://docs.example/start", nil)
-		mac := toldMac{&sharpMac{Source: s.src, far: true}, &via}
+		mac := toldMac{&sharpMac{Source: s.src, far: true}, &via, ""}
 		s.src, s.Link, s.PathRelayed = mac, "live", true
 		v := s.openCast("c1", "", nil)
 		mac.h.OnOpen()

@@ -42,8 +42,8 @@ func (s *Store) p6HeaderPins(c *ui.Context, k Ink, right, top float32) float32 {
 	if open {
 		label = "Close " + title
 	}
-	tapFeel(ui.Box(c.Key("header-pins")).Absolute().Right(right).Top(top).Size(w, 28).Background(bg).Radius(k.R(6)).Border(1, k.Rule).
-		Focusable().Label(label).OnClick(func() {
+	m := hitSlop(c, w, 28, 3, 8)
+	tapFeelIn(slopBoxAt(c.Key("header-pins"), right, top, w, 28, m).Focusable().Label(label).OnClick(func() {
 		if open {
 			s.openItem("")
 			return
@@ -53,8 +53,10 @@ func (s *Store) p6HeaderPins(c *ui.Context, k Ink, right, top float32) float32 {
 		s.roles.detail, s.roles.review = nil, nil
 		s.adock.open, s.adock.hot = false, false
 		s.openItem(id)
-	}), k.Ink, k.R(6)).Children(func() {
-		At(pinGlyph(c, k, k.Seal, 14, true), 8, 6)
+	}), k.Ink, k.R(6), m).Children(func() {
+		ui.Box(c).Size(w, 28).Background(bg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+			At(pinGlyph(c, k, k.Seal, 14, true), 8, 6)
+		})
 	})
 	return w
 }

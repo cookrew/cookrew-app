@@ -1,4 +1,5 @@
 import type { CdpInputCommand } from '../shared/cast-input'
+import { SHIFTED } from './ansi-signs'
 
 /**
  * THE CLOSED INPUT VOCABULARY, SPOKEN TO A PHONE.
@@ -45,7 +46,7 @@ export interface GestureMapperOptions {
   /** A wheel is a scroll on a desktop, not a swipe of its delta (a phone has no wheel). */
   readonly wheelAsScroll?: boolean
   /**
-   * A computer has shortcuts: Ctrl, ⌥ or ⌘ with a letter or digit is a chord, not a
+   * A computer has shortcuts: Ctrl, ⌥ or ⌘ with a letter, digit or sign is a chord, not a
    * typed letter; a named key keeps its modifiers, and there are more named keys.
    */
   readonly chords?: boolean
@@ -107,9 +108,11 @@ const isAsciiPrintable = (text: string): boolean => /^[\x20-\x7e]+$/.test(text)
 const MODIFIER_WORDS: ReadonlyArray<readonly [number, string]> = [[2, 'ctrl'], [1, 'alt'], [8, 'shift'], [4, 'cmd']]
 const CTRL = 2
 const META = 4
+const SHIFT = 8
 /** Those that make a letter a chord. Shift alone makes another letter, which comes as its text. */
 const CHORD_MODIFIERS = 1 | CTRL | META
-const CHORD_KEY = /^[a-z0-9]$/i
+/** A letter, a digit or a sign that has a key of its own. */
+const CHORD_KEY = /^[a-z0-9\-=[\]\\;',./`]$/i
 
 const num = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
@@ -353,6 +356,11 @@ export class VphoneGestureMapper {
     const key = typeof params.key === 'string' ? params.key : ''
     if (this.options.chords) {
       const held = num(params.modifiers) ?? 0
+      const base = SHIFTED[key]
+      if ((held & CHORD_MODIFIERS) !== 0 && base !== undefined) {
+        // ⌘? is the key of / with Shift: a phone's keyboard says the sign and not the Shift.
+        return this.key({ ...params, key: base, modifiers: held | SHIFT })
+      }
       if ((held & CHORD_MODIFIERS) !== 0 && CHORD_KEY.test(key)) {
         // Ctrl with a letter is the shortcut key of most viewers, a phone's Copy among them: ⌘ here,
         // unless the viewer said it means Control.

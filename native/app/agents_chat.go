@@ -955,12 +955,17 @@ func chatActions(status string, unread bool) (read, reply bool) {
 // mark (owner 12-10: 图标不对 — a read agent still on phase replied drew a terminal).
 func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d float32, press func()) {
 	status = inkStatusOf(status)
-	el := tapFeel(ui.Box(c.Key("chat-face-"+a.ID)).Size(d, d).Radius(k.FaceR(d/2)).Background(k.Paper).
-		Label(a.Name).OnClick(press), k.Ink, k.FaceR(d/2)).Children(func() {
-		s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
+	// Under a finger the face takes its press a little past its round, into the gutter it
+	// stands in (hit_slop.go).
+	m := hitSlop(c, d, d, 3, 3)
+	var face ui.Element
+	el := tapFeelIn(slopBox(c.Key("chat-face-"+a.ID), d, d, m).Label(a.Name).OnClick(press), k.Ink, k.FaceR(d/2), m).Children(func() {
+		face = ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
+			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
+		})
 	})
 	if s.agentTakesDrops(el, a.ID, a.Name) {
-		el.Border(1, k.Gold)
+		face.Border(1, k.Gold)
 	}
 	s.agentHold(el, a.ID, a.Name)
 }
