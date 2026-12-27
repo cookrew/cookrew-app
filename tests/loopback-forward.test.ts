@@ -147,5 +147,13 @@ describe('the route', () => {
     const ok = await fetch(`${origin}/api/loopback/${port}`, { method: 'POST', headers: auth, body: JSON.stringify(ask) })
     expect(ok.status).toBe(200)
     expect(Buffer.from((await ok.json()).body, 'base64').toString()).toBe('mac')
+
+    // It holds what its caller sent: inside a seal it crosses as long as it is, and otherwise as every answer does.
+    const { sealProofHeaders } = await import('../src/main/seal-proof')
+    const long = await app((_req, res) => res.end('the same words again '.repeat(4000)))
+    const encodingOf = (headers: Record<string, string>) =>
+      fetch(`${origin}/api/loopback/${long.port}`, { method: 'POST', headers: { ...auth, 'accept-encoding': 'gzip', ...headers }, body: JSON.stringify(ask) }).then(async (r) => (await r.arrayBuffer(), r.headers.get('content-encoding')))
+    expect(await encodingOf({})).toBe('gzip')
+    expect(await encodingOf(sealProofHeaders())).toBeNull()
   })
 })

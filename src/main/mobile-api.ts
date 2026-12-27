@@ -79,7 +79,7 @@ import type {
 import { lightenCanvas } from "../shared/wire-canvas";
 import { machineCopy } from "../shared/machine-words";
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../shared/workspace-door";
-import { readBytes, readJson, respondJson, respondJsonAnswer, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
+import { readBytes, readJson, respondJson, respondJsonAnswer, respondJsonEchoing, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
 import { canvasAnswer, taggedCanvasAnswer } from "./canvas-json";
 import { asksCanvasTag, holdsCanvas, tagged } from "./canvas-tag";
 import { BODIES_PARAM, asksLightCanvas, lightTagged, noteBodies } from "./canvas-light";
@@ -2528,7 +2528,7 @@ export async function handleMobileApi(
     if (!asked) return respondJson(response, 400, { error: "bad_request" }), true;
     if (loopMatch[2]) return pipeLoopbackLive(port, asked, response), true;
     const answer = await forwardLoopback(port, asked);
-    respondJson(response, "error" in answer ? answer.status : 200, answer);
+    respondJsonEchoing(response, "error" in answer ? answer.status : 200, answer);
     return true;
   }
   // B1: a one-time claim to open this Mac's loopback port in the owner's own
