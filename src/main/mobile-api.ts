@@ -3,7 +3,7 @@ import type { ArtifactDesk } from "./artifact-desk";
 import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
-import { activityOnWire } from "./activity-wire";
+import { activityOnWire, createActivityPace } from "./activity-wire";
 import type { SmallPictures } from "./small-picture";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
@@ -3121,9 +3121,14 @@ export async function handleMobileApi(
     const onReach = (): void => send("reach", { at: Date.now() });
     deps.reachBus?.on("changed", onReach);
     onClose(() => deps.reachBus?.removeListener("changed", onReach));
-    const onActivity = (activity: TerminalActivity): void => {
-      if (inScopedCanvas(activity.terminalId)) send("activity", activityOnWire(activity));
+    // What only ticks waits for the second (activity-wire.ts · createActivityPace).
+    // One that waited is held to the scope again: its card may have left the workspace meanwhile.
+    const tell = (to: (activity: TerminalActivity) => void) => (activity: TerminalActivity): void => {
+      if (inScopedCanvas(activity.terminalId)) to(activityOnWire(activity));
     };
+    const pace = createActivityPace(tell((activity) => send("activity", activity)));
+    onClose(pace.close);
+    const onActivity = tell(pace.push);
     turns.list().forEach(onActivity);
     // THE focus-flip channel. Unscoped it stays exactly as it was — 'change'
     // means "the canvas on screen changed". Scoped, it listens to the tagged

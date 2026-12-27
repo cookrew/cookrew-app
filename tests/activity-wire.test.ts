@@ -5,8 +5,8 @@
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import type net from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
-import { activityOnWire } from '../src/main/activity-wire'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ACTIVITY_TICK_MS, activityOnWire, createActivityPace } from '../src/main/activity-wire'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { CableSignalBus } from '../src/main/cable-signal'
 import type { TerminalActivity } from '../src/shared/turn'
@@ -34,6 +34,96 @@ describe('an activity on the wire', () => {
     for (const over of [{ phase: 'replied' }, { phase: 'idle' }, { phase: 'idle', prompt: null }, { prompt: null }, { mirrorless: true, paneRead: true }] as const) {
       const whole = activity(over)
       expect(activityOnWire(whole), JSON.stringify(over)).toBe(whole)
+    }
+  })
+})
+
+/** The fields that move with every repaint, each with another value of its own. */
+const ticking = (n: number): Partial<TerminalActivity> => ({
+  glance: { status: `Cooking… (${n}s · ↓ ${n}k tokens)`, tools: ['Bash(npm test)'], message: `So far ${n}` },
+  lines: [`line ${n}`], scrollRow: n, scrollBase: 900 + n, tailLines: n, updatedAt: 5000 + n
+})
+
+describe('one stream’s activities, paced', () => {
+  afterEach(() => vi.useRealTimers())
+  const paced = () => {
+    vi.useFakeTimers()
+    const sent: TerminalActivity[] = []
+    return { sent, pace: createActivityPace((one) => void sent.push(one)) }
+  }
+
+  it('go once a second while only something ticks, the last of them always', () => {
+    const { sent, pace } = paced()
+    for (let n = 0; n < 40; n++) {
+      pace.push(activity(ticking(n)))
+      vi.advanceTimersByTime(250)
+    }
+    expect(sent.length).toBeGreaterThanOrEqual(10)
+    expect(sent.length).toBeLessThanOrEqual(11)
+    vi.advanceTimersByTime(ACTIVITY_TICK_MS)
+    expect(sent.at(-1)).toEqual(activity(ticking(39)))
+    const rested = sent.length
+    vi.advanceTimersByTime(60_000)
+    expect(sent).toHaveLength(rested)
+  })
+
+  it('go at once for whatever a card shows as a fact or acts on, a field nobody knows yet included', () => {
+    const changes: Record<string, unknown>[] = [
+      { phase: 'waiting' }, { phase: 'replied' }, { waitSeq: 2 }, { waitChoice: { question: 'Go on?', options: [] } }, { asked: true }, { agent: false },
+      { mirrorless: true }, { paneRead: true }, { prompt: 'Other' }, { prompt: null }, { pendingInput: 'typed' }, { unsent: true }, { reply: 'Done.' },
+      { title: 'The build' }, { turnCount: 4 }, { turnStartedAt: 2000 }, { turnStartLine: 41 }, { replyStartedAt: 7 }, { failure: { kind: 'usage' } },
+      { dispatchId: 'd1' }, { glance: { status: null, tools: ['Read(a.ts)'], message: null } }, { glance: null }, { aFieldOfTomorrow: 1 }
+    ]
+    for (const change of changes) {
+      const { sent, pace } = paced()
+      pace.push(activity())
+      pace.push(activity(ticking(1)))
+      pace.push(activity(change as Partial<TerminalActivity>))
+      expect(sent, JSON.stringify(change)).toEqual([activity(), activity(change as Partial<TerminalActivity>)])
+      vi.advanceTimersByTime(5000)
+      expect(sent, `${JSON.stringify(change)}: an older one came after it`).toHaveLength(2)
+      vi.useRealTimers()
+    }
+  })
+
+  it('send the words of a question as they come, and the words being written once a second', () => {
+    for (const [phase, count] of [['waiting', 3], ['thinking', 1]] as const) {
+      const { sent, pace } = paced()
+      for (const message of ['Shall', 'Shall I', 'Shall I go on?']) pace.push(activity({ phase, glance: { status: null, tools: [], message } }))
+      expect(sent, phase).toHaveLength(count)
+      vi.useRealTimers()
+    }
+  })
+
+  it('keep each agent’s own second, and nothing goes once the stream is closed', () => {
+    const { sent, pace } = paced()
+    for (const id of ['t1', 't2']) for (const n of [1, 2]) pace.push(activity({ terminalId: id, ...ticking(n) }))
+    expect(sent.map((one) => one.terminalId)).toEqual(['t1', 't2'])
+    pace.close()
+    vi.advanceTimersByTime(5000)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('leave a card on what was last said, whatever was said and when', () => {
+    vi.useFakeTimers()
+    let seed = 7
+    const upTo = (n: number): number => (seed = (seed * 48271) % 2147483647) % n
+    for (let run = 0; run < 60; run++) {
+      const card = new Map<string, TerminalActivity>()
+      const said = new Map<string, TerminalActivity>()
+      const pace = createActivityPace((one) => void card.set(one.terminalId, one))
+      for (let step = 0; step < 80; step++) {
+        const terminalId = `t${upTo(3)}`
+        const facts = { phase: (['thinking', 'waiting', 'replied'] as const)[upTo(3)], turnCount: upTo(2) }
+        const one = activity({ terminalId, ...ticking(step), ...(upTo(4) === 0 ? facts : { phase: said.get(terminalId)?.phase ?? 'thinking', turnCount: said.get(terminalId)?.turnCount ?? 0 }) })
+        said.set(terminalId, one)
+        pace.push(one)
+        // What is a fact is never behind, not for a moment.
+        expect([card.get(terminalId)?.phase, card.get(terminalId)?.turnCount]).toEqual([one.phase, one.turnCount])
+        vi.advanceTimersByTime(upTo(700))
+      }
+      vi.advanceTimersByTime(ACTIVITY_TICK_MS)
+      expect([...card]).toEqual(expect.arrayContaining([...said]))
     }
   })
 })
@@ -103,5 +193,17 @@ describe('GET /api/events and /api/activity', () => {
     await soon(() => m.events().length === 3)
     expect(m.events().map((one) => [one.terminalId, one.phase, one.lines.length])).toEqual([['t1', 'thinking', 0], ['t2', 'idle', 14], ['t1', 'waiting', 0]])
     expect((await m.list()).map((one) => one.lines.length)).toEqual([0, 14])
+  })
+
+  it('send a clock that ticks four times a second once a second, and a question at once', async () => {
+    const m = await machine([activity()])
+    await soon(() => m.events().length === 1)
+    for (let n = 1; n <= 4; n++) m.say(activity(ticking(n)))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(m.events()).toHaveLength(1)
+    await soon(() => m.events().length === 2)
+    expect(m.events()[1].updatedAt).toBe(5004)
+    m.say(activity({ ...ticking(5), phase: 'waiting' }))
+    await soon(() => m.events().length === 3, 200)
   })
 })
