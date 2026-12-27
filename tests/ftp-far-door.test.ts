@@ -1,14 +1,15 @@
-// A FAR DOOR THAT DOES NOT BEHAVE (main/ftp/ftp-client.ts): the far end is a machine of the account, and may be broken
-// or no longer the person's. What it sends is counted, never gathered without end.
+// A DOOR THAT DOES NOT BEHAVE, AT EITHER END (main/ftp/ftp-client.ts, main/ftp/ftp-server.ts): the far end is a machine of
+// the account, and may be broken or no longer the person's. What it sends is counted, never gathered without end.
 import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Writable } from 'node:stream'
+import { Duplex, Writable } from 'node:stream'
 import tls from 'node:tls'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ensureCert } from '../src/main/cert'
 import { ftpGet, ftpList, LISTING_MAX, REPLY_MAX, type FtpTarget } from '../src/main/ftp/ftp-client'
+import { startFtpServer, type FtpServer } from '../src/main/ftp/ftp-server'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ftp-far-'))
 let cert: { key: Buffer; cert: Buffer }
@@ -158,5 +159,59 @@ describe('a far door’s listing', () => {
     await expect(ftpList(target, '/')).rejects.toThrow('The FTP server’s listing is too long.')
     expect(LISTING_MAX).toBe(4 * 1024 * 1024)
     expect(poured.sent).toBeLessThan(LISTING_MAX + 16 * 1024 * 1024)
+  })
+})
+
+describe('the door’s own end', () => {
+  const servers: FtpServer[] = []
+  afterEach(async () => {
+    for (const server of servers.splice(0)) await server.close()
+  })
+  /** A line handed over in process, as the tunnel hands it (ftp-tunnel.ts); `takes`: does its far end take what is written? */
+  const handed = async (takes: boolean) => {
+    const volume = { list: async () => [], read: async () => null, write: async () => 'no' }
+    const server = await startFtpServer({ host: '127.0.0.1', port: 0, tls: cert, user: 'cookrew', password: () => 'x'.repeat(24), volume })
+    servers.push(server)
+    let said = ''
+    const line = new Duplex({ read: () => undefined, write: (chunk: Buffer, _encoding, done) => void ((said += chunk.toString()), takes && done()) })
+    line.on('error', () => undefined)
+    server.accept(line, { address: 'test', data: async () => Promise.reject(new Error('none')) })
+    return { line, said: () => said }
+  }
+
+  it('closes on a peer that takes none of its replies', async () => {
+    const { line } = await handed(false)
+    let most = 0
+    for (let sent = 0; sent < 1024 * 1024 && !line.destroyed; sent += 240) {
+      line.push(Buffer.from('X\r\n'.repeat(80)))
+      await new Promise((resolve) => setImmediate(resolve))
+      most = Math.max(most, line.writableLength)
+    }
+    expect(line.destroyed).toBe(true)
+    expect(most).toBeLessThan(512 * 1024)
+  })
+
+  it('answers a peer that takes them, however many it sends', async () => {
+    const { line, said } = await handed(true)
+    for (let n = 0; n < 600; n += 1) {
+      line.push(Buffer.from('X\r\n'.repeat(80)))
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    await pause(50)
+    expect(line.destroyed).toBe(false)
+    expect(said().split('530 ').length - 1).toBe(600 * 80)
+  })
+
+  it('closes on a peer that sends far ahead, says why, and runs none of what waited', async () => {
+    const { line, said } = await handed(true)
+    line.push(Buffer.from('X\r\n'.repeat(1300)))
+    await pause(20)
+    expect(said()).toContain('421 Too many commands at once; closing.')
+    expect(said()).not.toContain('530 ')
+    // What it sends until its line is gone is not answered.
+    const before = said()
+    line.push(Buffer.from('X\r\n'.repeat(50)))
+    await pause(20)
+    expect(said()).toBe(before)
   })
 })

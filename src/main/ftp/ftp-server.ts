@@ -241,6 +241,11 @@ interface SessionContext {
   log(line: string): void
 }
 
+/** Bytes of replies that may wait for a peer to take them: some hundreds of replies. */
+const REPLIES_WAITING_MAX = 64 * 1024
+/** Commands that may wait while one runs: a client that sends ahead sends a handful. */
+const COMMANDS_WAITING_MAX = 100
+
 class Session {
   private line: Duplex
   private secure = false
@@ -251,6 +256,8 @@ class Session {
   private passive: DataOffer | null = null
   private pending = ''
   private queue: Promise<void> = Promise.resolve()
+  private waiting = 0
+  private over = false
   private idle: NodeJS.Timeout | null = null
   private readonly address: string
 
@@ -269,6 +276,7 @@ class Session {
   }
 
   end(): void {
+    this.over = true
     this.stopIdle()
     this.closePassive()
     this.line.end()
@@ -290,6 +298,8 @@ class Session {
   }
 
   private readonly onData = (chunk: Buffer): void => {
+    // Ended: what still comes until the line is gone is nobody's, and what waits is not run.
+    if (this.over) return
     this.touch()
     this.pending += chunk.toString('utf8')
     if (this.pending.length > 4096) {
@@ -301,16 +311,25 @@ class Session {
     while ((at = this.pending.indexOf('\n')) >= 0) {
       const text = this.pending.slice(0, at).replace(/\r$/, '')
       this.pending = this.pending.slice(at + 1)
+      this.waiting += 1
+      if (this.waiting > COMMANDS_WAITING_MAX) {
+        this.reply(421, 'Too many commands at once; closing.')
+        this.end()
+        return
+      }
       this.queue = this.queue
-        .then(() => this.command(text))
+        .then(() => (this.over ? undefined : this.command(text)))
         .catch(() => this.reply(451, 'Something went wrong here.'))
         .finally(() => {
-          if (!this.raw.destroyed) this.touch()
+          this.waiting -= 1
+          if (!this.raw.destroyed && !this.over) this.touch()
         })
     }
   }
 
   private reply(code: number, text: string): void {
+    // A peer that asks and takes no answer: they are not gathered for it here.
+    if (this.line.writableLength > REPLIES_WAITING_MAX) return void this.raw.destroy()
     if (!this.line.destroyed && this.line.writable) this.line.write(`${code} ${text}\r\n`)
   }
 
