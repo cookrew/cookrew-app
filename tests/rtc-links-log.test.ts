@@ -9,7 +9,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { RTCPeerConnection } from 'werift'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
-import { appendRtcLink, countCandidates, linkKind, readRtcReport, RTC_LINKS_MAX_BYTES, RTC_REPORT_STEPS_MAX, type RtcLinkEntry, viewerEntry } from '../src/main/rtc-links-log'
+import { appendRtcLink, countCandidates, countNear, linkKind, readRtcReport, RTC_LINKS_MAX_BYTES, RTC_REPORT_STEPS_MAX, type RtcLinkEntry, viewerEntry } from '../src/main/rtc-links-log'
 import { createRtcHost, RTC_BRIDGE_LABEL, type RtcHostDeps } from '../src/main/rtc-peer'
 import { sealProofHeaders, SEALED_V2_HEADER } from '../src/main/seal-proof'
 
@@ -48,6 +48,17 @@ describe('kinds, never addresses', () => {
     expect(countCandidates('v=0')).toEqual({})
   })
 
+  it('counts theirs that are on a network of ours, by its own mask', () => {
+    const home = { address: '192.168.2.40', netmask: '255.255.255.0' }
+    const office = { address: '10.20.129.7', netmask: '255.255.240.0' }
+    const sdp = [...['192.168.2.77', '192.168.3.77', '10.20.143.9', '10.20.144.9', 'f0e1.local', 'fd7a::1'].map((host) => line(host, 'host')), line('192.168.2.78', 'srflx')].join('\r\n')
+    expect(countNear(sdp, [home])).toBe(1)
+    expect(countNear(sdp, [home, office])).toBe(2)
+    // A tunnel's address is a network of one, and no mask is no network.
+    expect(countNear(sdp, [{ address: '192.168.2.40', netmask: '255.255.255.255' }, { address: '192.168.2.40', netmask: '0.0.0.0' }])).toBe(0)
+    expect(countNear(sdp, [])).toBe(0)
+  })
+
   it('names a link by its kind', () => {
     expect(['192.168.2.40', '100.68.81.64', 'direct:stun', 'turn:hkg-1', null].map(linkKind)).toEqual(['lan', 'tailnet', 'stun', 'turn', 'unknown'])
   })
@@ -55,12 +66,12 @@ describe('kinds, never addresses', () => {
 
 describe('the steps of a knock', () => {
   it('answered, opened, ended', async () => {
-    const { host, steps } = hostWith({ silentMs: 200 })
+    const { host, steps } = hostWith({ silentMs: 200, networks: () => [{ address: '127.0.0.1', netmask: '255.0.0.0' }] })
     const { phone, sdp } = await phoneOffer()
     await phone.setRemoteDescription({ type: 'answer', sdp: (await host.answer(sdp))! })
     await until(() => steps.length === 3)
     expect(steps).toMatchObject([
-      { knock: 1, step: 'answered', stage: 'plain', ours: { loopback: 1 } },
+      { knock: 1, step: 'answered', stage: 'plain', near: 1, ours: { loopback: 1 } },
       { knock: 1, step: 'opened', via: 'loopback' },
       { knock: 1, step: 'ended', why: 'silent', connection: 'connected' }
     ])
@@ -68,11 +79,12 @@ describe('the steps of a knock', () => {
   }, 15_000)
 
   it('answered and never opened says the state it was left in', async () => {
-    const { host, steps } = hostWith({ ttlMs: 500 })
+    // A network of this machine's that it offers no address on does not count.
+    const { host, steps } = hostWith({ ttlMs: 500, networks: () => [{ address: '127.0.0.9', netmask: '255.0.0.0' }] })
     const { sdp } = await phoneOffer()
     await host.answer(sdp, { stun: true })
     await until(() => steps.length === 2)
-    expect(steps).toMatchObject([{ step: 'answered', stage: 'stun' }, { knock: 1, step: 'ended', why: 'never opened' }])
+    expect(steps).toMatchObject([{ step: 'answered', stage: 'stun', near: 0 }, { knock: 1, step: 'ended', why: 'never opened' }])
     expect((steps[1] as { connection: string }).connection).not.toBe('connected')
   }, 15_000)
 
