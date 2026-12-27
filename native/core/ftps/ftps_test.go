@@ -10,9 +10,13 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"errors"
+	"io"
 	"math/big"
 	"net"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -21,6 +25,7 @@ import (
 type pipeLine struct{ net.Conn }
 
 func (p pipeLine) CloseWrite() error { return p.Conn.Close() }
+func (p pipeLine) Abort(int, string) { _ = p.Conn.Close() }
 
 func selfSigned(t *testing.T) tls.Certificate {
 	t.Helper()
@@ -173,5 +178,88 @@ func TestEPSVPort(t *testing.T) {
 	}
 	if _, err := epsvPort("Entering Passive Mode (127,0,0,1,1,2)"); err == nil {
 		t.Fatal("a PASV reply read as EPSV")
+	}
+}
+
+// farLine is a far end that says what the test gives it and never closes its side: reads end only with Abort.
+type farLine struct {
+	say    io.Reader
+	taken  atomic.Int64
+	ended  chan struct{}
+	once   sync.Once
+	reason atomic.Value
+}
+
+func newFarLine(say io.Reader) *farLine { return &farLine{say: say, ended: make(chan struct{})} }
+
+func (f *farLine) Read(p []byte) (int, error) {
+	n, err := f.say.Read(p)
+	f.taken.Add(int64(n))
+	if err == nil {
+		return n, nil
+	}
+	<-f.ended
+	return 0, errors.New("the stream was ended")
+}
+func (f *farLine) Write(p []byte) (int, error) { return len(p), nil }
+func (f *farLine) CloseWrite() error           { return nil }
+func (f *farLine) Abort(_ int, reason string) {
+	f.once.Do(func() { f.reason.Store(reason); close(f.ended) })
+}
+
+type letters struct{}
+
+func (letters) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'a'
+	}
+	return len(p), nil
+}
+
+// A reply is read up to a bound, all its lines, and past it the fetch ends in words and so does its line.
+func TestAReplyIsReadUpToABound(t *testing.T) {
+	middle := "220-" + strings.Repeat("a", 60) + "\r\n"
+	for name, say := range map[string]io.Reader{
+		"one line with no end": io.LimitReader(letters{}, 8<<20),
+		"lines with no last":   strings.NewReader(strings.Repeat(middle, 8<<20/len(middle))),
+	} {
+		far := newFarLine(say)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := Get(ctx, func(context.Context, [][2]string) (Line, error) { return far, nil }, "", "/x", io.Discard)
+		cancel()
+		if !errors.Is(err, errReplyTooLong) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if taken := far.taken.Load(); taken > 4*replyMax {
+			t.Errorf("%s: %d bytes taken", name, taken)
+		}
+		if far.reason.Load() == nil {
+			t.Errorf("%s: its line was left open", name)
+		}
+	}
+	// One inside it is read whole.
+	long := "530-" + strings.Repeat("b", 1000) + "\r\n530 " + strings.Repeat("c", replyMax-1100) + "\r\n"
+	s := newSession(newFarLine(strings.NewReader(long)))
+	if _, err := s.expect("greeting", 220); err == nil || !strings.HasSuffix(err.Error(), "ccc") || errors.Is(err, errReplyTooLong) {
+		t.Errorf("a reply inside the bound: %.80v", err)
+	}
+}
+
+// A fetch whose time is up ends, on a far end that neither speaks nor closes.
+func TestAFetchEndsWithItsTime(t *testing.T) {
+	far := newFarLine(strings.NewReader(""))
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Get(ctx, func(context.Context, [][2]string) (Line, error) { return far, nil }, "", "/x", io.Discard)
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("ended with %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("still waiting three seconds after its time was up")
 	}
 }
