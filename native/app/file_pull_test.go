@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"testing"
@@ -18,6 +19,8 @@ type streamedFiles struct {
 	*phoneFiles
 	byID   map[string][]byte
 	cut    int
+	piece  int  // a room's machine: answers at most this much, and says when there is more
+	whole  bool // a way that carries no range: each ask is answered from the first byte
 	refuse error
 	asks   []int64
 }
@@ -36,17 +39,29 @@ func (b *cutBody) Read(p []byte) (int, error) {
 }
 func (b *cutBody) Close() error { return nil }
 
-func (s *streamedFiles) PullFile(_ context.Context, id, _ string, from int64) (io.ReadCloser, bool, error) {
+func (s *streamedFiles) PullFile(_ context.Context, id, _ string, from int64) (source.FilePart, error) {
 	s.asks = append(s.asks, from)
 	if s.refuse != nil {
-		return nil, false, s.refuse
+		return source.FilePart{}, s.refuse
 	}
-	rest := s.byID[id][from:]
-	if s.cut > 0 && len(rest) > s.cut {
-		return &cutBody{r: bytes.NewReader(rest[:s.cut]), drop: true}, from > 0, nil
+	if s.whole {
+		from = 0
 	}
-	return &cutBody{r: bytes.NewReader(rest)}, from > 0, nil
+	rest, more := s.byID[id][from:], false
+	if s.piece > 0 && len(rest) > s.piece {
+		rest, more = rest[:s.piece], true
+	}
+	drop := s.cut > 0 && len(rest) > s.cut
+	if drop {
+		rest = rest[:s.cut]
+	}
+	return source.FilePart{Body: &cutBody{r: bytes.NewReader(rest), drop: drop}, Resumed: from > 0, More: more}, nil
 }
+
+// noDoor is such a source on a way with no line to the machine's FTP door, as a room's member has none.
+type noDoor struct{ *streamedFiles }
+
+func (noDoor) FetchFile(context.Context, string, string, io.Writer) error { return source.ErrNoFTP }
 
 func noPullPause(t *testing.T) {
 	t.Helper()
@@ -90,6 +105,44 @@ func TestAFileIsPulledToTheCacheAndPickedUpWhereTheLineDropped(t *testing.T) {
 	src.asks = nil
 	if again, err := p.run(context.Background()); err != nil || again.path != got.path || len(src.asks) != 0 {
 		t.Fatalf("again = %+v, %v, asks %v", again, err, src.asks)
+	}
+}
+
+// A file that comes in pieces is asked for piece by piece, its size known or not, and a cut costs
+// the rest of one piece.
+func TestAFileInPiecesIsAskedForUntilItIsWhole(t *testing.T) {
+	noPullPause(t)
+	data := patterned(1000)
+	for _, one := range []struct {
+		size int64
+		cut  int
+		asks string
+	}{{1000, 0, "[0 400 800]"}, {0, 0, "[0 400 800]"}, {1000, 300, "[0 300 600 900]"}} {
+		t.Setenv("HOME", t.TempDir())
+		src := &streamedFiles{byID: map[string][]byte{"f1": data}, piece: 400, cut: one.cut}
+		got, err := filePull{src: src, id: "f1", name: "a.bin", hash: hashOf(data), size: one.size}.run(context.Background())
+		if err != nil || !fileHolds(got.path, data) || fmt.Sprint(src.asks) != one.asks {
+			t.Fatalf("%+v: %+v, %v, asks %v", one, got, err, src.asks)
+		}
+	}
+}
+
+// Where no range is carried, a fetch that is cut starts over; not for ever, and the person is told.
+func TestAFetchThatOnlyStartsOverEndsWithWhy(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	noPullPause(t)
+	data := patterned(1000)
+	src := &streamedFiles{phoneFiles: &phoneFiles{}, byID: map[string][]byte{"f1": data}, cut: 700, whole: true}
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	p := filePull{src: noDoor{src}, id: "f1", name: "a.bin", hash: hashOf(data), size: 1000}
+	if _, err := p.run(ctx); !errors.Is(err, errKeepsCutting) || len(src.asks) != 4 {
+		t.Fatalf("run = %v, asks %v", err, src.asks)
+	}
+	// What it held is still held: on a way that carries ranges now, the next Get it goes on from there.
+	src.whole, src.cut, src.asks = false, 0, nil
+	if got, err := p.run(ctx); err != nil || !fileHolds(got.path, data) || fmt.Sprint(src.asks) != "[700]" {
+		t.Fatalf("again = %+v, %v, asks %v", got, err, src.asks)
 	}
 }
 
