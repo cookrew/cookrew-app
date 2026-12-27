@@ -90,6 +90,7 @@ type castView struct {
 	zoomH float32    // the view's height as last drawn
 	shows castShows  // how large its picture is shown, as the machine is told (cast_zoom.go)
 	sight castSight  // whether anybody can see it (cast_sight.go)
+	ring  tapRing    // where a finger last tapped it (cast_ring.go)
 	// What the view knows of its pictures stopping (cast_watch.go): the watch, and what it says.
 	watch     castWatch
 	away      atomic.Bool // the line is being dialled again
@@ -714,6 +715,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			if v.overlay != nil {
 				v.overlay(c, fx, fy, fw, fh)
 			}
+			v.drawRing(c, fx, fy, fw, fh)
 		} else {
 			// No picture yet: the browser's mark and what the line is doing (.browser-frame-loading).
 			ui.Column(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Justify(ui.Center).Gap(8).Children(func() {

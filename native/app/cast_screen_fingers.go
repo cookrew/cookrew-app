@@ -151,6 +151,7 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, held bool, t
 		}
 		if t.Phase == ui.TouchEnded && !v.touch.multi && h.drags != t.ID && len(v.touch.contacts) == 1 && v.touch.contacts[0].pointerID == t.ID {
 			h.tap(c.Now(), t, v.touch.contacts[0], s)
+			v.rang(c, h.tapped.frame)
 		}
 	}
 	v.touches(up, toFrame)
