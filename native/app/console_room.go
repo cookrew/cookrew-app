@@ -67,12 +67,13 @@ func (a *ConsoleApp) openRoom(room p4RoomView) {
 	g := a.roomGuest(room)
 	client := roomGuestClient(g)
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
-		defer cancel()
+		answer, err := client.GetTaggedGrowing(a.ctx, "/api/workspace", "")
 		var canvas struct {
 			Nodes []json.RawMessage `json:"nodes"`
 		}
-		err := client.Get(ctx, "/api/workspace", &canvas)
+		if err == nil {
+			err = json.Unmarshal(answer.Body, &canvas)
+		}
 		a.update(func() {
 			if a.room != r || r.state != "probing" {
 				return
@@ -84,7 +85,7 @@ func (a *ConsoleApp) openRoom(room p4RoomView) {
 				}
 				return
 			}
-			a.standRoom(r, g, client)
+			a.standRoom(r, client, answer.Body)
 		})
 	}()
 }
@@ -102,8 +103,9 @@ func (a *ConsoleApp) openSharedRoom(row source.RoomRow) {
 }
 
 // standRoom is the member's app on the room's workspace.
-func (a *ConsoleApp) standRoom(r *consoleRoom, g *console.GuestRelay, client *api.Client) {
+func (a *ConsoleApp) standRoom(r *consoleRoom, client *api.Client, canvas json.RawMessage) {
 	st := a.roomStore(r, client)
+	st.firstCanvas = canvas
 	ctx, cancel := context.WithCancel(a.ctx)
 	r.st, r.stop, r.state = st, cancel, "open"
 	st.Run(ctx, source.RoomMember(client), a.update)

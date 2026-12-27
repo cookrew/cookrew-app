@@ -107,15 +107,15 @@ func (s *Store) p6RoomProbe(row *source.RoomRow) {
 	s.p6.roomApp = a
 	room := *row
 	client := roomClient(door, room.Owner, room.DeviceID)
-	later(s, 20*time.Second, func(ctx context.Context) (json.RawMessage, error) {
-		var canvas json.RawMessage
-		if err := client.Get(ctx, "/api/workspace", &canvas); err != nil {
+	later(s, api.GrowingReadLimit, func(ctx context.Context) (json.RawMessage, error) {
+		answer, err := client.GetTaggedGrowing(ctx, "/api/workspace", "")
+		if err != nil {
 			return nil, err
 		}
 		var shape struct {
 			Nodes []json.RawMessage `json:"nodes"`
 		}
-		return canvas, json.Unmarshal(canvas, &shape)
+		return answer.Body, json.Unmarshal(answer.Body, &shape)
 	}, func(canvas json.RawMessage, err error) {
 		if s.p6.roomApp != a || a.state != "probing" {
 			return

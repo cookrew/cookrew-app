@@ -262,8 +262,20 @@ func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) 
 }
 
 func (r *Remote) Workspace(ctx context.Context) (json.RawMessage, error) {
+	return r.readWorkspace(func() (json.RawMessage, error) { return r.get(ctx, r.canvasPath()) })
+}
+
+// FirstWorkspace reads a canvas that is still arriving past the usual request deadline.
+func (r *Remote) FirstWorkspace(ctx context.Context) (json.RawMessage, error) {
+	return r.readWorkspace(func() (json.RawMessage, error) {
+		answer, err := r.API.GetTaggedGrowing(ctx, r.seatedPath(r.canvasPath()), "")
+		return answer.Body, err
+	})
+}
+
+func (r *Remote) readWorkspace(read func() (json.RawMessage, error)) (json.RawMessage, error) {
 	keep := r.canvas.reading()
-	raw, err := r.get(ctx, r.canvasPath())
+	raw, err := read()
 	if err != nil {
 		return raw, err
 	}

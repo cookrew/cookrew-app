@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
 )
 
@@ -63,7 +64,13 @@ func (s *Store) firstLoadOf(ctx context.Context, src source.Source, update Updat
 		if !needCanvas {
 			return
 		}
-		retryFirstRead(ctx, update, src.Workspace, func(raw json.RawMessage, err error) readOutcome {
+		read, limit := src.Workspace, firstLoadLimit
+		if remote, ok := src.(interface {
+			FirstWorkspace(context.Context) (json.RawMessage, error)
+		}); ok {
+			read, limit = remote.FirstWorkspace, api.GrowingReadLimit
+		}
+		retryFirstRead(ctx, update, read, limit, func(raw json.RawMessage, err error) readOutcome {
 			if s.stateRev != stateRev || s.pending {
 				return readDone
 			}
@@ -79,7 +86,7 @@ func (s *Store) firstLoadOf(ctx context.Context, src source.Source, update Updat
 			return readDone
 		})
 	})
-	retryFirstRead(ctx, update, src.Workspaces, func(raw json.RawMessage, err error) readOutcome {
+	retryFirstRead(ctx, update, src.Workspaces, firstLoadLimit, func(raw json.RawMessage, err error) readOutcome {
 		if s.listRev != listRev || s.pending {
 			return readDone
 		}
@@ -99,9 +106,9 @@ func (s *Store) firstLoadOf(ctx context.Context, src source.Source, update Updat
 	reads.Wait()
 }
 
-func retryFirstRead(ctx context.Context, update Updater, read func(context.Context) (json.RawMessage, error), apply func(json.RawMessage, error) readOutcome) {
+func retryFirstRead(ctx context.Context, update Updater, read func(context.Context) (json.RawMessage, error), limit time.Duration, apply func(json.RawMessage, error) readOutcome) {
 	for wait := firstLoadRetry; ctx.Err() == nil; wait = min(2*wait, firstLoadMaxWait) {
-		raw, err := tryRead(ctx, read)
+		raw, err := tryRead(ctx, read, limit)
 		if onUI(ctx, update, func() readOutcome {
 			if ctx.Err() != nil {
 				return readDone
@@ -126,8 +133,8 @@ func failedOrRetry(err error) readOutcome {
 }
 
 // tryRead is one read under its own limit.
-func tryRead(ctx context.Context, read func(context.Context) (json.RawMessage, error)) (json.RawMessage, error) {
-	try, cancel := context.WithTimeout(ctx, firstLoadLimit)
+func tryRead(ctx context.Context, read func(context.Context) (json.RawMessage, error), limit time.Duration) (json.RawMessage, error) {
+	try, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	return read(try)
 }

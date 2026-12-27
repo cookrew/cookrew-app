@@ -55,10 +55,14 @@ var ackChase = []time.Duration{400 * time.Millisecond, 1200 * time.Millisecond, 
 
 // cardCall runs do off the UI thread and hands its answer back on it.
 func cardCall[T any](s *Store, do func(context.Context) (T, error), done func(T, error)) {
+	cardCallWithin(s, 15*time.Second, do, done)
+}
+
+func cardCallWithin[T any](s *Store, limit time.Duration, do func(context.Context) (T, error), done func(T, error)) {
 	if s.ctx == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(s.ctx, limit)
 	go func() {
 		v, err := do(ctx)
 		cancel()
