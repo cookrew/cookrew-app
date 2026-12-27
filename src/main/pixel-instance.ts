@@ -962,11 +962,12 @@ export class PixelInstance {
   /**
    * What is held, and never a capture: thumbnails poll this. Except while the viewers' picture has only a name: then one
    * is taken at their size, or this Mac's own tile of the screen would stand on a picture from before they came.
+   * Once nobody watches none is taken: a tile is no reason to read a screen, and the stream it would start is seen.
    */
   async snapshot(): Promise<string | null> {
     const refused = (): boolean => (this.opts.device.remote?.admit(AGENT_VIEWER) ?? null) !== null
     if (refused()) return null
-    if (this.latest === null || this.heldJpeg !== null) return this.heldJpeg
+    if (this.latest === null || this.heldJpeg !== null || !this.watched) return this.heldJpeg
     const frame = await this.takeApart(() => this.captureWant()?.maxSide ?? PIXEL_JPEG_MAX_SIDE)
     return refused() ? null : (frame?.jpeg ?? null) // Stop can land while it is taken
   }
