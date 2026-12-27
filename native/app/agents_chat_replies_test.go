@@ -453,3 +453,18 @@ func TestChatWorkingLineKeepsItsPlace(t *testing.T) {
 		t.Fatalf("the acts under a working block move: %v without the line, %v with it", quiet, said)
 	}
 }
+
+// A prompt opened shows all its lines: it stopped at twelve, with "Show less" under them.
+func TestAnOpenedPromptShowsAllItsLines(t *testing.T) {
+	s, _, tt, _, a := phoneWithReply(t)
+	const lines = 40
+	long := strings.TrimSpace(strings.Repeat("One line of the ask.\n", lines))
+	s.slips.hist[a.ID].records = []source.TurnRecord{{Prompt: long, Reply: heldReply, StartedAt: 1, EndedAt: 2, UUID: "u", Final: true}}
+	settle(tt)
+	must(t, tt.Click("Prompt from You"))
+	settle(tt)
+	r, ok := tt.Find(long)
+	if !ok || !tt.HasText("Show less") || r.H < lines*chatBubbleFontSize {
+		t.Fatalf("%v tall for %d lines (%v)", r.H, lines, ok)
+	}
+}

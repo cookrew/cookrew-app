@@ -316,7 +316,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 							ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 						}
 						text = ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
-							TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
+							TextColor(k.Ink).Wrap().Shrink(1).MinWidth(0).MaxWidth(inside)
 						if k.sorbet != nil {
 							text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
 						}
