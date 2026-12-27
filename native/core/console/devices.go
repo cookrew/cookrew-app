@@ -320,7 +320,9 @@ func (v *Devices) readAccount(ctx context.Context, within time.Duration) bool {
 
 func (v *Devices) askOne(ctx context.Context, id string) {
 	v.mu.Lock()
-	if v.asking[id] {
+	// A level left between its list and this read asks nothing: the read would end at once, and stand
+	// as the next watch's own, which would then wait for its next turn.
+	if v.asking[id] || ctx.Err() != nil {
 		v.mu.Unlock()
 		return
 	}

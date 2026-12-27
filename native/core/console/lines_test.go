@@ -333,3 +333,30 @@ func TestAHandshakeBegunOnADeadLineIsMadeAgain(t *testing.T) {
 		t.Fatal("no new session carries the machine")
 	}
 }
+
+// A request that waits for a handshake another one began ends at its own time: given 2 s it said it
+// had failed after the handshake's 20. The handshake is not its own to end: the one that began it
+// is answered once the line is.
+func TestARequestBehindAHandshakeEndsAtItsOwnTime(t *testing.T) {
+	s := wireSession(t)
+	s.wire.silence()
+	s.link.Conn.Tick(time.Now().Add(95 * time.Second))
+	waitFor(t, "the session to close on its silence", s.link.Conn.Closed)
+	time.Sleep(100 * time.Millisecond)
+	lost := s.wire.lost.Load()
+	first := make(chan error, 1)
+	go func() { first <- s.ask(30 * time.Second) }()
+	waitFor(t, "the handshake to be sent into the dead line", func() bool { return s.wire.lost.Load() > lost })
+
+	at := time.Now()
+	if err := s.ask(2 * time.Second); err == nil {
+		t.Fatal("a request was answered through a dead line")
+	}
+	if took := time.Since(at); took > 4*time.Second {
+		t.Fatalf("a request given 2 s ended after %v", took.Round(100*time.Millisecond))
+	}
+	s.relay.Renew()
+	if err := <-first; err != nil {
+		t.Fatalf("the request that began the handshake: %v", err)
+	}
+}
