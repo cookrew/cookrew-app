@@ -74,6 +74,12 @@ export function waitArgs(target: string, until: HerdrAgentStatus[], timeoutMs: n
  * stops working, in one herdr call. The prompt rides as a single argv element,
  * so no shell quoting hazard exists no matter what the text contains.
  *
+ * A PROMPT THAT BEGINS WITH `--` IS TEXT TOO: herdr reads TARGET and TEXT by
+ * their place, before any option. Tried against herdr 0.9.5's own parser with
+ * no server to reach: `--help`, `--wait` and `-x` as the text all get as far as
+ * the server. So the prompt stays right after the target, and NO `--` goes
+ * before it: herdr refuses that one as an unknown option, and nothing is sent.
+ *
  * The default `until` matches waitForAgentState: blocked counts as done —
  * an agent stuck on a permission prompt has stopped producing an answer, and
  * the caller needs to hear that rather than wait out the full timeout.

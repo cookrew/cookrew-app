@@ -78,6 +78,9 @@ describe('GET /api/files/*', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8')
     expect(response.headers.get('etag')).toMatch(/^"[0-9a-f]{64}"$/)
+    // A page of a shared folder is bytes to draw, never a page of this origin (artifact-serve.ts).
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox; frame-ancestors 'none'")
     expect(await response.text()).toBe('<h1>r</h1>')
   })
 

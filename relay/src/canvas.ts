@@ -29,6 +29,7 @@ import {
   RELAY_CORS_METHODS,
   RELAY_PRIVATE,
   SEALED_ANSWER_MAX,
+  SEALED_LINE_MAX,
   SEALED_ONLY,
   UPLINKS_PER_LINE,
   allowedRequestHeaders,
@@ -176,6 +177,8 @@ export interface CanvasRelayDeps {
   lineQueueMax?: number
   /** SEALED_ANSWER_MAX, lowered by a test. */
   sealedAnswerMax?: number
+  /** SEALED_LINE_MAX, lowered by a test. */
+  sealedLineMax?: number
   /** Where line sightings persist (line-seen.ts); absent = memory only. */
   seenFile?: string
   /** RECHECK_EVERY_MS, shortened by tests. Only a gate with stillValid is rechecked. */
@@ -267,6 +270,10 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const accountShare = Math.max(budget / 4, CANVAS_BODY_MAX)
   const lineQueueMax = deps.lineQueueMax ?? LINE_QUEUE_MAX
   const sealedAnswerMax = deps.sealedAnswerMax ?? SEALED_ANSWER_MAX
+  const sealedLineMax = deps.sealedLineMax ?? SEALED_LINE_MAX
+  /** Each line's sealed answers that may still have bytes waiting here. */
+  const sealedAnswers = new Map<string, ReadonlySet<ServerResponse>>()
+  const waitingOn = (line: string): number => [...(sealedAnswers.get(line) ?? [])].reduce((sum, one) => sum + one.writableLength, 0)
   const guestRoomsCap = deps.guestRoomsPerAccount ?? GUEST_ROOMS_PER_ACCOUNT
   const guestPerRoom = deps.guestExchangesPerRoom ?? GUEST_EXCHANGES_PER_ROOM
   /** guest account → line → that guest's exchanges in flight on it (the guest caps above). */
@@ -794,8 +801,9 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     let headed = false
     /** The answer was refused at its head: nothing after it is written. */
     let refused = false
-    /** What of this answer may wait here for its reader (SEALED_ANSWER_MAX). */
-    const waitMax = isSealedRoute(exchange.path.slice(1)) ? sealedAnswerMax : Infinity
+    /** Does more of it, or of its line's sealed answers together, wait here than may (SEALED_ANSWER_MAX, SEALED_LINE_MAX)? */
+    const sealed = isSealedRoute(exchange.path.slice(1))
+    const tooFarBehind = (): boolean => sealed && (response.writableLength > sealedAnswerMax || waitingOn(exchange.name) > sealedLineMax)
     /** This exchange's stream on the line, once it is open. */
     let streamId: string | null = null
     let down = 0
@@ -854,7 +862,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         down += bytes.byteLength
         counts.bytesDown += bytes.byteLength
         if (!response.writableEnded) response.write(bytes)
-        if (response.writableLength > waitMax && streamId !== null) {
+        if (streamId !== null && tooFarBehind()) {
           log(`canvas relay: ${label} session ${streamId} given up: its reader fell too far behind`)
           // The machine first, so nothing more is routed here; then what waited goes with the connection.
           hub.closeCaller(streamId)
@@ -969,10 +977,17 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
           })
     }
     running.add(mine)
+    if (sealed) sealedAnswers.set(exchange.name, new Set(sealedAnswers.get(exchange.name)).add(response))
     const settle = (): void => {
       if (accounted) return
       accounted = true
       running.delete(mine)
+      if (sealed) {
+        const others = new Set(sealedAnswers.get(exchange.name))
+        others.delete(response)
+        if (others.size === 0) sealedAnswers.delete(exchange.name)
+        else sealedAnswers.set(exchange.name, others)
+      }
       stopClock()
       counts.open -= 1
       counts.closed += 1

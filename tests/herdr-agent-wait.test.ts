@@ -185,6 +185,17 @@ describe('submitArgs — submission acknowledgement, not turn completion', () =>
     expect(submitArgs('w1:p1', 'hello')).toEqual(['agent', 'prompt', 'w1:p1', 'hello'])
   })
 
+  // herdr reads TARGET and TEXT by their place: words that look like an option are the prompt, as long as
+  // they stand right after the target. A `--` before them is refused by herdr (0.9.5: "unknown option: --").
+  it('keeps a prompt that begins with dashes right after the target, with no separator', () => {
+    for (const words of ['--help', '--wait', '--timeout 1', '-x', '-- and more']) {
+      expect(submitArgs('w1:p1', words)).toEqual(['agent', 'prompt', 'w1:p1', words])
+      const waited = promptArgs('w1:p1', words, 1000)
+      expect(waited.slice(0, 4)).toEqual(['agent', 'prompt', 'w1:p1', words])
+      expect(waited.filter((arg) => arg === '--')).toEqual([])
+    }
+  })
+
   it('a usage error is FAILED, never submitted (the silent-non-delivery bug)', async () => {
     const outcome = await submitViaHerdr({
       session: 's',

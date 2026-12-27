@@ -264,10 +264,24 @@ func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) 
 func (r *Remote) Workspace(ctx context.Context) (json.RawMessage, error) {
 	keep := r.canvas.reading()
 	raw, err := r.get(ctx, r.canvasPath())
-	if err == nil {
-		keep(raw)
+	if err != nil {
+		return raw, err
 	}
-	return raw, err
+	// What the app is shown is the read with the changes that came meanwhile laid on it.
+	shown, again := keep(raw)
+	if again {
+		r.redial()
+	}
+	return shown, nil
+}
+
+// redial ends the event stream; Follow dials it again at once, saying the document that is held.
+func (r *Remote) redial() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopStream != nil {
+		r.stopStream()
+	}
 }
 
 func (r *Remote) Workspaces(ctx context.Context) (json.RawMessage, error) {
@@ -589,6 +603,17 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 						return
 					}
 					fn(Change{Kind: ActivityChanged, Payload: whole})
+					return
+				}
+				// What changed in the document (canvas_doc.go): laid on the one held, and the app is handed the whole.
+				if e.Name == "workspace-patch" {
+					whole, again := r.canvas.patched(e.Data)
+					if again {
+						r.redial()
+					}
+					if whole != nil {
+						fn(Change{Kind: WorkspaceChanged, Payload: whole})
+					}
 					return
 				}
 				kind, ok := streamKind(e.Name)

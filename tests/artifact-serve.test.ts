@@ -75,6 +75,24 @@ describe('a file artifact over GET /api/artifact/<id>', () => {
     expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true)
   })
 
+  // A file goes out with its own type, a page's too. A browser sent to its address must not run it as
+  // a page of this origin, nor guess another type for it: whole, in part, and when it is not sent again.
+  it('leaves as bytes for whoever fetches it, never as a page: no type guessed, no script, no frame', async () => {
+    const { origin, sha } = await start(2_000)
+    const answers = await Promise.all([
+      fetch(`${origin}/api/artifact/file1`, { headers: auth }),
+      fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, range: 'bytes=10-19' } }),
+      fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, 'if-none-match': `"${sha}"` } }),
+      fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, range: 'bytes=5000-' } })
+    ])
+    expect(answers.map((answer) => answer.status)).toEqual([200, 206, 304, 416])
+    for (const answer of answers) {
+      expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(answer.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox; frame-ancestors 'none'")
+      await answer.arrayBuffer()
+    }
+  })
+
   it('answers 304 with no body to a device that holds these bytes', async () => {
     const { origin, sha } = await start(50_000)
     const response = await fetch(`${origin}/api/artifact/file1`, { headers: { ...auth, 'if-none-match': `"${sha}"` } })

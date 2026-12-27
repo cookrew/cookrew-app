@@ -101,6 +101,13 @@ export const IDLE_DEADLINE_MS = 120_000
  */
 export const SEALED_ANSWER_MAX = 64 * 1024 * 1024
 /**
+ * The same for every sealed answer of ONE line together: the 32 sessions a machine holds at most
+ * (canvas-seal-terminus.ts · SEAL_MAX_SESSIONS), each at the 8 MB where its writers wait
+ * (SEAL_OUTBOX_HIGH, seal2/spec.ts · HIGH_WATER). The answer that would pass it is given up. It
+ * is a line's bound only: an account may hold LINKS_PER_ACCOUNT of them, and accounts are not summed.
+ */
+export const SEALED_LINE_MAX = 256 * 1024 * 1024
+/**
  * How often, at most, an uplink that asked is told how much of it has arrived
  * (`got`, relay-frame.ts). Coalesced rather than per read: a fast line would
  * otherwise get a receipt for every TCP segment. 40 ms keeps a slow line's
