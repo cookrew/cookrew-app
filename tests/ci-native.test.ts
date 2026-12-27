@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { NATIVE } from '../scripts/ci-scope.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
-type Step = { name?: string; run?: string; if?: string; uses?: string; with?: Record<string, unknown> }
+type Step = { name?: string; run?: string; if?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 type Entry = { mode: string; shard: number; of: number }
 type Job = { name: string; 'runs-on': string; strategy: { matrix: { include: unknown } }; steps: Step[] }
 const { native } = (yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as { jobs: Record<string, Job> }).jobs
@@ -47,7 +47,7 @@ describe('ci.yml native', () => {
   })
 })
 
-// Once a night, not on every release: it holds a Mac for half an hour.
+// Once a night, not on every release: it holds a Mac too long for that.
 describe('native-race.yml', () => {
   const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; steps: Step[] }> }
   const action = yaml.load(readFileSync('.github/actions/native-race/action.yml', 'utf8')) as { runs: { steps: Step[] } }
@@ -66,5 +66,19 @@ describe('native-race.yml', () => {
     expect(flow.jobs.again.needs).toBe('race')
     expect(flow.jobs.again.if).toContain("needs.race.result == 'cancelled'")
     expect(flow.jobs.again.steps).toEqual(flow.jobs.race.steps)
+  })
+
+  it('takes one package alone by hand, its name and pattern as variables, and the night stands aside', () => {
+    const one = action.runs.steps.find((s) => s.name === 'go test -race, one package') as Step
+    expect(one.if).toContain("inputs.pkg != ''")
+    expect(one.env).toEqual({ PKG: '${{ inputs.pkg }}', RUN: '${{ inputs.run }}' })
+    expect(one.run).toContain('-race')
+    expect(one.run).not.toContain('${{')
+    const nights = action.runs.steps.filter((s) => s !== one && /-race|--race/.test(s.run ?? ''))
+    expect(nights).toHaveLength(2)
+    for (const step of nights) expect(step.if).toContain("inputs.pkg == ''")
+    for (const job of [flow.jobs.race, flow.jobs.again]) {
+      expect(job.steps.at(-1)?.with).toEqual({ pkg: '${{ inputs.pkg }}', run: '${{ inputs.run }}' })
+    }
   })
 })

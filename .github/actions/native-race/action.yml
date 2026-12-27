@@ -1,5 +1,12 @@
 name: Native tests with the race detector
-description: go test -race over every native package, native/app as one binary in three processes
+description: go test -race over every native package, native/app as one binary in three processes; or over one package alone
+inputs:
+  pkg:
+    description: One package alone, as go test names it under native/. Empty for all of them
+    default: ''
+  run:
+    description: With a package, a -run pattern. Empty for all of its tests
+    default: ''
 runs:
   using: composite
   steps:
@@ -17,6 +24,7 @@ runs:
       run: npm ci --ignore-scripts
 
     - name: go test -race, every package but native/app
+      if: ${{ inputs.pkg == '' }}
       shell: bash
       working-directory: native
       run: |
@@ -25,6 +33,16 @@ runs:
 
     # Whatever the packages before it said: the two are judged apart.
     - name: native/app
-      if: ${{ !cancelled() }}
+      if: ${{ !cancelled() && inputs.pkg == '' }}
       shell: bash
-      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --weights native/app/test-times.json
+      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --timeout 60m --weights native/app/test-times.json
+
+    # The package and the pattern reach the shell as variables, never as its text.
+    - name: go test -race, one package
+      if: ${{ inputs.pkg != '' }}
+      shell: bash
+      working-directory: native
+      env:
+        PKG: ${{ inputs.pkg }}
+        RUN: ${{ inputs.run }}
+      run: go test -count=1 -timeout 30m -race -run "${RUN:-.}" "$PKG"
