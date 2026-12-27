@@ -4,6 +4,7 @@ import { PassThrough, Transform, type Duplex } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import tls from 'node:tls'
 import { capped, FTP_FILE_MAX, TooBig } from './ftp-cap'
+import { FTP_STILL_MS, SENDER_TIMES, StoodStill, transferClock } from './ftp-clock'
 import { quotedPath, resolvePath, shownPath } from './ftp-path'
 import type { FtpEntry, FtpVolume } from './ftp-volume'
 
@@ -38,6 +39,8 @@ export interface FtpLimits {
   readonly loginWindowMs: number
   /** How long a PASV/EPSV waits for the client to open its data line. */
   readonly dataWaitMs: number
+  /** How long a transfer may stand still, SENDER_TIMES that for a file sent (ftp-clock.ts). */
+  readonly stillMs: number
 }
 
 export const FTP_LIMITS: FtpLimits = {
@@ -47,7 +50,8 @@ export const FTP_LIMITS: FtpLimits = {
   idleMs: 5 * 60_000,
   loginFailures: 5,
   loginWindowMs: 10 * 60_000,
-  dataWaitMs: 20_000
+  dataWaitMs: 20_000,
+  stillMs: FTP_STILL_MS
 }
 
 export interface FtpServerOptions {
@@ -537,11 +541,18 @@ class Session {
       read.stream.destroy()
       return
     }
+    const clock = transferClock(this.ctx.limits.stillMs * SENDER_TIMES)
+    clock.start()
     try {
-      await pipeline(read.stream, throttle(this.ctx.limits.bytesPerSecond), data)
+      await Promise.race([pipeline(read.stream, throttle(this.ctx.limits.bytesPerSecond), clock.moved(), data), clock.stopped])
       this.reply(226, 'Sent.')
-    } catch {
-      this.reply(426, 'The transfer broke off.')
+    } catch (error) {
+      // Said before its line ends: the peer looks for a word when it does.
+      this.reply(426, error instanceof StoodStill ? error.message : 'The transfer broke off.')
+      read.stream.destroy()
+      data.destroy()
+    } finally {
+      clock.end()
     }
   }
 
@@ -555,15 +566,19 @@ class Session {
       await write.discard()
       return
     }
+    const clock = transferClock(this.ctx.limits.stillMs)
+    clock.start()
     try {
-      await pipeline(data, capped(this.ctx.limits.maxFileBytes), throttle(this.ctx.limits.bytesPerSecond), write.stream)
+      await Promise.race([pipeline(data, clock.moved(), capped(this.ctx.limits.maxFileBytes), throttle(this.ctx.limits.bytesPerSecond), write.stream), clock.stopped])
       const kept = await write.commit()
       this.reply(226, kept)
     } catch (error) {
       data.destroy()
       await write.discard()
       if (error instanceof TooBig) this.reply(552, error.message)
-      else this.reply(426, 'The transfer broke off; nothing was kept.')
+      else this.reply(426, error instanceof StoodStill ? error.message : 'The transfer broke off; nothing was kept.')
+    } finally {
+      clock.end()
     }
   }
 }
