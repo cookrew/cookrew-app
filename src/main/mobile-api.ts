@@ -3,6 +3,7 @@ import type { ArtifactDesk } from "./artifact-desk";
 import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
+import type { SmallPictures } from "./small-picture";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
@@ -78,7 +79,7 @@ import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, h
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
 import { bridgeablePath, SOCKET_BRIDGE_MESSAGE_MAX, SOCKET_BRIDGE_PATH, SOCKET_BRIDGE_POST_MESSAGES, type SocketBridge } from "./socket-bridge";
-import { dynamicCompressionStats } from "./http-compress";
+import { contentTag, dynamicCompressionStats, sendTagged, validatorOf } from "./http-compress";
 import type { SetupLines } from "./setup-line";
 import type { StreamService } from "./stream-service";
 import { handleStreamRoutes } from "./stream-routes";
@@ -676,6 +677,8 @@ export interface MobileApiDeps {
   ftpSend?: (cardId: string, machineId: string) => Promise<string>;
   /** A prompt's pictures (prompt-image.ts), read for a view once they come into view. */
   promptImage?: PromptImageReader;
+  /** Its picture as a row shows it (small-picture.ts). Absent: every picture is sent whole. */
+  smallPictures?: SmallPictures;
   /**
    * Pairing token required on every MUTATING route (C1) as
    * `Authorization: Bearer <token>` (or `?token=`). Undefined =
@@ -2147,15 +2150,19 @@ export async function handleMobileApi(
       respondJson(response, 404, { error: "No such picture" });
       return true;
     }
-    response.writeHead(200, {
-      "content-type": image.mime,
-      "content-length": String(image.bytes.length),
+    // As a row shows it, when asked (small-picture.ts): only once the caller was let read the whole.
+    const side = Number(q.get("side") ?? "");
+    const sent = (side > 0 ? await deps.smallPictures?.small(image, side) : null) ?? image;
+    const bytes = Buffer.from(sent.bytes.buffer, sent.bytes.byteOffset, sent.bytes.length);
+    const headers = {
+      "content-type": sent.mime,
       // A picture at an address never changes: a pasted image is part of an
       // append-only record, an attachment is never overwritten (attachments.ts).
-      "cache-control": "private, max-age=86400",
+      // The whole one sent for a small one is asked for again: the small may be made by then.
+      "cache-control": side > 0 && sent === image ? "private, no-cache" : "private, max-age=86400",
       "x-content-type-options": "nosniff",
-    });
-    response.end(Buffer.from(image.bytes.buffer, image.bytes.byteOffset, image.bytes.length));
+    };
+    sendTagged(response, headers, bytes, undefined, contentTag(bytes), validatorOf(request));
     return true;
   }
 

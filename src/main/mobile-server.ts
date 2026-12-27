@@ -389,6 +389,7 @@ export interface MobileServerDeps {
   ftpSend?: MobileApiDeps['ftpSend']
   /** A prompt's pictures, read as a view scrolls to them — see MobileApiDeps; passed through as-is. */
   promptImage?: MobileApiDeps['promptImage']
+  smallPictures?: MobileApiDeps['smallPictures']
   /** Latest card frame for a browser, whichever owner produced it. */
   browserThumb: (browserId: string) => ThumbFrame | undefined
   /** Whether browser nodes are backed by the node-owned headless runtime. */

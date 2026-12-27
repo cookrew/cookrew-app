@@ -72,12 +72,17 @@ const (
 	picMissing
 )
 
+// rowSide is the long side a row's picture is read at: 112 points at three pixels each.
+const rowSide = 336
+
 type picture struct {
 	queued bool
 	state  pictureState
 	img    ui.ImageSource
 	w, h   float32
 	open   bool
+	// whole: img is the picture as it is, not the small one a row is drawn with; asking: it is on its way.
+	whole, asking bool
 }
 
 type pictureCache struct {
@@ -128,7 +133,7 @@ func (pc *pictureCache) touch(key string) {
 	}
 }
 
-// loadPicture reads a picture once: started the first time its thumb is painted.
+// loadPicture reads a picture once, small: started the first time its thumb is painted.
 func (s *Store) loadPicture(key string, ref source.ImageRef) {
 	p := s.deep.pictures.get(key)
 	if p.state != picWaiting {
@@ -136,11 +141,29 @@ func (s *Store) loadPicture(key string, ref source.ImageRef) {
 	}
 	p.state = picLoading
 	s.deep.pictures.touch(key)
+	ref.Side = rowSide
+	s.readPicture(key, p, ref)
+}
+
+// loadWhole reads the picture itself, for one opened that is shown small. The small one stands,
+// at the picture's own shape, until it is here; one that does not come is asked for at the next opening.
+func (s *Store) loadWhole(key string, ref source.ImageRef) {
+	p := s.deep.pictures.get(key)
+	if p.whole || p.asking || p.state != picShown {
+		return
+	}
+	s.deep.pictures.touch(key)
+	ref.Side = 0
+	s.readPicture(key, p, ref)
+}
+
+func (s *Store) readPicture(key string, p *picture, ref source.ImageRef) {
 	reader, ok := s.src.(source.Pictures)
 	if !ok {
 		p.state = picMissing
 		return
 	}
+	p.asking = true
 	ctx := s.ctx
 	go func() {
 		_, data, err := reader.ReadImage(ctx, ref)
@@ -156,11 +179,19 @@ func (s *Store) loadPicture(key string, ref source.ImageRef) {
 			}
 		}
 		s.update(func() {
+			p.asking = false
 			if img == nil {
-				p.state = picMissing
+				if p.img == nil {
+					p.state = picMissing
+				}
 				return
 			}
 			p.state, p.img, p.w, p.h = picShown, img, w, h
+			// Asked small and longer than that, it is an older machine's: the picture itself.
+			p.whole = ref.Side == 0 || max(w, h) > float32(ref.Side)
+			if p.open {
+				s.loadWhole(key, ref) // opened before the small one was here
+			}
 		})
 	}()
 }
@@ -193,7 +224,9 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 							s.openMediaCard(a, pic.Ref.Path)
 							return
 						}
-						p.open = !p.open
+						if p.open = !p.open; p.open {
+							s.loadWhole(pic.Key, pic.Ref)
+						}
 					}), k.Ink, k.R(8)).Children(func() {
 					switch p.state {
 					case picShown:
@@ -207,6 +240,10 @@ func (s *Store) pictureStrip(c *ui.Context, k Ink, a *FleetAgent, pics []Picture
 							Padding(4).Fill().Attach(ui.AnchorCenter, ui.AnchorCenter)
 					default:
 						ui.Box(c).Fill().Opacity(0.55)
+					}
+					if p.open && p.asking {
+						ui.Text(c, "Reading the picture…").Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).
+							Background(ui.RGBA(0, 0, 0, 140.0/255)).Padding(1, 5).Radius(k.R(4)).Absolute().Right(4).Bottom(4).PassThrough()
 					}
 					if pic.Pasted {
 						ui.Text(c, pic.Label).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(ui.Hex("#fff")).

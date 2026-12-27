@@ -40,6 +40,9 @@ type ImageRef struct {
 	File       string `json:"file,omitempty"`
 	UUID       string `json:"uuid,omitempty"`
 	I          int    `json:"i"`
+	// Side asks for the picture with its long side at most this (small-picture.ts); 0 for it whole.
+	// A machine that has none so small, or does not know to, answers the whole picture.
+	Side int `json:"side,omitempty"`
 }
 
 // Pictures reads a prompt's picture; nil bytes when there is none to draw.
@@ -118,6 +121,9 @@ func (r *Remote) ReadImage(ctx context.Context, ref ImageRef) (string, []byte, e
 	} else {
 		path = "/api/terminal/" + url.PathEscape(ref.TerminalID) + "/image?file=" + url.QueryEscape(ref.File) +
 			"&uuid=" + url.QueryEscape(ref.UUID) + "&i=" + strconv.Itoa(ref.I)
+	}
+	if ref.Side > 0 {
+		path += "&side=" + strconv.Itoa(ref.Side)
 	}
 	data, err := r.API.Bytes(ctx, path)
 	// No such picture is none to draw, not a failure.

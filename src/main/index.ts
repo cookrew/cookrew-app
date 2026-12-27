@@ -338,6 +338,7 @@ import { linuxScreenRefusal } from './linux-screen'
 import { linuxHandFor } from './linux-input'
 import { windowsHandFor, type ShellApp } from './windows-input'
 import { shellFrameEncoderFor } from './shell-image'
+import { createSmallPictures } from './small-picture'
 import { shellStreamerFor } from './shell-stream'
 import { shellFocusReaderFor } from './shell-focus'
 import { createRemoteDesk, remoteGate } from './remote-desk'
@@ -11304,6 +11305,7 @@ app.whenReady().then(async () => {
     ftpMachines: () => ftpDoor.machines(),
     ftpSend: (cardId, machineId) => sendFileCard(cardId, machineId),
     promptImage: promptImages,
+    smallPictures: createSmallPictures({ encode: shellFrameEncoder }),
     browserThumb: (id) => browserThumbs.frame(id),
     interactiveBrowserEnabled,
     browserThumbRequested: noteBrowserViewed,

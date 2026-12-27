@@ -39,7 +39,9 @@ static int fit_frame(const void *src, size_t n, int cx, int cy, int cw, int ch,
 	if (!source || CGImageSourceGetCount(source) < 1) goto done;
 	img = CGImageSourceCreateImageAtIndex(source, 0, NULL);
 	if (!img) goto done;
-	if (vImageBuffer_InitWithCGImage(&pixels, &format, NULL, img, kvImageNoFlags) != kvImageNoError) goto done;
+	// A JPEG has no transparency: what shows through is white, not the black of no ground.
+	const CGFloat white[] = {1, 1, 1};
+	if (vImageBuffer_InitWithCGImage(&pixels, &format, white, img, kvImageNoFlags) != kvImageNoError) goto done;
 	if (cx < 0 || cy < 0 || cw < 1 || ch < 1 || (vImagePixelCount)(cx + cw) > pixels.width || (vImagePixelCount)(cy + ch) > pixels.height) goto done;
 	vImage_Buffer area = {
 		.data = (uint8_t *)pixels.data + (size_t)cy * pixels.rowBytes + (size_t)cx * 4,
