@@ -49,7 +49,7 @@ import type { AgentRegistry } from "./agent-registry";
 import type { RenameOutcome } from "../shared/rename-plan";
 import type { TraceReader } from "./trace";
 import { ARTIFACT_MAX_BYTES, artifactRef, tooLarge } from "./artifact-view";
-import { serveArtifactFile } from "./artifact-serve";
+import { FILE_ANSWER_HEADERS, serveArtifactFile } from "./artifact-serve";
 import { fileRoots, isRefusal, listFolder, readShared } from "./file-server";
 import { parseSharedRoots, sharedRoots } from "../shared/shared-roots";
 import {
@@ -1161,6 +1161,7 @@ export async function handleMobileApi(
       return true;
     }
     response.writeHead(200, {
+      ...FILE_ANSWER_HEADERS,
       "content-type": read.mime,
       "content-length": read.bytes.length,
       "cache-control": "no-store",

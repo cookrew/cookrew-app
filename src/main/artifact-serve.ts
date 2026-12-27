@@ -20,6 +20,17 @@ import type { ArtifactFileRef } from './artifact-view'
  *     what it has and asks only for the rest.
  */
 
+/**
+ * A FILE LEAVES AS BYTES, NEVER AS A PAGE OF THIS ORIGIN. It goes out with its own type (a page, a
+ * drawing, a script), and every client fetches it and draws it itself. A browser that is sent to its
+ * address shows it with no script run, no frame around it and no type guessed. Sent with every file
+ * answer of the API: an artifact (below) and a shared folder's file (mobile-api.ts).
+ */
+export const FILE_ANSWER_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; sandbox; frame-ancestors 'none'"
+} as const
+
 /** How many files' hashes are remembered (a workspace's pages; the store's need none). */
 const HASHES_KEPT = 128
 
@@ -103,6 +114,7 @@ export async function serveArtifactFile(request: IncomingMessage, response: Serv
   }
   const etag = `"${hash}"`
   const common = {
+    ...FILE_ANSWER_HEADERS,
     etag,
     // A store file's bytes never change under its card; any other is asked about again (a 304 when it has not moved).
     'cache-control': ref.stored !== null ? 'private, max-age=31536000, immutable' : 'private, no-cache',
