@@ -49,6 +49,23 @@ func routeBtnFace(c *ui.Context, k Ink, label string, bg, fg ui.Color) ui.Elemen
 	})
 }
 
+// routeLineBtn is a routeBtn whose label may be a whole command: past w it breaks inside the
+// button, which grows, rather than run off the panel (a phone cut "… INSTALL | BASH").
+func routeLineBtn(c *ui.Context, k Ink, label string, w float32, primary, disabled bool, do func()) ui.Element {
+	said := Caps(label)
+	if wordsWidth(c, said, Mono, 8.5, 0)+0.68*float32(len([]rune(said)))+22 <= w {
+		return routeBtn(c, k, label, primary, disabled, do)
+	}
+	bg, fg := k.Card, k.Ink
+	if primary {
+		bg, fg = k.Gold, k.OnGold
+	}
+	face := ui.Box(c).MaxWidth(w).MinHeight(24).Padding(5, 9).Background(bg).Border(2, k.Rule).Shadow(2, 2, 0, 0, k.shadow(k.Rule)).Children(func() {
+		ui.Text(c, said).Font(Mono).FontSize(8.5).LetterSpacing(0.68).LineHeight(1.4).TextColor(fg).MaxWidth(w - 22)
+	})
+	return tapButton(face.Label(label), fg, 0, disabled, do)
+}
+
 // routeClose is a routing sheet's ✕ at the right of its head, a routeBtn 28 by 24. Under a
 // finger it takes its press into the head round it: half the gap to the key on its left, and
 // the sheet's padding over, under and right of it (hit_slop.go).
@@ -141,6 +158,14 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 	}
 	// Beside its tick and its button on a wide panel; on a narrow one what it says has the row's width.
 	narrow := w-420 < wordsWidth(c, line.Text, Sans, 13, 0)
+	if line.Line != "" {
+		beside := float32(420 - 138) // the bar's own insets, its lamp, its name and the gaps
+		if line.Source != "" {
+			beside -= 140
+		}
+		said := Caps(line.Label + " · " + line.Line)
+		narrow = narrow || wordsWidth(c, said, Mono, 8.5, 0)+0.68*float32(len([]rune(said)))+22 > beside
+	}
 	row := ui.Row(c).Width(w).Padding(9, 12).Gap(10).Background(bg).Border(2, border).AlignItems(ui.Center).Label("Routing status")
 	if narrow {
 		row.Wrap()
@@ -164,7 +189,7 @@ func (s *Store) routeBody(c *ui.Context, k Ink, st *RouteState, w float32) {
 				label = busy
 			}
 			l := line.Line
-			routeBtn(c, k, label, true, busy != "", func() { s.runSetupLine(l) })
+			routeLineBtn(c, k, label, w-30, true, busy != "", func() { s.runSetupLine(l) })
 		}
 	})
 	if st.Withheld.EndpointInventory {

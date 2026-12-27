@@ -58,7 +58,7 @@ func (s *Store) accountWays(c *ui.Context, k Ink, w float32) {
 			r := frRowData{bare: true, name: title, does: does}
 			if act != nil {
 				// .fr-way-act: the presses side by side, 6 apart.
-				r.button = func(c *ui.Context, k Ink) { ui.Row(c).Gap(6).AlignItems(ui.Center).Children(act) }
+				r.button = func(c *ui.Context, k Ink) { ui.Row(c).MaxWidth(w).Wrap().Gap(6).AlignItems(ui.Center).Children(act) }
 			}
 			s.frRow(c, k, w, r)
 		}

@@ -362,7 +362,12 @@ func TestRoutingsModelChoicesStayInThePanel(t *testing.T) {
 		sw.s.openRouting()
 		longModels(sw.s, "")
 		sw.s.routing.open = true
+		sw.s.routing.state.Harnesses = []HarnessRow{{ID: "agy", Name: "Antigravity CLI", InstallLine: "curl -fsSL https://antigravity.google/cli/install.sh | bash"}}
 		sw.settle()
+		install, ok := sw.tt.Access("install: Antigravity CLI")
+		if !ok || install.Bounds.X+install.Bounds.W > float32(w)-18 {
+			t.Errorf("at %d the install button is at %+v (found %v), outside the panel", w, install.Bounds, ok)
+		}
 		n := 0
 		for _, a := range sw.tt.AccessAll() {
 			if strings.HasPrefix(a.Name, "Default ") {
@@ -415,6 +420,57 @@ func TestTheGuidesInstallLineIsWhole(t *testing.T) {
 	for _, line := range modelInstallLines(s.modelGuide.peers.Desktops[len(s.modelGuide.peers.Desktops)-1]) {
 		if line.line != "" {
 			wholeWords(t, tt, line.line, 6.5, 16)
+		}
+	}
+}
+
+// A workspace's name in a phone's bar was cut beside room it did not take, and before it was set smaller.
+func TestAPhonesBarNamesItsWorkspaceWhole(t *testing.T) {
+	asShipped(t)
+	sw := newSourceWorld(t, sourcePhone, 390)
+	dockMergedOn = true
+	const name = "qa-a-7c5f82's workspace"
+	sw.s.openWorkspace().Name = name
+	sw.settle()
+	r, ok := sw.tt.Find(name)
+	if !ok {
+		t.Fatalf("no name: %q", sw.tt.Texts())
+	}
+	search, _ := sw.tt.Access("Search the board")
+	if r.W < 5.6*float32(len(name)) || r.X+r.W > search.Bounds.X {
+		t.Errorf("the name stands in %+v, the magnifier at %+v", r, search.Bounds)
+	}
+}
+
+// On a phone the ways to connect an account were set a letter to a line beside their presses.
+func TestAPhonesAccountWaysReadAcross(t *testing.T) {
+	asShipped(t)
+	for _, w := range []int{390, 320} {
+		sw := newSourceWorld(t, sourcePhone, w)
+		dockMergedOn = true
+		sw.s.openRouting()
+		sw.s.routing.read, sw.s.routing.available, sw.s.routing.open = true, true, true
+		sw.s.routing.state = &RouteState{Status: "absent"}
+		sw.s.routing.state.Setup.InstallLine = "curl -fsSL https://usemagpie.ai/install.sh | sh"
+		sw.s.modelGuide.live = &source.MagpieLive{Values: &source.MagpieValues{Magpie: true, MagpieRemote: true}}
+		sw.settle()
+		words, press := 0, 0
+		for _, n := range sw.tt.AccessAll() {
+			if strings.HasPrefix(n.Name, "In Magpie’s settings choose") || strings.HasPrefix(n.Name, "Use the accounts, quota") {
+				words++
+				if n.Bounds.W < float32(w)*0.6 {
+					t.Errorf("at %d %.30q is %.0f wide", w, n.Name, n.Bounds.W)
+				}
+			}
+			if n.Name == "Install Magpie" {
+				press++
+				if n.Bounds.X+n.Bounds.W > float32(w)-18 {
+					t.Errorf("at %d the press is outside the panel: %+v", w, n.Bounds)
+				}
+			}
+		}
+		if words == 0 || press == 0 {
+			t.Errorf("at %d there are %d ways and %d presses", w, words, press)
 		}
 	}
 }

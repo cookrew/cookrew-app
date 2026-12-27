@@ -29,7 +29,7 @@ func (s *Store) routeHarnesses(c *ui.Context, k Ink, st *RouteState, w float32) 
 						label = busy
 					}
 					l := t.Line
-					b := routeBtn(c, k, label, true, busy != "", func() { s.runSetupLine(l) })
+					b := routeLineBtn(c, k, label, w-18, true, busy != "", func() { s.runSetupLine(l) })
 					b.Label(verb + ": " + row.Name)
 				case t.Why != "":
 					routeTick(c, k, "✗ "+t.Label, "bad").Label(t.Why)
@@ -198,8 +198,8 @@ func (s *Store) routeAccounts(c *ui.Context, k Ink, st *RouteState, w float32) {
 				if m.ContextWindow != nil {
 					ctx = jsNum(jsRound(*m.ContextWindow/1000)) + "k"
 				}
-				if w < 640 {
-					// A phone: the model's name on its own line, what is known of it under.
+				if w < 720 {
+					// A narrow panel: the model's name on its own line, what is known of it under.
 					ui.Column(c).Width(w-3).Padding(3, 10).Gap(1).Children(func() {
 						ui.Text(c, m.ID).Font(Mono).FontSize(11.5).TextColor(k.Ink)
 						ui.Text(c, owner+" · "+reason+" · "+ctx).Font(Mono).FontSize(10.5).TextColor(k.Muted)
@@ -377,8 +377,8 @@ func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
 		}
 		at := time.UnixMilli(int64(d.At)).Format("15:04:05")
 		id := d.TerminalID
-		if w < 700 {
-			// A phone: the columns do not fit, so it is said in a sentence that wraps.
+		if w < 700 || wordsWidth(c, routeHeadOf(d)+model, Mono, 11, 0) > w-62-110-40-36-110-20 {
+			// A phone, or names longer than the panel can spare: the columns do not fit, so it is said in a sentence that wraps.
 			words := at + "  " + name + " → " + routeHeadOf(d) + " → " + model
 			if facts := decisionFacts(d); facts != "" {
 				words += " · " + facts
@@ -394,8 +394,16 @@ func (s *Store) routeLive(c *ui.Context, k Ink, st *RouteState, w float32) {
 			s.routing.open = false
 			s.openFull(id)
 		}), k.Ink, 0).Children(func() {
+			// The route and the model take the width the panel can spare: they are what the row tells.
+			cols := []float32{62, 110, 20, 160, 20, 190, w - 640}
+			for _, i := range []int{3, 5} {
+				cell := map[int]string{3: routeHeadOf(d), 5: model}[i]
+				if more := min(wordsWidth(c, cell, Mono, 11, 0)+2-cols[i], cols[6]-110); more > 0 {
+					cols[i], cols[6] = cols[i]+more, cols[6]-more
+				}
+			}
 			for i, cell := range []string{at, name, "→", routeHeadOf(d), "→", model, decisionFacts(d)} {
-				ui.Text(c, cell).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width([]float32{62, 110, 20, 160, 20, 190, w - 640}[i])
+				ui.Text(c, cell).Font(Mono).FontSize(11).TextColor(k.Ink).SingleLine().Width(max(0, cols[i])).Tooltip(cell)
 			}
 		})
 	}

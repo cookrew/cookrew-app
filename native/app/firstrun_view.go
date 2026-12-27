@@ -281,7 +281,14 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 		if r.bare {
 			ui.Box(c).Width(w).Height(1).Background(k.Hair2)
 		}
-		ui.Row(c).FillWidth().MinHeight(52).Padding(8, 0).Gap(12).AlignItems(ui.Center).Label("Tool " + r.name).Children(func() {
+		// On a phone the words have the row's width and the presses stand under them: side by side, the
+		// presses kept theirs and the words were set a letter to a line.
+		narrow := w < frRowNarrowW
+		row := ui.Row(c).FillWidth().MinHeight(52).Padding(8, 0).Gap(12).AlignItems(ui.Center).Label("Tool " + r.name)
+		if narrow {
+			row.Wrap()
+		}
+		row.Children(func() {
 			if !r.bare {
 				// The dot's grid column is 10 wide; the dot is 8 in it.
 				ui.Box(c).Width(10).Children(func() {
@@ -297,7 +304,18 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 			// MyGo sets JetBrains Mono a pixel lower in its line than Chrome: the
 			// text blocks sit 2px taller at the foot (the row gives back 1 at each
 			// end), so the same row centres them one higher.
-			ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, 2, 0).Children(func() {
+			words := ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, 2, 0)
+			// In a row that wraps the words are given their width: filling it, they took the narrowest they could.
+			across := func(e ui.Element) ui.Element { return e.FillWidth() }
+			if narrow {
+				room := w
+				if !r.bare {
+					room -= 22 // the dot's column
+				}
+				words.Width(room)
+				across = func(e ui.Element) ui.Element { return e.Width(room) }
+			}
+			words.Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, r.name).Font(Mono).FontSize(13).LineHeight(1.45).FontWeight(600).TextColor(k.Ink).NoWrap()
 					if r.optional {
@@ -305,10 +323,10 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 					}
 				})
 				if r.does != "" {
-					ui.Text(c, r.does).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap().FillWidth()
+					across(ui.Text(c, r.does).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Muted).Wrap())
 				}
 				if r.note != nil && *r.note != "" {
-					ui.Text(c, *r.note).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap().FillWidth()
+					across(ui.Text(c, *r.note).Font(Mono).FontSize(11.5).LineHeight(1.45).TextColor(k.Ink).Wrap())
 				}
 			})
 			if r.bare {
@@ -336,6 +354,9 @@ func (s *Store) frRow(c *ui.Context, k Ink, w float32, r frRowData) {
 		}
 	})
 }
+
+// frRowNarrowW is the width under which a row's presses stand under its words.
+const frRowNarrowW = 480
 
 // frFix is .fr-fix: a 32px pill, the card's face under a hairline, 11.5px.
 func frFix(c *ui.Context, k Ink, label, name string, disabled bool, do func()) ui.Element {
