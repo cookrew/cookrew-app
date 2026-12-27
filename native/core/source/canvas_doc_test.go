@@ -104,8 +104,8 @@ func TestPatchesMeetTheFirstReadInAnyOrder(t *testing.T) {
 	if _, again := h.patched(json.RawMessage(`{"from":"x5","to":"x6","seq":"other.6"}`)); !again {
 		t.Fatal("a patch of another run was laid")
 	}
-	// What does not fit leaves nothing held: the next dial is sent the whole.
-	if whole, again := h.patched(json.RawMessage(`{"from":"t5","to":"t6","seq":"run.6","gone":["nobody"]}`)); whole != nil || !again || h.query(true) != canvasAsk {
+	// What does not fit leaves nothing held: the next dial says no document, and is sent the whole.
+	if whole, again := h.patched(json.RawMessage(`{"from":"t5","to":"t6","seq":"run.6","gone":["nobody"]}`)); whole != nil || !again || h.tag != "" || strings.Contains(h.query(true), "have=") {
 		t.Fatalf("a patch that does not fit made %s, held %q", whole, h.tag)
 	}
 }
@@ -133,5 +133,57 @@ func TestAChangedCardKeepsItsGitChip(t *testing.T) {
 	want := `{"tag":"t2","seq":"run.2","nodes":[{"git":{"branch":"dev"},"id":"a","name":"y","cwd":"/w"},{"id":"b","cwd":"/other"}]}`
 	if string(whole) != want {
 		t.Fatalf("made %s", whole)
+	}
+}
+
+// A card moved and moved back: the document has the tag it had before both. A read that brings it while
+// the first change still waits is what the app is shown: that change starts from the read's tag, and is
+// older than it. The second, which makes what was read, comes after and tells nothing.
+func TestAChangeOlderThanTheReadIsNotLaidOnIt(t *testing.T) {
+	var h heldCanvas
+	keep := h.reading()
+	h.patched(json.RawMessage(`{"from":"A","to":"B","seq":"run.2","set":{"name":"b"}}`))
+	read := `{"tag":"A","seq":"run.3","name":"a","nodes":[]}`
+	if shown, again := keep(json.RawMessage(read)); string(shown) != read || again || h.seq != "run.3" {
+		t.Fatalf("the app is shown %s (again %v), older than the read %s", shown, again, read)
+	}
+	if whole, again := h.patched(json.RawMessage(`{"from":"B","to":"A","seq":"run.3","set":{"name":"a"}}`)); whole != nil || again {
+		t.Fatalf("the change that made what was read: made %s, again %v", whole, again)
+	}
+	// And the next change is laid on it.
+	if whole, again := h.patched(json.RawMessage(`{"from":"A","to":"C","seq":"run.4","set":{"name":"c"}}`)); again || whole == nil {
+		t.Fatal("the change after the read was not laid")
+	}
+}
+
+// Changes that do not fit, one after another with none laid in between, are given up: the dials ask
+// for whole documents from then on, and a change that still comes dials no more.
+func TestChangesThatNeverFitAreGivenUp(t *testing.T) {
+	var h heldCanvas
+	h.streamed(json.RawMessage(`{"tag":"A","seq":"run.1","name":"a","nodes":[]}`))
+	stray := json.RawMessage(`{"from":"X","to":"Y","seq":"other.1"}`)
+	misfits := func(n int) {
+		t.Helper()
+		for i := range n {
+			if whole, again := h.patched(stray); whole != nil || !again {
+				t.Fatalf("stray change %d: made %s, again %v", i+1, whole, again)
+			}
+		}
+	}
+	// Fewer than the most, a change laid, and fewer than the most again: still asking.
+	misfits(canvasMisfitsMost - 1)
+	if whole, _ := h.patched(json.RawMessage(`{"from":"A","to":"B","seq":"run.2","set":{"name":"b"}}`)); whole == nil {
+		t.Fatal("a change that fits was not laid")
+	}
+	misfits(canvasMisfitsMost - 1)
+	if got := h.query(true); got != canvasAsk+"&have=B" {
+		t.Fatalf("it gave up early: %q", got)
+	}
+	misfits(1)
+	if got := h.query(true); got != canvasAskWhole+"&have=B" || strings.Contains(got, "changes") {
+		t.Fatalf("after %d running it still asks %q", canvasMisfitsMost, got)
+	}
+	if whole, again := h.patched(stray); whole != nil || again {
+		t.Fatal("a change that came after giving up dialled again")
 	}
 }

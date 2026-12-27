@@ -21,7 +21,16 @@ import (
 // And it lays changes (changes=1, canvas_doc.go; src/main/canvas-changes.ts): a change comes as what
 // changed, is laid over the document held, and the app is handed the whole, as ever: no view knows the
 // difference. Each ask is a word of its own, so a machine that knows only some of them answers those.
-const canvasAsk = "canvas=1&" + notesAsk + "&changes=1"
+const canvasAsk = canvasAskWhole + "&changes=1"
+
+// canvasAskWhole is the ask of a client that gave changes up (heldCanvas.whole): whole documents, as
+// before there were changes.
+const canvasAskWhole = "canvas=1&" + notesAsk
+
+// canvasMisfitsMost is how many changes running may fail to fit the document held, with none laid in
+// between, before this client stops asking for changes. Each one is a dial; a machine and a client that
+// never agree would otherwise dial for as long as the document changes.
+const canvasMisfitsMost = 3
 
 // A room member's reads go through a table of exact routes, held by the relay too
 // (src/shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES): there the asks are the plain ones, as the
@@ -50,6 +59,18 @@ type heldCanvas struct {
 	asked bool       // this dial said what is held
 	// waits are the patches that came while the first read was on its way: they are laid on it.
 	waits []json.RawMessage
+	// misfits counts the changes running that did not fit; whole is that changes were given up, for as
+	// long as the app runs: the worst this client does is what it did before there were changes.
+	misfits int
+	whole   bool
+}
+
+// misfit is a change that did not fit what is held: the stream is dialled again.
+func (h *heldCanvas) misfit() (json.RawMessage, bool) {
+	if h.misfits++; h.misfits >= canvasMisfitsMost {
+		h.whole = true
+	}
+	return nil, true
 }
 
 // streamed keeps a document the stream brought.
@@ -67,11 +88,14 @@ func (h *heldCanvas) streamed(raw json.RawMessage) {
 func (h *heldCanvas) patched(raw json.RawMessage) (whole json.RawMessage, again bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.whole {
+		return nil, false // a frame of the stream that asked for them; the next dial asks none
+	}
 	if h.tag == "" {
 		// The document itself is still being read; more than a few, and it is read by a new dial.
 		if h.waits = append(h.waits, raw); len(h.waits) > canvasWaitsMost {
 			h.waits = nil
-			return nil, true
+			return h.misfit()
 		}
 		return nil, false
 	}
@@ -83,26 +107,32 @@ const canvasWaitsMost = 200
 func (h *heldCanvas) lay(raw json.RawMessage) (whole json.RawMessage, again bool) {
 	var p canvasPatch
 	if json.Unmarshal(raw, &p) != nil || p.From == "" || p.To == "" {
-		return nil, true
+		return h.misfit()
 	}
+	// Older first: a card moved and moved back makes a document with the tag of the one before both, and
+	// a change that waited for the read of it would start from that tag and be laid on what is newer.
 	switch {
-	case p.From == h.tag:
 	case p.To == h.tag || olderCanvas(p.Seq, h.seq):
 		return nil, false // the read was made after this change, and has it
+	case p.From == h.tag:
 	default:
-		return nil, true
+		return h.misfit()
 	}
 	if h.doc == nil {
 		if h.doc = readCanvasDoc(h.raw); h.doc == nil {
+			// A document that cannot be taken apart (two nodes of one id, a node with none) takes no change,
+			// now or after any dial: it is let go, and from here on the documents come whole.
+			h.raw, h.tag, h.seq, h.whole = nil, "", "", true
 			return nil, true
 		}
 	}
 	if !h.doc.lay(p) {
 		h.raw, h.tag, h.seq, h.doc = nil, "", "", nil
-		return nil, true
+		return h.misfit()
 	}
 	h.raw, h.tag, h.seq = h.doc.json(p.To, p.Seq), p.To, p.Seq
 	h.told++
+	h.misfits = 0
 	return h.raw, false
 }
 
@@ -163,11 +193,15 @@ func (h *heldCanvas) keep(raw json.RawMessage) {
 func (h *heldCanvas) query(again bool) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	ask := canvasAsk
+	if h.whole {
+		ask = canvasAskWhole
+	}
 	h.asked = again && h.tag != ""
 	if !h.asked {
-		return canvasAsk
+		return ask
 	}
-	return canvasAsk + "&have=" + url.QueryEscape(h.tag)
+	return ask + "&have=" + url.QueryEscape(h.tag)
 }
 
 // spared is the held document as a stream that said it comes back, once: the machine may send none now,
