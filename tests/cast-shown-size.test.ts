@@ -57,6 +57,7 @@ function mac(url = 'screen://main') {
     return { viewer, offer, sent, frames: () => frames }
   }
   return {
+    device,
     instance,
     view,
     wants,
@@ -217,5 +218,35 @@ describe('an agent that looks', () => {
     expect(await m.instance.look()).toBeNull()
     expect(m.instance.status.remote?.id).toBe('locked')
     phone.viewer.close()
+  })
+})
+
+describe('a small first picture of a screen', () => {
+  it('is taken in turn, before the size is known, for the one that asked and nobody else', async () => {
+    const m = mac()
+    const order: string[] = []
+    m.device.preview = async () => (order.push('small'), { jpeg: 'c21hbGw=' })
+    const other = m.view(3)
+    await m.next()
+    const [frames, wants] = [other.frames(), m.wants.length]
+    const taken = m.instance.preview()
+    const second = m.instance.preview()
+    expect((await taken)?.jpeg).toBe('c21hbGw=')
+    expect((await taken)?.meta).toMatchObject({ deviceWidth: display.width, deviceHeight: display.height })
+    await second
+    expect(order).toEqual(['small', 'small'])
+    expect(other.frames()).toBe(frames)
+    expect(m.wants).toHaveLength(wants)
+    expect(await m.next()).not.toBeNull() // and the viewers' pictures go on
+    await m.instance.stop()
+  })
+
+  it('is none where the screen cannot be read, and where the device gives none', async () => {
+    const m = mac()
+    expect(await m.instance.preview()).toBeNull()
+    m.device.preview = async () => { throw new Error('locked') }
+    expect(await m.instance.preview()).toBeNull()
+    await m.instance.stop()
+    expect(await m.instance.preview()).toBeNull()
   })
 })

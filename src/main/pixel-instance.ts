@@ -236,6 +236,8 @@ export interface PixelDevice {
   /** Opens the device and answers its screen in points; throws the sentence a viewer should read. */
   open(): Promise<ScreenPoints>
   capture(want?: CaptureWant): Promise<PixelFrame>
+  /** A picture of a few KB (BrowserInstance.preview). Absent: this device gives none. */
+  preview?(): Promise<PixelFrame>
   /** One gesture in points. `subject`: the window it was aimed at. Absent: the screen is watched, never driven. */
   perform?: (gesture: Gesture, subject?: number) => Promise<void>
   /**
@@ -614,14 +616,44 @@ export class PixelInstance {
 
   private emit(jpeg: string): void {
     this.lastEmitAt = this.now()
-    const meta: FrameMeta = {
+    const meta = this.frameMeta()
+    for (const listener of this.frameListeners) listener(jpeg, meta)
+  }
+
+  private frameMeta(): FrameMeta {
+    return {
       deviceWidth: this.points.width,
       deviceHeight: this.points.height,
       pageScaleFactor: 1,
       mobile: this.mobile,
       revision: this.viewportCoordinator.state.revision
     }
-    for (const listener of this.frameListeners) listener(jpeg, meta)
+  }
+
+  /** A picture of its own for one viewer that has just come, in turn with the others' and not sent to them. */
+  async preview(): Promise<{ readonly jpeg: string; readonly meta: FrameMeta } | null> {
+    const { device } = this.opts
+    while (this.ticking) await this.ticking
+    if (this.closed || !device.preview) return null
+    const take = async (): Promise<PixelFrame> => {
+      if (!this.opened) {
+        this.adoptPoints(await device.open())
+        this.opened = true
+      }
+      return device.preview!()
+    }
+    const taking = withDeadline(take(), PIXEL_CAPTURE_TIMEOUT_MS, 'the device')
+    this.ticking = taking.then(() => undefined, () => undefined).finally(() => {
+      this.ticking = null
+      this.schedule(PIXEL_MIN_GAP_MS)
+    })
+    try {
+      const frame = await taking
+      if (frame.points) this.adoptPoints(frame.points)
+      return { jpeg: frame.jpeg, meta: this.frameMeta() }
+    } catch {
+      return null // the viewers' own look finds the same, and says it
+    }
   }
 
   // MARK: input

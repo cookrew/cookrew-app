@@ -222,6 +222,8 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	}
 	v.line = casts.OpenCast(id, source.CastHandlers{
 		H264: h264dec.Available(),
+		// A picture of this screen kept from the line before is a better one to wait with than a small one.
+		Preview: v.screen && v.still == nil,
 		OnOpen: func() {
 			s.update(func() {
 				if *slot == v {

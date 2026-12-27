@@ -88,6 +88,11 @@ export interface BrowserInstance {
   readonly scaleCeiling?: number
   /** Its pictures are made as large as its viewers show them (a computer's screen): an offer's `scale` is shownScale's. */
   readonly sizedByViewers?: boolean
+  /**
+   * A small picture of it as it is now, for a viewer that has none and waits for its first key frame. Null when none
+   * could be taken; absent where the viewer has a still already (a page).
+   */
+  preview?(): Promise<{ readonly jpeg: string; readonly meta: FrameMeta } | null>
   /** The JPEG quality the frames now streaming were started with (cast-tuning.ts); absent where it is not Chrome's to say. */
   readonly frameQualityInUse?: number
   /**

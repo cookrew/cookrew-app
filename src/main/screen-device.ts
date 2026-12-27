@@ -116,6 +116,10 @@ export function focusInRegion(focus: MacFocus | null, region: { x: number; y: nu
 }
 
 export const SCREEN_FRAME_MAX_SIDE = 1920
+/** A screen's small first picture (ScreenDevice.preview): 360 on its long side at quality 35. */
+const PREVIEW_FROM_SIDE = 1280
+const PREVIEW_SIDE = 360
+const PREVIEW_QUALITY = 35
 /** A streamed frame's JPEG quality for JPEG viewers: the same as a fitted screencapture's (shell-image.ts). */
 export const SCREEN_STREAM_QUALITY = 70
 const RELIST_MS = 1000
@@ -352,6 +356,17 @@ export class ScreenDevice implements PixelDevice {
     } finally {
       await this.deps.remove(this.file).catch(() => undefined)
     }
+  }
+
+  /**
+   * Where the windows are, in some 16 KB: seen a second and a half after a screen is opened over 20 KB/s, where its key
+   * frame takes nine (2026-12-27). Captured at the least size a viewer is given, whose stream the next picture is then
+   * most often taken from.
+   */
+  async preview(): Promise<PixelFrame> {
+    const frame = await this.capture({ maxSide: PREVIEW_FROM_SIDE })
+    const small = await this.deps.encode(Buffer.from(frame.jpeg, 'base64'), null, PREVIEW_SIDE, PREVIEW_QUALITY)
+    return { ...frame, jpeg: small.toString('base64') }
   }
 
   /**

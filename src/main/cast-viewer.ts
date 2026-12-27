@@ -98,6 +98,8 @@ export interface CastViewerOptions {
   readonly ackPosts?: boolean
   /** Its view said as it dialled that it decodes H.264 (native/core/source/bridge_line.go): known before the first picture. */
   readonly video?: boolean
+  /** It has no picture of this screen to show meanwhile, said as it dialled: it is sent a small one first (BrowserInstance.preview). */
+  readonly preview?: boolean
   /** Where its live-view reports go; the real log by default (cast-stats-log.ts). */
   readonly report?: (entry: CastStatsEntry) => void
   /** Where H.264 is encoded (cast-encoder.ts). Absent: every viewer gets JPEG. */
@@ -388,6 +390,8 @@ export class CastViewer {
     })
     this.pushViewportState(viewport)
     if (instance.status) this.statusListener(instance.status)
+    // One that fails is no picture less than none: the key frame is on its way, and the line's own fault is heard there.
+    if (this.options.preview) this.sendPreview(instance).catch(() => undefined)
     if (this.wantsVideo) void this.startVideo()
   }
 
@@ -397,8 +401,40 @@ export class CastViewer {
     this.close()
   }
 
+  /**
+   * The small first picture, once a line, on the line before the key frame and never after anything: it says where the
+   * windows are while the key frame is on its way. Not for a viewer of JPEGs, whose first picture is the picture.
+   */
+  private async sendPreview(instance: BrowserInstance): Promise<void> {
+    if (!this.options.video || !instance.preview) return
+    const small = await instance.preview()
+    if (!small || this.closed || this.unseen || !this.keyAwaited() || this.sentFrames > 0 || !this.sink.frameReady()) return
+    const made = this.frameOf(small.jpeg, small.meta)
+    if (made) this.deliver(made.frame, made.context)
+  }
+
   private pushFrame(base64: string, meta: FrameMeta): void {
     if (this.closed) return
+    const made = this.frameOf(base64, meta)
+    if (!made) return
+    const { frame, context: frameContext } = made
+    if (this.video) {
+      // H.264: the picture waits, not the chunk (cast-video-out.ts). A first chunk
+      // that does not come (KEY_WAIT_MS) lets JPEG go on beside it, so no picture is frozen.
+      this.video.offer(frame, frameContext)
+      if (this.video.flowing) {
+        // A JPEG still waiting for the line must not follow the chunks out.
+        this.latest = null
+        this.latestContext = null
+        return
+      }
+    }
+    if (this.keyAwaited()) return this.holdForKey(frame, frameContext)
+    this.sendJpeg(frame, frameContext)
+  }
+
+  /** A picture as this viewer is sent it, and where its points are on the page. */
+  private frameOf(base64: string, meta: FrameMeta): { frame: OutboundFrame; context: MapContext } | null {
     const viewport = this.instance?.viewportState
     const bytes = frameBytes(base64)
     const size = jpegSize(bytes)
@@ -413,7 +449,7 @@ export class CastViewer {
       this.hasObservedPageScaleFactor = true
     } else if (this.hasObservedPageScaleFactor) {
       // Never pair a new frame with a scale inherited from an older frame.
-      return
+      return null
     }
     let frameContext = this.ctx
     if (deviceWidth && deviceHeight && size && deviceWidth > 0) {
@@ -442,19 +478,7 @@ export class CastViewer {
         revision
       }
     }
-    if (this.video) {
-      // H.264: the picture waits, not the chunk (cast-video-out.ts). A first chunk
-      // that does not come (KEY_WAIT_MS) lets JPEG go on beside it, so no picture is frozen.
-      this.video.offer(frame, frameContext)
-      if (this.video.flowing) {
-        // A JPEG still waiting for the line must not follow the chunks out.
-        this.latest = null
-        this.latestContext = null
-        return
-      }
-    }
-    if (this.keyAwaited()) return this.holdForKey(frame, frameContext)
-    this.sendJpeg(frame, frameContext)
+    return { frame, context: frameContext }
   }
 
   private sendJpeg(frame: OutboundFrame, frameContext: MapContext): void {

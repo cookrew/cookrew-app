@@ -32,6 +32,9 @@ type CastHandlers struct {
 	OnResuming func(on bool)
 	// H264 is said as such a line is dialled: the view decodes it, and the machine need send no JPEG first.
 	H264 bool
+	// Preview is said with it by a view that has no picture of a screen to show meanwhile: it is
+	// sent a small one before the first key frame.
+	Preview bool
 }
 
 // CastLine is an open stream: what the view says to the page's cast.
