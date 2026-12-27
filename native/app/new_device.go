@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"math"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -59,10 +58,8 @@ func newSheetView(c *ui.Context, k Ink, inner float32, face, title string, field
 				}
 				ui.Text(c, src.Name).Font(Mono).FontSize(12).LineHeight(1.33).TextColor(k.Ink).Wrap().Width(cell - 18)
 				if src.Meta != "" {
-					// 13px lines, the CSS's normal height for 10px mono.
-					mw, _ := c.MeasureText(0, ui.Span{Text: src.Meta, Font: Mono, Size: 10})
-					lines := max(1, float32(math.Ceil(float64(mw/(cell-18)))))
-					ui.Text(c, src.Meta).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Wrap().Width(cell - 18).Height(13 * lines)
+					// Let the wrapped text determine the card's height so the last line clears the border.
+					ui.Text(c, src.Meta).Font(Mono).FontSize(10).LineHeight(1.3).TextColor(k.Muted).Width(cell - 18)
 				}
 			})
 		}
