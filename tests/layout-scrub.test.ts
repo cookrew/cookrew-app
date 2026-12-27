@@ -12,7 +12,7 @@ const VIEW = { width: 390, height: 844, scale: 3 }
 const images = (): LayoutImages => new LayoutImages({ fetcher: () => null, onReady: () => undefined })
 const wire = (outcome: CaptureOutcome): string => (outcome.kind === 'messages' ? outcome.messages.map((m) => JSON.stringify(m)).join('\n') : '')
 const take = (doc: LayoutDocument, ...roots: FakeNode[]): CaptureOutcome => doc.take(fakeSnapshot(roots), 0, VIEW)
-const fresh = (): LayoutDocument => new LayoutDocument(1, images(), false)
+const fresh = (): LayoutDocument => new LayoutDocument(1, images())
 
 describe('secret fields', () => {
   it('a password draws bullets of its length and its value is in no message', () => {

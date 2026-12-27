@@ -12,7 +12,6 @@
  * A seal (a payment field, a book that overflowed, a list too big) is final
  * for the document: the outcome says so and nothing of it is sent.
  */
-import { gzipSync } from 'node:zlib'
 import { diffLayoutLists, emptyLayoutDelta, type LayoutList } from '../../shared/layout-list'
 import { LAYOUT_LIST_MAX, layoutParts, type LayoutDown, type LayoutPictureReason } from '../../shared/layout-wire'
 import { newLayoutTables, toLayoutList, type LayoutTables } from './layout-convert'
@@ -59,13 +58,6 @@ export function estimateJson(value: unknown): number {
   return total
 }
 
-/** Text gzipped as base64 when that is smaller on the wire; null otherwise. */
-export function packed(text: string): string | null {
-  const bytes = Buffer.from(text, 'utf8')
-  const out = gzipSync(bytes).toString('base64')
-  return out.length < bytes.length ? out : null
-}
-
 export class LayoutDocument {
   readonly book = new SecretBook()
   private readonly tables: LayoutTables = newLayoutTables()
@@ -78,8 +70,7 @@ export class LayoutDocument {
 
   constructor(
     readonly gen: number,
-    private readonly images: LayoutImages,
-    private readonly gzip: boolean
+    private readonly images: LayoutImages
   ) {}
 
   get seal(): LayoutPictureReason | null {
@@ -159,16 +150,20 @@ export class LayoutDocument {
     return { kind: 'messages', messages, list }
   }
 
+  /**
+   * Never compressed, also for a phone that asks (`enc=gzip`, of apps before this): a list holds all of a page's
+   * words, what a page chooses beside what is private on it, and goes again when the page changes. Inside a seal
+   * its compressed length would tell of them to whoever carries the line (mobile-http.ts · streamFlush).
+   */
   private update(kind: 'list' | 'delta', json: string, echo: number, out: LayoutDown[]): boolean {
     if (json.length > LAYOUT_LIST_MAX) {
       this.sealed = 'overflow'
       return false
     }
     this.seq += 1
-    const gz = this.gzip && json.length > 1024 ? packed(json) : null
-    const parts = layoutParts(gz ?? json)
+    const parts = layoutParts(json)
     parts.forEach((data, part) =>
-      out.push({ t: 'lupd', kind, gen: this.gen, seq: this.seq, echo, part, parts: parts.length, data, ...(gz ? { enc: 'gzip' as const } : {}) })
+      out.push({ t: 'lupd', kind, gen: this.gen, seq: this.seq, echo, part, parts: parts.length, data })
     )
     return true
   }

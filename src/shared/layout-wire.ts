@@ -9,7 +9,7 @@
  * Mac → phone (text frames, JSON):
  *   lhello    the stream is on: the gen, the Mac's viewport, whether ROI video can run
  *   lupd      a whole list or a delta, in parts of at most LAYOUT_CHUNK characters,
- *             plain JSON or (a phone that asked) gzip as base64; `seq` counts per gen,
+ *             plain JSON (an older Mac, when asked: gzip as base64); `seq` counts per gen,
  *             `echo` is the last input seq the Mac had applied when it was captured
  *   lecho     input applied, nothing changed on the page (the phone's timing and prediction)
  *   limg      one image's bytes by its list id, base64, in parts; sent once per gen
@@ -318,19 +318,13 @@ export function readLayoutUp(raw: unknown): LayoutUp | null {
   }
 }
 
-/** The card's layout socket; `gzip` when this phone can open gzip. */
-export const layoutSocketPath = (browserId: string, gzip: boolean): string =>
-  `/api/browser/${encodeURIComponent(browserId)}/layout${gzip ? '?enc=gzip' : ''}`
+/** The card's layout socket. */
+export const layoutSocketPath = (browserId: string): string => `/api/browser/${encodeURIComponent(browserId)}/layout`
 
 const LAYOUT_SOCKET = /^\/api\/browser\/[^/?#]+\/layout$/
 
 /** Is this pathname (no query) a card's layout socket? */
 export const isLayoutSocketPath = (pathname: string): boolean => LAYOUT_SOCKET.test(pathname)
-
-/** What a phone's query asks for: gzip only when it says exactly `enc=gzip`. */
-export function layoutEncodingAsked(query: URLSearchParams): 'plain' | 'gzip' {
-  return query.get('enc') === 'gzip' ? 'gzip' : 'plain'
-}
 
 /** Cut a text into parts the wire accepts (LAYOUT_CHUNK is a multiple of 4, so base64 parts decode alone). */
 export function layoutParts(text: string): string[] {

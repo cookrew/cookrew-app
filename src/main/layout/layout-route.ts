@@ -8,7 +8,7 @@ import { DEFAULT_DRAIN_THRESHOLD } from '../screencast-pace'
 import { cameOverRelayLine } from '../seal-proof'
 import { acceptKey } from '../ws-frame'
 import type { ViewerWho } from '../../shared/remote-access'
-import { isLayoutSocketPath, layoutEncodingAsked } from '../../shared/layout-wire'
+import { isLayoutSocketPath } from '../../shared/layout-wire'
 import type { CastEncoderHost } from '../cast-encoder'
 import { LayoutSession, type LayoutCard } from './layout-session'
 import { LayoutSocket } from './layout-socket'
@@ -94,20 +94,19 @@ export function createLayoutRoute(deps: LayoutRouteDeps): LayoutRoute {
         `Sec-WebSocket-Accept: ${acceptKey(request.headers['sec-websocket-key'] as string)}\r\n\r\n`
     )
     const who = deps.who?.(url.searchParams.get('token')) ?? UNNAMED_VIEWER
-    const gzip = layoutEncodingAsked(url.searchParams) === 'gzip'
     const conn = new LayoutSocket(socket, browserId, () => sockets.delete(conn))
     sockets.add(conn)
     if (socket.destroyed) return conn.close()
     void deps
       .getInstance(browserId)
-      .then((instance) => attach(conn, instance, who, gzip))
+      .then((instance) => attach(conn, instance, who))
       .catch((error: unknown) => {
         console.error('The layout stream could not start:', error)
         conn.picture('broken')
       })
   }
 
-  async function attach(conn: LayoutSocket, instance: BrowserInstance | null, who: ViewerWho, gzip: boolean): Promise<void> {
+  async function attach(conn: LayoutSocket, instance: BrowserInstance | null, who: ViewerWho): Promise<void> {
     if (conn.closed) return
     const refuse = (reason: 'page' | 'off'): void => conn.picture(reason)
     if (!instance) return refuse('page')
@@ -118,7 +117,6 @@ export function createLayoutRoute(deps: LayoutRouteDeps): LayoutRoute {
     const session = new LayoutSession({
       card: instance as BrowserInstance & LayoutCard,
       viewerId: `layout-${randomUUID()}`,
-      gzip,
       ...(deps.encoder ? { encoder: deps.encoder } : {}),
       mayDrive: () => !instance.viewportState.agentHeld && (instance.mayDrive?.(who) ?? true),
       drainThreshold: DEFAULT_DRAIN_THRESHOLD,

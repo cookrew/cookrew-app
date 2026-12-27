@@ -79,7 +79,7 @@ describe.skipIf(!enabled)('a page that used to stall the main process', () => {
 
   const convert = async (): Promise<{ captureMs: number; convertMs: number; entries: number; svgs: number; sealed: string | null; wire: string }> => {
     const cdp = instance.replicaTarget()!
-    const doc = new LayoutDocument(1, new LayoutImages({ fetcher: () => null, onReady: () => undefined }), false)
+    const doc = new LayoutDocument(1, new LayoutImages({ fetcher: () => null, onReady: () => undefined }))
     const t0 = performance.now()
     const raw = await cdp.send('DOMSnapshot.captureSnapshot', { computedStyles: [...LAYOUT_STYLES], includePaintOrder: true, includeDOMRects: true })
     const t1 = performance.now()
