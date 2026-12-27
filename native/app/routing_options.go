@@ -356,7 +356,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 			routeBad(c, k, fmt.Sprintf("%d Magpie command(s) still making that key are running. Wait for them to end, then check again.", p.Checked.Live), w)
 		}
 		name := p.Name
-		ui.Row(c).Gap(8).Padding(2, 8).Children(func() {
+		ui.Row(c).Width(w).Wrap().Gap(8).Padding(2, 8).Children(func() {
 			label := "Revoke and check"
 			if busy {
 				label = "Checking…"
@@ -371,9 +371,18 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 	}
 	if wh := list.Where; wh != nil {
 		if !wh.OnNetwork {
-			ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center).Children(func() {
-				routeBad(c, k, "Magpie here answers only this computer. In Magpie, open Settings › Gateway and share it on the network, then check again.", w-130)
-				routeBtn(c, k, "Check again", false, false, s.readShare)
+			// On a phone its press stands under the words, in both rows here and in the key's below.
+			row, room := ui.Row(c).Width(w).Gap(8).AlignItems(ui.Center), w-130
+			if w < frRowNarrowW {
+				row.Wrap()
+				room = w
+			}
+			row.Children(func() {
+				routeBad(c, k, "Magpie here answers only this computer. In Magpie, open Settings › Gateway and share it on the network, then check again.", room)
+				again := routeBtn(c, k, "Check again", false, false, s.readShare)
+				if room == w {
+					again.Margin(0, 0, 4, 8) // on the words' own left edge, as the presses over and under it
+				}
 			})
 		}
 		if len(wh.URLs) == 0 {
@@ -394,7 +403,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 			ui.Text(c, key.Key).Font(Mono).FontSize(11.5).TextColor(k.Ink).Wrap().Width(w - 20)
 			ui.Text(c, "Copy this key now: it is shown once. It works only after you press Done. On the other computer, open Routing › Add › Another computer’s Magpie.").
 				Font(Sans).FontSize(11.5).TextColor(k.Muted).Wrap().Width(w - 20)
-			ui.Row(c).Gap(8).Children(func() {
+			ui.Row(c).Width(w - 20).Wrap().Gap(8).Children(func() {
 				label := "Copy key"
 				if r.copied {
 					label = "Copied"
@@ -406,7 +415,7 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 			})
 		})
 	case enabled:
-		ui.Row(c).Width(w).Gap(8).Padding(2, 8).AlignItems(ui.End).Children(func() {
+		ui.Row(c).Width(w).Wrap().Gap(8).Padding(2, 8).AlignItems(ui.End).Children(func() {
 			field := func(key, label, hint string, v *string, fw float32) {
 				ui.Column(c).Gap(2).Children(func() {
 					ui.Text(c, label).Font(Sans).FontSize(11).TextColor(k.Muted)
@@ -433,8 +442,17 @@ func (s *Store) shareDevicesView(c *ui.Context, k Ink, w float32) {
 			limit = *key.Limit
 		}
 		ui.Row(c).Width(w).Gap(8).Padding(2, 8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, key.Device).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
-			ui.Text(c, limit).Font(Sans).FontSize(11.5).TextColor(k.Muted).Grow(1)
+			if w >= frRowNarrowW {
+				ui.Text(c, key.Device).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
+				ui.Text(c, limit).Font(Sans).FontSize(11.5).TextColor(k.Muted).Grow(1)
+			} else {
+				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					ui.Text(c, key.Device).Font(Sans).FontSize(12.5).FontWeight(700).TextColor(k.Ink)
+					if limit != "" {
+						ui.Text(c, limit).Font(Sans).FontSize(11.5).TextColor(k.Muted)
+					}
+				})
+			}
 			routeBtn(c, k, "Revoke", false, r.revoking[id], func() { s.shareAct(source.ShareRevoke, id) }).Label("Revoke " + key.Device)
 		})
 	}
@@ -491,11 +509,18 @@ func (s *Store) signInLink(c *ui.Context, k Ink, w float32) {
 	if u, err := neturl.Parse(url); err == nil && u.Host != "" {
 		host = u.Host
 	}
-	ui.Row(c).Width(w).Padding(6, 10).Gap(10).Background(k.Paper2).Border(1.5, k.Gold).AlignItems(ui.Center).Label("Sign-in waiting").Children(func() {
+	row, room := ui.Row(c).Width(w).Padding(6, 10).Gap(10).Background(k.Paper2).Border(1.5, k.Gold).AlignItems(ui.Center).Label("Sign-in waiting"), w-200
+	if w < frRowNarrowW {
+		row.Wrap()
+		room = w - 23
+	}
+	row.Children(func() {
 		ui.RichText(c, ui.Span{Text: "Sign-in waiting", Font: Sans, Size: 12, Weight: 700, Color: k.Ink},
 			ui.Span{Text: " · " + host + " — open it here, then come back; a code it gives you goes into the Setup terminal below.", Font: Sans, Size: 12, Color: k.Ink}).
-			Wrap().Width(w - 200)
-		ui.Spacer(c)
+			Wrap().Width(room)
+		if room == w-200 {
+			ui.Spacer(c)
+		}
 		routeBtn(c, k, "Open sign-in page", true, false, func() { go mygo.Shell.OpenExternal(url) })
 	})
 }
