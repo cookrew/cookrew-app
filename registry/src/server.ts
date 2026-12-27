@@ -481,6 +481,13 @@ export function createRegistry(deps: RegistryDeps): Server {
       else response.end()
     }
   })
+  // LISTENING, an error is one connection that could not be taken: a note, and the rest go on. Unheard, it
+  // ended the process. Before it listens the error is the port's own (taken, not allowed), and whoever started
+  // this ends on it as before.
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    if (!server.listening) throw error
+    deps.note?.(`http server: ${error.code ?? error.message}`)
+  })
   // COOKREW CLOUD'S CLOCK (v2-cloud.ts): sandbox lifetimes and the five-minute
   // fallback run in this process, and stop when it stops serving.
   const stopCloud = deps.v2?.cloud.start()
