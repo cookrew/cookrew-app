@@ -62,6 +62,7 @@ const (
 // tapSpot is where a lone finger last tapped: in the view, and in the frame.
 type tapSpot struct {
 	view, frame spot
+	down        float64 // how far down the picture, of its height: a frame of another size keeps it
 	at          time.Time
 }
 
@@ -149,7 +150,7 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, held bool, t
 			v.withdraw() // the system took it: nothing was tapped
 		}
 		if t.Phase == ui.TouchEnded && !v.touch.multi && h.drags != t.ID && len(v.touch.contacts) == 1 && v.touch.contacts[0].pointerID == t.ID {
-			h.tap(c.Now(), t, v.touch.contacts[0])
+			h.tap(c.Now(), t, v.touch.contacts[0], s)
 		}
 	}
 	v.touches(up, toFrame)
@@ -157,6 +158,7 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, held bool, t
 		v.lift(c.Now(), up)
 	}
 	v.flick(c, s)
+	v.tellZoom(c)
 	if v.zoom != before {
 		c.Invalidate() // the picture was laid out before the fingers were read
 	}
@@ -197,13 +199,13 @@ func (h *screenHand) again(now time.Time, t ui.Touch) bool {
 }
 
 // tap notes a lone finger's tap, where the machine was told of it. A row of taps keeps the first one's spot.
-func (h *screenHand) tap(now time.Time, t ui.Touch, told touchContact) {
+func (h *screenHand) tap(now time.Time, t ui.Touch, told touchContact, s castStand) {
 	view := spot{float64(t.StartX), float64(t.StartY)}
 	frame := spot{told.x, told.y}
 	if !h.tapped.at.IsZero() && frame == h.tapped.frame {
 		view = h.tapped.view
 	}
-	h.tapped = tapSpot{view: view, frame: frame, at: now}
+	h.tapped = tapSpot{view: view, frame: frame, down: told.y / math.Max(1, float64(s.ph)), at: now}
 }
 
 // paired moves the picture, or turns the machine's wheel, by what the two fingers did.

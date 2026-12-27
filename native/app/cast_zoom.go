@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -107,11 +108,49 @@ func (v *castView) fitKey(c *ui.Context, k Ink) {
 	})
 }
 
+// zoomRest is how long a zoom stands before the machine is told: each step of size is another
+// stream and a key frame, and fingers on their way pass through several.
+const zoomRest = 300 * time.Millisecond
+
+// castShows is the zoom the machine was told of, and when it became another.
+type castShows struct {
+	zoom    float64
+	changed time.Time
+}
+
+// shownScale is what a view of a screen says with its box: the pixels it has for a point of it,
+// times how near the picture is, in half steps. The machine makes the picture that large, in a
+// few steps of its own (pixel-instance.ts · captureWant), and one that does not know takes no notice.
+func (v *castView) shownScale() float64 {
+	pixels := math.Max(1, float64(v.pixels))
+	return math.Min(8, math.Round(pixels*math.Max(1, v.shows.zoom)*2)/2)
+}
+
+// tellZoom tells the machine how near the picture is once it has stood a while with no finger on it.
+func (v *castView) tellZoom(c *ui.Context) {
+	h := &v.shows
+	zoom := math.Max(1, v.zoom.k)
+	if zoom == math.Max(1, h.zoom) {
+		h.changed = time.Time{}
+		return
+	}
+	now := c.Now()
+	if h.changed.IsZero() || len(v.touch.contacts) > 0 {
+		h.changed = now
+	}
+	if left := zoomRest - now.Sub(h.changed); left > 0 {
+		c.After(left)
+		return
+	}
+	h.zoom, h.changed = zoom, time.Time{}
+	v.rescale()
+}
+
 // keepTypedInView looks at the last tapped spot when the keyboard takes height from a picture
 // brought nearer: the middle that stays would often be above the field being typed into.
-func (v *castView) keepTypedInView(h, frameH float32) {
-	if h < v.zoomH && v.zoom.on() && v.kbd.open && frameH > 0 && !v.hand.tapped.at.IsZero() {
-		v.zoom.cy = v.hand.tapped.frame.y / float64(frameH)
+func (v *castView) keepTypedInView(h float32) {
+	if h < v.zoomH && v.zoom.on() && v.kbd.open && !v.hand.tapped.at.IsZero() {
+		v.zoom.cy = v.hand.tapped.down
 	}
 	v.zoomH = h
 }

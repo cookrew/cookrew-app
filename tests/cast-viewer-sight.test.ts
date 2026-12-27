@@ -63,6 +63,8 @@ function look(instance: BrowserInstance | null) {
   let frames = 0
   const sink: ViewerSink = { sendControl: () => undefined, frameReady: () => true, sendFrame: () => void (frames += 1), onceReady: () => undefined, close: () => undefined }
   const viewer = new CastViewer(sink, () => undefined, 'b1')
+  // As every view does while its line opens.
+  viewer.handleMessage({ t: 'viewport-offer', width: 1000, height: 800, mobile: false })
   if (instance) viewer.attach(instance)
   return { viewer, sight: (hidden: unknown) => viewer.handleMessage({ t: 'visibility', hidden }), taken: (): number => [frames, (frames = 0)][0] }
 }

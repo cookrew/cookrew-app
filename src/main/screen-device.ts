@@ -336,9 +336,9 @@ export class ScreenDevice implements PixelDevice {
         w && this.target.roi
           ? { x: (region.x - w.x) / w.width, y: (region.y - w.y) / w.height, width: region.width / w.width, height: region.height / w.height }
           : null
-      // An H.264 viewer wants a sharper, larger source (pixel-instance.ts · CaptureWant); JPEG viewers the usual.
+      // The viewers say how large they show it, and one that gets H.264 wants a sharper source (pixel-instance.ts · CaptureWant).
       const jpeg = want
-        ? await this.deps.encode(raw, crop, Math.max(SCREEN_FRAME_MAX_SIDE, want.maxSide), want.quality)
+        ? await this.deps.encode(raw, crop, want.maxSide, want.quality)
         : await this.deps.encode(raw, crop, SCREEN_FRAME_MAX_SIDE)
       this.capturedId = region.window?.id ?? null
       return { jpeg: jpeg.toString('base64'), points: { width: region.width, height: region.height }, ...(region.window ? { subject: region.window.id } : {}) }
@@ -368,7 +368,7 @@ export class ScreenDevice implements PixelDevice {
       return null
     }
     const points = { width: region.width, height: region.height }
-    const maxSide = want ? Math.max(SCREEN_FRAME_MAX_SIDE, want.maxSide) : SCREEN_FRAME_MAX_SIDE
+    const maxSide = want?.maxSide ?? SCREEN_FRAME_MAX_SIDE
     const quality = want?.quality ?? SCREEN_STREAM_QUALITY
     // Another region, size or quality is another stream (and another seq): its last frame is no answer.
     const key = `${region.x},${region.y},${region.width},${region.height}@${maxSide}q${quality}`

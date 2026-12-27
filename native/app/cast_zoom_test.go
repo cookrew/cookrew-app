@@ -284,3 +284,85 @@ func TestZoomShots(t *testing.T) {
 		markShot(t, tt, "zoom-"+shot.name)
 	}
 }
+
+// On every way in, a view of a screen says with its box the pixels it has for a point of it, times
+// how near its picture is, once the fingers have been off it for a moment: a pinch says one size, one
+// that ends where it began says none, and Fit says the first again. The box itself stays.
+func TestAScreenIsAskedForAsLargeAsItIsShown(t *testing.T) {
+	onEveryScreen(t, "computer", func(t *testing.T, w *screenWorld) {
+		w.v.screen = true // a screen's address says it before its status does
+		offers := func() (out []float64) {
+			w.mac.mu.Lock()
+			defer w.mac.mu.Unlock()
+			for _, m := range w.mac.sent {
+				if m["t"] == "viewport-offer" {
+					scale, _ := m["scale"].(float64)
+					out = append(out, scale)
+					if m["width"] != screenViewW || m["height"] != viewportMin {
+						t.Errorf("the box became %v by %v", m["width"], m["height"])
+					}
+				}
+			}
+			w.mac.sent = nil
+			return out
+		}
+		w.tt.SetScale(3)
+		w.tt.Image()
+		w.tt.Frame()
+		if got := offers(); len(got) == 0 || got[len(got)-1] != 3 {
+			t.Fatalf("a view of 3 pixels to a point said %v", got)
+		}
+		w.pinch(200, 125, 60, 160)
+		w.tt.Advance(200 * time.Millisecond)
+		if got := offers(); len(got) != 0 {
+			t.Fatalf("before the zoom has stood a while it said %v", got)
+		}
+		w.tt.Advance(time.Second)
+		want := math.Round(3*w.v.zoom.k*2) / 2
+		if got := offers(); len(got) != 1 || got[0] != want {
+			t.Fatalf("brought %v times nearer it said %v, want %v once", w.v.zoom.k, got, want)
+		}
+		// In and out again without a stop is the size it was.
+		near := w.v.zoom
+		w.pinch(200, 125, 60, 90)
+		w.v.zoom = near
+		w.tt.Advance(time.Second)
+		if got := offers(); len(got) != 0 {
+			t.Fatalf("back where it was it said %v", got)
+		}
+		if err := w.tt.Click("Show the whole screen"); err != nil {
+			t.Fatal(err)
+		}
+		w.tt.Advance(time.Second)
+		if got := offers(); len(got) != 1 || got[0] != 3 {
+			t.Fatalf("whole again it said %v", got)
+		}
+	})
+}
+
+// A picture that comes at another size is the same screen: a zoom, the fields on it and where a tap
+// lands stay where they were.
+func TestAPictureOfAnotherSizeIsTheSameScreen(t *testing.T) {
+	onEveryScreen(t, "computer", func(t *testing.T, w *screenWorld) {
+		w.v.screen = true
+		w.v.tookFields(castFields{revision: 1, focusEditable: true, focusMode: "password", fields: []castField{{rect: [4]float64{1600, 800, 400, 40}}}}, nowMs())
+		w.pinch(200, 125, 60, 160)
+		w.did()
+		before := w.v.zoom
+		w.mac.h.OnMessage(map[string]any{"t": "frame", "seq": 2.0, "jpeg": jpegOf(t, 1280, 800), "meta": map[string]any{"revision": 1.0, "displayScale": 0.8}})
+		w.settle()
+		w.tt.Frame()
+		if w.v.zoom != before || w.v.frameW != 1280 {
+			t.Fatalf("the zoom went from %v to %v, the frame is %v wide", before, w.v.zoom, w.v.frameW)
+		}
+		if _, ok := w.v.fields.at(700, 330, 0); !ok || w.v.p3FocusMode() != "password" {
+			t.Fatalf("the field is at %v, its keyboard %q", w.v.fields.fields[0].rect, w.v.p3FocusMode())
+		}
+		w.tt.TouchDown(1, 200, 125)
+		w.tt.TouchUp(1, 200, 125)
+		w.tt.Frame()
+		if _, msgs := w.did(); !nearTo(msgs[0]["x"].(float64), 640, 6) || !nearTo(msgs[0]["y"].(float64), 400, 6) {
+			t.Fatalf("a tap in the middle landed on %v", msgs[0])
+		}
+	})
+}

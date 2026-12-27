@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto'
 import { sanitizeInput, sanitizePaste, type CdpInputCommand, type MapContext } from '../shared/cast-input'
 import { fieldsInFrame, type FieldReport } from './page-fields'
-import { capViewportScale, sanitizeViewportMessage, type ViewportMetrics } from '../shared/cast-viewport'
+import { capViewportScale, sanitizeViewportMessage, shownScale, type ViewportMetrics } from '../shared/cast-viewport'
 import { CAST_STATS_TYPE, sanitizeCastStats } from '../shared/cast-stats'
 import { appendCastStats, type CastAsks, type CastStatsEntry } from './cast-stats-log'
 import { castTuning } from './cast-tuning'
@@ -109,6 +109,16 @@ function percentile(values: readonly number[], p: number): number {
   return Math.round(sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1))])
 }
 
+/** How long a screen's first picture waits for its viewer to say how large it shows it. */
+const SIZE_WAIT_MS = 1000
+
+/** An offer to an instance that makes its pictures as large as they are shown: the scale as said, or none. */
+function shownMetrics(metrics: ViewportMetrics, raw: unknown): ViewportMetrics {
+  const { scale: _page, ...box } = metrics
+  const scale = shownScale(raw)
+  return scale === null ? box : { ...box, scale }
+}
+
 /** The largest picture an H.264 viewer is checked for: a 3x phone's whole screen. */
 const VIDEO_CHECK_SIZE = { width: 1290, height: 2796 }
 
@@ -171,6 +181,12 @@ export class CastViewer {
   private wantsVideo = false
   /** Its view is out of sight: its line stays up, and no picture is made or sent for it. */
   private unseen = false
+  /** Whether the instance has it as looking: it is in sight, and has said how large it shows the picture. */
+  private looking = false
+  /** Its offer from before the page was up: the first picture is made for it. */
+  private early: ViewportMetrics | null = null
+  private sized = false
+  private sizeTimer: ReturnType<typeof setTimeout> | null = null
   /**
    * The page copied: this viewer's clipboard gets it only if this viewer just
    * acted on the page. A page copying on its own, or after another viewer's
@@ -283,7 +299,15 @@ export class CastViewer {
     }
     this.instance = instance
     this.leave = instance.enterViewer?.(this.id, this.who) ?? null
-    instance.registerViewportViewer(this.id)
+    // A screen's picture is made for its viewer's size, and every view says it as its line opens: the
+    // first picture waits for that, or it goes out at a size a slow line pays for in seconds.
+    const wait = instance.sizedByViewers === true && this.early === null
+    this.sized = !wait
+    this.looking = this.sized && !this.unseen
+    instance.registerViewportViewer(this.id, this.looking)
+    if (this.early && instance.sizedByViewers) instance.offerViewport(this.id, this.early)
+    this.early = null
+    if (wait) this.sizeTimer = setTimeout(this.sizeKnown, SIZE_WAIT_MS)
     this.unsubscribeViewport = instance.onViewportState(this.viewportListener)
     const viewport = instance.viewportState
     this.ctx = {
@@ -291,8 +315,9 @@ export class CastViewer {
       viewportWidth: viewport.width,
       viewportHeight: viewport.height
     }
-    if (this.unseen) instance.viewerHidden?.(this.id, true)
-    else instance.frameListeners.add(this.frameListener)
+    if (this.looking) instance.frameListeners.add(this.frameListener)
+    // An instance with no such state is told as it always was.
+    else instance.viewerHidden?.(this.id, true)
     instance.statusListeners?.add(this.statusListener)
     instance.copyListeners?.add(this.copyListener)
     this.reportedAt = Date.now()
@@ -437,11 +462,19 @@ export class CastViewer {
       return
     }
     const instance = this.instance
-    if (!instance) return
     const viewportMessage = sanitizeViewportMessage(raw)
+    if (!instance) {
+      if (viewportMessage?.type === 'offer') this.early = shownMetrics(viewportMessage.metrics, raw)
+      return
+    }
     if (viewportMessage) {
       if (viewportMessage.type === 'release') instance.releaseViewport(this.id)
-      else {
+      else if (instance.sizedByViewers) {
+        const metrics = shownMetrics(viewportMessage.metrics, raw)
+        this.countAsk(viewportMessage.type, metrics)
+        instance.offerViewport(this.id, metrics)
+        this.sizeKnown()
+      } else {
         this.countAsk(viewportMessage.type, viewportMessage.metrics)
         const metrics = capViewportScale(viewportMessage.metrics, Math.min(this.allowedScale(), this.carried(viewportMessage.metrics)))
         if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics)
@@ -513,17 +546,29 @@ export class CastViewer {
    * Back, the next picture goes out as any other: no chunk was made meanwhile, so none is missing.
    */
   private seen(seen: boolean): void {
-    if (this.unseen === !seen) return
     this.unseen = !seen
+    this.look()
+  }
+
+  private readonly sizeKnown = (): void => {
+    if (this.sizeTimer) clearTimeout(this.sizeTimer)
+    this.sizeTimer = null
+    this.sized = true
+    this.look()
+  }
+
+  private look(): void {
     const instance = this.instance
-    if (!instance) return
-    if (seen) instance.frameListeners.add(this.frameListener)
+    const looking = this.sized && !this.unseen
+    if (!instance || this.looking === looking) return
+    this.looking = looking
+    if (looking) instance.frameListeners.add(this.frameListener)
     else {
       instance.frameListeners.delete(this.frameListener)
       this.latest = null
       this.latestContext = null
     }
-    instance.viewerHidden?.(this.id, !seen)
+    instance.viewerHidden?.(this.id, !looking)
   }
 
   /**
@@ -704,6 +749,8 @@ export class CastViewer {
     if (this.closed) return
     this.letGo()
     this.closed = true
+    if (this.sizeTimer) clearTimeout(this.sizeTimer)
+    this.sizeTimer = null
     this.latest = null
     this.latestContext = null
     this.deliveredRevision = null
