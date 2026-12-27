@@ -16,13 +16,14 @@ export type BodyRead =
 
 export function readBody(req: IncomingMessage, max: number, budget: ByteBudget): Promise<BodyRead> {
   return new Promise((resolve) => {
-    let chunks: readonly Buffer[] = []
+    // One list, added to: a copy of it for every piece costs the square of the pieces.
+    const chunks: Buffer[] = []
     let size = 0
     let held = 0
     let failed: 'too_large' | 'busy' | null = Number(req.headers['content-length'] ?? '0') > max ? 'too_large' : null
     const drop = (reason: 'too_large' | 'busy'): void => {
       failed = reason
-      chunks = []
+      chunks.length = 0
       budget.give(held)
       held = 0
     }
@@ -36,7 +37,7 @@ export function readBody(req: IncomingMessage, max: number, budget: ByteBudget):
       if (size > max) return drop('too_large')
       if (!budget.take(chunk.length)) return drop('busy')
       held += chunk.length
-      chunks = [...chunks, chunk]
+      chunks.push(chunk)
     })
     req.on('end', () => done(failed !== null ? { ok: false, reason: failed } : { ok: true, body: Buffer.concat(chunks), held }))
     req.on('error', () => done({ ok: false, reason: 'aborted' }))

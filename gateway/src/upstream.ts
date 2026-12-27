@@ -148,10 +148,10 @@ export function createUpstream(options: UpstreamOptions): Upstream {
       }
 
       const readError = (answer: IncomingMessage, status: number): void => {
-        let chunks: readonly Buffer[] = []
+        const chunks: Buffer[] = []
         let size = 0
         answer.on('data', (chunk: Buffer) => {
-          if (size < ERROR_BODY_MAX) chunks = [...chunks, chunk]
+          if (size < ERROR_BODY_MAX) chunks.push(chunk)
           size += chunk.length
         })
         answer.on('error', () => done({ kind: 'unavailable', charge: { kind: 'none' } }))
