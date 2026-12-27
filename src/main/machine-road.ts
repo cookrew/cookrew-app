@@ -3,6 +3,7 @@ import type { SealedRequest, SealedResponse } from '../shared/seal2/http'
 import { ABORT } from '../shared/seal2/spec'
 import { Seal2StreamError } from '../shared/seal2/stream'
 import { MACHINE_KEY_REFUSED } from './machine-device-http'
+import { STREAM_GZIP_EVENT, STREAM_GZIP_HEADER } from './mobile-http'
 import { inflatedBody } from './road-inflate'
 import { SealPeerRelayError } from './seal-peers'
 
@@ -44,13 +45,20 @@ const NO_BODY = new Set([101, 204, 205, 304])
 
 const isEvents = (type: string | undefined): boolean => type?.includes('text/event-stream') === true
 
+/** The two asks that are the road's own to make: a caller's is left out. */
+const ASKS = new Set(['accept-encoding', STREAM_GZIP_HEADER])
+
 /**
- * What the road asks of an answer's encoding. A range is of the file's own bytes and stays as it is. So
- * does an event stream: a machine compresses one offered gzip with a window from event to event, whose
- * lengths tell what repeats, and one from before 0.8.397 loses the last words of a stream it ends.
+ * What the road asks of an answer's encoding. A range is of the file's own bytes and stays as it is. For
+ * an event stream it says STREAM_GZIP_EVENT and never offers gzip: the machine answers the word for the
+ * live view's pictures alone, each event by itself (mobile-http.ts · streamFlush), and one that does not
+ * know it stays plain.
  */
-const offered = (method: string, headers: Record<string, string>): Record<string, string> =>
-  method === 'HEAD' || headers.range !== undefined || isEvents(headers.accept) ? {} : { 'accept-encoding': 'gzip' }
+function offered(method: string, headers: Record<string, string>): Record<string, string> {
+  if (method === 'HEAD' || headers.range !== undefined) return {}
+  if (!isEvents(headers.accept)) return { 'accept-encoding': 'gzip' }
+  return method === 'GET' ? { [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT } : {}
+}
 
 /**
  * The answer as its reader gets it: inflated if it came compressed, with headers that say so no more.
@@ -90,7 +98,7 @@ export function createMachineRoad(deps: MachineRoadDeps): MachineRoad {
     try {
       const sandbox = sealed(machineId)
       const method = (init.method ?? 'GET').toUpperCase()
-      const requestHeaders = Object.fromEntries(Object.entries(headersOf(init.headers)).filter(([name]) => name !== 'accept-encoding' && (!sandbox || name !== 'authorization')))
+      const requestHeaders = Object.fromEntries(Object.entries(headersOf(init.headers)).filter(([name]) => !ASKS.has(name) && (!sandbox || name !== 'authorization')))
       const answer = await deps.sealed(machineId, {
         method,
         path: `/${route.replace(/^\/+/, '')}`,

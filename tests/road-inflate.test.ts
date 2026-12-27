@@ -4,7 +4,9 @@ import { randomBytes } from 'node:crypto'
 import { constants, createGzip, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { createMachineRoad } from '../src/main/machine-road'
+import { STREAM_GZIP_HEADER, streamFlush } from '../src/main/mobile-http'
 import { INFLATED_EVENT_MAX, INFLATED_MAX, InflatedTooLongError, inflatedBody } from '../src/main/road-inflate'
+import { sealProofHeaders } from '../src/main/seal-proof'
 import type { SealedRequest, SealedResponse } from '../src/shared/seal2/http'
 
 const MAC = '53ab5b71-1430-891d-a7ce-2e3d6f3856bc'
@@ -77,11 +79,41 @@ describe('an answer down the road', () => {
     expect(Buffer.from(await got.arrayBuffer()).equals(part)).toBe(true)
   })
 
-  it('is not asked for compressed when it is a stream or has no body to compress', async () => {
+  it('is not asked for compressed when it has no body to compress', async () => {
     const { ask, sent } = roadTo(() => ({}))
-    await ask('api/fleet/stream', { headers: { accept: 'text/event-stream', 'accept-encoding': 'gzip' } })
     await ask('api/fleet', { method: 'HEAD', headers: { 'accept-encoding': 'gzip' } })
-    for (const one of sent) expect(one.headers).not.toHaveProperty('accept-encoding')
+    expect(sent[0].headers).toEqual({})
+  })
+
+  it('that is a stream is asked for event by event, by the one word that says so', async () => {
+    const { ask, sent } = roadTo(() => ({}))
+    // The caller's own words are not passed on: machines of 0.8.397 and 0.8.398 answer a `1` with one window.
+    await ask('api/fleet/stream', { headers: { accept: 'text/event-stream', 'accept-encoding': 'gzip', [STREAM_GZIP_HEADER]: '1' } })
+    expect(sent[0].headers).toEqual({ accept: 'text/event-stream', [STREAM_GZIP_HEADER]: 'event' })
+  })
+
+  it('that is a stream asked for by a POST is asked for with neither, whatever its caller says', async () => {
+    const { ask, sent } = roadTo(() => ({}))
+    await ask('api/loopback/3000/live', { method: 'POST', body: '{}', headers: { accept: 'text/event-stream', 'accept-encoding': 'gzip', [STREAM_GZIP_HEADER]: '1' } })
+    expect(sent[0].headers).toEqual({ accept: 'text/event-stream' })
+  })
+
+  it('that is a stream comes compressed only where its machine’s route says pictures, and is read plain either way', async () => {
+    const words = 'event: frame\ndata: {"state":"working"}\n\n'
+    const events = { 'content-type': 'text/event-stream' }
+    const flushes: (number | null)[] = []
+    // The far machine's own rule, on the request as its seal hands it on.
+    const { ask } = roadTo((request) => {
+      const inside = { headers: { ...request.headers, ...sealProofHeaders() } }
+      const flush = streamFlush(inside, { pictures: request.path === '/api/socket-bridge' })
+      flushes.push(flush)
+      return flush === null ? { headers: events, bytes: Buffer.from(words) } : { headers: { ...events, 'content-encoding': 'gzip' }, bytes: gzipSync(words) }
+    })
+    for (const route of ['api/socket-bridge', 'api/events', 'api/fleet/stream']) {
+      const got = await ask(route, { headers: { accept: 'text/event-stream' } })
+      expect([got.headers.get('content-encoding'), await got.text()]).toEqual([null, words])
+    }
+    expect(flushes).toEqual([constants.Z_FULL_FLUSH, null, null])
   })
 
   it('that does not inflate fails for its reader, and the next one comes', async () => {
