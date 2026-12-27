@@ -92,6 +92,10 @@ type castView struct {
 	shows castShows  // how large its picture is shown, as the machine is told (cast_zoom.go)
 	sight castSight  // whether anybody can see it (cast_sight.go)
 	ring  tapRing    // where a finger last tapped it (cast_ring.go)
+	// The watch's waits and the decoder maker as the view took them when it opened: its goroutines
+	// read these and never the package's vars, which a test sets (cast_watch.go, cast_video.go).
+	pace    castPace
+	decoder func() (h264dec.Decoder, error)
 	// What the view knows of its pictures stopping (cast_watch.go): the watch, and what it says.
 	watch     castWatch
 	away      atomic.Bool // the line is being dialled again
@@ -174,7 +178,8 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		return &castView{id: id, tab: tab, ended: true, screen: isScreenCard(s.itemCard(id))}
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id))}
+	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id)),
+		pace: castPaceFor(prev), decoder: castDecoderFor(prev)}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
 	v.path = s.pathView

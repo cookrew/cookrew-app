@@ -26,8 +26,18 @@ const (
 	castVideoGiveUpAfter = 3               // VIDEO_GIVE_UP_AFTER
 )
 
-// newCastDecoder makes a view's decoder; a var so a test can watch one with its own.
+// newCastDecoder makes a view's decoder; a var so a test can watch one with its own. A view takes
+// it once, as it opens (castDecoderFor): its goroutines make decoders with the view's own.
 var newCastDecoder = h264dec.New
+
+// castDecoderFor is the decoder maker of a view that opens: the var as it stands, or what the view
+// it stands for opened with.
+func castDecoderFor(prev *castView) func() (h264dec.Decoder, error) {
+	if prev != nil && prev.decoder != nil {
+		return prev.decoder
+	}
+	return newCastDecoder
+}
 
 // castVideo runs on a goroutine of its own (enqueue), never the UI's.
 type castVideo struct {
@@ -61,8 +71,8 @@ type queuedChunk struct {
 // castVideoQueue bounds the chunks waiting for the decoder.
 const castVideoQueue = 32
 
-func newCastVideo(send func(map[string]any)) *castVideo {
-	return &castVideo{newDecoder: newCastDecoder, send: send, now: time.Now, broken: true,
+func newCastVideo(decoder func() (h264dec.Decoder, error), send func(map[string]any)) *castVideo {
+	return &castVideo{newDecoder: decoder, send: send, now: time.Now, broken: true,
 		queue: make(chan queuedChunk, castVideoQueue), done: make(chan struct{})}
 }
 
@@ -194,9 +204,13 @@ func (cv *castVideo) close() {
 	}()
 }
 
-// newVideo is a receiver for this view's line.
+// newVideo is a receiver for this view's line, with the decoder maker the view opened with.
 func (v *castView) newVideo() *castVideo {
-	return newCastVideo(func(msg map[string]any) {
+	decoder := v.decoder
+	if decoder == nil {
+		decoder = newCastDecoder // a view openCastAt did not make
+	}
+	return newCastVideo(decoder, func(msg map[string]any) {
 		if out := v.out.Load(); out != nil && out.line != nil {
 			out.line.Send(msg)
 		}

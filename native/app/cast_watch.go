@@ -27,12 +27,27 @@ const (
 	castAwayFor     = time.Second // a line back sooner than this is not worth a word
 )
 
-// Vars so a test need not wait.
+// Vars so a test need not wait. A view takes them once, as it opens (castPaceFor): its watcher
+// runs on beside the test that set them, and reads the view's own.
 var (
 	castWatchEvery = 500 * time.Millisecond // how often a view looks at its pictures
 	castOwedFor    = 2 * time.Second        // chunks came and no picture: said, and a key frame asked for
 	castRebuildFor = 6 * time.Second        // still none: the decoder is made anew, and again after as long
 )
+
+// castPace is those three as a view took them when it opened.
+type castPace struct{ every, owedFor, rebuildFor time.Duration }
+
+func castPaceNow() castPace { return castPace{castWatchEvery, castOwedFor, castRebuildFor} }
+
+// castPaceFor is the pace of a view that opens: the vars as they stand, or what the view it
+// stands for opened with.
+func castPaceFor(prev *castView) castPace {
+	if prev != nil && prev.pace.every > 0 {
+		return prev.pace
+	}
+	return castPaceNow()
+}
 
 // castWatch is what a view last heard of its pictures. Safe from any goroutine.
 type castWatch struct {
@@ -76,17 +91,17 @@ func (w *castWatch) anew() {
 }
 
 // look says whether the picture shown is waited for, and what to do about it now.
-func (w *castWatch) look(now time.Time) (waiting, ask, rebuild, giveUp bool) {
+func (w *castWatch) look(now time.Time, p castPace) (waiting, ask, rebuild, giveUp bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	owed := time.Duration(0)
 	if !w.owedAt.IsZero() {
 		owed = now.Sub(w.owedAt)
 	}
-	if owed < castOwedFor && w.beats < castSilentBeats {
+	if owed < p.owedFor && w.beats < castSilentBeats {
 		return false, false, false, false
 	}
-	if owed >= castRebuildFor && now.Sub(w.rebuiltAt) >= castRebuildFor {
+	if owed >= p.rebuildFor && now.Sub(w.rebuiltAt) >= p.rebuildFor {
 		w.rebuiltAt, rebuild = now, true
 		w.rebuilds++
 		giveUp = w.rebuilds > castVideoGiveUpAfter
@@ -103,7 +118,7 @@ func (v *castView) watchPictures(ctx context.Context, tell func(waiting bool)) {
 	if !castVideoLine(v.line) {
 		return
 	}
-	tick := time.NewTicker(castWatchEvery)
+	tick := time.NewTicker(v.pace.every)
 	defer tick.Stop()
 	was := false
 	for {
@@ -117,7 +132,7 @@ func (v *castView) watchPictures(ctx context.Context, tell func(waiting bool)) {
 			// the machine sends no picture.
 			v.watch.anew()
 		}
-		waiting, ask, rebuild, giveUp := v.watch.look(time.Now())
+		waiting, ask, rebuild, giveUp := v.watch.look(time.Now(), v.pace)
 		if cv := v.video.Load(); rebuild && cv != nil {
 			next := v.newVideo()
 			if giveUp {
