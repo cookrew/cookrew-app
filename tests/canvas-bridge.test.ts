@@ -345,6 +345,26 @@ describe('what the bridge refuses', () => {
     expect(sent).toEqual([])
   })
 
+  it('aborts a request Node will not even build, and throws nothing into the line', async () => {
+    // A path with a space, a method that is no token, a header past latin1: `http.request` throws as it is
+    // called. A frame is read inside the registry line's listener, where a throw would end the daemon.
+    const bridge = standUp()
+    const bad: Array<{ id: string; method: string; path: string; headers: Record<string, string> }> = [
+      { id: 'space', method: 'GET', path: '/a b', headers: {} },
+      { id: 'method', method: 'G T', path: '/', headers: {} },
+      { id: 'header', method: 'GET', path: '/', headers: { 'x-name': 'caf\u00e9 \u4e2d' } }
+    ]
+    for (const one of bad) {
+      expect(() => {
+        bridge.frame({ t: 'open', ...one })
+        bridge.frame({ t: 'body', id: one.id, data: '', done: true })
+      }).not.toThrow()
+      await until(() => bridge.of(one.id).length > 0, 'the abort')
+      expect(bridge.of(one.id)).toEqual([{ t: 'abort', id: one.id, reason: 'companion-failed' }])
+    }
+    expect(bridge.open()).toBe(0)
+  })
+
   it('aborts when the companion itself fails, without taking the line down', async () => {
     // Nothing is listening on this port, so the dial errors.
     const bridge = standUp({ dial: loopbackDialer(1) })

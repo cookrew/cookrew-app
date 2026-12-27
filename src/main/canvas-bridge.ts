@@ -238,8 +238,30 @@ interface Exchange {
   readonly max: number
 }
 
+/** A call that was never made: what is written to it goes nowhere. */
+const NO_CALL: BridgeCall = { write: () => undefined, end: () => undefined, destroy: () => undefined }
+
+/**
+ * A DIALER THAT NEVER THROWS. Node refuses to build some requests outright, as `http.request` is called: a
+ * path with a space in it, a method that is no token, a header value past latin1. The frame that asks for
+ * one is read inside the registry line's listener, where a throw is caught by nobody and ends the daemon
+ * (the two sealed paths guard the same call: canvas-seal-terminus.ts · start, seal2-serve-http.ts). Here it
+ * is the call failing, said the way every other failure of it is said: through `onError`, once the caller
+ * has its call on the books.
+ */
+const neverThrows =
+  (dial: BridgeDialer): BridgeDialer =>
+  (input, onResponse, onError) => {
+    try {
+      return dial(input, onResponse, onError)
+    } catch (error) {
+      queueMicrotask(() => onError(error instanceof Error ? error : new Error(String(error))))
+      return NO_CALL
+    }
+  }
+
 export const createCanvasBridge = (deps: CanvasBridgeDeps): CanvasBridge => {
-  const dial = deps.dial ?? loopbackDialer(8639)
+  const dial = neverThrows(deps.dial ?? loopbackDialer(8639))
   const maxOpen = deps.maxOpen ?? BRIDGE_MAX_OPEN
   const bodyMaxFor = deps.bodyMaxFor ?? ((): number => BRIDGE_BODY_MAX)
   const bodyBudget = deps.bodyBudget ?? Number.POSITIVE_INFINITY
