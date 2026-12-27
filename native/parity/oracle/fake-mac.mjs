@@ -233,7 +233,7 @@ const machine = async (req, res, sealed) => {
   }
   // Bodies of the test's own, sent as the machine sends its answers (http-compress.ts · sendBody):
   // config.bodies is {path: {type, body, raw?}}; raw is base64 sent as it is, already gzip.
-  // {event} is one event of a stream that stays open (mobile-http.ts · startSse), of pictures or not; {fleet} is the
+  // {event} is one event of a stream that stays open (mobile-http.ts · startSse), of pictures or not, with a `picture` before it; {fleet} is the
   // first of the fleet's (fleet/routes.ts · openStream). legacy: from a machine of 0.8.398, which answers a "1", on
   // any stream and sealed or not, with one window, and knows no other word.
   const kept = config.bodies?.[url.pathname]
@@ -248,7 +248,9 @@ const machine = async (req, res, sealed) => {
     return
   }
   if (kept?.event) {
-    v.startSse(res, { pictures: kept.pictures === true })('ready', kept.event)
+    const send = v.startSse(res, { pictures: kept.pictures === true })
+    if (kept.picture) send.picture('v', kept.picture)
+    send('ready', kept.event)
     return
   }
   if (kept) {

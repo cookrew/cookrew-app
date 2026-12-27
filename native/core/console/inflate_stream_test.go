@@ -18,12 +18,15 @@ import (
 func TestAStreamsEventComesWithNothingBehindIt(t *testing.T) {
 	const first = "event: ready\ndata: \"first\"\n\n"
 	fleet := map[string]any{"type": "first"}
+	long := strings.Repeat("a line of words ", 12_000)
 	for _, c := range []struct {
 		name, path, says, names string
 		body                    map[string]any
 		compressed              bool
 	}{
 		{"the live view", "/api/socket-bridge?resume=session", first, "", map[string]any{"event": "first", "pictures": true}, true},
+		{"the live view, words behind a picture", "/api/socket-bridge?resume=session", first, "", map[string]any{"event": "first", "pictures": true, "picture": strings.Repeat("QUJD", 60_000)}, true},
+		{"the live view, words longer than a block", "/api/socket-bridge?resume=session", "data: \"" + long + "\"\n\n", "", map[string]any{"event": long, "pictures": true}, true},
 		{"the live view, an older machine", "/api/socket-bridge?resume=session", first, "", map[string]any{"event": "first", "legacy": true}, false},
 		{"the live view, gzip named", "/api/socket-bridge?resume=session", first, "gzip", map[string]any{"event": "first", "pictures": true}, false},
 		{"the events", "/api/events", first, "", map[string]any{"event": "first"}, false},

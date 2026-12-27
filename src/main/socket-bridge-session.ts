@@ -288,7 +288,7 @@ export class BridgeSession {
   private videoChunk(text: string): void {
     const listener = this.listener
     if (!listener) return
-    listener.send('v', text)
+    listener.send.picture('v', text)
     if (this.paused || listener.send.backlog() <= SOCKET_BRIDGE_HIGH) return
     this.paused = true
     this.upstream?.pause()
@@ -362,7 +362,7 @@ export class BridgeSession {
     this.lastSentAt = now
     this.inFlight = [...this.inFlight, { seq: held.seq, bytes: held.text.length, at: now }]
     this.unheard += 1
-    listener.send('f', held.text)
+    listener.send.picture('f', held.text)
   }
 
   post(up: BridgeUp): void {

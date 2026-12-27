@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import { createGzip, constants as zlibConstants, type Gzip } from 'node:zlib'
 import type { JsonAnswer } from './canvas-json'
 import { acceptsGzip, etagParamOf, sendBody, sendTagged, validatorOf } from './http-compress'
+import { createEventGzip } from './event-gzip'
 import { packedOpeningFrame } from './opening-snapshot'
 import { carriesSealProof } from './seal-proof'
 
@@ -196,6 +197,11 @@ export type SseSend = (event: string, data: unknown) => void
 
 /** The emitter, and the stream's end and backlog: a compressor in between holds bytes the response does not know of. */
 export interface SseStream extends SseSend {
+  /**
+   * An event that is a picture and nothing else. On a stream of pictures inside a seal it is packed; what is sent
+   * the ordinary way there is stored (event-gzip.ts). Everywhere else the two are the same.
+   */
+  readonly picture: SseSend
   /** The whole workspace at open. The route checks eligibility before asking to pack it. */
   readonly openingWorkspace: (data: unknown, packed: boolean) => void
   /** Ends the stream after all that was sent. `response.end()` drops what the compressor still holds. */
@@ -228,11 +234,11 @@ export interface StreamKind {
  * A seal hides words and not lengths, and compression makes a length depend on the words. An event that holds
  * words an outsider chooses (a page's title in a card) beside private ones, sent again as the outsider changes
  * them, says by its length when a guess matched: a window tells it between events, and a flush after each event
- * does not stop it inside one. So inside a seal only a stream its ROUTE says is pictures is compressed, where
- * what compression takes back is base64's third (12 chunks of 60 KB: 75.8 % of their size), and each event by
- * itself; a header alone turns nothing on. Told by the seal's proof, not by what the reader offers: the page's
- * sealed client offers gzip on every request. A reader outside a seal that offers gzip keeps the window, which
- * is what makes a snapshot sent again small.
+ * does not stop it inside one. So inside a seal only a stream its ROUTE says is pictures is compressed, and of
+ * its events only the pictures, each by itself (event-gzip.ts): there compression takes back base64's third (12
+ * chunks of 60 KB: 75.8 % of their size). A header alone turns nothing on. Told by the seal's proof, not by what
+ * the reader offers: the page's sealed client offers gzip on every request. A reader outside a seal that offers
+ * gzip keeps the window, which is what makes a snapshot sent again small.
  */
 export function streamFlush(request: Pick<http.IncomingMessage, 'headers'> | undefined, { pictures = false }: StreamKind = {}): number | null {
   if (request === undefined) return null
@@ -312,7 +318,9 @@ export function startSse(response: http.ServerResponse, kind?: StreamKind): SseS
     ...(flush !== null ? { 'content-encoding': 'gzip', vary: 'accept-encoding, origin' } : {})
   })
 
-  const gzip = flush !== null ? createGzip() : null
+  const byEvent = flush === zlibConstants.Z_FULL_FLUSH ? createEventGzip() : null
+  if (byEvent) response.write(byEvent.head)
+  const gzip = flush !== null && !byEvent ? createGzip() : null
   if (gzip) {
     pipeInto(gzip, response)
     // The response outliving its compressor, or the reverse, leaks one per
@@ -328,8 +336,12 @@ export function startSse(response: http.ServerResponse, kind?: StreamKind): SseS
   const over = (): boolean => response.writableEnded || response.destroyed || (gzip !== null && (gzip.writableEnded || gzip.destroyed))
   // And one that got past the look all the same is heard here: the stream is let go, nothing else is.
   response.on('error', () => response.destroy())
-  const write = (frame: string): void => {
+  const write = (frame: string, picture = false): void => {
     if (over()) return
+    if (byEvent) {
+      response.write(picture ? byEvent.picture(frame) : byEvent.stored(frame))
+      return
+    }
     if (!gzip || flush === null) {
       response.write(frame)
       return
@@ -375,9 +387,12 @@ export function startSse(response: http.ServerResponse, kind?: StreamKind): SseS
   const openingWorkspace = (data: unknown, packed: boolean): void =>
     post('workspace', data, (payload) => (packed ? packedOpeningFrame('workspace', payload) : null) ?? plainly('workspace')(payload))
   return Object.assign(send, {
+    picture: (event: string, data: unknown) => write(plainly(event)(JSON.stringify(data)), true),
     openingWorkspace,
     end: () => {
-      if (!over()) (gzip ?? response).end()
+      if (over()) return
+      if (byEvent) response.end(byEvent.end())
+      else (gzip ?? response).end()
     },
     backlog: () => response.writableLength + (gzip === null ? 0 : gzip.writableLength + gzip.readableLength),
     // The compressor's own: the response drains while the compressor is still full.

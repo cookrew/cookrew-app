@@ -346,7 +346,7 @@ describe('a compressed stream, by its route, its reader and the seal', () => {
     for (const ask of asks) {
       for (const beside of [{}, seal, { ...seal, ...gzip }]) {
         const [first, again] = await firstAndAgain({ ...ask, ...beside }, { pictures: true })
-        expect(again).toBeGreaterThanOrEqual(first * 0.9)
+        expect(again).toBe(first)
       }
     }
   })

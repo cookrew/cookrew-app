@@ -40,6 +40,7 @@ import {
   type BridgeUp
 } from './socket-bridge-session'
 import { dialLoopbackSocket, type LoopbackSocket, type LoopbackSocketDeps } from './ws-client'
+import { isVideoChunk } from '../shared/cast-video'
 import { isLayoutSocketPath } from '../shared/layout-wire'
 
 export {
@@ -216,7 +217,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
         frameTimer = setTimeout(flushFrame, SOCKET_BRIDGE_FRAME_MS / 5)
         return
       }
-      send('m', heldFrame)
+      send.picture('m', heldFrame)
       heldFrame = null
       lastFrameAt = Date.now()
     }
@@ -243,7 +244,8 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
           }
           return
         }
-        send('m', text)
+        if (isVideoChunk(text)) send.picture('m', text)
+        else send('m', text)
         if (!paused && send.backlog() > SOCKET_BRIDGE_HIGH) {
           paused = true
           upstream.pause()
