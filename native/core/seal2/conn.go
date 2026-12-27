@@ -19,10 +19,12 @@ type Conn struct {
 	onStream func(*Stream)
 	onClose  func(why string, clean bool)
 	backlog  func() int
+	ahead    func() int
 
 	// sendMu orders sealing with sending, and guards what was sent.
 	sendMu   sync.Mutex
 	room     *sync.Cond
+	turns    turns
 	kept     []kept
 	retained int
 	sealed   uint64
@@ -59,14 +61,17 @@ type ConnOptions struct {
 	Initiator bool
 	Send      func(wire []byte, seq uint64, urgent bool)
 	// Backlog is bytes on their way and not gone yet (the carrier's queue).
-	Backlog  func() int
+	Backlog func() int
+	// Ahead is the most of a stream's data to seal now, 0 until Drained is called (ahead.go). Nil: as
+	// much as the streams' credit and HighWater allow.
+	Ahead    func() int
 	OnStream func(*Stream)
 	OnClose  func(why string, clean bool)
 }
 
 // NewConn starts a connection on a finished handshake's session.
 func NewConn(o ConnOptions) *Conn {
-	c := &Conn{session: o.Session, out: o.Send, onStream: o.OnStream, onClose: o.OnClose, backlog: o.Backlog,
+	c := &Conn{session: o.Session, out: o.Send, onStream: o.OnStream, onClose: o.OnClose, backlog: o.Backlog, ahead: o.Ahead,
 		streams: map[uint32]*Stream{}, lastHeard: time.Now(), lastPing: time.Now(), lastBusy: time.Now()}
 	if c.backlog == nil {
 		c.backlog = func() int { return 0 }
@@ -108,13 +113,23 @@ func (c *Conn) Expecting() uint64 {
 	return c.inbox.next
 }
 
+// send seals a frame at once and hands it to the carrier.
 func (c *Conn) send(f Frame) {
+	c.sendMu.Lock()
+	broken := c.seal(f)
+	c.sendMu.Unlock()
+	if broken != "" {
+		c.Close(broken)
+	}
+}
+
+// seal is send under sendMu; it says why the session cannot go on, or "".
+func (c *Conn) seal(f Frame) (broken string) {
 	plain, err := EncodeFrame(f)
 	if err != nil {
-		return
+		return ""
 	}
 	urgent := f.Kind != KindAck && f.Kind != KindCredit && f.Kind != KindPing && f.Kind != KindGoaway
-	c.sendMu.Lock()
 	c.mu.Lock()
 	closed := c.closed
 	if urgent {
@@ -122,19 +137,14 @@ func (c *Conn) send(f Frame) {
 	}
 	c.mu.Unlock()
 	if closed {
-		c.sendMu.Unlock()
-		return
+		return ""
 	}
 	if c.retained+len(plain) > HardLimit {
-		c.sendMu.Unlock()
-		c.Close("the far end fell too far behind")
-		return
+		return "the far end fell too far behind"
 	}
 	rec, err := c.session.Seal(plain)
 	if err != nil {
-		c.sendMu.Unlock()
-		c.Close(fmt.Sprintf("sealing failed: %v", err))
-		return
+		return fmt.Sprintf("sealing failed: %v", err)
 	}
 	wire := EncodeRecord(rec)
 	c.kept = append(c.kept, kept{rec.Seq, wire})
@@ -142,7 +152,7 @@ func (c *Conn) send(f Frame) {
 	c.sealed = rec.Seq + 1
 	// Handed over in sequence: the carrier sends records in the order they were sealed.
 	c.out(wire, rec.Seq, urgent)
-	c.sendMu.Unlock()
+	return ""
 }
 
 // Replay is every kept record from seq on, for a carrier that lost them.
@@ -165,13 +175,41 @@ func (c *Conn) Drained() {
 	c.sendMu.Unlock()
 }
 
-// waitRoom holds a writer while too much is unacknowledged.
-func (c *Conn) waitRoom() {
+// sendData seals the next of a stream's data once the line has room for it and it is the stream's
+// turn, and says how much of it that was: 0 when the stream or the session ended first.
+func (c *Conn) sendData(s *Stream, data []byte) int {
 	c.sendMu.Lock()
-	for c.retained+c.backlog() > HighWater && !c.Closed() {
+	mine := c.turns.wait(s.ID)
+	size, broken := 0, ""
+	for !c.Closed() && s.Err() == nil {
+		if c.turns.next() == mine {
+			if piece := c.roomFor(); piece > 0 {
+				size = min(len(data), piece)
+				broken = c.seal(Frame{Kind: KindData, Stream: s.ID, Data: data[:size]})
+				break
+			}
+		}
 		c.room.Wait()
 	}
+	c.turns.done(mine, size)
+	// The next in line may have room too.
+	c.room.Broadcast()
 	c.sendMu.Unlock()
+	if broken != "" {
+		c.Close(broken)
+	}
+	return size
+}
+
+// roomFor is the most of a stream's data to seal now, 0 while the line has enough. Under sendMu.
+func (c *Conn) roomFor() int {
+	if c.retained+c.backlog() > HighWater {
+		return 0
+	}
+	if c.ahead == nil {
+		return DataMax
+	}
+	return c.ahead()
 }
 
 func (c *Conn) acknowledged(next uint64) {
