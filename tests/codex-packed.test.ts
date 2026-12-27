@@ -25,6 +25,8 @@ function tree() {
   return { sessionsDir, day, file, dir: path.join(temp('copies'), 'unpacked') }
 }
 
+/** A path as it stands inside JSON: Windows' backslashes are doubled there. */
+const inJson = (file: string): string => JSON.stringify(file).slice(1, -1)
 const copiesIn = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir) : [])
 
 /** A card of a rollout, its stream as the daemon composes it, and its HTTP door. */
@@ -79,9 +81,9 @@ describe('a card whose rollout Codex has packed', () => {
     const plain = bed({}, false)
     writeFileSync(plain.file, WORDS)
     const same = await plain.get('/open?window=1')
-    const told = (body: unknown, dir: string): unknown => JSON.parse(JSON.stringify(body).replaceAll(dir, 'SESSIONS'))
+    const told = (body: unknown, dir: string): unknown => JSON.parse(JSON.stringify(body).replaceAll(inJson(dir), 'SESSIONS'))
     expect(told(opened.body, card.sessionsDir)).toEqual(told(same.body, plain.sessionsDir))
-    expect(JSON.stringify(opened.body)).not.toContain(card.dir)
+    expect(JSON.stringify(opened.body)).not.toContain(inJson(card.dir))
   })
 
   it('opens at once after a poll said it was missing, by the page and by the window\'s own door', async () => {
@@ -120,6 +122,8 @@ describe('a card whose rollout Codex has packed', () => {
   it.each([
     ['is not zstd', {}, Buffer.from('not packed at all'), /cannot be read/],
     ['was cut short', {}, pack(WORDS).subarray(0, 900), /cannot be read/],
+    ['lacks its last byte', {}, pack(WORDS).subarray(0, -1), /cannot be read/],
+    ['goes on after its end', {}, Buffer.concat([pack(WORDS), pack(WORDS)]), /cannot be read/],
     ['is larger than is read', { maxBytes: 1000 }, pack(WORDS), /more than is read here/]
   ])('says why in words when the packed file %s', async (_what, options, bytes, words) => {
     const card = bed(options)
@@ -158,6 +162,22 @@ describe('the copies', () => {
     expect(readFileSync(copy)).toEqual(WORDS)
     expect(path.basename(copy)).toBe(NAME)
     if (process.platform !== 'win32') expect(statSync(copy).mode & 0o777).toBe(0o600)
+  })
+
+  it('are made of every shape a whole file has', async () => {
+    const params = zlib.constants
+    const sizes = [0, 1, 200, 300, 70_000, 400_000]
+    for (const size of sizes) {
+      for (const options of [{}, { params: { [params.ZSTD_c_checksumFlag]: 1 } }, { params: { [params.ZSTD_c_contentSizeFlag]: 0 } }]) {
+        for (const words of [Buffer.alloc(size, 'a'), Buffer.from(Array.from({ length: size }, (_, i) => (i * 7919) % 251))]) {
+          const at = tree()
+          writeFileSync(`${at.file}.zst`, zlib.zstdCompressSync(words, options))
+          const { packed } = await made(at)
+          await packed.unpack(at.file)
+          expect(readFileSync(packed.standIn(at.file) as string).equals(words)).toBe(true)
+        }
+      }
+    }
   })
 
   it('are made again when the packed file is another', async () => {
@@ -217,9 +237,9 @@ describe('the copies', () => {
 
   it('refuse in words of their own kind, once for a file that cannot be read', async () => {
     const at = tree()
-    writeFileSync(`${at.file}.zst`, 'nothing')
+    writeFileSync(`${at.file}.zst`, pack(WORDS))
     let tried = 0
-    const { packed } = await made(at, { decompressor: () => (tried++, zlib.createZstdDecompress()) })
+    const { packed } = await made(at, { maxBytes: 1000, decompressor: () => (tried++, zlib.createZstdDecompress()) })
     await expect(packed.unpack(at.file)).rejects.toBeInstanceOf(PackedRolloutError)
     await expect(packed.unpack(at.file)).rejects.toBeInstanceOf(PackedRolloutError)
     expect(tried).toBe(1)
