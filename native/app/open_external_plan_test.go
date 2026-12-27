@@ -90,6 +90,39 @@ func TestPlanExternalNeverWidensTheDaemonsList(t *testing.T) {
 	}
 }
 
+// A file on another computer is never handed to the system, however its address is written
+// (external-url.test.ts has the same list): on Windows a look at \\host\share reaches out to
+// that host.
+func TestAFileOnAnotherComputerIsNeverHandedOver(t *testing.T) {
+	for _, raw := range []string{
+		"file:////server/share/x.html",
+		"file://///server/share/x.html",
+		"file://server/share/x.html",
+		`file:///\\server\share\x.html`,
+		`file:\\server\share\x.html`,
+		"file:///%2F%2Fserver/share/x.html",
+		"file:///%5C%5Cserver%5Cshare%5Cx.html",
+		"file:///%2f%5cserver/share/x.html",
+	} {
+		if got := m17CanonicalExternalURL(raw); got != "" {
+			t.Errorf("m17CanonicalExternalURL(%q) = %q, want none", raw, got)
+		}
+		if p := planExternal(raw, false, false, ""); p.act != extOff || p.why == "" {
+			t.Errorf("planExternal(%q) = %v (%q), want a dead button that says why", raw, p.act, p.why)
+		}
+	}
+	// A file of this computer, named with its own host or a drive, still opens.
+	for raw, want := range map[string]string{
+		"file://localhost/tmp/report.html": "file:///tmp/report.html",
+		"file:///C:/reports/q3.html":       "file:///C:/reports/q3.html",
+		"file:///tmp/a%20b/report.html":    "file:///tmp/a%20b/report.html",
+	} {
+		if got := m17CanonicalExternalURL(raw); got != want {
+			t.Errorf("m17CanonicalExternalURL(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 type remoteOpenSource struct{ source.Source }
 
 type localOpenSource struct {

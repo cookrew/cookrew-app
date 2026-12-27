@@ -74,6 +74,25 @@ describe('canonicalExternalUrl — local files, without handing the OS an execut
     expect(canonicalExternalUrl('file:///tmp/evil.command#.html')).toBeNull()
   })
 
+  it('never hands over a file on another computer, however its address is written', () => {
+    for (const url of [
+      'file:////server/share/x.html',
+      'file://///server/share/x.html',
+      'file://server/share/x.html',
+      'file:///\\\\server\\share\\x.html',
+      'file:\\\\server\\share\\x.html',
+      'file:///%2F%2Fserver/share/x.html',
+      'file:///%5C%5Cserver%5Cshare%5Cx.html',
+      'file:///%2f%5cserver/share/x.html'
+    ]) {
+      expect(canonicalExternalUrl(url), url).toBeNull()
+    }
+    // A file of this computer, named with its own host or a drive, still opens.
+    expect(canonicalExternalUrl('file://localhost/tmp/report.html')).toBe('file:///tmp/report.html')
+    expect(canonicalExternalUrl('file:///C:/reports/q3.html')).toBe('file:///C:/reports/q3.html')
+    expect(canonicalExternalUrl('file:///tmp/a%20b/report.html')).toBe('file:///tmp/a%20b/report.html')
+  })
+
   it('matches the extension case-insensitively', () => {
     expect(canonicalExternalUrl('file:///tmp/Report.HTML')).not.toBeNull()
   })
