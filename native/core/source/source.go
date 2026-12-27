@@ -380,7 +380,8 @@ func (r *Remote) fleetQuery(bool) string {
 	if have == "" {
 		have = r.fleetMark
 	}
-	return "fleet=1&have=" + url.QueryEscape(have)
+	// parts: the first fleet may come as two events (app/fleet_parts.go).
+	return "fleet=1&parts=1&have=" + url.QueryEscape(have)
 }
 
 // Revive ends every stream this page holds; each reconnects at once, on a snapshot.

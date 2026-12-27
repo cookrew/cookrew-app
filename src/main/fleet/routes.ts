@@ -20,6 +20,7 @@ import { acceptsGzip, etagMatches, sendBody, validatorOf } from '../http-compres
 import { pipeInto, respondJson } from '../mobile-http'
 import type { GaugeReader } from '../machine-gauges'
 import { handleGaugeRoute } from './gauges-route'
+import { fleetParts } from './parts'
 import type { FleetService } from './service'
 
 /** The relay drops a stream silent for 120 s; the contract promises a ':' line every 15 s. */
@@ -136,6 +137,7 @@ export function openStream(
   }
   const resumable = !shape && query?.get('fleet') === '1'
   const have = resumable ? query?.get('have') : null
+  const inParts = resumable && query?.get('parts') === '1'
   let opening = true
   const send = (event: FleetEvent): void => {
     const shown = shape ? shape(event) : event
@@ -143,7 +145,14 @@ export function openStream(
     const first = opening
     opening = false
     const frame = resumable ? fleetFrame(shown, first ? have : null) : shown
-    write(`data: ${JSON.stringify(frame)}\n\n`)
+    const parts = first && inParts && shown.type === 'snapshot' && frame.type === 'snapshot' ? fleetParts(shown.snapshot) : null
+    if (parts === null) {
+      write(`data: ${JSON.stringify(frame)}\n\n`)
+      return
+    }
+    // Only the second part carries the mark a reconnect names: a viewer cut off between the two has no fleet to go on from.
+    write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: parts.first, more: true })}\n\n`)
+    write(`data: ${JSON.stringify({ ...frame, type: 'rest', snapshot: undefined, rev: parts.first.rev, ...parts.rest })}\n\n`)
   }
   let unsubscribe: () => void
   try {

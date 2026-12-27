@@ -194,7 +194,7 @@ func (s *Store) chatSide(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			ui.List(c.Key("chat-side-shelf"), rows, 1+len(shells)+len(shelf), func(i int) {
 				if i == 0 {
 					ui.Column(c).Width(w - 21).Gap(5).Children(func() {
-						s.chatSideHead(c, k, w-21, "shelf", shelfTitle(len(shelf), len(shells)))
+						s.chatSideHead(c, k, w-21, "shelf", s.shelfTitleNow(len(shelf), len(shells)))
 						s.chatNewArtifactRows(c, k, w-21) // the kinds the room's makers make
 						s.shelfSecret(c, k, w-21)         // its box, under the row it came from
 						s.shelfAgentErr(c, k, w-21)       // the agent in full's failure

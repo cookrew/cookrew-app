@@ -497,6 +497,8 @@ type Store struct {
 	// fleetGap: this machine's feed missed a delta and was asked to start over; deltas wait for its snapshot.
 	fleetGap            bool
 	fleetMark, fleetTag string
+	// fleetFirst is the first part of this machine's fleet, its rest still on the way (fleet_parts.go).
+	fleetFirst *FleetSnapshot
 	// accountArrive: a machine just made, for runAccount to look for now (machineArriving).
 	accountArrive chan string
 	// firstCanvas, set before Run, is a canvas already read for this store (a room's probe):
@@ -805,6 +807,10 @@ func (s *Store) applyFleet(e FleetEvent) {
 		s.Machines = append([]Machine{{ID: "this-desktop", Local: true, Online: true}}, s.Machines...)
 	}
 	m := &s.Machines[0]
+	e, whole := s.fleetInParts(m, e)
+	if !whole {
+		return
+	}
 	if e.Type == "resume" {
 		if m.Snapshot == nil || s.fleetGap || e.Have == "" || (e.Have != s.fleetMark && e.Have != s.fleetTag) {
 			s.resyncFleet()

@@ -222,7 +222,7 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 					word := func(t string, col ui.Color) {
 						ui.Text(c, t).Font(Mono).FontSize(L(11)).LineHeight(1).TextColor(col).NoWrap()
 					}
-					if n > 0 {
+					if n > 0 && !s.fleetShort() {
 						word(fmt.Sprintf("%d/%d", t.index+1, n), k.Muted)
 					}
 					if n := ws.Counts.Browsers; n > 0 {
@@ -249,7 +249,11 @@ func (s *Store) tile(c *ui.Context, k Ink, ws *FleetWorkspace, w, h float32) ui.
 		tapFeel(fan.OnClick(func() { s.p6FanClick(ws, t, deck, itemsDoor) }), k.Ink, 0).Children(func() {
 			if n == 0 {
 				ui.Box(c).Size(w, fanH).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
-					ui.Text(c, "no artifacts").Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
+					none := "no artifacts"
+					if s.fleetShort() && itemsDoor {
+						none = "reading…" // it has some, and they are on their way (fleet_parts.go)
+					}
+					ui.Text(c, none).Font(Mono).FontSize(L(12)).Italic().TextColor(k.Muted)
 				})
 				return
 			}

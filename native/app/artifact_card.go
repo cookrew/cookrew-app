@@ -40,7 +40,30 @@ func (ac artifactCard) page() Card { return itemBrowserCard(ac.t, ac.card) }
 // stageItem draws the artifact the person opened over the whole stage, w by h: a phone's sheet.
 func (s *Store) stageItem(c *ui.Context, k Ink, w, h float64) {
 	if !s.artifactCardIn(c, k, s.item, w, h, false) {
-		s.openItem("") // gone: the conversation again
+		s.itemAbsent(c, k, s.item, w, h)
+	}
+}
+
+// itemAbsent is a stage w by h whose artifact id the open workspace does not have. While a part of
+// the fleet is still on its way (fleet_parts.go) the artifact can be in it: the stage says it reads,
+// with the way back a card has. Otherwise it is gone: the conversation again.
+func (s *Store) itemAbsent(c *ui.Context, k Ink, id string, w, h float64) {
+	if !s.fleetShort() {
+		if id == s.item {
+			s.openItem("")
+		}
+		return
+	}
+	ui.Box(c.Key("item-reading")).Absolute().Left(0).Top(0).Size(float32(w), float32(h)).Children(func() {
+		ui.Text(c, "Reading the artifact…").Font(Mono).FontSize(12).Italic().TextColor(k.Muted).Attach(ui.AnchorCenter, ui.AnchorCenter)
+	})
+	if id != s.item {
+		return // the pane's own pinned card: nobody opened it
+	}
+	if c.Shortcut(0, ui.KeyEscape) {
+		s.openItem("")
+	} else if s.cardGeoFor(w).phone {
+		At(s.itemGrabber(c, k, w), (w-72)/2, 0)
 	}
 }
 
