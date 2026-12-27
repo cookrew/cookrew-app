@@ -147,7 +147,7 @@ let held = null
 let last = null
 const NEAR = 4
 const post = (ev) => { if (!dry) $.CGEventPost(0, ev) }
-const mouse = (type, x, y, clicks) => { const ev = $.CGEventCreateMouseEvent(null, type, { x, y }, 0); $.CGEventSetIntegerValueField(ev, 1, clicks || 1); post(ev) }
+const mouse = (type, x, y, clicks, button) => { const ev = $.CGEventCreateMouseEvent(null, type, { x, y }, button || 0); $.CGEventSetIntegerValueField(ev, 1, clicks || 1); post(ev) }
 const away = (p, x, y) => Math.hypot(x - p.x, y - p.y) > NEAR
 // An app reads a double click off the event, not off the clock: posted events carry the count
 // themselves. The viewer's when it said one; otherwise counted as the system counts a mouse's.
@@ -184,7 +184,11 @@ function run(op) {
   if (op.op === 'unlock') return unlockScreen(op)
   if (locked()) throw new Error('the screen is locked')
   switch (op.op) {
-    case 'click': { const x = num(op.x), y = num(op.y), clicks = clicksAt(x, y, op.count); mouse(5, x, y); mouse(1, x, y, clicks); delay(0.02); mouse(2, x, y, clicks); return }
+    case 'click': {
+      const x = num(op.x), y = num(op.y)
+      if (op.button === 'right') { last = null; mouse(5, x, y); mouse(3, x, y, 1, 1); delay(0.02); mouse(4, x, y, 1, 1); return }
+      const clicks = clicksAt(x, y, op.count); mouse(5, x, y); mouse(1, x, y, clicks); delay(0.02); mouse(2, x, y, clicks); return
+    }
     case 'drag': {
       const x1 = num(op.x1), y1 = num(op.y1), x2 = num(op.x2), y2 = num(op.y2), steps = 12
       const pause = Math.min(Math.max(num(op.ms), 60), 2000) / 1000 / steps
@@ -496,7 +500,7 @@ export function macUnlockOp(password: string): { op: 'unlock'; keys: readonly Ma
 export type MacOp =
   | { op: 'ping' }
   /** `count`: which click of a row this is, when the viewer's own mouse said; the hand counts otherwise. */
-  | { op: 'click'; x: number; y: number; count?: number }
+  | { op: 'click'; x: number; y: number; count?: number; button?: 'right' }
   | { op: 'drag'; x1: number; y1: number; x2: number; y2: number; ms: number }
   | { op: 'down'; x: number; y: number; count?: number }
   | { op: 'move'; x: number; y: number }

@@ -620,6 +620,28 @@ describe('a screen behind the remote desk', () => {
     instance.dispatchInput('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 10, y: 10, button: 'left' }, who)
   }
 
+  it('a right click waits at the same door as a tap: the switch and control, asked again when its turn comes', async () => {
+    const { gestures, instance, allow } = rig()
+    await instance.start()
+    const right = (who?: ViewerWho): void => {
+      for (const type of ['mousePressed', 'mouseReleased']) instance.dispatchInput('Input.dispatchMouseEvent', { type, x: 10, y: 10, button: 'right' }, who)
+    }
+    const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+    right(phone)
+    right()
+    await settle()
+    expect(gestures).toEqual([])
+    allow.add(phone.key)
+    right(phone)
+    await settle()
+    expect(gestures).toEqual([{ method: 'input.tap', params: { x: 10, y: 10, button: 'right' } }])
+    right(phone)
+    allow.delete(phone.key) // given back while it waited
+    await settle()
+    expect(gestures).toHaveLength(1)
+    await instance.stop()
+  })
+
   it('says the state on the card, in words, and keeps the time of the last real frame', async () => {
     const { clock, instance, block } = rig()
     await instance.start()

@@ -168,6 +168,67 @@ func TestOneFingerTapsOrDragsAComputersScreen(t *testing.T) {
 	})
 }
 
+// A finger held still for half a second is a right click there and then: the touch is withdrawn,
+// the right button clicks where it landed, and the lift does nothing. One that moved is a drag
+// however long it is held, a short one a tap, and a page takes the hold as a touch.
+func TestAFingerHeldStillIsARightClick(t *testing.T) {
+	touch := func(w *screenWorld, x, y float32) { w.tt.TouchDown(1, x, y); w.tt.FingerDown(x, y) }
+	move := func(w *screenWorld, x, y float32) { w.tt.TouchMove(1, x, y); w.tt.FingerMove(x, y) }
+	lift := func(w *screenWorld, x, y float32) { w.tt.TouchUp(1, x, y); w.tt.FingerUp(x, y); w.tt.Frame() }
+	onEveryScreen(t, "computer", func(t *testing.T, w *screenWorld) {
+		touch(w, 100, 100)
+		move(w, 103, 101)
+		w.tt.Advance(400 * time.Millisecond)
+		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart"}) {
+			t.Fatalf("before half a second: %v", kinds)
+		}
+		w.tt.Advance(200 * time.Millisecond)
+		kinds, msgs := w.did()
+		if !slices.Equal(kinds, []string{"touchcancel", "down", "up"}) {
+			t.Fatalf("held still: %v", kinds)
+		}
+		for _, m := range msgs[1:] {
+			if m["button"] != "right" || m["x"] != 800.0 || m["y"] != 800.0 {
+				t.Fatalf("it clicked %v", m)
+			}
+		}
+		move(w, 160, 100)
+		lift(w, 160, 100)
+		if kinds, _ := w.did(); len(kinds) != 0 {
+			t.Fatalf("the lift sent %v", kinds)
+		}
+		touch(w, 100, 100)
+		w.tt.Advance(200 * time.Millisecond)
+		lift(w, 100, 100)
+		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart", "touchend"}) {
+			t.Fatalf("a short press: %v", kinds)
+		}
+		w.tt.Advance(time.Second)
+		touch(w, 100, 100)
+		move(w, 140, 100)
+		w.tt.Advance(time.Second)
+		lift(w, 140, 100)
+		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart", "touchmove", "touchend"}) {
+			t.Fatalf("a drag held: %v", kinds)
+		}
+		// What the system takes away was no tap.
+		w.tt.TouchDown(2, 100, 100)
+		w.tt.TouchCancel(2)
+		w.tt.Frame()
+		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart", "touchcancel"}) {
+			t.Fatalf("a touch taken by the system: %v", kinds)
+		}
+	})
+	onEveryScreen(t, "", func(t *testing.T, w *screenWorld) {
+		touch(w, 100, 100)
+		w.tt.Advance(time.Second)
+		lift(w, 100, 100)
+		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart", "touchend"}) {
+			t.Fatalf("held on a page: %v", kinds)
+		}
+	})
+}
+
 // A web page and a phone's own screen take two fingers as two fingers.
 func TestTwoFingersElsewhereAreTouches(t *testing.T) {
 	for _, use := range []string{"", "phone"} {

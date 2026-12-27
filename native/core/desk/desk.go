@@ -102,6 +102,7 @@ const (
 	typeBatch     = 16
 	typeBreath    = 5 * time.Millisecond
 	buttonLeft    = 0
+	buttonRight   = 1
 	virtualReturn = 0x0D
 	virtualTab    = 0x09
 	virtualCtrl   = 0x11
@@ -200,7 +201,11 @@ func Plan(g Gesture, frame Points, mon Monitor) ([]Event, error) {
 	switch g.Method {
 	case "input.tap":
 		x, y := at(frame, mon, p["x"], p["y"])
-		return []Event{{Kind: Move, X: x, Y: y}, {Kind: Down, Button: buttonLeft}, {Kind: Up, Button: buttonLeft}}, nil
+		button := buttonLeft
+		if p["button"] == "right" {
+			button = buttonRight
+		}
+		return []Event{{Kind: Move, X: x, Y: y}, {Kind: Down, Button: button}, {Kind: Up, Button: button}}, nil
 	case "input.swipe":
 		return drag(frame, mon, p), nil
 	case "input.scroll":

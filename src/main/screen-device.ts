@@ -431,7 +431,7 @@ export class ScreenDevice implements PixelDevice {
     let op: MacOp
     switch (gesture.method) {
       case 'input.tap':
-        op = { op: 'click', ...at(p.x, p.y), ...countOf(p.count) }
+        op = { op: 'click', ...at(p.x, p.y), ...(p.button === 'right' ? { button: 'right' as const } : countOf(p.count)) }
         break
       case 'input.swipe': {
         const a = at(p.x1, p.y1)

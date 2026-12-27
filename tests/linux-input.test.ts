@@ -28,6 +28,10 @@ describe('xdotoolCalls: pointer', () => {
     expect(argv({ method: 'input.tap', params: { x: 0, y: 0 } })).toEqual([['mousemove', '0', '0', 'click', '1']])
   })
 
+  it('a right click is the third button', () => {
+    expect(argv({ method: 'input.tap', params: { x: 500, y: 250, button: 'right' } })).toEqual([['mousemove', '1000', '500', 'click', '3']])
+  })
+
   it('the count of a double click changes nothing here: X counts two clicks by itself', () => {
     expect(argv({ method: 'input.tap', params: { x: 500, y: 250, count: 2 } })).toEqual(argv({ method: 'input.tap', params: { x: 500, y: 250 } }))
   })

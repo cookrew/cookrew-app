@@ -9,6 +9,7 @@ interface Built {
   readonly x: number
   readonly y: number
   clicks: number
+  readonly button: number
 }
 
 const PRESS = 1
@@ -38,8 +39,8 @@ function handRun(steps: ReadonlyArray<readonly [number, MacOp]>, dry: boolean): 
     NSUTF8StringEncoding: 4,
     NSEvent: { doubleClickInterval: DOUBLE_CLICK_SECONDS },
     CGSessionCopyCurrentDictionary: () => ({}),
-    CGEventCreateMouseEvent: (_source: null, type: number, at: { x: number; y: number }): Built => {
-      const event = { type, x: at.x, y: at.y, clicks: 0 }
+    CGEventCreateMouseEvent: (_source: null, type: number, at: { x: number; y: number }, button: number): Built => {
+      const event = { type, x: at.x, y: at.y, clicks: 0, button }
       built.push(event)
       return event
     },
@@ -91,6 +92,17 @@ describe("the click state of the hand's presses", () => {
     expect(states(drag)).toEqual([1, 2, 1])
     expect(states(drag, DRAGGED)).toEqual([2])
     expect(states(drag, RELEASE)).toEqual([1, 2, 1])
+  })
+
+  it('a right click is the right button down and up where it was, and ends a row of clicks', () => {
+    const { built, posted } = handRun([[0, click(10, 10)], [100, { op: 'click', x: 10, y: 10, button: 'right' }], [200, click(10, 10)]], true)
+    expect(posted).toEqual([])
+    expect(built.slice(3, 6)).toEqual([
+      { type: 5, x: 10, y: 10, clicks: 1, button: 0 },
+      { type: 3, x: 10, y: 10, clicks: 1, button: 1 },
+      { type: 4, x: 10, y: 10, clicks: 1, button: 1 }
+    ])
+    expect(built[7]).toMatchObject({ type: PRESS, clicks: 1, button: 0 })
   })
 
   it('a button still held when the hand leaves comes up with the count it went down with', () => {

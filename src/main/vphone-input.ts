@@ -59,6 +59,8 @@ export interface GestureMapperOptions {
    * by the one who knows how big the picture under it is: the system counts them.
    */
   readonly clickRows?: boolean
+  /** A computer has a second button: a right click is a tap that says so (`button: 'right'`). */
+  readonly rightClick?: boolean
 }
 
 export interface ScreenPoints {
@@ -107,6 +109,8 @@ interface Press {
 export class VphoneGestureMapper {
   private press: Press | null = null
   private ignoring = false
+  /** The right button's press, waiting for its release. */
+  private secondary: { x: number; y: number } | null = null
   /** Where a live drag's pointer is; null when it holds no button down on the device. */
   private held: { x: number; y: number } | null = null
 
@@ -144,6 +148,10 @@ export class VphoneGestureMapper {
       if (this.held && params.type === 'touchEnd') {
         this.map(command)
         return this.letGo(null, null)
+      }
+      if (params.type === 'touchCancel') {
+        this.map(command)
+        return this.cancel()
       }
       // A second finger landed mid-drag: the drag ends where it was.
       if (this.held && params.type === 'touchStart') {
@@ -212,6 +220,9 @@ export class VphoneGestureMapper {
   private mouse(params: Record<string, unknown>): VphoneCall[] {
     const x = num(params.x)
     const y = num(params.y)
+    if (this.options.rightClick && params.button === 'right' && (params.type === 'mousePressed' || params.type === 'mouseReleased')) {
+      return this.right(params.type === 'mousePressed', x, y)
+    }
     // A screen has one kind of touch: a right or middle click is not a tap.
     if ((params.type === 'mousePressed' || params.type === 'mouseReleased') && params.button !== undefined && params.button !== 'left') {
       return []
@@ -274,6 +285,12 @@ export class VphoneGestureMapper {
         this.last = null
         return end ? this.release(end.x, end.y) : []
       }
+      case 'touchCancel':
+        // Withdrawn, not lifted: it taps nothing (a finger held still, which goes on as a right click).
+        this.ignoring = false
+        this.press = null
+        this.last = null
+        return []
       default:
         return []
     }
@@ -290,6 +307,14 @@ export class VphoneGestureMapper {
     const elapsed = (this.now() - press.at) / 1000
     const seconds = Math.min(SWIPE_MAX_SECONDS, Math.max(SWIPE_MIN_SECONDS, Math.round(elapsed * 100) / 100))
     return [swipe(press.x, press.y, x, y, seconds)]
+  }
+
+  /** A right click where it was pressed; one that travelled is nothing. */
+  private right(pressed: boolean, x: number | null, y: number | null): VphoneCall[] {
+    const from = this.secondary
+    this.secondary = pressed && x !== null && y !== null ? { x, y } : null
+    if (pressed || !from || x === null || y === null || Math.hypot(x - from.x, y - from.y) >= TAP_SLOP_PT) return []
+    return [{ method: 'input.tap', params: { x: Math.round(from.x), y: Math.round(from.y), button: 'right' } }]
   }
 
   /** The count a mouse gave its press, for a machine that takes one. */

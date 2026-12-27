@@ -803,7 +803,7 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 		return false
 	})
 	if v.isComputer() {
-		v.screenFingers(c, page.Touches(), toPage, castStand{w, h, pw, ph})
+		v.screenFingers(c, page.Touches(), page.LongPressed(), toPage, castStand{w, h, pw, ph})
 		return
 	}
 	v.touches(page.Touches(), toPage)

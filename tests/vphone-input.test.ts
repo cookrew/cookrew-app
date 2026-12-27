@@ -90,6 +90,40 @@ describe('taps and swipes', () => {
   })
 })
 
+describe('a right click (a computer)', () => {
+  const computer = (): VphoneGestureMapper => new VphoneGestureMapper(() => 0, { width: 1512, height: 982 }, { liveDrag: true, clickRows: true, rightClick: true })
+  const right = { button: 'right', clickCount: 1 }
+
+  it("a mouse's right button is a right click where it was pressed; one that travelled, or lost its press, is nothing", () => {
+    const m = computer()
+    expect(m.mapLive(mouse('mousePressed', 40, 50, right))).toEqual([])
+    expect(m.mapLive(mouse('mouseMoved', 42, 50, { button: 'right', buttons: 2 }))).toEqual([])
+    expect(m.mapLive(mouse('mouseReleased', 42, 50, right))).toEqual([{ method: 'input.tap', params: { x: 40, y: 50, button: 'right' } }])
+    expect(m.mapLive(mouse('mouseReleased', 42, 50, right))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, right))
+    expect(m.mapLive(mouse('mouseReleased', 140, 50, right))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, { button: 'middle' }))
+    expect(m.mapLive(mouse('mouseReleased', 40, 50, { button: 'middle' }))).toEqual([])
+  })
+
+  it("a finger held still, as it comes: the touch withdrawn, the right click, and nothing at the lift", () => {
+    const m = computer()
+    m.mapLive(touch('touchStart', [{ x: 40, y: 50 }]))
+    expect(m.mapLive(touch('touchCancel', []))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, right))
+    expect(m.mapLive(mouse('mouseReleased', 40, 50, right))).toEqual([{ method: 'input.tap', params: { x: 40, y: 50, button: 'right' } }])
+    expect(m.mapLive(touch('touchEnd', []))).toEqual([])
+  })
+
+  it('a touch withdrawn in a drag lets the button go where it was', () => {
+    const m = computer()
+    m.mapLive(touch('touchStart', [{ x: 50, y: 50 }]))
+    m.mapLive(touch('touchMove', [{ x: 50, y: 90 }]))
+    expect(m.mapLive(touch('touchCancel', []))).toEqual([{ method: 'input.up', params: { x: 50, y: 90 } }])
+    expect(m.dragging).toBe(false)
+  })
+})
+
 describe('a row of clicks (a computer)', () => {
   const computer = (): VphoneGestureMapper => new VphoneGestureMapper(() => 0, { width: 1512, height: 982 }, { liveDrag: true, clickRows: true })
   const spot = (x: number, y: number) => [{ method: 'input.tap', params: { x, y } }]

@@ -164,7 +164,7 @@ export function xdotoolCalls(gesture: Gesture, frame: ScreenPoints, area: Displa
   const p = gesture.params
   switch (gesture.method) {
     case 'input.tap':
-      return { calls: [{ argv: ['mousemove', ...at(frame, area, p.x, p.y), 'click', '1'], timeoutMs: BASE_TIMEOUT_MS }], wheel }
+      return { calls: [{ argv: ['mousemove', ...at(frame, area, p.x, p.y), 'click', p.button === 'right' ? '3' : '1'], timeoutMs: BASE_TIMEOUT_MS }], wheel }
     case 'input.swipe':
       return { calls: [drag(frame, area, p)], wheel }
     case 'input.scroll':

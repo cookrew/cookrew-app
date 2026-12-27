@@ -10,7 +10,8 @@ import (
 
 // Fingers on a computer's screen. A phone's own screen and a web page take them as touches
 // (cast_touch.go); a computer has one pointer and a wheel. One finger is the pointer: a tap
-// where it landed, and a drag once it has gone further than a tap may. Two fingers that go
+// where it landed, a drag once it has gone further than a tap may, and held still for half a
+// second a right click there and then, so its menu opens under the finger. Two fingers that go
 // apart or together bring the picture nearer or back (cast_zoom.go); two that go the same way
 // move what is under them with them: the picture brought nearer first, and from its edge on
 // the machine's wheel. Lifted as they move, it goes on and slows.
@@ -109,7 +110,7 @@ func (v *castView) isComputer() bool { return v.device != nil && v.device.Use ==
 
 // screenFingers reads the fingers since the last build: one for the machine's pointer, two for
 // its wheel and for the picture's zoom.
-func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func(x, y float32) (float64, float64), s castStand) {
+func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, held bool, toFrame func(x, y float32) (float64, float64), s castStand) {
 	h, before := &v.hand, v.zoom
 	var down, up []ui.Touch
 	two := v.touch.multi || len(touches) > 1 // with a second finger there, the first one's way is the pair's
@@ -140,7 +141,13 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func
 	}
 	v.touches(down, toFrame)
 	v.paired(c.Now(), touches, toFrame, s)
+	if held {
+		v.rightClick()
+	}
 	for _, t := range up {
+		if t.Phase == ui.TouchCanceled {
+			v.withdraw() // the system took it: nothing was tapped
+		}
 		if t.Phase == ui.TouchEnded && !v.touch.multi && h.drags != t.ID && len(v.touch.contacts) == 1 && v.touch.contacts[0].pointerID == t.ID {
 			h.tap(c.Now(), t, v.touch.contacts[0])
 		}
@@ -152,6 +159,29 @@ func (v *castView) screenFingers(c *ui.Context, touches []ui.Touch, toFrame func
 	v.flick(c, s)
 	if v.zoom != before {
 		c.Invalidate() // the picture was laid out before the fingers were read
+	}
+}
+
+// withdraw takes the touch back from the machine, unlifted: it taps nothing.
+func (v *castView) withdraw() (touchContact, bool) {
+	if v.touch.multi || len(v.touch.contacts) != 1 {
+		return touchContact{}, false
+	}
+	at := v.touch.contacts[0]
+	v.touch, v.tap.on, v.fingerDown = touchGesture{}, false, false
+	v.send(map[string]any{"t": "touchcancel"}, true)
+	return at, true
+}
+
+// rightClick is a lone finger held still (Element.LongPressed, which ticks the phone): the
+// touch is withdrawn and the right button clicks where it landed. The lift then does nothing.
+func (v *castView) rightClick() {
+	if len(v.touch.contacts) != 1 || v.hand.drags == v.touch.contacts[0].pointerID {
+		return
+	}
+	if at, ok := v.withdraw(); ok {
+		v.send(map[string]any{"t": "down", "x": at.x, "y": at.y, "button": "right"}, true)
+		v.send(map[string]any{"t": "up", "x": at.x, "y": at.y, "button": "right"}, true)
 	}
 }
 
