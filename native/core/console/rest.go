@@ -143,8 +143,8 @@ func (r *Relay) rested(req *http.Request) (*http.Response, error) {
 	return res, err
 }
 
-// Renew asks every sealed session's long answer again, and sends again what it has on the line, on
-// new connections: the network under them changed, or the phone slept and nobody says whether the
+// Renew asks every sealed session's long answer again, sends again what it has on the line, and
+// makes again a handshake under way, on new connections: the network under them changed, or the phone slept and nobody says whether the
 // old ones still carry (lines.go). First the connections are left, so what is asked anew dials.
 func (r *Relay) Renew() {
 	if lines, ok := r.transport().(interface{ Renew() }); ok {
@@ -154,6 +154,10 @@ func (r *Relay) Renew() {
 	links := make([]*sealLink, 0, len(r.links))
 	for _, l := range r.links {
 		links = append(links, l)
+		if l.again != nil { // a handshake under way began on what was just left: made again (relay.go · shaken)
+			l.moved = true
+			l.again()
+		}
 	}
 	r.mu.Unlock()
 	for _, l := range links {

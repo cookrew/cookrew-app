@@ -30,10 +30,12 @@ type deadWire struct {
 	mu    sync.Mutex
 	conns []*deadConn
 	dials atomic.Int32
+	lost  atomic.Int32 // writes into the void
 }
 
 type deadConn struct {
 	net.Conn
+	wire   *deadWire
 	silent atomic.Bool
 	once   sync.Once
 	closed chan struct{}
@@ -46,7 +48,7 @@ func (w *deadWire) dial(ctx context.Context, network, addr string) (net.Conn, er
 		return nil, err
 	}
 	w.dials.Add(1)
-	c := &deadConn{Conn: raw, closed: make(chan struct{})}
+	c := &deadConn{Conn: raw, wire: w, closed: make(chan struct{})}
 	w.mu.Lock()
 	w.conns = append(w.conns, c)
 	w.mu.Unlock()
@@ -96,6 +98,7 @@ func (c *deadConn) Write(p []byte) (int, error) {
 		case <-c.closed:
 			return 0, net.ErrClosed
 		default:
+			c.wire.lost.Add(1)
 			return len(p), nil // into the void
 		}
 	}
@@ -300,5 +303,33 @@ func TestAHealthyLinePaysOneLongAnswerForARenew(t *testing.T) {
 	}
 	if s.downs.Load() != downs || s.wire.dials.Load() != dials {
 		t.Fatalf("a request alone asked %d long answers and dialled %d connections", s.downs.Load()-downs, s.wire.dials.Load()-dials)
+	}
+}
+
+// The session's own clock closed it on its silence before the app was told it is back, and something
+// asked first: the handshake of a new session began on the dead connection. Renew makes it again on a
+// new one, and that very request is answered. It waited out the handshake's 20 s and failed, with
+// every request for the machine behind it.
+func TestAHandshakeBegunOnADeadLineIsMadeAgain(t *testing.T) {
+	s := wireSession(t)
+	s.wire.silence()
+	s.link.Conn.Tick(time.Now().Add(95 * time.Second))
+	waitFor(t, "the session to close on its silence", s.link.Conn.Closed)
+	time.Sleep(100 * time.Millisecond)
+	lost := s.wire.lost.Load()
+	asked := make(chan error, 1)
+	go func() { asked <- s.ask(8 * time.Second) }()
+	waitFor(t, "the handshake to be sent into the dead line", func() bool { return s.wire.lost.Load() > lost })
+
+	at := time.Now()
+	s.relay.Renew()
+	if err := <-asked; err != nil {
+		t.Fatalf("the request that began the handshake: %v after %v", err, time.Since(at).Round(100*time.Millisecond))
+	}
+	if took := time.Since(at); took > 3*time.Second {
+		t.Fatalf("answered %v after the Renew", took)
+	}
+	if now, _ := s.relay.sealed(context.Background(), macID); now == nil || now == s.link || now.Conn.Closed() {
+		t.Fatal("no new session carries the machine")
 	}
 }
