@@ -127,7 +127,7 @@ export function startRelayProxy(
   /** Lookups in flight, so ten cards starting at once make one request. */
   const finding = new Map<string, Promise<void>>()
 
-  const server = createServer((request, response) => {
+  const answer = (request: IncomingMessage, response: ServerResponse): void => {
     // THE ONE ROUTE THAT IS NOT A PROXIED CALL, answered before `read` — it
     // names no door in its path, so `read` would 404 it.
     const method = request.method ?? 'GET'
@@ -196,6 +196,19 @@ export function startRelayProxy(
       }
       await carry(door.caller, asked, request, response, log)
     })()
+  }
+
+  const server = createServer((request, response) => {
+    // THIS HANDLER MUST NOT THROW (oauth-loopback.ts says the same of its own). What is thrown here is caught
+    // by nobody and ends the daemon, and with it every agent's turn; and anything on this computer can send
+    // this port a first line, a web page among them. `GET //` is no address and `new URL` throws on it;
+    // `/@%/x` is no name and `decodeURIComponent` throws on it. Both are a caller's mistake: 400.
+    try {
+      answer(request, response)
+    } catch {
+      if (!response.headersSent) response.writeHead(400)
+      response.end()
+    }
   })
 
   const proxy: RelayProxy = {

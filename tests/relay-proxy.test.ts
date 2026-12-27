@@ -207,6 +207,22 @@ describe('an imported card reaches a relayed door without knowing it', () => {
     expect(answered).toBe(404)
   })
 
+  it('answers 400 to a first line it cannot read, and goes on answering', async () => {
+    // An exception thrown inside the listener is caught by nobody: in the daemon it ends every agent's turn.
+    const { proxy } = await wholePath(() => ({ status: 200, headers: {}, body: 'x' }))
+    const status = (target: string): Promise<number> =>
+      new Promise<number>((resolve, reject) => {
+        const request = http.request({ hostname: '127.0.0.1', port: proxy.port, path: target, method: 'GET' }, (res) => {
+          res.resume()
+          resolve(res.statusCode ?? 0)
+        })
+        request.on('error', reject)
+        request.end()
+      })
+    for (const target of ['//', '///', '/@%/x', '/@ana/%E0%A4%A/crew']) expect(await status(target)).toBe(400)
+    expect(await status('/@ana/research/crew')).toBe(404)
+  })
+
   it('listens on loopback only', async () => {
     const { proxy } = await wholePath(() => ({ status: 200, headers: {}, body: 'x' }))
     // Not a firewall rule — an address. Asserted on the bound interface rather
