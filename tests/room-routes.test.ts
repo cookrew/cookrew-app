@@ -1115,6 +1115,55 @@ describe('the member’s live stream', () => {
     expect(written).toEqual([SSE_HEARTBEAT_FRAME])
   })
 
+  it('is plain and by name whatever its request asks: a member turns no compression on', async () => {
+    const { MEMBER_STREAM_EVENTS } = await import('../src/main/mobile-server')
+    const { STREAM_GZIP_HEADER } = await import('../src/main/mobile-http')
+    const names = (body: string): string[] => [...body.matchAll(/^event: ([^\n]*)$/gm)].map((one) => one[1])
+    // A change in the owner's other workspace: the stream tells the owner of it.
+    const elsewhere = { type: 'node.updated', workspaceId: 'w-other', words: 'next quarter' }
+    const mine = room({ canvas: true })
+    const own = await mine.open('GET', '/api/events', mine.owner)
+    mine.storeSays('op', elsewhere)
+    expect(own.captured.body).toContain(`event: event\ndata: ${JSON.stringify(elsewhere)}`)
+    own.response.end()
+    for (const asked of [{}, { [STREAM_GZIP_HEADER]: '1' }, { [STREAM_GZIP_HEADER]: 'event' }, { 'accept-encoding': 'gzip' }] as Record<string, string>[]) {
+      const said = JSON.stringify(asked)
+      const r = room({ canvas: true })
+      const stream = await r.open('GET', '/api/events', { ...r.asGuest('GET', '/api/events'), ...asked })
+      r.storeSays('op', elsewhere)
+      // A compressor writes on a later turn.
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(stream.captured.headers['content-encoding'], said).toBeUndefined()
+      const pieces = stream.captured.body.split('\n\n').filter((one) => one !== '')
+      expect(pieces.filter((one) => !/^(:|event: [a-z-]+\ndata: )/.test(one)), said).toEqual([])
+      const sent = names(stream.captured.body)
+      expect(sent, said).toContain('workspace')
+      expect(sent.filter((name) => !MEMBER_STREAM_EVENTS.has(name)), said).toEqual([])
+      expect(stream.captured.body, said).not.toContain('next quarter')
+      stream.response.end()
+    }
+  })
+
+  it('writes nothing it cannot read as one frame on the list', async () => {
+    const { memberStreamOnly } = await import('../src/main/mobile-server')
+    const { gzipSync } = await import('node:zlib')
+    const written: unknown[] = []
+    const response = { write: (chunk: unknown) => (written.push(chunk), true) } as unknown as http.ServerResponse
+    memberStreamOnly(response)
+    const inbox = 'event: inbox\ndata: {"of":"the owner"}\n\n'
+    // Compressed, a frame's name is not there to read.
+    response.write(gzipSync(inbox))
+    // Nor is it the first thing in a piece that holds two, or in one with no name.
+    response.write(`event: workspace\ndata: {}\n\n${inbox}`)
+    response.write(`:ok\n\n${inbox}`)
+    response.write('data: {"of":"the owner"}\n\n')
+    response.write(new Uint8Array([1, 2, 3]))
+    expect(written).toEqual([])
+    response.write(':ok\n\n')
+    response.write(Buffer.from('event: workspace\ndata: {}\n\n'))
+    expect(written.map(String)).toEqual([':ok\n\n', 'event: workspace\ndata: {}\n\n'])
+  })
+
   it('a member’s activity is the room’s cards alone', async () => {
     const r = room({ canvas: true })
     ;(r.deps as unknown as { turns: { list: () => unknown[] } }).turns.list = () => [{ terminalId: 't-agent' }, { terminalId: 't-other' }]
