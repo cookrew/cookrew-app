@@ -641,7 +641,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 		// The frame's buttons stand over the page, beside it in the tree rather than in it: the
 		// page's own input handler takes every press on its box (as the renderer's buttons stop
 		// the pointer reaching the page's handlers), so inside it they never got a click.
-		ui.Row(c).Absolute().Right(8).Bottom(8).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
+		ui.Row(c).Absolute().Right(8).Bottom(8 + v.keysOver(c)).Gap(6).AlignItems(ui.Center).ZIndex(3).Children(func() {
 			v.fitKey(c, k)
 			v.p3FrameKeys(c, k)
 			if actions != nil {
@@ -789,6 +789,10 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 					l := string(rune('a' + (ev.Key - ui.KeyA)))
 					name, ok = [2]string{l, "Key" + string(rune('A'+(ev.Key-ui.KeyA)))}, true
 				}
+				if ev.Key >= ui.Key0 && ev.Key <= ui.Key9 && m&(2|4) != 0 && v.isComputer() && v.device.Input {
+					d := string(rune('0' + (ev.Key - ui.Key0)))
+					name, ok = [2]string{d, "Digit" + d}, true
+				}
 			}
 			if !ok {
 				return false
@@ -796,6 +800,9 @@ func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 			msg := map[string]any{"t": "key", "key": name[0], "code": name[1]}
 			if m != 0 {
 				msg["mods"] = m
+			}
+			if macPointer && m&p3Ctrl != 0 && v.isComputer() {
+				msg["control"] = true // a Mac's keyboard has both keys, and this one is Control
 			}
 			v.send(msg, false)
 			return true

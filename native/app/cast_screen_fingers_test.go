@@ -211,6 +211,14 @@ func TestAFingerHeldStillIsARightClick(t *testing.T) {
 		if kinds, _ := w.did(); !slices.Equal(kinds, []string{"touchstart", "touchmove", "touchend"}) {
 			t.Fatalf("a drag held: %v", kinds)
 		}
+		// A mouse is no finger: held a second, it is one press.
+		w.tt.Press(200, 100)
+		w.tt.Advance(time.Second)
+		if kinds, msgs := w.did(); !slices.Equal(kinds, []string{"move", "down"}) || msgs[1]["button"] != nil {
+			t.Fatalf("a mouse held a second: %v", msgs)
+		}
+		w.tt.Release(200, 100)
+		w.did()
 		// What the system takes away was no tap.
 		w.tt.TouchDown(2, 100, 100)
 		w.tt.TouchCancel(2)
