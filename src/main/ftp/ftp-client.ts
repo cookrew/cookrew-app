@@ -3,6 +3,7 @@ import type { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import tls from 'node:tls'
 import { capped, FTP_FILE_MAX } from './ftp-cap'
+import { FTP_STILL_MS, SENDER_TIMES, transferClock, type TransferClock } from './ftp-clock'
 
 /**
  * THE DAEMON'S OWN FTPS CLIENT (ftp-server.ts is the other end): what "send
@@ -25,6 +26,8 @@ export interface FtpTarget {
   /** The server certificate's fingerprint256 (AA:BB:…), checked when given. */
   readonly pin?: string
   readonly timeoutMs?: number
+  /** FTP_STILL_MS, shortened by a test. */
+  readonly stillMs?: number
 }
 
 /**
@@ -152,13 +155,22 @@ function dial(host: string, port: number): Promise<net.Socket> {
   })
 }
 
-/** A logged-in, TLS, binary session; run() does one transfer and closes it. */
-async function session<T>(target: FtpTarget, run: (c: Control, data: () => Promise<tls.TLSSocket>, start: (verb: string) => Promise<void>) => Promise<T>): Promise<T> {
+/** A send the far machine broke off, in its own words when they come with it (a cap, a clock there): a line closed under a write says nothing. */
+async function brokeOff(control: Control, error: unknown): Promise<never> {
+  const said = await Promise.race([control.next(), new Promise<null>((resolve) => setTimeout(resolve, 1000, null))])
+  throw said !== null && said.code >= 400 ? new Error(`FTP STOR: ${said.code} ${said.text}`) : error
+}
+
+type Run<T> = (control: Control, data: () => Promise<tls.TLSSocket>, start: (verb: string) => Promise<void>, clock: TransferClock) => Promise<T>
+
+/** A logged-in, TLS, binary session; run() does one transfer and closes it, or it stood still for `stillMs` and is given up. */
+async function session<T>(target: FtpTarget, stillMs: number, run: Run<T>): Promise<T> {
   const raw = await dial(target.host, target.port)
   raw.setTimeout(target.timeoutMs ?? 60_000, () => raw.destroy(new Error('The FTP server stopped answering.')))
   const control = new Control(raw)
   control.saidTooMuch.catch(() => undefined)
   const line: { data: net.Socket | null } = { data: null }
+  const clock = transferClock(stillMs)
   try {
     expect(await control.next(), [220], 'greeting')
     await control.send('AUTH TLS', 234)
@@ -177,14 +189,15 @@ async function session<T>(target: FtpTarget, run: (c: Control, data: () => Promi
       line.data = await dial(target.host, port)
       control.socket.write(`${verb}\r\n`)
       expect(await control.next(), [125, 150], verb)
-      // The control line is quiet while the bytes move: no idle cut-off on it until the transfer's last word.
+      // The control line is quiet while the bytes move: no idle cut-off on it; the transfer has a clock of its own.
       raw.setTimeout(0)
+      clock.start()
     }
     const data = async (): Promise<tls.TLSSocket> => {
       if (!line.data) throw new Error('No data line.')
       return startTls(line.data, target.pin, ticket)
     }
-    const result = await Promise.race([run(control, data, start), control.saidTooMuch])
+    const result = await Promise.race([run(control, data, start, clock), control.saidTooMuch, clock.stopped])
     control.socket.write('QUIT\r\n')
     control.socket.end()
     return result
@@ -192,34 +205,39 @@ async function session<T>(target: FtpTarget, run: (c: Control, data: () => Promi
     control.socket.destroy()
     line.data?.destroy()
     throw error
+  } finally {
+    clock.end()
   }
 }
 
+const stillOf = (target: FtpTarget): number => target.stillMs ?? FTP_STILL_MS
+
 /** Sends `source` as `path` on the far machine; answers the server's last words (what it kept). */
 export function ftpPut(target: FtpTarget, path: string, source: Readable): Promise<string> {
-  return session(target, async (control, data, start) => {
+  return session(target, stillOf(target) * SENDER_TIMES, async (control, data, start, clock) => {
     await start(`STOR ${path}`)
-    await pipeline(source, await data())
+    await pipeline(source, clock.moved(), await data()).catch((error) => brokeOff(control, error))
     return expect(await control.next(), [226, 250], 'STOR').text
   })
 }
 
 /** Fetches `path` from the far machine into `sink`, no more than `max` bytes of it. */
 export function ftpGet(target: FtpTarget, path: string, sink: Writable, max = FTP_FILE_MAX): Promise<void> {
-  return session(target, async (control, data, start) => {
+  return session(target, stillOf(target), async (control, data, start, clock) => {
     await start(`RETR ${path}`)
-    await pipeline(await data(), capped(max), sink)
+    await pipeline(await data(), clock.moved(), capped(max), sink)
     expect(await control.next(), [226, 250], 'RETR')
   })
 }
 
 /** The names in a folder of the far machine. */
 export function ftpList(target: FtpTarget, dir: string): Promise<string[]> {
-  return session(target, async (control, data, start) => {
+  return session(target, stillOf(target), async (control, data, start, clock) => {
     await start(`NLST ${dir}`)
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of await data()) {
+      clock.tick()
       size += (chunk as Buffer).length
       if (size > LISTING_MAX) throw new Error('The FTP server’s listing is too long.')
       chunks.push(chunk as Buffer)

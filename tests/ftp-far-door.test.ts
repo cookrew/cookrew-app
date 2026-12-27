@@ -4,12 +4,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Duplex, Writable } from 'node:stream'
+import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
 import tls from 'node:tls'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { ensureCert } from '../src/main/cert'
-import { ftpGet, ftpList, LISTING_MAX, REPLY_MAX, type FtpTarget } from '../src/main/ftp/ftp-client'
-import { startFtpServer, type FtpServer } from '../src/main/ftp/ftp-server'
+import { ftpGet, ftpList, ftpPut, LISTING_MAX, REPLY_MAX, type FtpTarget } from '../src/main/ftp/ftp-client'
+import { FTP_STILL_MS } from '../src/main/ftp/ftp-clock'
+import { FTP_LIMITS, startFtpServer, type FtpServer } from '../src/main/ftp/ftp-server'
+import { SILENT_MS } from '../src/shared/seal2/spec'
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ftp-far-'))
 let cert: { key: Buffer; cert: Buffer }
@@ -69,7 +71,7 @@ async function farDoor({ transfer }: FarDoor): Promise<FtpTarget> {
       control.on('data', (chunk: Buffer) => {
         const verb = chunk.toString().split(/[ \r]/)[0]
         if (verb === 'EPSV') return void control.write(`229 Here (|||${dataPort}|).\r\n`)
-        if (verb === 'RETR' || verb === 'NLST') {
+        if (verb === 'RETR' || verb === 'NLST' || verb === 'STOR') {
           void dataLine.then((raw) => {
             const data = new tls.TLSSocket(raw, { isServer: true, ...cert })
             data.on('error', () => undefined)
@@ -214,4 +216,92 @@ describe('the door’s own end', () => {
     await pause(20)
     expect(said()).toBe(before)
   })
+})
+
+describe('a transfer that stands still', () => {
+  const bytes = (n: number): Buffer => Buffer.alloc(n, 7)
+  const servers: FtpServer[] = []
+  afterEach(async () => {
+    for (const server of servers.splice(0)) await server.close()
+  })
+
+  /** The door's own server with one file, `source`, and what became of the file at either end. */
+  const door = async (source: () => Readable, stillMs: number) => {
+    const file = { closed: false, discarded: false, kept: false }
+    const volume = {
+      list: async () => [],
+      read: async () => ({ size: 1, stream: source().on('close', () => (file.closed = true)) }),
+      write: async () => ({ stream: nowhere(), commit: async () => ((file.kept = true), 'Kept.'), discard: async () => void (file.discarded = true) })
+    }
+    const server = await startFtpServer({ host: '127.0.0.1', port: 0, tls: cert, user: 'cookrew', password: () => 'x'.repeat(24), volume, limits: { stillMs } })
+    servers.push(server)
+    const target = (still: number): FtpTarget => ({ host: '127.0.0.1', port: server.port, user: 'cookrew', password: 'x'.repeat(24), stillMs: still })
+    return { file, target }
+  }
+  /** `first` bytes, then nothing, and no end. */
+  const stops = (first: number): Readable => {
+    const stream = new PassThrough()
+    stream.write(bytes(first))
+    return stream
+  }
+  const within = <T>(ms: number, what: Promise<T>): Promise<T | string> => Promise.race([what.catch((error: Error) => error.message), pause(ms).then(() => 'still waiting')])
+
+  it('has one clock at both ends, longer than a sealed session waits for a silent far end', () => {
+    expect([FTP_STILL_MS, FTP_LIMITS.stillMs]).toEqual([120_000, 120_000])
+    expect(FTP_STILL_MS).toBeGreaterThan(SILENT_MS)
+  })
+
+  it('ends for who fetches, when the far machine lives and sends nothing more', async () => {
+    const target = await farDoor({ transfer: (_control, data) => void data.write(bytes(50_000)) })
+    expect(await within(5_000, ftpGet({ ...target, stillMs: 1_000 }, '/x', nowhere()))).toBe('Nothing moved for 1 s; the transfer was given up and nothing was kept.')
+  })
+
+  it('ends for who sends, when the far machine takes nothing, after five times as long', async () => {
+    const target = await farDoor({ transfer: (_control, data) => void data.pause() })
+    const from = Date.now()
+    expect(await within(8_000, ftpPut({ ...target, stillMs: 300 }, '/x', Readable.from(Array.from({ length: 400 }, () => bytes(65_536)))))).toBe('Nothing moved for 2 s; the transfer was given up and nothing was kept.')
+    expect(Date.now() - from).toBeGreaterThan(1_400)
+  })
+
+  it('waits for a far machine’s last word no longer than that either', async () => {
+    const target = await farDoor({ transfer: (_control, data) => void data.end(bytes(50_000)) })
+    expect(await within(5_000, ftpGet({ ...target, stillMs: 1_000 }, '/x', nowhere()))).toContain('Nothing moved for 1 s')
+  })
+
+  it('is not cut while it moves, however slowly, at either end', async () => {
+    const slowly = async function* (): AsyncGenerator<Buffer> {
+      for (let n = 0; n < 8; n += 1) {
+        yield bytes(1_000)
+        await pause(300)
+      }
+    }
+    const { file, target } = await door(() => Readable.from(slowly()), 700)
+    let got = 0
+    await ftpGet(target(700), '/x', new Writable({ write: (chunk: Buffer, _encoding, done) => ((got += chunk.length), done()) }))
+    expect(got).toBe(8_000)
+    expect(await ftpPut(target(700), '/x', Readable.from(slowly()))).toBe('Kept.')
+    expect(file).toEqual({ closed: true, discarded: false, kept: true })
+  }, 15_000)
+
+  it('lets go of the file a peer stopped taking, after five times as long: it is the one that sends', async () => {
+    const { file, target } = await door(() => new Readable({ read() { this.push(bytes(65_536)) } }), 300)
+    const from = Date.now()
+    // Its own disk is stuck: it has bytes it did not take, and hears nothing of the line's end.
+    void ftpGet(target(6_000), '/x', new Writable({ write: () => undefined })).catch(() => undefined)
+    while (!file.closed && Date.now() - from < 5_000) await pause(50)
+    expect(file.closed).toBe(true)
+    expect(Date.now() - from).toBeGreaterThan(1_400)
+  }, 10_000)
+
+  it('is told in the far machine’s own words when its clock was first', async () => {
+    const { file, target } = await door(() => stops(50_000), 200)
+    expect(await within(8_000, ftpGet(target(60_000), '/x', nowhere()))).toBe('FTP RETR: 426 Nothing moved for 1 s; the transfer was given up and nothing was kept.')
+    expect(file.closed).toBe(true)
+  }, 10_000)
+
+  it('throws away what a peer stopped sending, and says why', async () => {
+    const { file, target } = await door(() => stops(0), 1_000)
+    expect(await within(8_000, ftpPut(target(60_000), '/x', stops(50_000)))).toBe('FTP STOR: 426 Nothing moved for 1 s; the transfer was given up and nothing was kept.')
+    expect(file).toMatchObject({ discarded: true, kept: false })
+  }, 10_000)
 })
