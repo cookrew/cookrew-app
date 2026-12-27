@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/egoist/mygo/ui"
@@ -142,6 +143,37 @@ func TestTheFilePillTurnsTheCardToItsFaceAndViewBack(t *testing.T) {
 	drawFile(s)
 	if len(native.shown) == 0 {
 		t.Fatal("View did not bring the page back")
+	}
+}
+
+// A file kept in this machine's own store goes to the system by the hand a fetched one does: a
+// press on Open shows what the system would run in its folder, and never runs it.
+func TestOpenOnThisMachinesOwnFileGoesByTheSameHand(t *testing.T) {
+	s, _ := nativeStore(t, "https://docs.example/start", &fakeNative{ready: true})
+	if !s.fileHere() {
+		t.Fatal("the fixture is not the machine that holds the file")
+	}
+	const at = "/nowhere/setup.command"
+	card := Card{ID: "f1", Kind: "browser", Name: "setup.command", URL: "file://" + at,
+		File: &CardFile{Name: "setup.command", Size: 8, Hash: hashOf([]byte("#!/bin/sh"))}}
+	handed := make(chan string, 1)
+	was := handFile
+	handFile = func(here pulled, name string) { handed <- here.path + "|" + name }
+	t.Cleanup(func() { handFile = was })
+	tt := ui.NewTester(func(c *ui.Context) { s.fileFace(c, InkOf(s.Skin, false), &card, 320, 200) }, 320, 200)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatalf("Open: %v\n%q", err, tt.Texts())
+	}
+	select {
+	case h := <-handed:
+		if h != at+"|setup.command" {
+			t.Fatalf("handed %q", h)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Open did not go by handFile: a file the system runs would have been run")
+	}
+	if !runsWhenOpened(card.File.Name) {
+		t.Fatal("the fixture's file is not one the system runs")
 	}
 }
 

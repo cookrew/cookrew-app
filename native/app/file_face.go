@@ -156,12 +156,11 @@ func (s *Store) fileFace(c *ui.Context, k Ink, card *Card, w, h float32) {
 				case local == "": // the store's file is gone from this disk
 				case far && onPhone:
 					fileButton(c, k, "file-share-"+id, "Share", func() { go shareFile(local) })
-				case far:
-					fileButton(c, k, "file-open-"+id, "Open", func() { go handFile(pulled{path: local}, name) })
-					fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
-					fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
 				default:
-					fileButton(c, k, "file-open-"+id, "Open", func() { go mygo.Shell.OpenPath(local) })
+					// Fetched here or kept in this machine's own store, it goes to the system by one
+					// hand (file_view.go · handFile): an agent, a drop or another machine of the
+					// account put it there, and a press on Open never runs it.
+					fileButton(c, k, "file-open-"+id, "Open", func() { go handFile(pulled{path: local}, name) })
 					fileButton(c, k, "file-show-"+id, "Show", func() { go mygo.Shell.ShowItemInFolder(local) })
 					fileButton(c, k, "file-save-"+id, "Save", func() { go saveToDownloads(local, name) })
 				}
