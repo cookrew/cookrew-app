@@ -24,6 +24,8 @@
 import { createHash } from 'node:crypto'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import type http from 'node:http'
+import { padded, SEALED_COMPRESS_MIN } from './seal-pad'
+import { carriesSealProof } from './seal-proof'
 
 /**
  * Below this, framing and the compressor's own header cost more than the
@@ -90,6 +92,22 @@ export function negotiateEncoding(
   if (accepted.has('gzip') || accepted.has('*')) return 'gzip'
   return null
 }
+
+/** Did this answer's request come out of a sealed session? */
+const insideSeal = (response: http.ServerResponse): boolean => response.req !== undefined && carriesSealProof(response.req)
+
+/**
+ * The encoding of an answer worth compressing. Inside a seal it is gzip or none, whatever else is
+ * offered, because gzip is what has room for a pad (seal-pad.ts); a body too short to pay for one is
+ * plain, which goes by the plain length alone.
+ */
+function encodingFor(response: http.ServerResponse, acceptEncoding: string | string[] | undefined, bytes: number): Encoding | null {
+  if (!insideSeal(response)) return negotiateEncoding(acceptEncoding)
+  return bytes >= SEALED_COMPRESS_MIN && acceptsGzip(acceptEncoding) ? 'gzip' : null
+}
+
+/** The compressed body as this reader gets it. What is kept for the next one never has a pad. */
+const forReader = (response: http.ServerResponse, out: Buffer): Buffer => (insideSeal(response) ? padded(out) : out)
 
 /**
  * Whether a content type is worth compressing. Images, fonts and video are
@@ -315,17 +333,18 @@ export function sendBody(
     response.end()
     return
   }
-  const encoding = worth ? negotiateEncoding(acceptEncoding) : null
+  const encoding = worth ? encodingFor(response, acceptEncoding, body.length) : null
   if (!encoding) {
     response.writeHead(status, { ...named, 'content-length': String(body.length) })
     response.end(body)
     return
   }
-  const out = options.cacheKey
+  const kept = options.cacheKey
     ? (options.changing ? packDynamic : packCached)(options.cacheKey, body, encoding)
     : tag !== null
       ? packDynamic(tag, body, encoding)
       : pack(body, encoding, 'dynamic')
+  const out = forReader(response, kept)
   response.writeHead(status, {
     ...named,
     'content-encoding': encoding,
@@ -359,13 +378,13 @@ export function sendTagged(
     return
   }
   const worth = body.length >= MIN_COMPRESS_BYTES && compressible(headers['content-type'] ?? '')
-  const encoding = worth ? negotiateEncoding(acceptEncoding) : null
+  const encoding = worth ? encodingFor(response, acceptEncoding, body.length) : null
   if (!encoding) {
     response.writeHead(200, { ...named, 'content-length': String(body.length), ...(worth ? { vary: 'accept-encoding, origin' } : {}) })
     response.end(body)
     return
   }
-  const out = packDynamic(`tagged:${tag}`, body, encoding)
+  const out = forReader(response, packDynamic(`tagged:${tag}`, body, encoding))
   response.writeHead(200, { ...named, 'content-encoding': encoding, vary: 'accept-encoding, origin', 'content-length': String(out.length) })
   response.end(out)
 }
