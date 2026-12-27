@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -102,9 +103,12 @@ const (
 	typeBatch     = 16
 	typeBreath    = 5 * time.Millisecond
 	buttonLeft    = 0
+	buttonRight   = 1
 	virtualReturn = 0x0D
 	virtualTab    = 0x09
+	virtualShift  = 0x10
 	virtualCtrl   = 0x11
+	virtualAlt    = 0x12
 )
 
 // keys are the vocabulary's named keys (vphone-input.ts · KEY_NAMES), as
@@ -114,15 +118,20 @@ var keys = map[string]struct {
 	vk       uint16
 	extended bool
 }{
-	"return": {0x0D, false},
-	"delete": {0x08, false}, // a Mac's delete is backspace
-	"tab":    {0x09, false},
-	"escape": {0x1B, false},
-	"space":  {0x20, false},
-	"up":     {0x26, true},
-	"down":   {0x28, true},
-	"left":   {0x25, true},
-	"right":  {0x27, true},
+	"return":        {0x0D, false},
+	"delete":        {0x08, false}, // a Mac's delete is backspace
+	"tab":           {0x09, false},
+	"escape":        {0x1B, false},
+	"space":         {0x20, false},
+	"up":            {0x26, true},
+	"down":          {0x28, true},
+	"left":          {0x25, true},
+	"right":         {0x27, true},
+	"home":          {0x24, true},
+	"end":           {0x23, true},
+	"pageup":        {0x21, true},
+	"pagedown":      {0x22, true},
+	"forwarddelete": {0x2E, true},
 }
 
 // KeyOf is the virtual key a name of the vocabulary presses: a named key, or a
@@ -141,6 +150,23 @@ func KeyOf(name string) (vk uint16, extended, ok bool) {
 		}
 	}
 	return 0, false, false
+}
+
+// modifiersOf is a gesture's modifiers ("ctrl+shift") as the keys held for it, the innermost first.
+// The viewer's shortcut modifier is ⌘ on a Mac and Ctrl here: the same shortcut either way.
+func modifiersOf(said string) []uint16 {
+	held := strings.Split(said, "+")
+	var out []uint16
+	if slices.Contains(held, "shift") {
+		out = append(out, virtualShift)
+	}
+	if slices.Contains(held, "alt") {
+		out = append(out, virtualAlt)
+	}
+	if slices.Contains(held, "cmd") || slices.Contains(held, "ctrl") {
+		out = append(out, virtualCtrl)
+	}
+	return out
 }
 
 // finite is a number off the wire, or 0 for anything that is not one.
@@ -200,7 +226,11 @@ func Plan(g Gesture, frame Points, mon Monitor) ([]Event, error) {
 	switch g.Method {
 	case "input.tap":
 		x, y := at(frame, mon, p["x"], p["y"])
-		return []Event{{Kind: Move, X: x, Y: y}, {Kind: Down, Button: buttonLeft}, {Kind: Up, Button: buttonLeft}}, nil
+		button := buttonLeft
+		if p["button"] == "right" {
+			button = buttonRight
+		}
+		return []Event{{Kind: Move, X: x, Y: y}, {Kind: Down, Button: button}, {Kind: Up, Button: button}}, nil
 	case "input.swipe":
 		return drag(frame, mon, p), nil
 	case "input.scroll":
@@ -221,9 +251,9 @@ func Plan(g Gesture, frame Points, mon Monitor) ([]Event, error) {
 			return nil, fmt.Errorf("no '%s' key on this PC", name)
 		}
 		press := []Event{{Kind: Key, VK: vk, Extended: extended}, {Kind: Key, VK: vk, Extended: extended, Up: true}}
-		// The viewer's shortcut modifier is ⌘ on a Mac and Ctrl here: the same shortcut either way.
-		if p["mods"] == "cmd" {
-			return append(append([]Event{{Kind: Key, VK: virtualCtrl}}, press...), Event{Kind: Key, VK: virtualCtrl, Up: true}), nil
+		said, _ := p["mods"].(string)
+		for _, mod := range modifiersOf(said) {
+			press = append(append([]Event{{Kind: Key, VK: mod}}, press...), Event{Kind: Key, VK: mod, Up: true})
 		}
 		return press, nil
 	case "input.type", "input.paste":

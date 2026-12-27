@@ -50,6 +50,7 @@ type p3Keyboard struct {
 	raisedAt float64 // when auto opened it
 	closeAt  float64 // an auto keyboard whose field let go closes then; 0: none
 	tapAt    float64 // the last tap on the page
+	mods     int     // a computer's modifiers held for the next key (screen_keys.go)
 }
 
 // p3KeyMsg is browser-stream.ts · keyMsg: a key carries its text when it is
@@ -238,6 +239,13 @@ func (v *castView) p3Copy() { v.send(p3KeyMsg("c", "KeyC", p3Ctrl), false) }
 
 // p3Forward sends one input event to the page and keeps the bar's echo.
 func (v *castView) p3Forward(in p3Input, now float64) {
+	if held := v.kbd.mods; held != 0 {
+		v.kbd.mods = 0
+		if m, ok := heldKey(in, held); ok {
+			v.send(m, false)
+			return
+		}
+	}
 	for _, m := range p3KeyMsgsForInput(in.Type, in.Data) {
 		v.send(m, false)
 	}
@@ -282,6 +290,18 @@ func p3FieldInput(el ui.Element, mode string) ui.Element {
 	return el
 }
 
+// keysOver is how much of the window's foot the key bar stands over now. The frame's own buttons
+// stand over it, or they showed through it and Fit could not be pressed.
+func (v *castView) keysOver(c *ui.Context) float32 {
+	switch {
+	case !v.kbd.open || !p3KeysOn(c, v) || !p3KeepsKeys(v):
+		return 0
+	case v.isComputer():
+		return 47 + screenKeysH
+	}
+	return 47
+}
+
 // p3KeyLayer is the keyboard's own part over the window: the hidden field
 // the device's keyboard types into, and RemoteKeyBar at the window's foot.
 func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
@@ -321,8 +341,9 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 	if s.browser.full {
 		z = 401 // over the page in full screen (art_full.go), which is where the typing goes
 	}
+	top := wh - v.keysOver(c)
 	// A press on its keys leaves the hidden field the focus, or the phone's keyboard goes down under it.
-	ui.Column(c).Absolute().Left(0).Top(wh - 47).Width(ww).ZIndex(z).KeepFocus().Children(func() {
+	ui.Column(c).Absolute().Left(0).Top(top).Width(ww).ZIndex(z).KeepFocus().Children(func() {
 		ui.Box(c).Absolute().Left(0).Top(0).Size(1, 1).Opacity(0).Children(func() {
 			in := p3FieldInput(imeTextInputBase(c.Key("remote-keyboard-"+v.id), &v.kbd.field), mode)
 			if taken {
@@ -333,6 +354,11 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 			in.Label("Typing into the page").Size(1, 1).
 				AutoFocus().OnSubmit(func() { v.p3Forward(p3Input{Type: "insertLineBreak"}, nowMs()) })
 		})
+		if v.isComputer() {
+			v.screenKeyRow(c, k, ww)
+		} else {
+			steadyGap(c)
+		}
 		remoteKeyBar(c, k, ww, "", v.kbd.typed, mode, nil, keyBarActs{
 			paste: func() {
 				// MobileBrowserFrame.tsx · pasteIntoPage: a paste the page sees, no echo.
@@ -342,7 +368,7 @@ func (s *Store) p3KeyLayer(c *ui.Context, k Ink, ww, wh float32) {
 			},
 			copy: v.p3Copy,
 			all:  func() { v.send(p3KeyMsg("a", "KeyA", p3Ctrl), false) },
-			hide: func() { v.kbd.open, v.kbd.auto, v.kbd.closeAt = false, false, 0 },
+			hide: func() { v.kbd.open, v.kbd.auto, v.kbd.closeAt, v.kbd.mods = false, false, 0, 0 },
 		})
 	})
 }

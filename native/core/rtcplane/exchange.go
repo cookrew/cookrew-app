@@ -37,6 +37,9 @@ var unsent = map[string]bool{
 	"x-cookrew-device": true, "x-cookrew-device-name": true,
 }
 
+// StallReason is how a link ends when a request got no answer, nor did a ping.
+const StallReason = "a request got no answer, nor did a ping"
+
 var errBodyClosed = errors.New("rtcplane: read on a closed body")
 
 // exchange is one request in flight, and the body of its answer.
@@ -110,7 +113,7 @@ func (b *Bridge) DoPath(req *http.Request, path string) (*http.Response, error) 
 	b.mu.Unlock()
 
 	// No head in a while: is the Mac still there at all?
-	stall := time.AfterFunc(b.t.Stall, func() { b.Probe("a request got no answer, nor did a ping") })
+	stall := time.AfterFunc(b.t.Stall, func() { b.Probe(StallReason) })
 	x.arm(stall, context.AfterFunc(ctx, func() { x.hangUp(ctx.Err()) }))
 
 	if err := b.send(open); err != nil {

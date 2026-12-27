@@ -6,6 +6,7 @@
 // a swipe, a wheel is a swipe, a key is a key name vphoned knows, and
 // printable text is typed. Pure, so the mapping is tested without a VM.
 import { describe, expect, it } from 'vitest'
+import { macKeyCode } from '../src/main/mac-bridge'
 import { VphoneGestureMapper, vphoneKeyName } from '../src/main/vphone-input'
 
 const mouse = (type: string, x: number, y: number, extra: Record<string, unknown> = {}) =>
@@ -87,6 +88,40 @@ describe('taps and swipes', () => {
     const m = new VphoneGestureMapper(() => 0)
     m.map(mouse('mousePressed', 10.4, 20.6))
     expect(m.map(mouse('mouseReleased', 10.4, 20.6))).toEqual([{ method: 'input.tap', params: { x: 10, y: 21 } }])
+  })
+})
+
+describe('a right click (a computer)', () => {
+  const computer = (): VphoneGestureMapper => new VphoneGestureMapper(() => 0, { width: 1512, height: 982 }, { liveDrag: true, clickRows: true, rightClick: true })
+  const right = { button: 'right', clickCount: 1 }
+
+  it("a mouse's right button is a right click where it was pressed; one that travelled, or lost its press, is nothing", () => {
+    const m = computer()
+    expect(m.mapLive(mouse('mousePressed', 40, 50, right))).toEqual([])
+    expect(m.mapLive(mouse('mouseMoved', 42, 50, { button: 'right', buttons: 2 }))).toEqual([])
+    expect(m.mapLive(mouse('mouseReleased', 42, 50, right))).toEqual([{ method: 'input.tap', params: { x: 40, y: 50, button: 'right' } }])
+    expect(m.mapLive(mouse('mouseReleased', 42, 50, right))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, right))
+    expect(m.mapLive(mouse('mouseReleased', 140, 50, right))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, { button: 'middle' }))
+    expect(m.mapLive(mouse('mouseReleased', 40, 50, { button: 'middle' }))).toEqual([])
+  })
+
+  it("a finger held still, as it comes: the touch withdrawn, the right click, and nothing at the lift", () => {
+    const m = computer()
+    m.mapLive(touch('touchStart', [{ x: 40, y: 50 }]))
+    expect(m.mapLive(touch('touchCancel', []))).toEqual([])
+    m.mapLive(mouse('mousePressed', 40, 50, right))
+    expect(m.mapLive(mouse('mouseReleased', 40, 50, right))).toEqual([{ method: 'input.tap', params: { x: 40, y: 50, button: 'right' } }])
+    expect(m.mapLive(touch('touchEnd', []))).toEqual([])
+  })
+
+  it('a touch withdrawn in a drag lets the button go where it was', () => {
+    const m = computer()
+    m.mapLive(touch('touchStart', [{ x: 50, y: 50 }]))
+    m.mapLive(touch('touchMove', [{ x: 50, y: 90 }]))
+    expect(m.mapLive(touch('touchCancel', []))).toEqual([{ method: 'input.up', params: { x: 50, y: 90 } }])
+    expect(m.dragging).toBe(false)
   })
 })
 
@@ -240,8 +275,42 @@ describe('chords, on a computer', () => {
     expect(mapper(true).map(key('A', 4))).toEqual([{ method: 'input.key', params: { name: 'a', mods: 'cmd' } }])
   })
 
-  it('a phone stays a phone: no chords unless asked', () => {
+  const sent = (k: string, modifiers: number, more: Record<string, unknown> = {}): unknown =>
+    mapper(true).map({ method: 'Input.dispatchKeyEvent', params: { type: 'keyDown', key: k, modifiers, ...more } })[0]?.params
+  const [ALT, CTRL, META, SHIFT] = [1, 2, 4, 8]
+
+  it('every modifier rides on a letter as the viewer held it', () => {
+    expect(sent('z', META | SHIFT)).toEqual({ name: 'z', mods: 'shift+cmd' })
+    expect(sent('4', META | SHIFT | ALT)).toEqual({ name: '4', mods: 'alt+shift+cmd' })
+    expect(sent('f', META | CTRL)).toEqual({ name: 'f', mods: 'ctrl+cmd' })
+    expect(sent('e', ALT)).toEqual({ name: 'e', mods: 'alt' })
+    // A viewer's own shortcut key with Shift is still its shortcut key.
+    expect(sent('z', CTRL | SHIFT)).toEqual({ name: 'z', mods: 'shift+cmd' })
+  })
+
+  it('Control is Control when the viewer says so', () => {
+    expect(sent('c', CTRL, { control: true })).toEqual({ name: 'c', mods: 'ctrl' })
+    expect(sent('a', CTRL | SHIFT, { control: true })).toEqual({ name: 'a', mods: 'ctrl+shift' })
+  })
+
+  it('Shift alone types the letter it makes', () => {
+    expect(sent('A', SHIFT, { text: 'A' })).toEqual({ text: 'A' })
+  })
+
+  it('a named key keeps its modifiers, and a computer has five more', () => {
+    expect(sent('ArrowLeft', ALT | SHIFT)).toEqual({ name: 'left', mods: 'alt+shift' })
+    expect(sent('Tab', META)).toEqual({ name: 'tab', mods: 'cmd' })
+    expect(sent('ArrowUp', CTRL)).toEqual({ name: 'up', mods: 'ctrl' })
+    expect(['Home', 'End', 'PageUp', 'PageDown', 'Delete'].map((k) => sent(k, 0))).toEqual(
+      ['home', 'end', 'pageup', 'pagedown', 'forwarddelete'].map((name) => ({ name }))
+    )
+    for (const name of ['home', 'end', 'pageup', 'pagedown', 'forwarddelete']) expect(macKeyCode(name)).not.toBeNull()
+  })
+
+  it('a phone stays a phone: no chords unless asked, and none of a computer\'s keys', () => {
     expect(mapper(false).map(key('c', 2))).toEqual([])
+    expect(mapper(false).map(key('Home', 0))).toEqual([])
+    expect(mapper(false).map(key('ArrowLeft', 8))).toEqual([{ method: 'input.key', params: { name: 'left' } }])
   })
 
   it('a named key with no modifier is still that key', () => {

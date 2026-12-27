@@ -28,6 +28,10 @@ describe('xdotoolCalls: pointer', () => {
     expect(argv({ method: 'input.tap', params: { x: 0, y: 0 } })).toEqual([['mousemove', '0', '0', 'click', '1']])
   })
 
+  it('a right click is the third button', () => {
+    expect(argv({ method: 'input.tap', params: { x: 500, y: 250, button: 'right' } })).toEqual([['mousemove', '1000', '500', 'click', '3']])
+  })
+
   it('the count of a double click changes nothing here: X counts two clicks by itself', () => {
     expect(argv({ method: 'input.tap', params: { x: 500, y: 250, count: 2 } })).toEqual(argv({ method: 'input.tap', params: { x: 500, y: 250 } }))
   })
@@ -101,6 +105,15 @@ describe('xdotoolCalls: keys and text', () => {
   it('a shortcut (cmd from the viewer) is Ctrl on Linux', () => {
     expect(argv({ method: 'input.key', params: { name: 'c', mods: 'cmd' } })).toEqual([['key', '--clearmodifiers', 'ctrl+c']])
     expect(argv({ method: 'input.key', params: { name: '1', mods: 'cmd' } })).toEqual([['key', '--clearmodifiers', 'ctrl+1']])
+  })
+
+  it('a key goes with the modifiers held for it; the two shortcut keys are one', () => {
+    const sent = (name: string, mods: string): string | undefined => argv({ method: 'input.key', params: { name, mods } })[0].at(-1)
+    expect(sent('t', 'shift+cmd')).toBe('ctrl+shift+t')
+    expect(sent('left', 'ctrl+alt')).toBe('ctrl+alt+Left')
+    expect(sent('z', 'ctrl+cmd')).toBe('ctrl+z')
+    expect(sent('home', 'shift')).toBe('shift+Home')
+    expect(sent('forwarddelete', 'super')).toBe('Delete')
   })
 
   it('a key with no X name is refused in words, never passed through for xdotool to read', () => {

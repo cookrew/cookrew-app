@@ -125,9 +125,12 @@ type Relay struct {
 
 	rest restState
 
-	mu        sync.Mutex
-	directs   map[string]DirectLine
-	rtcNodes  map[string]bool
+	mu       sync.Mutex
+	directs  map[string]DirectLine
+	rtcNodes map[string]bool
+	// Why each machine's session stays on the relay, and the steps not told it yet (direct_report.go).
+	helds     map[string]string
+	steps     map[string][]directStep
 	links     map[string]*sealLink
 	fails     map[string]int
 	sandboxes map[string]bool
@@ -481,6 +484,7 @@ func (r *Relay) Forget() {
 	r.mu.Lock()
 	links := r.links
 	r.links = nil
+	r.helds, r.steps = map[string]string{}, map[string][]directStep{}
 	r.mu.Unlock()
 	for _, l := range links {
 		select {

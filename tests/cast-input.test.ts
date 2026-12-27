@@ -320,6 +320,22 @@ describe('sanitizeInput — keys with modifiers: the editing commands', () => {
   })
 })
 
+describe("sanitizeInput — Control itself, on a Mac's screen", () => {
+  const mac = { ...ctx, controlKey: true }
+  const params = (msg: Record<string, unknown>, on: typeof ctx & { controlKey?: boolean } = mac): Record<string, unknown> | undefined => sanitizeInput({ t: 'key', key: 'c', code: 'KeyC', ...msg }, on)?.[0].params
+
+  it('is said by `control: true` with Ctrl held, and by nothing else', () => {
+    expect(params({ mods: 2, control: true })).toMatchObject({ modifiers: 2, control: true })
+    for (const msg of [{ mods: 2 }, { mods: 2, control: 1 }, { mods: 2, control: 'true' }, { mods: 4, control: true }, { control: true }]) {
+      expect(params(msg)).not.toHaveProperty('control')
+    }
+  })
+
+  it('never reaches a page: its Chrome gets the key as it always did', () => {
+    expect(params({ mods: 2, control: true }, ctx)).toEqual(params({ mods: 2 }, ctx))
+  })
+})
+
 describe('sanitizeInput — committed text and IME composition', () => {
   it('text goes in whole with Input.insertText (a CJK word is never split into keys)', () => {
     expect(sanitizeInput({ t: 'text', text: '你好世界' }, ctx)).toEqual([

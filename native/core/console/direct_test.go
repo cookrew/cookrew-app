@@ -1,6 +1,7 @@
 package console
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/console/consoletest"
+	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 )
 
 // fakeDirect stands in for a direct line: it reaches the fake Mac itself, as
@@ -179,8 +181,64 @@ func TestASessionMovesOntoItsDirectLineAndBack(t *testing.T) {
 }
 
 func TestDirectWaitGrowsToTenMinutes(t *testing.T) {
-	if directWait(1) != 30*time.Second || directWait(2) != time.Minute || directWait(20) != 10*time.Minute {
-		t.Fatalf("waits %v %v %v", directWait(1), directWait(2), directWait(20))
+	var after, unproved []string
+	for misses := 1; misses <= 9; misses++ {
+		after, unproved = append(after, directWait(misses).String()), append(unproved, unboundWait(misses).String())
+	}
+	if got := strings.Join(after, " "); got != "10s 20s 30s 1m0s 2m0s 4m0s 8m0s 10m0s 10m0s" {
+		t.Errorf("after a miss: %s", got)
+	}
+	if got := strings.Join(unproved, " "); got != "30s 1m0s 2m0s 4m0s 8m0s 10m0s 10m0s 10m0s 10m0s" {
+		t.Errorf("after an answer that proved nothing: %s", got)
+	}
+}
+
+// Out of sight nothing is dialled; back on the screen a line is looked for at once, whatever
+// was left of the wait, and the waits begin again.
+func TestADirectLineIsLookedForWhenTheAppComesBack(t *testing.T) {
+	code := bytes.Repeat([]byte{23}, 32)
+	mac := consoletest.StartMac(t, map[string]any{"code": base64.RawURLEncoding.EncodeToString(code), "machineId": macID, "grant": "g",
+		"fleet": map[string]any{}, "gauges": map[string]any{}})
+	reg := consoletest.NewRegistry(t)
+	reg.Macs[macID] = mac
+	reg.Mu.Lock()
+	reg.Sessions["s"] = consoletest.SessionRow{Username: "drej", DeviceID: "d", Exp: time.Now().Add(time.Hour).UnixMilli()}
+	reg.Mu.Unlock()
+	kept := &MemKV{}
+	_ = kept.Set(CodeKey(macID), base64.RawURLEncoding.EncodeToString(code))
+	var dials atomic.Int32
+	var unproved atomic.Bool
+	// The real waits: 10 s after the first miss.
+	relay := &Relay{APIOrigin: reg.URL(), Session: func() string { return "s" }, Kept: kept, RetryEvery: 100 * time.Millisecond}
+	relay.Direct = func(context.Context, string, bool, DirectKnock) (DirectLine, error) {
+		if dials.Add(1) == 3 {
+			unproved.Store(true)
+		}
+		if unproved.Load() {
+			return nil, &rtcplane.UnboundError{Why: rtcplane.ErrBindNotProved}
+		}
+		return nil, io.ErrUnexpectedEOF
+	}
+	t.Cleanup(relay.Forget)
+	open(t, relay, macID)
+	waitFor(t, "the first look", func() bool { return dials.Load() == 1 })
+	for back := int32(2); back <= 3; back++ {
+		time.Sleep(100 * time.Millisecond)
+		relay.Rest(true)
+		time.Sleep(200 * time.Millisecond)
+		if dials.Load() != back-1 {
+			t.Fatalf("out of sight it looked: %d dials", dials.Load())
+		}
+		relay.Rest(false)
+		waitFor(t, "a look on coming back", func() bool { return dials.Load() == back })
+	}
+	// The third answer proved nothing: such a machine is not knocked at again for coming back.
+	time.Sleep(100 * time.Millisecond)
+	relay.Rest(true)
+	relay.Rest(false)
+	time.Sleep(300 * time.Millisecond)
+	if dials.Load() != 3 {
+		t.Fatalf("a machine that proved nothing was asked again at once: %d dials", dials.Load())
 	}
 }
 

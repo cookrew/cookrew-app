@@ -14,6 +14,11 @@ import { cookrewHome } from './cookrew-home'
  * ends with "never opened" and the states it was left in. `knock` counts from
  * 1 each time the daemon starts.
  *
+ * The device that knocked sends its own half later, over the sealed session
+ * (native/core/console/direct_report.go), written with `"from":"viewer"` and the
+ * time it happened: `missed` for each stage that opened nothing, `open` now and
+ * then while a line is open, and `ended`, both with the line's round trips.
+ *
  * KINDS AND COUNTS ONLY: never an address, a port, an SDP or who knocked.
  * The words are this file's own types, none of them a caller's.
  */
@@ -43,6 +48,61 @@ export type RtcLinkStep =
   | { readonly step: 'answered'; readonly stage: RtcStage; readonly ms: number; readonly theirs: CandidateCounts; readonly ours: CandidateCounts }
   | { readonly step: 'opened'; readonly via: LinkKind; readonly ms: number }
   | { readonly step: 'ended'; readonly why: string; readonly s: number; readonly ice: string; readonly connection: string }
+
+const ICE = ['new', 'checking', 'connected', 'completed', 'disconnected', 'failed', 'closed'] as const
+const CONNECTION = ['new', 'connecting', 'connected', 'disconnected', 'failed', 'closed'] as const
+/** The words a device may say; a step with any other is refused whole, so none of its own reaches the file. */
+const VIEWER_WORDS = {
+  stage: ['plain', 'stun', 'turn'],
+  why: {
+    missed: ['old-mac', 'unproved', 'unpaired', 'sealing', 'ice', 'timeout', 'no answer', 'failed'],
+    open: [],
+    ended: ['silent', 'disconnected', 'failed', 'closed', 'channel closed', 'closed here', 'stalled', 'at rest', 'network changed', 'session ended', 'other']
+  },
+  ice: ICE,
+  connection: CONNECTION,
+  via: ['lan', 'tailnet', 'stun', 'turn', 'unknown']
+} as const
+const VIEWER_NUMBERS = ['status', 'ms', 's', 'rtt50', 'rttMax'] as const
+
+/** What the device that knocked saw. */
+export interface RtcViewerStep {
+  readonly step: 'missed' | 'open' | 'ended'
+  /** Seconds before it was told. */
+  readonly ago: number
+  readonly stage?: string
+  readonly why?: string
+  readonly ice?: string
+  readonly connection?: string
+  readonly via?: string
+  readonly status?: number
+  readonly ms?: number
+  readonly s?: number
+  readonly rtt50?: number
+  readonly rttMax?: number
+}
+
+export const RTC_REPORT_STEPS_MAX = 40
+/** A step is some 150 bytes. */
+export const RTC_REPORT_BYTES_MAX = 16 * 1024
+
+/** The body of POST /api/rtc/report, or null for anything but known words and whole numbers. */
+export function readRtcReport(body: unknown): readonly RtcViewerStep[] | null {
+  const steps = (body as { steps?: unknown } | null)?.steps
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > RTC_REPORT_STEPS_MAX) return null
+  return steps.every(isViewerStep) ? steps : null
+}
+
+function isViewerStep(value: unknown): value is RtcViewerStep {
+  if (typeof value !== 'object' || value === null) return false
+  const { step, ago, ...rest } = value as Record<string, unknown>
+  if (step !== 'missed' && step !== 'open' && step !== 'ended') return false
+  const words: Readonly<Record<string, readonly string[]>> = { ...VIEWER_WORDS, why: VIEWER_WORDS.why[step] }
+  const numbers: readonly string[] = VIEWER_NUMBERS
+  return isCount(ago) && Object.entries(rest).every(([key, said]) => (numbers.includes(key) ? isCount(said) : Object.hasOwn(words, key) && words[key].includes(said as string)))
+}
+
+const isCount = (value: unknown): boolean => Number.isSafeInteger(value) && (value as number) >= 0
 
 /** 100.64/10, where a tailnet's addresses are. */
 const TAILNET = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
@@ -77,10 +137,20 @@ export function linkKind(name: string | null): LinkKind {
   return name === 'direct:stun' ? 'stun' : hostKind(name)
 }
 
+/** A step as the file takes it: this machine's own, or a device's. */
+export type RtcLinkEntry = (RtcLinkStep & { readonly knock?: number }) | ({ readonly from: 'viewer'; readonly at: string } & Omit<RtcViewerStep, 'ago'>)
+
+/** A device's step at the time it happened, by this machine's clock. */
+export const viewerEntry = ({ ago, ...step }: RtcViewerStep, now: number = Date.now()): RtcLinkEntry => ({
+  at: new Date(Math.max(0, now - ago * 1000)).toISOString(),
+  from: 'viewer',
+  ...step
+})
+
 export const rtcLinksFile = (): string => path.join(cookrewHome(), 'logs', 'rtc-links.jsonl')
 
 /** Appends one line; past RTC_LINKS_MAX_BYTES the file becomes `.1` and starts again. */
-export function appendRtcLink(entry: RtcLinkStep & { readonly knock?: number }, file: string = rtcLinksFile()): void {
+export function appendRtcLink(entry: RtcLinkEntry, file: string = rtcLinksFile()): void {
   try {
     mkdirSync(path.dirname(file), { recursive: true })
     if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) > RTC_LINKS_MAX_BYTES) renameSync(file, `${file}.1`)

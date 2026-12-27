@@ -44,7 +44,10 @@ export const isPointerCall = (call: VphoneCall | PointerCall): call is PointerCa
 export interface GestureMapperOptions {
   /** A wheel is a scroll on a desktop, not a swipe of its delta (a phone has no wheel). */
   readonly wheelAsScroll?: boolean
-  /** A computer has shortcuts: Ctrl or ⌘ with a key is a chord, not a typed letter. */
+  /**
+   * A computer has shortcuts: Ctrl, ⌥ or ⌘ with a letter or digit is a chord, not a
+   * typed letter; a named key keeps its modifiers, and there are more named keys.
+   */
   readonly chords?: boolean
   /**
    * A press that travels is held, moved and let go as the viewer does it
@@ -59,6 +62,8 @@ export interface GestureMapperOptions {
    * by the one who knows how big the picture under it is: the system counts them.
    */
   readonly clickRows?: boolean
+  /** A computer has a second button: a right click is a tap that says so (`button: 'right'`). */
+  readonly rightClick?: boolean
 }
 
 export interface ScreenPoints {
@@ -84,13 +89,26 @@ const KEY_NAMES: Record<string, string> = {
   ArrowRight: 'right'
 }
 
+/** What a computer's keyboard has besides: a phone has no such keys (Android's `home` is another thing). */
+const COMPUTER_KEY_NAMES: Record<string, string> = {
+  Home: 'home',
+  End: 'end',
+  PageUp: 'pageup',
+  PageDown: 'pagedown',
+  Delete: 'forwarddelete'
+}
+
 /** The vphoned `input.key` name for a browser key, or null for one a phone has no key for. */
 export const vphoneKeyName = (key: string): string | null => KEY_NAMES[key] ?? null
 
 const isAsciiPrintable = (text: string): boolean => /^[\x20-\x7e]+$/.test(text)
 
-/** CDP's modifier bits: the two a phone's bar and a desktop viewer mean a shortcut with. */
-const CHORD_MODIFIERS = 2 | 4
+/** CDP's modifier bits (shared/cast-input.ts), in the order a gesture's `mods` names them (mac-ax.ts · MOD_ORDER). */
+const MODIFIER_WORDS: ReadonlyArray<readonly [number, string]> = [[2, 'ctrl'], [1, 'alt'], [8, 'shift'], [4, 'cmd']]
+const CTRL = 2
+const META = 4
+/** Those that make a letter a chord. Shift alone makes another letter, which comes as its text. */
+const CHORD_MODIFIERS = 1 | CTRL | META
 const CHORD_KEY = /^[a-z0-9]$/i
 
 const num = (value: unknown): number | null =>
@@ -107,6 +125,8 @@ interface Press {
 export class VphoneGestureMapper {
   private press: Press | null = null
   private ignoring = false
+  /** The right button's press, waiting for its release. */
+  private secondary: { x: number; y: number } | null = null
   /** Where a live drag's pointer is; null when it holds no button down on the device. */
   private held: { x: number; y: number } | null = null
 
@@ -144,6 +164,10 @@ export class VphoneGestureMapper {
       if (this.held && params.type === 'touchEnd') {
         this.map(command)
         return this.letGo(null, null)
+      }
+      if (params.type === 'touchCancel') {
+        this.map(command)
+        return this.cancel()
       }
       // A second finger landed mid-drag: the drag ends where it was.
       if (this.held && params.type === 'touchStart') {
@@ -212,6 +236,9 @@ export class VphoneGestureMapper {
   private mouse(params: Record<string, unknown>): VphoneCall[] {
     const x = num(params.x)
     const y = num(params.y)
+    if (this.options.rightClick && params.button === 'right' && (params.type === 'mousePressed' || params.type === 'mouseReleased')) {
+      return this.right(params.type === 'mousePressed', x, y)
+    }
     // A screen has one kind of touch: a right or middle click is not a tap.
     if ((params.type === 'mousePressed' || params.type === 'mouseReleased') && params.button !== undefined && params.button !== 'left') {
       return []
@@ -274,6 +301,12 @@ export class VphoneGestureMapper {
         this.last = null
         return end ? this.release(end.x, end.y) : []
       }
+      case 'touchCancel':
+        // Withdrawn, not lifted: it taps nothing (a finger held still, which goes on as a right click).
+        this.ignoring = false
+        this.press = null
+        this.last = null
+        return []
       default:
         return []
     }
@@ -290,6 +323,14 @@ export class VphoneGestureMapper {
     const elapsed = (this.now() - press.at) / 1000
     const seconds = Math.min(SWIPE_MAX_SECONDS, Math.max(SWIPE_MIN_SECONDS, Math.round(elapsed * 100) / 100))
     return [swipe(press.x, press.y, x, y, seconds)]
+  }
+
+  /** A right click where it was pressed; one that travelled is nothing. */
+  private right(pressed: boolean, x: number | null, y: number | null): VphoneCall[] {
+    const from = this.secondary
+    this.secondary = pressed && x !== null && y !== null ? { x, y } : null
+    if (pressed || !from || x === null || y === null || Math.hypot(x - from.x, y - from.y) >= TAP_SLOP_PT) return []
+    return [{ method: 'input.tap', params: { x: Math.round(from.x), y: Math.round(from.y), button: 'right' } }]
   }
 
   /** The count a mouse gave its press, for a machine that takes one. */
@@ -310,8 +351,16 @@ export class VphoneGestureMapper {
     if (params.type !== 'keyDown') return []
     const text = typeof params.text === 'string' ? params.text : ''
     const key = typeof params.key === 'string' ? params.key : ''
-    if (this.options.chords && ((num(params.modifiers) ?? 0) & CHORD_MODIFIERS) !== 0 && CHORD_KEY.test(key)) {
-      return [{ method: 'input.key', params: { name: key.toLowerCase(), mods: 'cmd' } }]
+    if (this.options.chords) {
+      const held = num(params.modifiers) ?? 0
+      if ((held & CHORD_MODIFIERS) !== 0 && CHORD_KEY.test(key)) {
+        // Ctrl with a letter is the shortcut key of most viewers, a phone's Copy among them: ⌘ here,
+        // unless the viewer said it means Control.
+        const shortcut = (held & CTRL) !== 0 && (held & META) === 0 && params.control !== true
+        return [keyPress(key.toLowerCase(), shortcut ? (held & ~CTRL) | META : held)]
+      }
+      const name = vphoneKeyName(key) ?? COMPUTER_KEY_NAMES[key]
+      if (name) return [keyPress(name, held)]
     }
     const named = vphoneKeyName(key)
     if (named) return [{ method: 'input.key', params: { name: named } }]
@@ -326,6 +375,11 @@ const tap = (x: number, y: number, count?: number): VphoneCall => ({
   method: 'input.tap',
   params: { x: Math.round(x), y: Math.round(y), ...(count ? { count } : {}) }
 })
+
+const keyPress = (name: string, held: number): VphoneCall => {
+  const mods = MODIFIER_WORDS.filter(([bit]) => (held & bit) !== 0).map(([, word]) => word).join('+')
+  return { method: 'input.key', params: { name, ...(mods ? { mods } : {}) } }
+}
 
 const pointer = (method: PointerCall['method'], x: number, y: number, count?: number): PointerCall => ({
   method,

@@ -499,7 +499,7 @@ export class CastViewer {
       this.lastInputAt = Date.now()
       return
     }
-    const commands = sanitizeInput(raw, frameContext?.ctx ?? this.ctx)
+    const commands = sanitizeInput(raw, { ...(frameContext?.ctx ?? this.ctx), controlKey: instance.keyCombos === true })
     if (!commands) return
     for (const command of commands) this.dispatch(instance, command)
     this.lastInputAt = Date.now()

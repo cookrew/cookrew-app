@@ -207,15 +207,17 @@ describe('ScreenDevice', () => {
     ])
   })
 
-  it('the count a viewer gave a press goes to the hand, a second or a third and nothing else', async () => {
+  it('the count a viewer gave a press goes to the hand, a second or a third and nothing else; so does the right button', async () => {
     const { device, ops } = bed('window://Simulator/iPhone')
     await device.open()
     await device.perform({ method: 'input.tap', params: { x: 0, y: 0, count: 2 } })
     await device.perform({ method: 'input.tap', params: { x: 0, y: 0, count: 9 } })
+    await device.perform({ method: 'input.tap', params: { x: 0, y: 0, button: 'right' } })
     await device.pointer({ method: 'input.down', params: { x: 0, y: 0, count: 3 } })
     expect(ops).toEqual([
       { op: 'click', x: 100, y: 50, count: 2 },
       { op: 'click', x: 100, y: 50 },
+      { op: 'click', x: 100, y: 50, button: 'right' },
       { op: 'down', x: 100, y: 50, count: 3 }
     ])
   })

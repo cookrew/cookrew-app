@@ -82,7 +82,12 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
   up: 'Up',
   down: 'Down',
   left: 'Left',
-  right: 'Right'
+  right: 'Right',
+  home: 'Home',
+  end: 'End',
+  pageup: 'Prior',
+  pagedown: 'Next',
+  forwarddelete: 'Delete'
 }
 /** A letter or digit is its own keysym: the keys a shortcut is made of. */
 const PLAIN_KEY = /^[a-z0-9]$/
@@ -144,7 +149,9 @@ function key(p: Gesture['params']): XdoCall {
   const sym = xdotoolKey(name)
   if (sym === null) throw new Error(`no '${name}' key on this machine`)
   // The viewer's shortcut modifier is ⌘ on a Mac and Ctrl here: the same shortcut either way.
-  return { argv: ['key', '--clearmodifiers', p.mods === 'cmd' ? `ctrl+${sym}` : sym], timeoutMs: BASE_TIMEOUT_MS }
+  const said = String(p.mods ?? '').split('+')
+  const held = [said.includes('ctrl') || said.includes('cmd') ? 'ctrl' : '', said.includes('alt') ? 'alt' : '', said.includes('shift') ? 'shift' : ''].filter(Boolean)
+  return { argv: ['key', '--clearmodifiers', [...held, sym].join('+')], timeoutMs: BASE_TIMEOUT_MS }
 }
 
 function type(text: string): XdoCall[] {
@@ -164,7 +171,7 @@ export function xdotoolCalls(gesture: Gesture, frame: ScreenPoints, area: Displa
   const p = gesture.params
   switch (gesture.method) {
     case 'input.tap':
-      return { calls: [{ argv: ['mousemove', ...at(frame, area, p.x, p.y), 'click', '1'], timeoutMs: BASE_TIMEOUT_MS }], wheel }
+      return { calls: [{ argv: ['mousemove', ...at(frame, area, p.x, p.y), 'click', p.button === 'right' ? '3' : '1'], timeoutMs: BASE_TIMEOUT_MS }], wheel }
     case 'input.swipe':
       return { calls: [drag(frame, area, p)], wheel }
     case 'input.scroll':

@@ -3,8 +3,8 @@ package console
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 )
@@ -31,7 +31,7 @@ func rtcDirect(ctx context.Context, machine string, public bool, knock DirectKno
 			return rtcplane.Answer{}, err
 		}
 		if status != http.StatusOK {
-			return rtcplane.Answer{}, fmt.Errorf("console: the machine answered the knock with %d", status)
+			return rtcplane.Answer{}, &refusedKnock{status}
 		}
 		answer, ok := rtcplane.ReadAnswer(raw)
 		if !ok {
@@ -42,13 +42,22 @@ func rtcDirect(ctx context.Context, machine string, public bool, knock DirectKno
 	if public {
 		opts.Stun, opts.ICEServers = true, []string{rtcNodeSTUN}
 	}
+	began, stage := time.Now(), "plain"
+	if public {
+		stage = "stun"
+	}
 	bridge, err := dial(ctx, opts)
-	if err != nil && public && errors.Is(err, rtcplane.ErrNeverOpened) && ctx.Err() == nil {
+	if err == nil {
+		return bridge, nil
+	}
+	missed := &missedDial{stages: []directStep{missedStep(stage, began, err)}, err: err}
+	if public && errors.Is(err, rtcplane.ErrNeverOpened) && ctx.Err() == nil {
 		opts.Stun, opts.Turn = false, true
-		bridge, err = dial(ctx, opts)
+		began = time.Now()
+		if bridge, err = dial(ctx, opts); err == nil {
+			return bridge, nil
+		}
+		missed.stages, missed.err = append(missed.stages, missedStep("turn", began, err)), err
 	}
-	if err != nil {
-		return nil, err
-	}
-	return bridge, nil
+	return nil, missed
 }
