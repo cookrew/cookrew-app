@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { json, readJsonBody } from './http'
 import { RelayHub, type HubSocket } from '../../relay/src/hub'
+import { BODY_BUDGET, EXCHANGES_PER_LINK, LINE_QUEUE_MAX } from '../../relay/src/canvas-policy'
 import { HEARTBEAT_MS, LinkPulse, openNdjson, readFrameLines } from '../../relay/src/link'
 import { decodeFrame, encodeFrame } from '../../src/shared/relay-frame'
 import type { IdentityService } from './identity'
@@ -35,6 +36,15 @@ import type { IdentityService } from './identity'
 const TICKET_TTL_MS = 60_000
 /** A caller's whole request body. The gate takes small JSON posts. */
 const MAX_BODY = 256 * 1024
+/** How long a call's request may take to arrive: MAX_BODY on a line of 9 KB/s. */
+export const CALL_BODY_DEADLINE_MS = 30_000
+/**
+ * How long a call may wait for the door's head. NOT the canvas path's thirty seconds: a door answers
+ * `/ask` when its crew has, and waits ten minutes for that (main/ask.ts · askTerminal), after minting
+ * the crew and before reading its reply. Nor is there a clock between the pieces of an answer: a
+ * line is as quiet as its terminal, with no beat of its own.
+ */
+export const CALL_HEAD_DEADLINE_MS = 15 * 60_000
 
 const NAME =
   /^@([a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?)\/([a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)$/
@@ -132,12 +142,36 @@ export function createRelayHttp(deps: {
    * and not reconnections.
    */
   onDoorMoved?: (move: { handle: string; team: string; deviceId: string; by: string }) => void
+  /**
+   * WHAT CALLS MAY MAKE THIS PROCESS HOLD, as on the canvas path (canvas-policy.ts), lowered by a test:
+   * calls in flight at one door; bytes waiting for one door, those still arriving for it included; bytes
+   * arriving for every door together; and the two clocks above.
+   */
+  callsPerDoor?: number
+  doorQueueMax?: number
+  bodyBudget?: number
+  bodyDeadlineMs?: number
+  headDeadlineMs?: number
 }): RelayHttp {
   const now = deps.now ?? ((): number => Date.now())
   const log = deps.log ?? ((): void => undefined)
   const pulseMs = deps.pulseMs ?? HEARTBEAT_MS
   const pulseDeadlineMs = deps.pulseDeadlineMs ?? pulseMs * 3
   const hub = new RelayHub(log)
+  const callsPerDoor = deps.callsPerDoor ?? EXCHANGES_PER_LINK
+  const doorQueueMax = deps.doorQueueMax ?? LINE_QUEUE_MAX
+  const bodyBudget = deps.bodyBudget ?? BODY_BUDGET
+  const bodyDeadlineMs = deps.bodyDeadlineMs ?? CALL_BODY_DEADLINE_MS
+  const headDeadlineMs = deps.headDeadlineMs ?? CALL_HEAD_DEADLINE_MS
+  /** Calls in flight at each door, and the bytes of requests still arriving for each. */
+  const calls = new Map<string, number>()
+  const arriving = new Map<string, number>()
+  let arrivingAll = 0
+  const count = (at: Map<string, number>, name: string, by: number): void => {
+    const now = (at.get(name) ?? 0) + by
+    if (now > 0) at.set(name, now)
+    else at.delete(name)
+  }
   const tickets = new Map<string, Ticket>()
   /**
    * WHICH DOORS ARE REALLY THERE — the downlink each name is held by, and when
@@ -325,7 +359,9 @@ export function createRelayHttp(deps: {
       send: write,
       close: () => {
         if (!response.writableEnded) response.end()
-      }
+      },
+      // What this process holds for the door and the door has not read yet.
+      queued: () => response.writableLength
     }
     /**
      * MAY THIS CLAIM REPLACE THE ONE HOLDING THE NAME? (V3-18)
@@ -462,22 +498,55 @@ export function createRelayHttp(deps: {
       return
     }
     void url
-    let body = ''
-    let tooBig = false
+    const asked = String(request.headers['x-relay-op']).length
+    let chunks: Buffer[] = []
+    let size = 0
+    let refusal: { code: number; error: string } | null = null
+    /** This call's share of what is arriving, given back when it has, or when it is refused. */
+    let counted = 0
+    const release = (): void => {
+      count(arriving, name, -counted)
+      arrivingAll -= counted
+      counted = 0
+      chunks = []
+    }
+    /** Would so many bytes more, for this door, be more than may wait for it? */
+    const full = (more: number): boolean =>
+      (live.socketOf(name)?.queued?.() ?? 0) + (arriving.get(name) ?? 0) + asked + more > doorQueueMax || arrivingAll + more > bodyBudget
+    const late = setTimeout(() => {
+      release()
+      if (response.headersSent) return void request.destroy()
+      response.once('finish', () => request.destroy())
+      json(response, 408, { error: 'timed_out' }, { connection: 'close' })
+    }, bodyDeadlineMs)
+    late.unref?.()
+    // A door nobody is serving answers like a name that never existed, so
+    // the relay cannot be used to find out who is online.
+    if (!hub.has(name)) json(response, 404, { error: 'not_found' })
     request.on('data', (chunk: Buffer) => {
-      if (tooBig) return
-      body += chunk.toString('utf8')
-      if (body.length > MAX_BODY) {
-        tooBig = true
-        body = ''
-        request.resume()
-      }
+      if (refusal !== null || response.headersSent) return
+      size += chunk.byteLength
+      if (size > MAX_BODY) refusal = { code: 413, error: 'too_large' }
+      else if (full(chunk.byteLength)) refusal = { code: 503, error: 'busy' }
+      if (refusal !== null) return release()
+      count(arriving, name, chunk.byteLength)
+      arrivingAll += chunk.byteLength
+      counted += chunk.byteLength
+      chunks.push(chunk)
+    })
+    request.on('close', () => {
+      clearTimeout(late)
+      release()
     })
     request.on('end', () => {
-      if (tooBig) {
-        json(response, 413, { error: 'too_large' })
-        return
-      }
+      clearTimeout(late)
+      // Answered already, or its caller left as it arrived: nothing would ever settle it.
+      if (response.headersSent || response.destroyed) return release()
+      const body = Buffer.concat(chunks).toString('utf8')
+      release()
+      if (refusal === null && full(size)) refusal = { code: 503, error: 'busy' }
+      if (refusal === null && (calls.get(name) ?? 0) >= callsPerDoor) refusal = { code: 503, error: 'too_many_exchanges' }
+      if (refusal !== null) return json(response, refusal.code, { error: refusal.error })
       let write: ((line: string) => void) | null = null
       const finish = (): void => {
         if (!response.writableEnded) response.end()
@@ -489,27 +558,37 @@ export function createRelayHttp(deps: {
           // a finished call would hold a connection open on both machines for
           // as long as the caller stayed running.
           const frame = decodeFrame(line)
-          if (frame?.t === 'head') deps.onAnswer?.(name, op.method, op.path, frame.status)
+          if (frame?.t === 'head') {
+            clearTimeout(unanswered)
+            deps.onAnswer?.(name, op.method, op.path, frame.status)
+          }
           if (frame && (frame.t === 'end' || frame.t === 'abort')) finish()
         },
         close: finish
       }
       const opened = hub.openStream(name, socket, op, op.id)
       if (!opened.ok) {
-        // A door nobody is serving answers like a name that never existed, so
-        // the relay cannot be used to find out who is online.
+        // The door went while the request was arriving.
         json(response, 404, { error: 'not_found' })
         return
       }
+      count(calls, name, 1)
       write = openNdjson(response)
+      const unanswered = setTimeout(() => {
+        log(`relay: ${name} ${opened.id} was never answered`)
+        write?.(encodeFrame({ t: 'abort', id: op.id, reason: 'timed-out' }))
+        hub.closeCaller(opened.id)
+        finish()
+      }, headDeadlineMs)
+      unanswered.unref?.()
       log(`relay: ${name} ← ${op.method} ${op.path} as ${opened.id}${body.length > 0 ? ' +body' : ''}`)
       // The hub told the door about this exchange the moment it opened; the
-      // body follows as its own frame, exactly as the frame protocol says.
-      if (body.length > 0) {
-        // Addressed with the CALLER'S label, which is the only id a caller is
-        // ever allowed to speak about; the hub rewrites it on the way to the door.
-        hub.fromCaller(op.id, socket, encodeFrame({ t: 'body', id: op.id, data: body, done: true }))
-      }
+      // body follows as its own frame, exactly as the frame protocol says. An empty
+      // one is said too, as on the canvas path: a door waits for a POST's `done`.
+      //
+      // Addressed with the CALLER'S label, which is the only id a caller is
+      // ever allowed to speak about; the hub rewrites it on the way to the door.
+      hub.fromCaller(op.id, socket, encodeFrame({ t: 'body', id: op.id, data: body, done: true }))
       /**
        * THE CALLER HUNG UP — and the only honest signal for it.
        *
@@ -520,6 +599,8 @@ export function createRelayHttp(deps: {
        * real thing: a closed card, a dropped network, a killed app.
        */
       response.on('close', () => {
+        clearTimeout(unanswered)
+        count(calls, name, -1)
         if (!response.writableEnded) hub.closeCaller(opened.id)
       })
     })

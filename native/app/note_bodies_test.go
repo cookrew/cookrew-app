@@ -243,3 +243,33 @@ func TestACutNoteIsNeverWrittenAndItsBodyComesBehind(t *testing.T) {
 		}
 	})
 }
+
+// The bodies held are the open workspace's and the last few visited; a note that went is let go.
+func TestTheBodiesHeldAreBounded(t *testing.T) {
+	var n noteBodies
+	body := source.NoteBody{Tag: "t", Content: "words"}
+	for _, workspace := range []string{"w1", "w2", "w3", "w4", "w5"} {
+		n.keep(workspace, "note-of-"+workspace, body)
+		n.keep(workspace, "gone-from-"+workspace, body)
+		n.visit(workspace, map[string]bool{"note-of-" + workspace: true})
+	}
+	if _, ok := n.of("note-of-w1"); ok || len(n.held) != noteBodiesKept {
+		t.Fatalf("a workspace visited five ago is still held: %d workspaces", len(n.held))
+	}
+	if _, ok := n.of("note-of-w2"); !ok {
+		t.Fatal("a workspace visited lately was let go")
+	}
+	if _, ok := n.of("gone-from-w5"); ok {
+		t.Fatal("a note the document no longer has is still held")
+	}
+	// Back at one of them: it is the newest, and the oldest of the rest goes.
+	n.visit("w2", map[string]bool{"note-of-w2": true})
+	n.keep("w6", "note-of-w6", body)
+	n.visit("w6", map[string]bool{"note-of-w6": true})
+	if _, ok := n.of("note-of-w2"); !ok {
+		t.Fatal("the workspace gone back to was let go")
+	}
+	if _, ok := n.of("note-of-w3"); ok {
+		t.Fatal("the oldest was kept over the one gone back to")
+	}
+}

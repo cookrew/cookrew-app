@@ -44,6 +44,8 @@ type slipHist struct {
 	// answers (slipTailAll: every one); more says the ledger holds turns before them.
 	tail, got int
 	more      bool
+	tag       string // validator for the page in records (size got), never the requested tail
+	read      uint64 // an earlier answer can land after a newer request at the same turn stamp
 	// told is what the agent's machine said of its newest reply when `records` were asked for
 	// (FleetAgent.LastReply; nil: nothing). slip_told.go reads which of the two is the newer by it.
 	told *FleetLastReply
@@ -111,17 +113,35 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		return h.records
 	}
 	h.at, h.tail = at, want
+	h.read++
+	read := h.read
 	id, told := a.ID, a.LastReply
-	cardCall(s, func(ctx context.Context) (source.TurnTail, error) {
-		if want != slipTailAll {
-			return tails.ListTurnTail(ctx, id, want)
+	validator, validates := s.src.(source.TurnTailValidator)
+	tag := ""
+	if h.got == want && want != slipTailAll {
+		tag = h.tag
+	}
+	cardCall(s, func(ctx context.Context) (source.ValidatedTurnTail, error) {
+		if want == slipTailAll {
+			list, err := turns.ListTurns(ctx, id)
+			return source.ValidatedTurnTail{TurnTail: source.TurnTail{Turns: list, Total: len(list)}}, err
 		}
-		list, err := turns.ListTurns(ctx, id)
-		return source.TurnTail{Turns: list, Total: len(list)}, err
-	}, func(tail source.TurnTail, err error) {
-		if err == nil && h.at == at && h.tail == want {
-			h.records, h.got, h.more, h.told = tail.Turns, want, tail.Total > len(tail.Turns), told
+		if validates {
+			return validator.RevalidateTurnTail(ctx, id, want, tag)
 		}
+		tail, err := tails.ListTurnTail(ctx, id, want)
+		return source.ValidatedTurnTail{TurnTail: tail}, err
+	}, func(tail source.ValidatedTurnTail, err error) {
+		if err != nil || h.read != read || s.slips.hist[id] != h || h.at != at || h.tail != want {
+			return
+		}
+		if tail.Unchanged {
+			// This read confirms the page we already have. Refresh the fleet fact it was read against.
+			h.told = told
+			return
+		}
+		h.records, h.got, h.more, h.told = tail.Turns, want, tail.Total > len(tail.Turns), told
+		h.tag = tail.Tag
 	})
 	return h.records
 }

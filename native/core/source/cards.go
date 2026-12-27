@@ -111,6 +111,18 @@ type TurnTails interface {
 	ListTurnTail(ctx context.Context, id string, n int) (TurnTail, error)
 }
 
+// ValidatedTurnTail is either a fresh tail or confirmation that the caller's tail still holds.
+type ValidatedTurnTail struct {
+	TurnTail
+	Tag       string
+	Unchanged bool
+}
+
+// TurnTailValidator revalidates an exact tail without transferring it again when it is unchanged.
+type TurnTailValidator interface {
+	RevalidateTurnTail(ctx context.Context, id string, n int, tag string) (ValidatedTurnTail, error)
+}
+
 type Roles interface {
 	SaveRole(ctx context.Context, in RoleSave) error
 }
@@ -170,10 +182,29 @@ func (r *Remote) ListTurns(ctx context.Context, id string) ([]TurnRecord, error)
 	err := r.API.Get(ctx, terminalPath(id, "/turns"), &out)
 	return out, err
 }
+func turnTailPath(id string, n int) string {
+	return terminalPath(id, "/turns") + "?limit=" + strconv.Itoa(n)
+}
+
 func (r *Remote) ListTurnTail(ctx context.Context, id string, n int) (TurnTail, error) {
 	var out TurnTail
-	err := r.API.Get(ctx, terminalPath(id, "/turns")+"?limit="+strconv.Itoa(n), &out)
+	err := r.API.Get(ctx, turnTailPath(id, n), &out)
 	return out, err
+}
+
+func (r *Remote) RevalidateTurnTail(ctx context.Context, id string, n int, tag string) (ValidatedTurnTail, error) {
+	said, err := r.API.GetTagged(ctx, turnTailPath(id, n), tag)
+	if err != nil {
+		return ValidatedTurnTail{}, err
+	}
+	if said.Unchanged {
+		return ValidatedTurnTail{Unchanged: true}, nil
+	}
+	var out TurnTail
+	if err := json.Unmarshal(said.Body, &out); err != nil {
+		return ValidatedTurnTail{}, err
+	}
+	return ValidatedTurnTail{TurnTail: out, Tag: said.Tag}, nil
 }
 func (r *Remote) ForkTerminal(ctx context.Context, id string, index *int) error {
 	return r.API.Do(ctx, http.MethodPost, terminalPath(id, "/fork"), map[string]any{"turnIndex": index}, nil)
