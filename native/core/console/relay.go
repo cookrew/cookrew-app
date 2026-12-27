@@ -424,9 +424,11 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	}
 	// The relay's session is the relay's: the machine never gets it, sealed or not.
 	delete(headers, RelaySessionHeader)
-	offered := offersGzip(req)
+	offered, stream := offersGzip(req), isBridgeStream(req, path)
 	if offered {
 		headers["accept-encoding"] = "gzip"
+	} else if stream {
+		headers[streamGzipHeader] = "1"
 	}
 	// The body goes up as it is read (seal2 · FetchFrom): it was read whole up to
 	// 8 MB and no further, so a 40 MB file arrived as its first 8 MB, kept as an
@@ -445,8 +447,8 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	}
 	out := &http.Response{StatusCode: res.Status, Status: http.StatusText(res.Status), Header: h, Body: sealedBody{res.Body},
 		Request: req, ProtoMajor: 1, ProtoMinor: 1, ContentLength: -1}
-	if offered {
-		return inflated(out), nil
+	if offered || stream {
+		return inflated(out, stream), nil
 	}
 	return out, nil
 }
