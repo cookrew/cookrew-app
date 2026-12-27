@@ -110,6 +110,12 @@ export const RECEIPT_EVERY_MS = 40
 /** Request bodies being buffered across the WHOLE relay at once. */
 export const BODY_BUDGET = 64 * 1024 * 1024
 /**
+ * How long a request may take to arrive: CANVAS_BODY_MAX on a line of 35 KB/s. As long as the machine
+ * gives a sealed one (canvas-seal-terminus.ts · SEAL_BODY_MS), and the servers have no deadline of
+ * their own, because a line is held for hours.
+ */
+export const BODY_DEADLINE_MS = 120_000
+/**
  * Bytes waiting on one line for its Mac to read them, past which a request
  * is refused (`busy`), its own body counted. BODY_BUDGET counts a body only until it is
  * framed; after that it waits in the line's own socket until the Mac reads it,

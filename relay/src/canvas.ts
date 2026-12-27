@@ -10,6 +10,7 @@ import { readRenewal } from './renewal'
 import type { CanvasGate, RelayCaller } from './gate'
 import {
   BODY_BUDGET,
+  BODY_DEADLINE_MS,
   CANVAS_BODY_MAX,
   CANVAS_CHUNK,
   EXCHANGES_PER_LINK,
@@ -169,6 +170,8 @@ export interface CanvasRelayDeps {
   /** RECEIPT_EVERY_MS, shortened by tests. */
   receiptMs?: number
   bodyBudget?: number
+  /** BODY_DEADLINE_MS, shortened by a test. */
+  bodyDeadlineMs?: number
   /** LINE_QUEUE_MAX, lowered by a test. */
   lineQueueMax?: number
   /** SEALED_ANSWER_MAX, lowered by a test. */
@@ -259,6 +262,9 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const idleMs = deps.idleDeadlineMs ?? IDLE_DEADLINE_MS
   const receiptMs = deps.receiptMs ?? RECEIPT_EVERY_MS
   const budget = deps.bodyBudget ?? BODY_BUDGET
+  const bodyMs = deps.bodyDeadlineMs ?? BODY_DEADLINE_MS
+  /** One account's part of that budget: a quarter, and never less than one whole body. */
+  const accountShare = Math.max(budget / 4, CANVAS_BODY_MAX)
   const lineQueueMax = deps.lineQueueMax ?? LINE_QUEUE_MAX
   const sealedAnswerMax = deps.sealedAnswerMax ?? SEALED_ANSWER_MAX
   const guestRoomsCap = deps.guestRoomsPerAccount ?? GUEST_ROOMS_PER_ACCOUNT
@@ -279,6 +285,14 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const holding = new Map<string, Set<string>>()
   /** Request bytes buffered right now, across every exchange. */
   let buffering = 0
+  /** The same, for each account that asks. */
+  const bufferingOf = new Map<string, number>()
+  const buffer = (account: string, by: number): void => {
+    buffering += by
+    const left = (bufferingOf.get(account) ?? 0) + by
+    if (left > 0) bufferingOf.set(account, left)
+    else bufferingOf.delete(account)
+  }
   /** When each line was last opened, beaten or closed — presence's lastSeenAt, kept across a restart. */
   const nowMs = deps.now ?? ((): number => Date.now())
   const seen = createLineSeen(deps.seenFile ?? null, nowMs)
@@ -649,32 +663,45 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     let counted = 0
     let refusal: 'too_large' | 'busy' | null = null
     const release = (): void => {
-      buffering -= counted
+      buffer(signed.account, -counted)
       counted = 0
     }
+    const late = setTimeout(() => {
+      chunks.length = 0
+      release()
+      deny(response, 408, 'timed_out', 'That request took too long to arrive. Try again on a better connection.', { ...RELAY_PRIVATE, ...cors, connection: 'close' })
+    }, bodyMs)
+    late.unref?.()
     request.on('data', (chunk: Buffer) => {
-      if (refusal !== null) return
+      if (refusal !== null || response.headersSent) return
       size += chunk.byteLength
       // Two different noes: this body is too big for the path, or the process
-      // is already holding as much as it will hold for everybody at once.
+      // is already holding as much as it will hold for everybody, or for this
+      // account, at once.
       if (size > CANVAS_BODY_MAX) refusal = 'too_large'
-      else if (buffering + chunk.byteLength > budget) refusal = 'busy'
+      else if (buffering + chunk.byteLength > budget || (bufferingOf.get(signed.account) ?? 0) + chunk.byteLength > accountShare) refusal = 'busy'
       if (refusal !== null) {
         chunks.length = 0
         release()
         request.resume()
         return
       }
-      buffering += chunk.byteLength
+      buffer(signed.account, chunk.byteLength)
       counted += chunk.byteLength
       chunks.push(chunk)
     })
     // Whatever ends this request — an end, an abort, a dropped network — the
     // budget is given back. A leak here is a relay that refuses everybody
     // after a while and cannot say why.
-    request.on('close', release)
-    request.on('end', () => {
+    request.on('close', () => {
+      clearTimeout(late)
       release()
+    })
+    request.on('end', () => {
+      clearTimeout(late)
+      release()
+      // Answered already: it was late.
+      if (response.headersSent) return
       if (refusal === 'too_large') {
         deny(response, 413, 'too_large', 'That was larger than this path carries. Four megabytes is the limit.', { ...RELAY_PRIVATE, ...cors })
         return

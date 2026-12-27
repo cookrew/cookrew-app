@@ -2,9 +2,9 @@
 import http, { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canvasName, createCanvasRelay, SEALED_ANSWER_MAX, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
+import { BODY_BUDGET, BODY_DEADLINE_MS, CANVAS_BODY_MAX, canvasName, createCanvasRelay, SEALED_ANSWER_MAX, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
 import type { CanvasGate, RelayCaller } from '../relay/src/gate'
-import { SEAL_OUTBOX_HARD } from '../src/main/canvas-seal-terminus'
+import { SEAL_BODY_MS, SEAL_OUTBOX_HARD } from '../src/main/canvas-seal-terminus'
 import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
 import { HARD_LIMIT } from '../src/shared/seal2/spec'
 
@@ -205,5 +205,53 @@ describe('a sealed answer its reader takes slowly', () => {
     expect(got).toBeLessThan(19 * 1024 * 1024)
     // The line goes on.
     expect(relay.live('ann', MACHINES.ann)).toBe(true)
+  })
+})
+
+describe('a request still arriving', () => {
+  const MB = 1024 * 1024
+
+  it('has so long to arrive, is told when it did not, and gives its room back', async () => {
+    // 4 MB, the most a body may be, on a line of 35 KB/s; the machine gives a sealed one the same.
+    expect(BODY_DEADLINE_MS).toBe(SEAL_BODY_MS)
+    const { machine, ask } = await stand({ bodyDeadlineMs: 250, bodyBudget: 4 * MB })
+    const ann = await machine('ann')
+    const slow = ask('ann')
+    slow.request.write(Buffer.alloc(3 * MB))
+    expect(await slow.status).toBe(408)
+    await until(() => slow.said().includes('timed_out'), 'the reason')
+    // One that arrived in time is not cut however long its answer takes.
+    const whole = ask('ann')
+    whole.request.end(Buffer.alloc(3 * MB))
+    await until(() => ann.opens().length === 1, 'the machine asked')
+    await pause(400)
+    const id = ann.opens()[0]
+    ann.says({ t: 'head', id, status: 200, headers: {} })
+    ann.says({ t: 'end', id })
+    expect(await whole.status).toBe(200)
+  })
+
+  it('takes no more than its account’s share of what may arrive for everybody', async () => {
+    const { machine, ask } = await stand()
+    const [ann, bob] = [await machine('ann'), await machine('bob')]
+    // A quarter of it: four of the largest bodies.
+    expect(BODY_BUDGET / 4).toBe(4 * CANVAS_BODY_MAX)
+    const held = [1, 2, 3, 4].map(() => ask('ann'))
+    for (const one of held) one.request.write(Buffer.alloc(3.5 * MB))
+    await pause(200)
+    const fifth = ask('ann')
+    fifth.request.end(Buffer.alloc(3 * MB))
+    expect(await fifth.status).toBe(503)
+    await until(() => fifth.said().includes('busy'), 'the reason')
+    // Another account has its own share.
+    ask('bob').request.end(Buffer.alloc(3 * MB))
+    await until(() => bob.opens().length === 1, 'the other machine asked')
+    // The four are whole now, and their room is free again.
+    for (const [n, one] of held.entries()) {
+      one.request.end()
+      await until(() => ann.opens().length === n + 1, 'the machine asked')
+    }
+    ask('ann').request.end(Buffer.alloc(3 * MB))
+    await until(() => ann.opens().length === 5, 'the next one asked')
   })
 })
