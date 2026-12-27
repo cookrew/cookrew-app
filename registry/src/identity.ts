@@ -335,9 +335,14 @@ export class IdentityService {
     const value = b64url(randomBytes(32))
     this.challenges.set(value, { exp: this.now() + this.config.challengeTtlMs, binding })
     // Opportunistic sweep: expired nonces are worthless, and this keeps the
-    // map from being a slow leak on a long-running process.
+    // map from being a slow leak on a long-running process. They are held in
+    // the order they were made and each lives as long, so the first that has
+    // not run out ends the sweep: looking at all of them for each one made
+    // costs the square of how many are out.
+    const at = this.now()
     for (const [k, entry] of this.challenges) {
-      if (entry.exp < this.now()) this.challenges.delete(k)
+      if (entry.exp >= at) break
+      this.challenges.delete(k)
     }
     return value
   }
