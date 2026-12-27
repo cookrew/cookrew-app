@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -112,4 +114,63 @@ func TestAttachWithinFollowsTheSlowestLine(t *testing.T) {
 			t.Fatalf("%d bytes have %s, want %s", n, got, want)
 		}
 	}
+}
+
+// givenToATerminal is a terminal's connection whose machine saves slowly, and what was typed into it.
+func givenToATerminal(src *slowSaver) (*termConn, <-chan string) {
+	typed := make(chan string, 1)
+	return (*termConn)(&liveTerm{src: src, input: func(keys string) { typed <- keys }}), typed
+}
+
+// bytesOnly makes a dropped file's bytes go to the agents' machine, as on a phone, and answers one such
+// file of 1.5 MB: what a slow line carries in a minute and a half.
+func bytesOnly(t *testing.T) string {
+	t.Helper()
+	was := dropsAreBytes
+	dropsAreBytes = true
+	t.Cleanup(func() { dropsAreBytes = was })
+	path := filepath.Join(t.TempDir(), "notes.md")
+	if err := os.WriteFile(path, make([]byte, 3<<19), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// The terminal's own paste and drop had 30 and 60 s for the whole give: on a slow line nothing
+// was typed, and nothing said.
+func TestAPicturePastedInATerminalHasTheTimeASlowLineNeeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, typed := givenToATerminal(newSlowSaver(93*time.Second, false))
+		conn.pasteImages([][]byte{make([]byte, 3<<19)})
+		if keys := <-typed; !strings.Contains(keys, "/att/pasted-image-") {
+			t.Fatalf("typed %q, want the saved picture's path", keys)
+		}
+	})
+}
+
+func TestFilesDroppedOnATerminalHaveTheTimeASlowLineNeeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, typed := givenToATerminal(newSlowSaver(93*time.Second, false))
+		conn.dropFiles([]string{bytesOnly(t)})
+		if keys := <-typed; !strings.Contains(keys, "/att/notes.md") {
+			t.Fatalf("typed %q, want the saved file's path", keys)
+		}
+	})
+}
+
+func TestFilesDroppedOnAnAgentInFullHaveTheTimeASlowLineNeeds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		src := newSlowSaver(93*time.Second, false)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		updates := make(chan func(), 1)
+		s := &Store{}
+		s.ctx, s.src, s.update = ctx, src, func(fn func()) { updates <- fn }
+		s.fullDropped("agent", []string{bytesOnly(t)})
+		(<-updates)()
+		synctest.Wait()
+		if got := src.typedNow(); !strings.Contains(got, "/att/notes.md") {
+			t.Fatalf("typed %q, want the saved file's path", got)
+		}
+	})
 }
