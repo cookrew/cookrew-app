@@ -80,6 +80,11 @@ export const CANVAS_CHUNK = 384 * 1024
 export const EXCHANGES_PER_LINK = 64
 /** Lines one account may hold: one per desktop, and nobody has eight Macs. */
 export const LINKS_PER_ACCOUNT = 8
+/**
+ * Uplinks one line may have at once. A desktop opens exactly one, when its line is confirmed
+ * (src/main/canvas-link.ts · openUplink), and each may hold an unfinished frame of a megabyte here.
+ */
+export const UPLINKS_PER_LINE = 2
 /** How long an exchange may wait for its first head frame before it is given up on. */
 export const HEAD_DEADLINE_MS = 30_000
 /**

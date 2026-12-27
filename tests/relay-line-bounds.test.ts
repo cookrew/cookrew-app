@@ -2,7 +2,7 @@
 import http, { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canvasName, createCanvasRelay, type CanvasRelayDeps } from '../relay/src/canvas'
+import { canvasName, createCanvasRelay, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
 import type { CanvasGate, RelayCaller } from '../relay/src/gate'
 import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
 
@@ -113,5 +113,44 @@ describe('what waits for a machine that stopped reading its line', () => {
     const bob = await machine('bob')
     ask('bob', { method: 'GET' }).request.end()
     await until(() => bob.opens().length === 1, 'the other line asked')
+  })
+})
+
+describe('the uplinks of a line', () => {
+  it('are so many at once, and one more is refused with the line as it was', async () => {
+    expect(UPLINKS_PER_LINE).toBe(2)
+    const { relay, machine, uplink, ask } = await stand()
+    const ann = await machine('ann')
+    const spare = uplink('ann')
+    await pause(50)
+    const third = uplink('ann')
+    await until(() => third.said().includes('too_many_uplinks'), 'the refusal')
+    expect([third.status(), spare.status(), ann.up.status()]).toEqual([429, null, null])
+    // Another account's line has its own places.
+    const bob = await machine('bob')
+    await pause(50)
+    expect(bob.up.status()).toBe(null)
+    // The refused one took nothing from the line: it still answers.
+    const read = ask('ann', { method: 'GET' })
+    read.request.end()
+    await until(() => ann.opens().length === 1, 'the machine asked')
+    ann.says({ t: 'head', id: ann.opens()[0], status: 200, headers: {} })
+    ann.says({ t: 'end', id: ann.opens()[0] })
+    expect(await read.status).toBe(200)
+    expect(relay.live('ann', MACHINES.ann)).toBe(true)
+  })
+
+  it('end with their line, so the next line has its places', async () => {
+    const { relay, machine, uplink } = await stand()
+    const first = await machine('ann')
+    const spare = uplink('ann')
+    await pause(50)
+    first.down.destroy()
+    await until(() => !relay.live('ann', MACHINES.ann), 'the end of the line')
+    await until(() => first.up.status() !== null && spare.status() !== null, 'the end of its uplinks')
+    const next = await machine('ann')
+    const another = uplink('ann')
+    await pause(50)
+    expect([next.up.status(), another.status()]).toEqual([null, null])
   })
 })

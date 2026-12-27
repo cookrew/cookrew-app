@@ -28,6 +28,7 @@ import {
   RELAY_CORS_METHODS,
   RELAY_PRIVATE,
   SEALED_ONLY,
+  UPLINKS_PER_LINE,
   allowedRequestHeaders,
   callerDeviceHeaders,
   canvasName,
@@ -308,6 +309,13 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     drop: (name, why) => dropLink(name, why)
   })
 
+  /** A line's uplinks end with it: nothing they bring has anywhere to go, and the next line has its own places. */
+  const endUplinks = (name: string): void => {
+    const halves = [...(uplinks.get(name)?.values() ?? [])]
+    uplinks.delete(name)
+    halves.forEach((half) => half.cut())
+  }
+
   const dropLink = (name: string, why: string): void => {
     const socket = live.socketOf(name)
     live.release(name)
@@ -316,6 +324,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     // The downlink ends too, so the desktop LEARNS and redials: a response
     // ending is the one signal a client reliably observes.
     socket?.close()
+    endUplinks(name)
     log(`canvas relay: ${name} ${why}`)
   }
 
@@ -402,6 +411,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         live.release(name)
         releasesLine(name)
         hub.closeDoor(name)
+        endUplinks(name)
         log(`canvas relay: ${name} closed its line`)
       }
     })
@@ -451,6 +461,10 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     const socket = live.socketOf(name)
     if (socket === undefined) {
       deny(response, 409, 'no_link', 'Open the downlink for this Mac before its uplink.')
+      return
+    }
+    if ((uplinks.get(name)?.size ?? 0) >= UPLINKS_PER_LINE) {
+      deny(response, 429, 'too_many_uplinks', 'This Mac’s line already has its uplink.', { connection: 'close' })
       return
     }
     // Held beside its line, so a line that is cut takes this half with it.
