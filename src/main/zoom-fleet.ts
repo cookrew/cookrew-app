@@ -17,12 +17,12 @@
  * again.
  */
 import type { AccountRefusal, AccountResult } from '../shared/account-v2'
+import { boundedBody, boundedJson, boundedText } from '../shared/bounded-read'
 import type { FleetEvent } from '../shared/fleet'
 import { parseAccountMachines, type AccountMachines, type AccountMachinesRefusal } from '../shared/zoom-fleet'
 import { navigationEndsHold, type NavigationDetails } from './board-hold'
 import { remoteMachineCall, type RemoteMachineAnswer, type RemoteMachineCall } from '../shared/remote-machine-calls'
 import type { FleetService } from './fleet/service'
-import { boundedBody, boundedJson } from './road-read'
 
 export const ZOOM_FLEET_EVENT_CHANNEL = 'zoom-fleet:event'
 
@@ -158,7 +158,7 @@ export interface ZoomFleetIpcDeps extends AccountMachinesDeps {
 export type RemoteRead = 'api/fleet' | 'api/fleet/gauges'
 
 /**
- * The most each may answer (road-read.ts). A fleet of 180 agents is 300 KB; gauges are a few numbers.
+ * The most each may answer (shared/bounded-read.ts). A fleet of 180 agents is 300 KB; gauges are a few numbers.
  * By what was asked: nothing the answer says of itself moves it.
  */
 const READ_MAX: Readonly<Record<RemoteRead, number>> = { 'api/fleet': 2 * 1024 * 1024, 'api/fleet/gauges': 64 * 1024 }
@@ -234,9 +234,9 @@ export async function answerOf(call: RemoteMachineCall, response: Response): Pro
     if (!/^image\/(jpeg|png|webp)$/.test(type)) return { status: response.status, body: null }
     const bytes = await boundedBody(response, PICTURE_MAX).catch(() => null)
     if (bytes === null) return { status: response.status, body: null }
-    return { status: response.status, picture: { type, data: bytes.toString('base64') } }
+    return { status: response.status, picture: { type, data: Buffer.from(bytes).toString('base64') } }
   }
-  const text = (await boundedBody(response, call.answerMax ?? JSON_MAX).catch(() => null))?.toString('utf8') ?? ''
+  const text = (await boundedText(response, call.answerMax ?? JSON_MAX).catch(() => null)) ?? ''
   try {
     return { status: response.status, body: text === '' ? null : (JSON.parse(text) as unknown) }
   } catch {

@@ -12,8 +12,9 @@ import { randomBytes } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRecordReader, SEAL_WINDOW } from '../src/shared/canvas-seal-wire'
 import { readBody, sealedFetch } from '../src/shared/seal2/http'
-import { runSeal2Link, type Seal2Link, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
+import { runSeal2Link, type Seal2Link, Seal2RefusedError, shakeHandsOverHttp, UP_BYTES_IN_FLIGHT, UP_GATHER_MAX_MS, UP_GATHER_MS, UP_IN_FLIGHT, UP_SEQ_SPAN } from '../src/shared/seal2/http-link'
 import { createSeal2Session } from '../src/shared/seal2/records'
+import { longAnswer } from './support/long-answer'
 import { farLine, slowLine } from './support/seal2-slow-line'
 
 const session = () => createSeal2Session('s-test', randomBytes(32), randomBytes(32), 'toResponder')
@@ -393,4 +394,51 @@ describe('what the carrier costs the relay', () => {
     expect(got!.length).toBe(300 * 4)
     expect(Array.from({ length: 300 }, (_, n) => view.getUint32(n * 4))).toEqual(Array.from({ length: 300 }, (_, n) => n))
   }, 15_000)
+})
+
+describe('what is read of an answer from a far end that has proved nothing', () => {
+  const MB = 1024 * 1024
+  /** A little past the 64 KB that are read of one: the piece that passed it. */
+  const MOST = 64 * 1024 + 32 * 1024
+  const started = (accepted: unknown[]) => ({ hello: {}, finish: async (accept: unknown) => (accepted.push(accept), null) })
+
+  it('is a sentence of a refused hello', async () => {
+    const { response, seen } = longAnswer(MB, 403, '{"error":"code replaced"}')
+    const said: unknown[] = []
+    const refused = shakeHandsOverHttp({ url, fetchFn: async () => response }, started([]), async (words) => {
+      said.push(words)
+      return new Seal2RefusedError('code', 'refused')
+    })
+    await expect(refused).rejects.toThrow('refused')
+    expect(said).toEqual([null])
+    expect(seen.taken).toBeLessThanOrEqual(MOST)
+    expect(seen.letGo).toBe(true)
+  })
+
+  it('is as little of an accepted one', async () => {
+    const { response, seen } = longAnswer(MB, 200, '{"session":"s","accept":{}}')
+    const accepted: unknown[] = []
+    await expect(shakeHandsOverHttp({ url, fetchFn: async () => response }, started(accepted), async () => new Seal2RefusedError('code', 'refused'))).rejects.toThrow('could not prove')
+    expect(accepted).toEqual([undefined])
+    expect(seen.taken).toBeLessThanOrEqual(MOST)
+    expect(seen.letGo).toBe(true)
+  })
+
+  it('is as little of the answer to records sent up, whose status still counts', async () => {
+    const answers: ReturnType<typeof longAnswer>[] = []
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/~seal/down')) return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('let go'))))
+      answers.push(longAnswer(MB))
+      return answers.at(-1)?.response
+    }) as typeof fetch
+    const link = runSeal2Link({ url, fetchFn, retryMs: 20 }, session())
+    get(link, '/api/fleet')
+    await until(() => answers.length > 0 && (answers[0].seen.letGo || answers[0].seen.taken >= MB))
+    await settle(80)
+    link.close()
+    expect(answers[0].seen.taken).toBeLessThanOrEqual(MOST)
+    expect(answers[0].seen.letGo).toBe(true)
+    // Taken for sent: the same records did not go again.
+    expect(answers).toHaveLength(1)
+  })
 })

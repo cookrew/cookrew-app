@@ -3,6 +3,7 @@ import { createGuestClient, PASS_REFRESH_MS, readEvents, type GuestClientDeps } 
 import { createGuestGate } from '../src/main/room/guest-gate'
 import { verifyV2GuestPass } from '../src/main/v2-call-token'
 import { GUEST_PROOF_HEADER } from '../src/shared/room'
+import { longAnswer } from './support/long-answer'
 import { deviceKey, GUEST, NOW, OWNER, registry, SANDBOX } from './support/room-fixtures'
 
 /**
@@ -52,6 +53,18 @@ describe('the guest client', () => {
     tick(1)
     await c.call(ROOM, 'GET', 'api/room')
     expect(mintPass).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads an answer that states no length up to 3 MB, then lets go of it', async () => {
+    const long = longAnswer(8 * 1024 * 1024, 200, '{"messages":[]}')
+    const { c } = client({ relayed: async () => ({ ok: true as const, response: long.response }) })
+    expect(await c.call(ROOM, 'GET', 'api/room')).toEqual({ status: 200, body: null })
+    expect(long.seen.taken).toBeLessThanOrEqual(3 * 1024 * 1024 + 16 * 1024)
+    expect(long.seen.letGo).toBe(true)
+    // One under it is read, its length stated or not.
+    const short = longAnswer(1024 * 1024, 200, '{"messages":[]}')
+    const other = client({ relayed: async () => ({ ok: true as const, response: short.response }) })
+    expect(await other.c.call(ROOM, 'GET', 'api/room')).toEqual({ status: 200, body: { messages: [] } })
   })
 
   it('mints one pass for calls made together', async () => {

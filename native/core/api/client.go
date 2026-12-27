@@ -257,10 +257,10 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		return &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	if out == nil {
-		io.Copy(io.Discard, res.Body)
+		io.Copy(io.Discard, io.LimitReader(res.Body, unreadMax))
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return decodeAnswer(res.Body, out)
 }
 
 // Bytes GETs path and answers its body as it came.
@@ -326,7 +326,7 @@ func (c *Client) getTagged(ctx context.Context, path, tag string, progress func(
 		return Tagged{}, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	out := Tagged{Tag: res.Header.Get("ETag")}
-	return out, json.NewDecoder(body).Decode(&out.Body)
+	return out, decodeAnswer(body, &out.Body)
 }
 
 // Get is Do with GET.

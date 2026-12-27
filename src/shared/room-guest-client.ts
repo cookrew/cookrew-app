@@ -1,4 +1,5 @@
 import type { AccountResult } from './account-v2'
+import { boundedJson } from './bounded-read'
 import { GUEST_PROOF_HEADER, guestProofMessage, parseRoomMessage, type RoomMessage } from './room'
 import { isGuestRoute } from './room-guest-routes'
 
@@ -158,17 +159,7 @@ export function createGuestClient(deps: GuestClientDeps): GuestClient {
     call: async (room, method, route, body) => {
       const response = await exchange(room, method, route, body).catch(() => null)
       if (response === null) return { status: 0, body: null }
-      const said = Number(response.headers.get('content-length'))
-      if (Number.isFinite(said) && said > ANSWER_MAX) {
-        await response.body?.cancel().catch(() => undefined)
-        return { status: response.status, body: null }
-      }
-      const text = await response.text().catch(() => '')
-      try {
-        return { status: response.status, body: text === '' || text.length > ANSWER_MAX ? null : (JSON.parse(text) as unknown) }
-      } catch {
-        return { status: response.status, body: null }
-      }
+      return { status: response.status, body: await boundedJson(response, ANSWER_MAX) }
     },
     stream: (room, after, onMessage, onEnd) => {
       let stopped = false

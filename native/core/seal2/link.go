@@ -49,6 +49,9 @@ const (
 	upGather = 4 * time.Millisecond
 )
 
+// answerMax is the most that is read of an answer to a hello, a finish or records sent up (http-link.ts · ANSWER_MAX).
+const answerMax = 64 * 1024
+
 // Carrier is how the link reaches the machine's ~seal routes.
 type Carrier struct {
 	// URL is the absolute address of one of the machine's own paths.
@@ -109,7 +112,7 @@ func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64*1024))
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
 	if res.StatusCode == http.StatusForbidden {
 		var said map[string]any
@@ -140,7 +143,7 @@ func shake(ctx context.Context, k Carrier, hello any, finishWith func(json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	io.Copy(io.Discard, io.LimitReader(res.Body, 64*1024))
+	io.Copy(io.Discard, io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
 	if res.StatusCode == http.StatusForbidden {
 		return nil, &Refused{Why: "proof"}
@@ -421,7 +424,7 @@ func (l *Link) postBatch(body []byte) int {
 	if err != nil {
 		return 0
 	}
-	io.Copy(io.Discard, res.Body)
+	io.Copy(io.Discard, io.LimitReader(res.Body, answerMax))
 	res.Body.Close()
 	return res.StatusCode
 }
