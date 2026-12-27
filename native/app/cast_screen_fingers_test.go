@@ -15,6 +15,8 @@ type screenWorld struct {
 	mac   *sharpMac
 	tt    *ui.Tester
 	store *Store
+	// settle runs what the line asked of the UI thread.
+	settle func()
 }
 
 const (
@@ -38,7 +40,7 @@ func onEveryScreen(t *testing.T, use string, check func(t *testing.T, w *screenW
 		sw.settle()
 		tt := ui.NewTester(func(c *ui.Context) { v.view(c, InkOf(sw.s.Skin, false), "page", screenViewW, screenViewH) }, screenViewW, screenViewH)
 		tt.SetPreferences(ui.Preferences{TextScale: 1, AnyPointer: ui.PointerCoarse})
-		check(t, &screenWorld{v: v, mac: mac, tt: tt, store: sw.s})
+		check(t, &screenWorld{v: v, mac: mac, tt: tt, store: sw.s, settle: sw.settle})
 	})
 }
 

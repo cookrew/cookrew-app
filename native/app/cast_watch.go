@@ -112,8 +112,10 @@ func (v *castView) watchPictures(ctx context.Context, tell func(waiting bool)) {
 			return
 		case <-tick.C:
 		}
-		if v.away.Load() {
-			v.watch.anew() // the line itself is on its way back, and that is what is said
+		if v.away.Load() || v.unseen() {
+			// The line itself is on its way back, and that is what is said; or nobody looks, and
+			// the machine sends no picture.
+			v.watch.anew()
 		}
 		waiting, ask, rebuild, giveUp := v.watch.look(time.Now())
 		if cv := v.video.Load(); rebuild && cv != nil {

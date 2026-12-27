@@ -88,6 +88,7 @@ type castView struct {
 	hand  screenHand // the fingers on a computer's screen (cast_screen_fingers.go)
 	zoom  castZoom   // how near its picture is (cast_zoom.go)
 	zoomH float32    // the view's height as last drawn
+	sight castSight  // whether anybody can see it (cast_sight.go)
 	// What the view knows of its pictures stopping (cast_watch.go): the watch, and what it says.
 	watch     castWatch
 	away      atomic.Bool // the line is being dialled again
@@ -221,6 +222,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 			s.update(func() {
 				if *slot == v {
 					v.open = true
+					v.sightOpen()
 					v.offer(true)
 					// A line across the relay takes H.264 where this system decodes it (cast-video.ts).
 					if castVideoWanted(v.line) {
@@ -271,6 +273,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 					return
 				}
 				v.open, v.ended = false, true
+				v.sightGone()
 				// The Mac ends a card's lines when its page is replaced (browser-cast-ipc.ts ·
 				// drop: "each reopens on the new one"), and a line can drop on its own: dial
 				// again by itself, as useBrowserStream.ts · fail does, the last picture kept.
@@ -356,6 +359,7 @@ func closeCastAt(slot **castView) {
 		return
 	}
 	*slot = nil
+	v.sightGone()
 	if v.cancel != nil {
 		v.cancel()
 	}
@@ -649,6 +653,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 
 // pageView is the page itself: its picture (or what the line is doing) and what is done on it.
 func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
+	v.windowHidden(c.WindowHidden())
 	v.fit(w, h)
 	v.flushCopy(c)
 	// The system's web view draws the page itself when it can; the line stays
