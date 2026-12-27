@@ -24,10 +24,21 @@ type filesSheet struct {
 	phase     string // loading | failed | roots | folder
 	why       string
 	roots     []fileRoot
-	entries   []fileEntry
+	entries   []fileEntry // folders first, ordered once as the listing arrives (filesOrdered)
 	truncated bool
 	preview   *artifactSheet
 	asked     int
+	// list is the folder's place among its rows: a frame builds the rows in view, not every entry.
+	list ui.ListState
+}
+
+// filesOrdered is a listing as it is drawn: its folders first, the rest as the machine sent them.
+// A machine sends up to 2,000 entries (src/main/file-server.ts · FILE_LIST_MAX): they are ordered
+// once here, where they were copied and sorted again on every frame.
+func filesOrdered(entries []fileEntry) []fileEntry {
+	ordered := append([]fileEntry{}, entries...)
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Kind == "dir" && ordered[j].Kind != "dir" })
+	return ordered
 }
 
 func (s *Store) openFiles() {
@@ -95,7 +106,8 @@ func (s *Store) filesGo(at *filesLocation) {
 			}
 		default:
 			if l, err := decodeFilesListing(r.Body); err == nil {
-				f.phase, f.entries, f.truncated = "folder", l.Entries, l.Truncated
+				// Another listing begins at its top.
+				f.phase, f.entries, f.truncated, f.list = "folder", filesOrdered(l.Entries), l.Truncated, ui.ListState{}
 			}
 		}
 	})
@@ -114,6 +126,10 @@ func (s *Store) filesView(c *ui.Context, k Ink, w, h float32) {
 		onBack = back
 	}
 	artifactPanel(c, k, w, h, "Files", closeIt, onBack, func(bw, bh float32) {
+		if f.phase == "folder" && len(f.entries) > 0 {
+			s.filesRows(c, k, f, bw, bh)
+			return
+		}
 		// .cr-files-browser: one column of 14 px mono; a note sits centred in what the path leaves.
 		ui.Column(c).Width(bw).MinHeight(bh).Children(func() {
 			rest := bh
@@ -144,35 +160,61 @@ func (s *Store) filesView(c *ui.Context, k Ink, w, h float32) {
 					filesRow(c, k, bw, root.Name, "", func() { s.filesGo(&filesLocation{Kind: "folder", Root: &root, Folders: []string{}}) })
 				}
 			case "folder":
-				if len(f.entries) == 0 {
-					note(tsw(filesTSX, "This folder is empty."))
-					return
-				}
-				ordered := append([]fileEntry{}, f.entries...)
-				sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].Kind == "dir" && ordered[j].Kind != "dir" })
-				for _, e := range ordered {
-					name, at := e.Name, f.at
-					switch e.Kind {
-					case "other":
-						filesRow(c, k, bw, name, tsw(filesTSX, "Unavailable"), nil)
-					case "dir":
-						filesRow(c, k, bw, name, tsw(filesTSX, "Folder"), func() {
-							s.filesGo(&filesLocation{Kind: "folder", Root: at.Root, Folders: append(append([]string{}, at.Folders...), name)})
-						})
-					default:
-						filesRow(c, k, bw, name, "", func() {
-							s.filesGo(&filesLocation{Kind: "file", Root: at.Root, Folders: append([]string{}, at.Folders...), Name: name})
-						})
-					}
-				}
-				if f.truncated {
-					// .cr-files-message: 12 14 round, muted.
-					ui.Text(c, tsw(filesTSX, "Only part of this folder is shown.")).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Muted).
-						Wrap().Width(bw-28).Margin(12, 14, 12, 14)
-				}
+				note(tsw(filesTSX, "This folder is empty."))
 			}
 		})
 	}, nil)
+}
+
+// filesRows is a folder with entries: its path, a row for each entry, and the words of a listing that
+// was cut, as one list that builds the rows in view (ui.List, as the Bench and the Shelf do). A folder
+// of 2,000 entries built 2,000 rows on every frame: 5.4 ms of each on a desk, with nothing moving.
+// The list fills the panel's body, so the scroll around it (artifactPanel) has nothing to move.
+func (s *Store) filesRows(c *ui.Context, k Ink, f *filesSheet, bw, bh float32) {
+	entries, at := f.entries, f.at
+	head := 0
+	if at.Kind == "folder" {
+		head = 1
+	}
+	n := head + len(entries)
+	if f.truncated {
+		n++
+	}
+	f.list.Key = func(i int) any {
+		switch {
+		case i < head:
+			return "files-path"
+		case i-head < len(entries):
+			return "file-" + entries[i-head].Name
+		}
+		return "files-truncated"
+	}
+	ui.List(c.Key("files-rows"), &f.list, n, func(i int) {
+		switch {
+		case i < head:
+			s.filesPath(c, k, f, bw)
+			return
+		case i-head >= len(entries):
+			// .cr-files-message: 12 14 round, muted.
+			ui.Text(c, tsw(filesTSX, "Only part of this folder is shown.")).Font(Mono).FontSize(14).LineHeight(1.4).TextColor(k.Muted).
+				Wrap().Width(bw-28).Margin(12, 14, 12, 14)
+			return
+		}
+		e := entries[i-head]
+		name := e.Name
+		switch e.Kind {
+		case "other":
+			filesRow(c, k, bw, name, tsw(filesTSX, "Unavailable"), nil)
+		case "dir":
+			filesRow(c, k, bw, name, tsw(filesTSX, "Folder"), func() {
+				s.filesGo(&filesLocation{Kind: "folder", Root: at.Root, Folders: append(append([]string{}, at.Folders...), name)})
+			})
+		default:
+			filesRow(c, k, bw, name, "", func() {
+				s.filesGo(&filesLocation{Kind: "file", Root: at.Root, Folders: append([]string{}, at.Folders...), Name: name})
+			})
+		}
+	}).Size(bw, bh)
 }
 
 // filesPath is FolderPath (.cr-files-path): Files / root / folders in a 44 row

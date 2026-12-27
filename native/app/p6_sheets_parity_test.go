@@ -50,7 +50,8 @@ func TestP6SheetsParity(t *testing.T) {
 	// truncation's words, an empty folder, a failure with Try again, and the folder on a phone.
 	root := fileRoot{Name: "Projects", Path: "/Users/me/Projects"}
 	folder := filesLocation{Kind: "folder", Root: &root, Folders: []string{"cookrew", "docs"}}
-	entries := []fileEntry{{Name: "release-notes.md", Kind: "file"}, {Name: "assets", Kind: "dir"}, {Name: "agent.sock", Kind: "other"}, {Name: "build-log.zip", Kind: "file"}}
+	// As a machine sends them, ordered as a listing is when it arrives (files_sheet.go · filesOrdered).
+	entries := filesOrdered([]fileEntry{{Name: "release-notes.md", Kind: "file"}, {Name: "assets", Kind: "dir"}, {Name: "agent.sock", Kind: "other"}, {Name: "build-log.zip", Kind: "file"}})
 	for _, tc := range []struct {
 		name  string
 		phone bool
