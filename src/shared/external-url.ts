@@ -1,3 +1,5 @@
+import { namesAnotherComputer } from './prompt-images'
+
 /**
  * URLs that may be handed to a REAL browser ("open in browser" button, phone
  * deep-link handoff). Web URLs only: shell.openExternal on any other scheme
@@ -63,6 +65,9 @@ export function canonicalExternalUrl(url: string): string | null {
   try {
     const parsed = new URL(url)
     if (parsed.protocol !== 'file:') return null
+    // A file of THIS computer: a host, or a path that begins with two separators, names a file on
+    // another computer on Windows, and handing it over reaches out to that host.
+    if (parsed.host !== '' || namesAnotherComputer(decodeURIComponent(parsed.pathname))) return null
     const ext = pathExtension(parsed)
     return ext !== null && RENDERABLE_FILE_TYPES.has(ext) ? parsed.href : null
   } catch {

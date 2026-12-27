@@ -173,7 +173,9 @@ func (s *Store) endpointForm(c *ui.Context, k Ink, w float32) {
 				routeBad(c, k, a.problem, inner)
 			}
 		}
-		protocol := func(id, label string) { routeBtn(c, k, label, f.Protocol == id, a.busy, func() { f.Protocol = id }) }
+		protocol := func(id, label string) {
+			routeLineBtn(c, k, label, inner, f.Protocol == id, a.busy, func() { f.Protocol = id })
+		}
 		ui.Column(c).Gap(4).Children(func() {
 			protocol("anthropic", "Anthropic API, runs on Pi or Claude Code")
 			protocol("openai", "OpenAI API, runs on Codex or Pi")
@@ -188,7 +190,8 @@ func (s *Store) endpointForm(c *ui.Context, k Ink, w float32) {
 			note = "Leave it empty to keep the saved key. " + note
 		}
 		guideText(c, k, note, inner)
-		field("model", "Model", "The model’s id, as the service names it", &f.Model)
+		field("model", "Model", firstThatFits([]string{"The model’s id, as the service names it", "The model’s id"}, inner-20,
+			func(t string) float32 { return wordsWidth(c, t, Sans, 14, 0) }), &f.Model)
 		u, err := url.Parse(strings.TrimSpace(f.BaseURL))
 		if f.Protocol == "anthropic" && (err != nil || !strings.EqualFold(u.Hostname(), "api.anthropic.com")) {
 			guideText(c, k, "We recommend Pi here. Claude Code is built for Anthropic’s own API, and other services can refuse its requests.", inner)

@@ -34,9 +34,11 @@ func (s *Store) itemBrowserWho(c *ui.Context, k Ink, look fullCardLook, g fullGe
 		At(s.browserAddressField(c, k, card).Size(max(80, w), 26), float64(g.whoX), float64(g.rule-26)/2)
 		return
 	}
+	// The name and the address only draw (hit_slop.go · slopFace): a finger on them is on the
+	// plate, not on the head round it that drags the card.
 	who := ui.Column(c).Gap(g.whoGap).MinWidth(0).Children(func() {
-		cardName(c, look, g, t.Title, w)
-		cardLine(c, k, g, itemAddress(t, card), w)
+		slopFace(cardName(c, look, g, t.Title, w))
+		slopFace(cardLine(c, k, g, itemAddress(t, card), w))
 	}).Key("browser-idplate").Label("Address: " + activeBrowserTab(card).URL).Tooltip("Edit the address").
 		OnClick(func() { s.browserEditAddress(card) })
 	At(tapFeel(who, k.Ink, 0), float64(g.whoX), float64(g.whoY))

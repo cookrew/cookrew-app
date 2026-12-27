@@ -33,11 +33,20 @@ func fingerTap(tt *ui.Tester, x, y float32) {
 // fingerGives is the name of what gives under a finger put down at x, y, and "" when nothing
 // does: what is pressed is drawn a little smaller (tap_feel.go). The finger is taken away
 // again and nothing is clicked.
-func fingerGives(tt *ui.Tester, x, y float32) string {
+func fingerGives(tt *ui.Tester, x, y float32) string { return pressGives(tt, x, y, false) }
+
+// mouseGives is fingerGives for a mouse, which presses what is under it and is aimed nowhere.
+func mouseGives(tt *ui.Tester, x, y float32) string { return pressGives(tt, x, y, true) }
+
+func pressGives(tt *ui.Tester, x, y float32, mouse bool) string {
 	before := tt.AccessAll()
-	tt.FingerDown(x, y)
-	tt.Frame()
-	tt.Advance(110 * time.Millisecond) // over what scrolls a finger presses after the tap delay
+	if mouse {
+		tt.Press(x, y)
+	} else {
+		tt.FingerDown(x, y)
+		tt.Frame()
+		tt.Advance(110 * time.Millisecond) // over what scrolls a finger presses after the tap delay
+	}
 	tt.Frame()
 	tt.Frame()
 	now := tt.AccessAll()
@@ -52,9 +61,39 @@ func fingerGives(tt *ui.Tester, x, y float32) string {
 			}
 		}
 	}
-	tt.FingerCancel()
+	if mouse {
+		tt.CancelPress()
+		tt.Move(-10, -10) // off the window: under a mouse left over a key, the next finger's press does not show
+	} else {
+		tt.FingerCancel()
+	}
 	tt.Frame()
 	return name
+}
+
+// fingerOwns is a finger over the last key on the screen whose name begins with prefix: at its
+// middle it presses the key, and at each point of a lattice over what takes the key's press,
+// from 1 inside its edges, it presses what a mouse there presses. (A mouse is the measure: where
+// something else stands over a part of the key, that part is the other thing's for both.)
+func fingerOwns(t *testing.T, tt *ui.Tester, prefix string) {
+	t.Helper()
+	name := ""
+	for _, n := range tt.AccessAll() {
+		if strings.HasPrefix(n.Name, prefix) && !n.Offscreen {
+			name = n.Name
+		}
+	}
+	r := pressAt(t, tt, prefix)
+	if got := fingerGives(tt, r.X+r.W/2, r.Y+r.H/2); got != name {
+		t.Errorf("a finger at the middle of %q's %v by %v pressed %q", name, r.W, r.H, got)
+	}
+	for _, x := range []float32{1, r.W / 4, r.W / 2, r.W * 3 / 4, r.W - 1} {
+		for _, y := range []float32{1, r.H / 4, r.H / 2, r.H * 3 / 4, r.H - 1} {
+			if finger, mouse := fingerGives(tt, r.X+x, r.Y+y), mouseGives(tt, r.X+x, r.Y+y); finger != mouse {
+				t.Errorf("at %v, %v of %q's %v by %v a finger pressed %q and a mouse %q", x, y, name, r.W, r.H, finger, mouse)
+			}
+		}
+	}
 }
 
 // Two keys side by side, each in its slop, whose press areas meet half way between them: a
@@ -221,26 +260,7 @@ func TestAFingerOnAPhonesKeyPressesItOnEverySource(t *testing.T) {
 		}
 		s.p6.pending = ""
 		sw.settle()
-		// own is a finger at each point of a lattice over what takes a key's press, from 1 inside
-		// its edges: the key gives.
-		own := func(prefix string) {
-			t.Helper()
-			name := ""
-			for _, n := range tt.AccessAll() {
-				if strings.HasPrefix(n.Name, prefix) && !n.Offscreen {
-					name = n.Name
-				}
-			}
-			r := pressAt(t, tt, prefix)
-			for _, x := range []float32{1, r.W / 4, r.W / 2, r.W * 3 / 4, r.W - 1} {
-				for _, y := range []float32{1, r.H / 2, r.H - 1} {
-					if got := fingerGives(tt, r.X+x, r.Y+y); got != name {
-						t.Errorf("a finger at %v, %v of %q's %v by %v pressed %q", x, y, name, r.W, r.H, got)
-					}
-				}
-			}
-		}
-		own("Search the board")
+		fingerOwns(t, tt, "Search the board")
 		a, _ := chatTwoAgents(t, s)
 		s.openFull(a.ID)
 		sw.settle()
@@ -248,7 +268,31 @@ func TestAFingerOnAPhonesKeyPressesItOnEverySource(t *testing.T) {
 		sw.settle()
 		// The pin beside them shows no give to tell its press by: it is not asked here.
 		for _, key := range []string{"Back to " + a.Name, "Full screen", "Remove release-checklist"} {
-			own(key)
+			fingerOwns(t, tt, key)
 		}
+	})
+}
+
+// On a phone a finger on a key's own words presses the key, on every way in. The model's line
+// in an agent's head and a page's address under its name stand in a band that drags the card,
+// and an artifact's card under a turn stands under that turn's keys: a finger on their words
+// was a finger on nothing, and was aimed at the band (the press did nothing) or at the key over
+// the card.
+func TestAFingerOnAKeysWordsPressesItOnEverySource(t *testing.T) {
+	asShipped(t)
+	underAFinger(t)
+	onEverySource(t, 390, func(t *testing.T, sw *sourceWorld) {
+		s, tt := sw.s, sw.tt
+		setFaceLook(mobileInk(InkOf("ink", false), 390))
+		sw.settle()
+		fingerOwns(t, tt, "Open artifact: Release notes") // the card, under the reply it came with
+		a, _ := chatTwoAgents(t, s)
+		s.openFull(a.ID)
+		s.look = LookChat
+		sw.settle()
+		fingerOwns(t, tt, "Model and effort: ")
+		s.openItem("rr-browser")
+		sw.settle()
+		fingerOwns(t, tt, "Address: ")
 	})
 }

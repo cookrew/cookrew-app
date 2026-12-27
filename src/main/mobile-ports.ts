@@ -34,3 +34,14 @@ function portFrom(name: string, fallback: number): number {
 
 export const MOBILE_PORT = portFrom('COOKREW_MOBILE_PORT', 8639)
 export const MOBILE_HTTPS_PORT = portFrom('COOKREW_MOBILE_HTTPS_PORT', 8643)
+
+/** The FTP door's port, on loopback only (ftp/ftp-door.ts). */
+export const FTP_PORT = 8621
+
+/**
+ * EVERY PORT THIS DAEMON ANSWERS ON ITSELF. A forward to this machine's loopback is never to
+ * one of them (the phone's route in mobile-api.ts, the browser's in name-forward.ts): the
+ * request would arrive as this machine's own, and what answers "this machine only" would
+ * answer a device.
+ */
+export const OWN_PORTS: readonly number[] = [MOBILE_PORT, MOBILE_HTTPS_PORT, FTP_PORT]

@@ -1,8 +1,9 @@
 import { EventEmitter } from 'node:events'
 import type http from 'node:http'
+import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
-import { handle, handleUpgrade, type MobileServerDeps } from '../src/main/mobile-server'
+import { handle, handleUpgrade, listenWithRetry, type MobileServerDeps } from '../src/main/mobile-server'
 
 /**
  * THE STREAMING PATH, TESTED ON ITS OWN — because it is the one that gets
@@ -310,5 +311,22 @@ describe('the WebSocket upgrade, which never reaches handle()', () => {
     const forged = upgrade({ host: 'evil.example', peer: '192.168.2.77', headers: relayHeaders })
     expect(forged.reached).toBe(false)
     expect(forged.written).toMatch(/421/)
+  })
+})
+
+describe('a listener that is bound', () => {
+  it('is not bound again by an error that comes later: binding twice throws inside the listener, and that ends the daemon', async () => {
+    const server = net.createServer()
+    listenWithRetry(server, 0)
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      // What an accept that found no descriptor left raises on a server that is listening.
+      expect(() => server.emit('error', Object.assign(new Error('accept EMFILE'), { code: 'EMFILE' }))).not.toThrow()
+      expect(server.listening).toBe(true)
+    } finally {
+      said.mockRestore()
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
   })
 })

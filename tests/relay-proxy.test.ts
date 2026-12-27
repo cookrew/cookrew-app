@@ -1,10 +1,13 @@
 import http from 'node:http'
 import { createServer, type Server } from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { createRelayHttp } from '../registry/src/relay-http'
 import type { IdentityService } from '../registry/src/identity'
 import { dialRelay } from '../src/main/relay-dial'
-import { startRelayProxy, type RelayProxy } from '../src/main/relay-proxy'
+import { proxyPortFile, startRelayProxy, type RelayProxy } from '../src/main/relay-proxy'
 import { attachDoorToRelay, type RelayResponse } from '../src/main/relay-client'
 import { generateSealKeyPair } from '../src/shared/relay-seal'
 
@@ -20,6 +23,16 @@ import { generateSealKeyPair } from '../src/shared/relay-seal'
  * than any of our own client code — this passes only if the shape the card
  * sends is the shape the proxy takes.
  */
+
+// The proxy writes the file a card reads its port from under the state root, and removes it when
+// it closes. So the root is this test's own: that of a Cookrew in use on this computer was written
+// and then removed by every run of this file.
+const stateRoot = mkdtempSync(path.join(tmpdir(), 'relay-proxy-root-'))
+process.env.COOKREW_HOME = stateRoot
+afterAll(() => {
+  delete process.env.COOKREW_HOME
+  rmSync(stateRoot, { recursive: true, force: true })
+})
 
 const NAME = '@drej/cookrew-alpha'
 const alwaysDrej = {
@@ -221,6 +234,39 @@ describe('an imported card reaches a relayed door without knowing it', () => {
       })
     for (const target of ['//', '///', '/@%/x', '/@ana/%E0%A4%A/crew']) expect(await status(target)).toBe(400)
     expect(await status('/@ana/research/crew')).toBe(404)
+  })
+
+  it('answers 502 when finding a door throws, where its caller used to wait for good', async () => {
+    const proxy = await startRelayProxy({
+      resolve: () => {
+        throw new Error('the lookup broke')
+      }
+    })
+    shut.push(() => proxy.close())
+    const answered = await new Promise<number>((resolve) => {
+      const request = http.request({ hostname: '127.0.0.1', port: proxy.port, path: '/@ana/research/crew', method: 'GET', timeout: 1500 }, (res) => {
+        res.resume()
+        resolve(res.statusCode ?? 0)
+      })
+      request.on('timeout', () => {
+        resolve(-1)
+        request.destroy()
+      })
+      request.on('error', () => resolve(-2))
+      request.end()
+    })
+    expect(answered).toBe(502)
+  })
+
+  it('keeps the file a card reads its port from under its own state root', async () => {
+    const proxy = await startRelayProxy({})
+    try {
+      expect(proxyPortFile().startsWith(stateRoot)).toBe(true)
+      expect(existsSync(proxyPortFile())).toBe(true)
+    } finally {
+      proxy.close()
+    }
+    expect(existsSync(proxyPortFile())).toBe(false)
   })
 
   it('listens on loopback only', async () => {

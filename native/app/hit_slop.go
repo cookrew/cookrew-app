@@ -54,13 +54,14 @@ func (m slop) key(r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X + m.left, Y: r.Y + m.top, W: r.W - m.left - m.right, H: r.H - m.top - m.bottom}
 }
 
-// slopFace is the key as it is drawn inside the clear box that takes its press: it ignores
+// slopFace is what a key only draws, inside the clear box that takes its press: it ignores
 // input, so that all of the box is the box's own. The toolkit aims a finger that lands on what
 // takes no press at the nearest thing that does (ui/touch.go · aimTouch), and it asks only the
 // innermost element under the finger: a face that took the finger's landing was "nothing", and
 // a finger on a key's edge went to the key beside it (0.8.378: the right of Agents opened
 // Artifacts). Every key drawn in a slopBox, a slopBoxAt or a slopRound is drawn through it
-// (hit_slop_finger_test.go reads the sources for that). See
+// (hit_slop_finger_test.go reads the sources for that), and so are the words of a key that
+// stands in a band that drags or under another key (the model's line in an agent's head). See
 // postmortem/2026-12-01-a-finger-on-one-key-pressed-the-key-beside-it.md.
 func slopFace(face ui.Element) ui.Element { return face.IgnoreInput(true) }
 

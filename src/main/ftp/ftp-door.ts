@@ -8,6 +8,7 @@ import type { Fields } from '../../shared/seal2/frames'
 import type { Seal2Stream } from '../../shared/seal2/stream'
 import type { SealStreamHandler } from '../canvas-seal-terminus'
 import { ensureCert } from '../cert'
+import { FTP_PORT } from '../mobile-ports'
 import { isFileCard, storeFile, type KeptFileArtifact, type StoredFile } from '../file-artifacts'
 import { artifactsVolume } from './artifacts-volume'
 import { ftpGet, ftpPut, type FtpTarget } from './ftp-client'
@@ -27,7 +28,6 @@ import { ftpTunnelHandler, openFtpForward, type FtpForward } from './ftp-tunnel'
  * process. A LAN or the internet has no way in.
  */
 
-export const FTP_PORT = 8621
 const LOOPBACK = '127.0.0.1'
 
 export interface FtpMachine {

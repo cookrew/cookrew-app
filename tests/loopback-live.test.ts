@@ -53,6 +53,22 @@ const route = (port: number, ask: LoopbackRequest) => listen((_req, res) => pipe
 const bytesOf = (got: Frame[]) => Buffer.concat(got.filter((f) => f.event === 'message').map((f) => Buffer.from(f.data, 'base64')))
 
 describe('the Mac’s loopback, live', () => {
+  it('says the request was bad when Node refuses to build it, and ends: nothing is thrown, no ping is left', async () => {
+    const refuses = (() => { throw new TypeError('Invalid character in header content') }) as unknown as typeof http.request
+    let thrown: unknown = null
+    const routePort = await listen((_req, res) => {
+      try {
+        pipeLoopbackLive(9, { method: 'GET', path: '/', headers: [['x-note', 'caf\u00e9 \u8def']] }, res, refuses)
+      } catch (error) {
+        thrown = error
+        res.destroy()
+      }
+    })
+    const got = await frames(routePort, (seen) => seen.some((f) => f.event === 'fail'))
+    expect(thrown).toBeNull()
+    expect(got).toEqual([{ event: 'fail', data: JSON.stringify({ error: 'bad_request', status: 400 }) }])
+  })
+
   it('carries a stream that never ends as it comes, each event the moment the page writes it', async () => {
     let later: NodeJS.Timeout | undefined
     const page = await listen((_req, res) => {

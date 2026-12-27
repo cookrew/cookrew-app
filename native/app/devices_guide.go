@@ -260,7 +260,7 @@ func (s *Store) cloudModelsRow(c *ui.Context, k Ink, w float32) {
 				label = "Turning on…"
 			}
 		}
-		routeBtn(c, k, label, !on, g.cloudBusy, func() {
+		routeLineBtn(c, k, label, w, !on, g.cloudBusy, func() {
 			src, ok := s.src.(source.MagpieGuide)
 			if !ok || g.cloudBusy {
 				return
@@ -380,10 +380,10 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 	step := func(title, does string, done bool, block string, body func()) {
 		// .cr-devices-step: padding 10px 12px inside a 1px line (MyGo draws it outside the padding), rounded 8, its parts 4 apart.
 		ui.Column(c).Width(w).Padding(10, 12).Gap(4).Border(1, k.Rule).Radius(k.R(8)).Label(title).Children(func() {
-			ui.Row(c).Children(func() {
-				up(ui.Text(c, title).Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+			ui.Row(c).Width(iw).Children(func() {
+				up(ui.Text(c, title).Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(k.Ink).Shrink(1).MinWidth(0))
 				if done {
-					up(ui.Text(c, " ✓").Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(ui.Hex("#2e9e5b")).NoWrap())
+					up(ui.Text(c, " ✓").Font(Mono).FontSize(13).FontWeight(700).LineHeight(1.45).TextColor(ui.Hex("#2e9e5b")).NoWrap().Shrink(0))
 				}
 			})
 			small(does, k.Muted)
@@ -401,14 +401,14 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 	}
 	// A name and, after a space, what state it is in (b + small on one 13px line).
 	named := func(name string, bold bool, note string) {
-		ui.Row(c).Height(18.85).AlignItems(ui.End).Children(func() {
+		ui.Row(c).MaxWidth(iw).MinHeight(18.85).AlignItems(ui.End).Children(func() {
 			weight := 400
 			if bold {
 				weight = 700
 			}
-			up(ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(weight).LineHeight(1.45).TextColor(k.Ink).NoWrap())
+			up(ui.Text(c, name).Font(Mono).FontSize(13).FontWeight(weight).LineHeight(1.45).TextColor(k.Ink).Shrink(1).MinWidth(0))
 			if note != "" {
-				upAt(ui.Text(c, note).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 0, 0, 7.8)
+				upAt(ui.Text(c, note).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap().Shrink(0), 0, 0, 0, 7.8)
 			}
 		})
 	}
@@ -513,10 +513,25 @@ func (s *Store) devicesGuide(c *ui.Context, k Ink, w float32, modelHint string) 
 			step("4 · Use it from the others", "Each other computer that is online connects by itself while Magpie remote is on, with a key of its own and a daily cap; nobody copies a key. One you stop using stays stopped until you press Use its Magpie.", used, block, func() {
 				for _, d := range peers {
 					// .cr-devices-use: the computer on the left, its press on the right.
-					ui.Row(c).Width(iw).MinHeight(24).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Grow(1).Children(func() { named(d.Name, true, online(d)) })
+					// Where they do not fit on one row the name has a row to itself and the rest stands under it.
+					as := ""
+					if d.ProviderID != nil {
+						as = "In use · models as " + *d.ProviderID + "/…"
+					}
+					taken := wordsWidth(c, d.Name, Mono, 13, 700) + 7.8 + 50 + wordsWidth(c, as, Mono, 13.0/1.2, 0) + 6 + 130
+					stacked := iw < frRowNarrowW || taken > iw
+					row := ui.Row(c).Width(iw).MinHeight(24).AlignItems(ui.Center)
+					if stacked {
+						row.Wrap().Gap(4)
+					}
+					row.Children(func() {
+						who := ui.Box(c).Grow(1).MinWidth(0)
+						if stacked {
+							who.MinWidth(iw) // a width alone still gave way to what stands beside it
+						}
+						who.Children(func() { named(d.Name, true, online(d)) })
 						if d.ProviderID != nil {
-							upAt(ui.Text(c, "In use · models as "+*d.ProviderID+"/…").Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).NoWrap(), 0, 6, 0, 0)
+							upAt(ui.Text(c, as).Font(Mono).FontSize(13.0/1.2).LineHeight(1.45).TextColor(k.Muted).MaxWidth(iw-6), 0, 6, 0, 0)
 							routeBtn(c, k, "Stop using", false, g.busy[d.ID], func() { s.useModelPeer(d, false) })
 						} else {
 							label := "Use its Magpie"

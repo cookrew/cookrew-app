@@ -335,7 +335,8 @@ export function startSocketServer(deps: SocketServerDeps): SocketServerHandle {
   const server = net.createServer((socket) => {
     // Decoded across chunks: a character cut by a chunk's end is whole in the next.
     const decoder = new StringDecoder('utf8')
-    const take = textLines((line) => void handleLine(line, socket, deps, login))
+    // A line with no end loses its connection: nothing a CLI writes comes near the cap (text-lines.ts).
+    const take = textLines((line) => void handleLine(line, socket, deps, login), () => socket.destroy())
     socket.on('data', (chunk) => take(decoder.write(chunk)))
     socket.on('error', () => socket.destroy())
   })
@@ -436,7 +437,11 @@ async function handleLine(
 ): Promise<void> {
   let sent: CliRequest
   try {
-    sent = JSON.parse(line) as CliRequest
+    const parsed: unknown = JSON.parse(line)
+    // JSON that is no request (null, a number, a list) is answered as unreadable JSON is: read on
+    // as one, it threw where nobody heard, and its CLI waited for an answer that never came.
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not a request')
+    sent = parsed as CliRequest
   } catch {
     socket.write(JSON.stringify({ id: 'unknown', ok: false, error: 'Bad request JSON' }) + '\n')
     return

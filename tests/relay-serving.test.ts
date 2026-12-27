@@ -2,7 +2,7 @@ import http, { createServer, type Server } from 'node:http'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import { createRegistry } from '../registry/src/server'
 import { RegistryStore } from '../registry/src/store'
 import { TransparencyLog } from '../registry/src/log'
@@ -23,6 +23,16 @@ import { startRelayProxy } from '../src/main/relay-proxy'
  * that answers the same door paths — because what is under test is the relay
  * reaching it, not what the gate decides once reached.
  */
+
+// The proxy writes the file a card reads its port from under the state root, and removes it when
+// it closes. So the root is this test's own: that of a Cookrew in use on this computer was written
+// and then removed by every run of this file.
+const stateRoot = mkdtempSync(path.join(tmpdir(), 'relay-proxy-root-'))
+process.env.COOKREW_HOME = stateRoot
+afterAll(() => {
+  delete process.env.COOKREW_HOME
+  rmSync(stateRoot, { recursive: true, force: true })
+})
 
 const HANDLE = 'drej'
 const TEAM = 'cookrew-alpha'

@@ -66,13 +66,15 @@ func (s *Store) chatArtifactCard(c *ui.Context, k Ink, t FleetAttachment, w floa
 	}
 	tapFeel(ui.Column(c.Key("chat-artifact-"+t.ID)).Width(cw).Radius(k.R(14)).Background(k.Card).Clip().
 		Shadow(0, 3, 10, 0, k.shadow(k.ShadowSm)).Label(say).OnClick(func() { s.openArtifactHere(t.ID) }), k.Ink, k.R(14)).Children(func() {
-		ui.Box(c).Width(cw).Height(artCardThumbH).Background(k.Paper2).Children(func() {
+		// The picture's place only draws, as all the card holds (hit_slop.go · slopFace): a
+		// finger at the card's top is on the card, not aimed at the key over it.
+		slopFace(ui.Box(c).Width(cw).Height(artCardThumbH).Background(k.Paper2)).Children(func() {
 			if img := s.browserStill(t.ID); img != nil {
-				ui.Image(c, img).Width(cw).Height(artCardThumbH).Fit(ui.Cover).IgnoreInput(true)
+				ui.Image(c, img).Width(cw).Height(artCardThumbH).Fit(ui.Cover)
 				return
 			}
 			// No picture yet: the page's tint over two rules, as the artifacts' cards stand in (p4_item_card.go).
-			ui.Column(c).Width(cw).Padding(14, 16).Gap(8).IgnoreInput(true).Children(func() {
+			ui.Column(c).Width(cw).Padding(14, 16).Gap(8).Children(func() {
 				ui.Box(c).FillWidth().Height(26).Radius(k.R(3)).Background(k.tintFill(t.ID)).Opacity(0.85)
 				ui.Box(c).FillWidth().Height(6).Radius(k.R(3)).Background(k.Hair2)
 				ui.Box(c).WidthPercent(70).Height(6).Radius(k.R(3)).Background(k.Hair2)

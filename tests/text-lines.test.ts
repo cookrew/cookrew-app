@@ -1,11 +1,12 @@
 import net from 'node:net'
+import { constants as bufferConstants } from 'node:buffer'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { describe, expect, it } from 'vitest'
 import { NO_APP_CLI_SOCKET } from './support/ipc-path'
-import { textLines } from '../src/main/text-lines'
+import { LINE_MAX, peerLines, textLines } from '../src/main/text-lines'
 import { startSocketServer } from '../src/main/socket-server'
 
 /** The loop every line reader had before: the whole buffer is searched again on every chunk. */
@@ -102,6 +103,51 @@ describe('textLines', () => {
   })
 })
 
+describe('a line with no end', () => {
+  it('is let go as it comes, skipped up to its newline, and told of once', () => {
+    const lines: string[] = []
+    let long = 0
+    const push = textLines((line) => lines.push(line), () => { long += 1 }, 10)
+    push('short\n0123456789\n') // a line of exactly the most kept is a line
+    push('01234')
+    push('567890') // eleven by now: let go
+    push('still that line')
+    push(' and its end\nnext\n')
+    expect(lines).toEqual(['short', '0123456789', 'next'])
+    expect(long).toBe(1)
+    push('whole in one chunk, and too long\nlast\n')
+    push('held')
+    push(' and then too long by its end\nafter\n')
+    expect(lines).toEqual(['short', '0123456789', 'next', 'last', 'after'])
+    expect(long).toBe(3)
+  })
+
+  it('never ends the reader by what its hearer throws', () => {
+    const lines: string[] = []
+    const push = textLines((line) => lines.push(line), () => { throw new Error('the hearer broke') }, 4)
+    expect(() => push('0123456789')).not.toThrow()
+    push('\nok\n')
+    expect(lines).toEqual(['ok'])
+  })
+
+  it('keeps under what a join can make, so the join never throws in a stream’s listener', () => {
+    expect(LINE_MAX).toBeGreaterThanOrEqual(64 * 1024 * 1024)
+    expect(LINE_MAX * 2).toBeLessThanOrEqual(bufferConstants.MAX_STRING_LENGTH + 1024)
+  })
+
+  it('is a fault to a line another machine wrote, and the line after it is read', () => {
+    const faults: unknown[] = []
+    const lines: string[] = []
+    const push = peerLines((line) => {
+      if (line === 'bad') throw new Error('refused')
+      lines.push(line)
+    }, (error) => faults.push(error))
+    push('one\nbad\ntwo\n')
+    expect(lines).toEqual(['one', 'two'])
+    expect(faults).toHaveLength(1)
+  })
+})
+
 describe.skipIf(NO_APP_CLI_SOCKET)('the CLI socket reads its lines through textLines', () => {
   it('answers a request whose character was cut in two by a chunk', async () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'txl-'))
@@ -131,6 +177,39 @@ describe.skipIf(NO_APP_CLI_SOCKET)('the CLI socket reads its lines through textL
         })
       })
       expect((JSON.parse(answer) as { id: string }).id).toBe(id)
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('answers JSON that is no request, where its CLI used to wait for good', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'txl-'))
+    const deps = { ptys: { socketPath: path.join(dir, 'cookrew.sock') } } as unknown as Parameters<typeof startSocketServer>[0]
+    const { server, claim } = startSocketServer(deps)
+    try {
+      expect((await claim).owned).toBe(true)
+      const heard = await new Promise<string[]>((resolve, reject) => {
+        const socket = net.createConnection(path.join(dir, 'cookrew.sock'))
+        let text = ''
+        const giveUp = setTimeout(() => {
+          socket.destroy()
+          resolve(text.split('\n').filter((line) => line !== ''))
+        }, 1500)
+        socket.setEncoding('utf8')
+        socket.on('data', (piece: string) => {
+          text += piece
+          const lines = text.split('\n').filter((line) => line !== '')
+          if (lines.length === 3) {
+            clearTimeout(giveUp)
+            socket.destroy()
+            resolve(lines)
+          }
+        })
+        socket.on('error', reject)
+        socket.on('connect', () => socket.write('null\n[1]\n7\n'))
+      })
+      expect(heard.map((line) => (JSON.parse(line) as { ok: boolean; error: string }).error)).toEqual(['Bad request JSON', 'Bad request JSON', 'Bad request JSON'])
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()))
       rmSync(dir, { recursive: true, force: true })

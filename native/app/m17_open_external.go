@@ -58,6 +58,12 @@ func m17CanonicalExternalURL(raw string) string {
 		return ""
 	}
 	path := u.Path
+	// A file of THIS computer: a host, or a path that begins with two separators, names a file on
+	// another computer on Windows, and handing it over reaches out to that host
+	// (external-url.ts · canonicalExternalUrl).
+	if (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) || namesAnotherComputer(path) {
+		return ""
+	}
 	dot := strings.LastIndex(path, ".")
 	slash := strings.LastIndex(path, "/")
 	if dot < 0 || dot < slash || dot == len(path)-1 {

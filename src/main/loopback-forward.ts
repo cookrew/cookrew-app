@@ -55,7 +55,8 @@ export function readLoopbackRequest(raw: unknown): LoopbackRequest | null {
   const r = raw as Record<string, unknown>
   const method = typeof r.method === 'string' ? r.method.toUpperCase() : ''
   const path = typeof r.path === 'string' ? r.path : ''
-  if (!METHODS.has(method) || !path.startsWith('/') || path.startsWith('//') || path.length > 8192 || /[\r\n]/.test(path)) return null
+  // A space, a control character or one past latin1: Node refuses to build such a request (it throws).
+  if (!METHODS.has(method) || !path.startsWith('/') || path.startsWith('//') || path.length > 8192 || /[^\u0021-\u00ff]/.test(path)) return null
   if (!Array.isArray(r.headers) || r.headers.length > 200) return null
   const headers: [string, string][] = []
   for (const h of r.headers) {
