@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import { createGzip, constants as zlibConstants, type Gzip } from 'node:zlib'
 import type { JsonAnswer } from './canvas-json'
 import { acceptsGzip, etagParamOf, sendBody, sendTagged, validatorOf } from './http-compress'
+import { carriesSealProof } from './seal-proof'
 
 /** Small HTTP helpers shared by the mobile server's route modules. */
 
@@ -193,18 +194,40 @@ export interface SseStream extends SseSend {
 }
 
 /**
- * The app asks for a compressed stream by this header, not `accept-encoding`: a machine older than it
- * compresses when asked and then loses the last words of a stream it ends, so there it has to stay plain
- * (core/console/inflate.go · streamGzipHeader).
- *
- * EACH EVENT OF SUCH A STREAM IS COMPRESSED BY ITSELF (a full flush after it: the compressor forgets what it
- * sent). The stream travels inside the seal, and whoever carries the line still sees how long each event is. With
- * a window kept from event to event, that length says whether an event repeats words of an earlier one, and a
- * stream goes on for as long as somebody wishes. A picture loses nothing by it: what compression takes back
- * there is base64's third, inside one chunk (12 chunks of 60 KB: 75.8 % of their size either way). A reader that
- * offers gzip itself keeps the window, which is what makes a snapshot sent again small.
+ * The app asks for the live view's pictures compressed by this header, not `accept-encoding`: a machine older
+ * than it compresses when asked and then loses the last words of a stream it ends, so there it has to stay plain
+ * (core/console/inflate.go · streamGzipHeader). It says STREAM_GZIP_EVENT. Apps of 0.8.397 to 0.8.407 say `1`
+ * and are answered the same way; the word changed because 0.8.397 and 0.8.398 answer a `1` with one window for
+ * the whole stream. They do not know the new one, and stay plain.
  */
 export const STREAM_GZIP_HEADER = 'x-cookrew-stream-gzip'
+export const STREAM_GZIP_EVENT = 'event'
+
+/** What a route says of its stream. `pictures`: its events are pictures, which may be compressed inside a seal. */
+export interface StreamKind {
+  readonly pictures?: boolean
+}
+
+/**
+ * HOW A STREAM IS COMPRESSED FOR THIS READER: a full flush after each event (each by itself), a sync flush (one
+ * window from event to event), or null, plain.
+ *
+ * A seal hides words and not lengths, and compression makes a length depend on the words. An event that holds
+ * words an outsider chooses (a page's title in a card) beside private ones, sent again as the outsider changes
+ * them, says by its length when a guess matched: a window tells it between events, and a flush after each event
+ * does not stop it inside one. So inside a seal only a stream its ROUTE says is pictures is compressed, where
+ * what compression takes back is base64's third (12 chunks of 60 KB: 75.8 % of their size), and each event by
+ * itself; a header alone turns nothing on. Told by the seal's proof, not by what the reader offers: the page's
+ * sealed client offers gzip on every request. A reader outside a seal that offers gzip keeps the window, which
+ * is what makes a snapshot sent again small.
+ */
+export function streamFlush(request: Pick<http.IncomingMessage, 'headers'> | undefined, { pictures = false }: StreamKind = {}): number | null {
+  if (request === undefined) return null
+  const word = request.headers[STREAM_GZIP_HEADER]
+  if (pictures && (word === STREAM_GZIP_EVENT || word === '1')) return zlibConstants.Z_FULL_FLUSH
+  if (carriesSealProof(request)) return null
+  return acceptsGzip(request.headers['accept-encoding']) ? zlibConstants.Z_SYNC_FLUSH : null
+}
 
 /**
  * Events whose payload is a WHOLE snapshot of some state, so an identical
@@ -221,7 +244,7 @@ const SNAPSHOT_EVENTS = new Set(['board', 'workspace', 'workspaces', 'route'])
  * Switch a response into a Server-Sent-Events stream. Returns the emitter;
  * register cleanup via `request.on('close', ...)` at the call site.
  *
- * The stream is gzipped when the client allows it. That matters more here
+ * The stream is gzipped when the client allows it (streamFlush: inside a seal, pictures alone). That matters more here
  * than anywhere else: a compressor's window remembers what it already sent,
  * and this stream re-sends whole snapshots — including agent prompt text that
  * never changes between pushes. 557 KB of 30 s traffic became 87 KB without
@@ -265,20 +288,18 @@ export function pipeInto(gzip: Gzip, response: http.ServerResponse): void {
   })
 }
 
-export function startSse(response: http.ServerResponse): SseStream {
-  const asked = response.req?.headers
-  const alone = asked?.[STREAM_GZIP_HEADER] === '1'
-  const compressed = alone || acceptsGzip(asked?.['accept-encoding'])
+export function startSse(response: http.ServerResponse, kind?: StreamKind): SseStream {
+  const flush = streamFlush(response.req, kind)
   response.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
     connection: 'keep-alive',
     // `origin` beside `accept-encoding`: `writeHead` replaces what the CORS
     // gate set, and a stream whose allow-origin varies must say so.
-    ...(compressed ? { 'content-encoding': 'gzip', vary: 'accept-encoding, origin' } : {})
+    ...(flush !== null ? { 'content-encoding': 'gzip', vary: 'accept-encoding, origin' } : {})
   })
 
-  const gzip = compressed ? createGzip() : null
+  const gzip = flush !== null ? createGzip() : null
   if (gzip) {
     pipeInto(gzip, response)
     // The response outliving its compressor, or the reverse, leaks one per
@@ -296,12 +317,12 @@ export function startSse(response: http.ServerResponse): SseStream {
   response.on('error', () => response.destroy())
   const write = (frame: string): void => {
     if (over()) return
-    if (!gzip) {
+    if (!gzip || flush === null) {
       response.write(frame)
       return
     }
     gzip.write(frame)
-    gzip.flush(alone ? zlibConstants.Z_FULL_FLUSH : zlibConstants.Z_SYNC_FLUSH)
+    gzip.flush(flush)
   }
 
   write(':ok\n\n')

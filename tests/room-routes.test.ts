@@ -1145,6 +1145,24 @@ describe('the member’s live stream', () => {
     }
   })
 
+  it('the owner’s streams are plain inside a seal, however they are asked for', async () => {
+    const { STREAM_GZIP_EVENT, STREAM_GZIP_HEADER } = await import('../src/main/mobile-http')
+    const { sealProofHeaders } = await import('../src/main/seal-proof')
+    for (const path of ['/api/events', '/api/room/stream?after=0']) {
+      for (const asked of [{ 'accept-encoding': 'gzip' }, { [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT }, { [STREAM_GZIP_HEADER]: '1' }] as Record<string, string>[]) {
+        const r = room({ canvas: true })
+        const sealed = await r.open('GET', path, { ...r.owner, ...sealProofHeaders(), ...asked })
+        expect(sealed.captured.headers['content-type'], path).toContain('text/event-stream')
+        expect(sealed.captured.headers['content-encoding'], `${path} ${JSON.stringify(asked)}`).toBeUndefined()
+        sealed.response.end()
+      }
+      const r = room({ canvas: true })
+      const open = await r.open('GET', path, { ...r.owner, 'accept-encoding': 'gzip' })
+      expect(open.captured.headers['content-encoding'], path).toBe('gzip')
+      open.response.end()
+    }
+  })
+
   it('writes nothing it cannot read as one frame on the list', async () => {
     const { memberStreamOnly } = await import('../src/main/mobile-server')
     const { gzipSync } = await import('node:zlib')

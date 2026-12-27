@@ -95,6 +95,9 @@ export interface SocketBridgeOpenOptions {
 /** A card's layout stream: it travels sealed or direct, never on the plain relay line (layout/layout-route.ts). */
 const isLayoutPath = (path: string): boolean => isLayoutSocketPath(path.split('?')[0] ?? '')
 
+/** A card's live view: the one stream whose events are pictures, and may be compressed inside a seal (mobile-http.ts · streamFlush). */
+const isPicturePath = (path: string): boolean => /^\/api\/browser\/[^/?#]+\/stream(?:\?|$)/.test(path)
+
 export interface SocketBridge {
   /**
    * Open a bridged socket on this response; false when the path is not
@@ -169,7 +172,8 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
         resumable.delete(id)
         layouts.delete(id)
       },
-      () => void setTimeout(sweep, SOCKET_BRIDGE_RESUME_MS + 100).unref?.()
+      () => void setTimeout(sweep, SOCKET_BRIDGE_RESUME_MS + 100).unref?.(),
+      isPicturePath(path)
     )
     resumable.set(session.id, session)
     if (isLayoutPath(path)) layouts.add(session.id)
@@ -198,7 +202,7 @@ export const createSocketBridge = (deps: SocketBridgeDeps = {}): SocketBridge =>
     makeRoom()
     if (size() >= max) return false
     if (options.v === 2) return openResumable(path, response, credential, options.direct === true)
-    const send = startSse(response)
+    const send = startSse(response, { pictures: isPicturePath(path) })
     const id = randomUUID()
     let paused = false
     let ended = false

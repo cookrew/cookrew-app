@@ -37,6 +37,7 @@ export { sendBody, validatorOf } from './src/main/http-compress.ts'
 export { createNoteLine } from './src/main/note-line.ts'
 export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
 export { createSocketBridge, SOCKET_BRIDGE_PATH } from './src/main/socket-bridge.ts'
+export { openStream } from './src/main/fleet/routes.ts'
 export { startSse } from './src/main/mobile-http.ts'
 export { createBrowserCast } from './src/main/browser-cast.ts'
 export { castStatsFile } from './src/main/cast-stats-log.ts'
@@ -231,11 +232,17 @@ const machine = async (req, res, sealed) => {
   }
   // Bodies of the test's own, sent as the machine sends its answers (http-compress.ts · sendBody):
   // config.bodies is {path: {type, body, raw?}}; raw is base64 sent as it is, already gzip.
-  // {event} is one event of a stream that stays open (mobile-http.ts · startSse); legacy, from an older machine.
+  // {event} is one event of a stream that stays open (mobile-http.ts · startSse), of pictures or not; {fleet} is the
+  // first of the fleet's (fleet/routes.ts · openStream). legacy: from a machine of 0.8.398, which answers a "1", on
+  // any stream and sealed or not, with one window, and knows no other word.
   const kept = config.bodies?.[url.pathname]
+  if (kept?.legacy) {
+    if (req.headers['x-cookrew-stream-gzip'] === '1') req.headers['accept-encoding'] = 'gzip'
+    for (const name of ['x-cookrew-stream-gzip', ...Object.keys(v.sealProofHeaders())]) delete req.headers[name]
+  }
+  if (kept?.fleet) return void v.openStream(req, res, { subscribe: (send) => (send(kept.fleet), () => undefined) })
   if (kept?.event) {
-    if (kept.legacy) delete req.headers['x-cookrew-stream-gzip'] // a machine from before the header
-    v.startSse(res)('ready', kept.event)
+    v.startSse(res, { pictures: kept.pictures === true })('ready', kept.event)
     return
   }
   if (kept) {

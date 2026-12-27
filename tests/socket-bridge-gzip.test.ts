@@ -1,8 +1,9 @@
 import http from 'node:http'
 import type net from 'node:net'
-import { gunzipSync } from 'node:zlib'
+import { createGunzip, gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { STREAM_GZIP_HEADER } from '../src/main/mobile-http'
+import { STREAM_GZIP_EVENT, STREAM_GZIP_HEADER } from '../src/main/mobile-http'
+import { sealProofHeaders } from '../src/main/seal-proof'
 import { SOCKET_BRIDGE_HIGH, createSocketBridge } from '../src/main/socket-bridge'
 import type { LoopbackSocket, LoopbackSocketDeps } from '../src/main/ws-client'
 
@@ -14,12 +15,16 @@ describe('a bridged stream that is compressed', () => {
   const cleanup: Array<() => void> = []
   afterEach(() => cleanup.splice(0).forEach((run) => run()))
 
-  const open = async (v: number, headers: Record<string, string>) => {
+  const open = async (v: number, headers: Record<string, string>, path = '/api/browser/b1/stream?w=390&h=700') => {
     let upstream!: LoopbackSocketDeps
     const state = { paused: 0, resumed: 0 }
     const socket = { send: () => undefined, close: () => undefined, pause: () => void (state.paused += 1), resume: () => void (state.resumed += 1) }
     const bridge = createSocketBridge({ dial: (deps) => ((upstream = deps), socket as unknown as LoopbackSocket) })
-    const server = http.createServer((_request, response) => void bridge.open('/api/browser/b1/stream', response, 'tok', { v }))
+    const server = http.createServer((request, response) => {
+      const after = /resume=(.*)/.exec(request.url ?? '')
+      if (after) bridge.resume(after[1], 0, response, 'tok')
+      else bridge.open(path, response, 'tok', { v })
+    })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const { port } = server.address() as net.AddressInfo
     const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
@@ -28,7 +33,7 @@ describe('a bridged stream that is compressed', () => {
       cleanup.push(() => request.destroy())
     })
     cleanup.push(() => server.close())
-    return { upstream, state, response }
+    return { upstream, state, response, port }
   }
   const whole = (response: http.IncomingMessage): Promise<Buffer> =>
     new Promise((resolve, reject) => {
@@ -39,7 +44,7 @@ describe('a bridged stream that is compressed', () => {
     })
 
   for (const v of [1, 2]) {
-    for (const [name, headers] of [['its own header', { [STREAM_GZIP_HEADER]: '1' }], ['accept-encoding', { 'accept-encoding': 'gzip' }]] as const) {
+    for (const [name, headers] of [['its own header', { [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT }], ['accept-encoding', { 'accept-encoding': 'gzip' }]] as const) {
       it(`v${v}, asked by ${name}: the last words before the end arrive, and the gzip is whole`, async () => {
         const { upstream, response } = await open(v, headers)
         expect(response.headers['content-encoding']).toBe('gzip')
@@ -53,13 +58,44 @@ describe('a bridged stream that is compressed', () => {
     }
   }
 
+  it('inside a seal: the pictures for either word, never for an offer of gzip; the page layout for none', async () => {
+    const seal = sealProofHeaders()
+    const encoding = async (...asked: Parameters<typeof open>) => (await open(...asked)).response.headers['content-encoding']
+    for (const v of [1, 2]) {
+      for (const word of [STREAM_GZIP_EVENT, '1']) {
+        expect(await encoding(v, { ...seal, [STREAM_GZIP_HEADER]: word }), `v${v} ${word}`).toBe('gzip')
+        expect(await encoding(v, { ...seal, [STREAM_GZIP_HEADER]: word }, '/api/browser/b1/layout'), `v${v} ${word}, layout`).toBeUndefined()
+      }
+      expect(await encoding(v, { ...seal, 'accept-encoding': 'gzip' }), `v${v} offered`).toBeUndefined()
+      expect(await encoding(v, { ...seal, 'accept-encoding': 'gzip' }, '/api/browser/b1/layout'), `v${v} offered, layout`).toBeUndefined()
+    }
+  })
+
+  it.each([['stream', 'gzip'], ['layout', undefined]])('a %s picked up again is as it was opened', async (what, expected) => {
+    const headers = { ...sealProofHeaders(), [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT }
+    const { upstream, response, port } = await open(2, headers, `/api/browser/b1/${what}`)
+    const plain = expected === 'gzip' ? response.pipe(createGunzip()) : response
+    let text = ''
+    plain.on('data', (part: Buffer) => (text += part.toString()))
+    upstream.onOpen()
+    await expect.poll(() => /"id":"([^"]+)"/.exec(text)?.[1]).toBeTruthy()
+    const id = /"id":"([^"]+)"/.exec(text)![1]
+    const again = await new Promise<http.IncomingMessage>((resolve, reject) => {
+      const request = http.get({ host: '127.0.0.1', port, path: `/?resume=${id}`, headers }, resolve)
+      request.on('error', reject)
+      cleanup.push(() => request.destroy())
+    })
+    expect(again.statusCode).toBe(200)
+    expect(again.headers['content-encoding']).toBe(expected)
+  })
+
   it('is plain for a caller that asks for nothing', async () => {
     const { response } = await open(2, {})
     expect(response.headers['content-encoding']).toBeUndefined()
   })
 
   it('stops reading the socket for a reader that has stalled, and goes on when it reads', async () => {
-    const { upstream, state, response } = await open(2, { [STREAM_GZIP_HEADER]: '1' })
+    const { upstream, state, response } = await open(2, { [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT })
     upstream.onOpen()
     // What no compressor makes small, so that the backlog is real.
     const chunk = (): string => JSON.stringify({ t: 'vframe', data: Buffer.from(Array.from({ length: 96 * 1024 }, () => Math.random() * 256)).toString('base64') })

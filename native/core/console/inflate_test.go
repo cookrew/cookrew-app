@@ -223,7 +223,9 @@ func TestOnlyTheLiveViewsStreamIsAskedForCompressed(t *testing.T) {
 		"a caller with its own":        {"GET", "/api/socket-bridge?path=x", map[string]string{"Accept-Encoding": "identity"}, false},
 		"what goes up":                 {"POST", "/api/socket-bridge/a", nil, false},
 		"a stream of the same name on": {"GET", "/api/socket-bridge/a", nil, false},
-		"another stream":               {"GET", "/api/events?path=/api/socket-bridge", nil, false},
+		"the events":                   {"GET", "/api/events?path=/api/socket-bridge", nil, false},
+		"the fleet":                    {"GET", "/api/fleet/stream?fleet=1", nil, false},
+		"a terminal":                   {"GET", "/api/terminal/a/stream", nil, false},
 	} {
 		req, _ := http.NewRequest(c.method, "http://machine.test"+c.path, nil)
 		req.Header.Set("Accept", "text/event-stream")
