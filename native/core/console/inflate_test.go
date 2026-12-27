@@ -93,7 +93,7 @@ func turns(n int) string {
 }
 
 func TestASealedAnswerComesCompressedAndReadsPlain(t *testing.T) {
-	sizes := map[string]int{"/api/none": 0, "/api/tiny": 20, "/api/under": 1023, "/api/over": 1024, "/api/page": 16_000, "/api/long": 300_000}
+	sizes := map[string]int{"/api/none": 0, "/api/tiny": 20, "/api/under": 1023, "/api/over": 1024, "/api/page": 60_000, "/api/long": 300_000}
 	bodies := map[string]any{"/api/picture": map[string]any{"type": "image/png", "body": turns(16_000)}}
 	for path, n := range sizes {
 		bodies[path] = map[string]any{"type": "application/json", "body": turns(n)}
@@ -115,7 +115,8 @@ func TestASealedAnswerComesCompressedAndReadsPlain(t *testing.T) {
 		}
 		crossed := down.n.Load() - before
 		t.Logf("%s: %d bytes, %d on the line", path, n, crossed)
-		if n >= 16_000 && crossed > int64(n)/2 {
+		// Under 16 KB the machine sends it plain: the pad that hides its length would cost what compressing saves (seal-pad.ts).
+		if n >= 60_000 && crossed > int64(n)/2 {
 			t.Errorf("%s: %d bytes crossed as %d", path, n, crossed)
 		}
 	}
@@ -137,10 +138,10 @@ func TestASealedAnswerComesCompressedAndReadsPlain(t *testing.T) {
 	}
 
 	// A caller that names an encoding gets what it named, and undoes it itself.
-	if res, body, _ := read(t, relay, "/api/page", "Accept-Encoding", "gzip"); res.Header.Get("Content-Encoding") != "gzip" || len(body) >= 16_000 {
+	if res, body, _ := read(t, relay, "/api/page", "Accept-Encoding", "gzip"); res.Header.Get("Content-Encoding") != "gzip" || len(body) >= 40_000 {
 		t.Errorf("asked for gzip: %q, %d bytes", res.Header.Get("Content-Encoding"), len(body))
 	}
-	if res, body, _ := read(t, relay, "/api/page", "Accept-Encoding", "identity"); res.Header.Get("Content-Encoding") != "" || len(body) != 16_000 {
+	if res, body, _ := read(t, relay, "/api/page", "Accept-Encoding", "identity"); res.Header.Get("Content-Encoding") != "" || len(body) != 60_000 {
 		t.Errorf("asked for no encoding: %q, %d bytes", res.Header.Get("Content-Encoding"), len(body))
 	}
 }

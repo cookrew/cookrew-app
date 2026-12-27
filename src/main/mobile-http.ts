@@ -36,8 +36,18 @@ export function respondJsonAnswer(response: http.ServerResponse, { body, tag }: 
   sendTagged(response, jsonHeaders(response), body, acceptEncodingOf(response), tag, validatorOf(response.req))
 }
 
+/** `respondJson` for an answer that holds what its caller sent: inside a seal it is not compressed at all. */
+export function respondJsonEchoing(response: http.ServerResponse, status: number, body: unknown): void {
+  const sealed = response.req !== undefined && carriesSealProof(response.req)
+  sendJson(response, status, JSON.stringify(body ?? null), sealed ? undefined : acceptEncodingOf(response))
+}
+
 /** `respondJson` for a body that is JSON already. */
 export function respondJsonText(response: http.ServerResponse, status: number, json: string): void {
+  sendJson(response, status, json, acceptEncodingOf(response))
+}
+
+function sendJson(response: http.ServerResponse, status: number, json: string, acceptEncoding: string | string[] | undefined): void {
   // No access-control-allow-origin (C2): the phone UI is served same-origin
   // by this very server, so CORS is unneeded — and a wildcard let any web
   // page in any browser read transcripts and drive mutating routes.
@@ -51,7 +61,7 @@ export function respondJsonText(response: http.ServerResponse, status: number, j
     status,
     jsonHeaders(response),
     Buffer.from(json),
-    acceptEncodingOf(response),
+    acceptEncoding,
     // The client's revalidation, when it sent one: the same canvas it last
     // saw is a 304, not another 750 KB.
     // In a header or, from a browser page, in the address (http-compress.ts · validatorOf).

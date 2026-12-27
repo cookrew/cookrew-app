@@ -34,8 +34,9 @@ describe('the road to another machine of the account', () => {
 
   it('carries the ordinary machine key inside the seal', async () => {
     const { road, sent } = roadWith(() => answer(200, ''))
-    await road.relayed(MAC, 'api/fleet', { headers: { authorization: 'Bearer test-key', 'accept-encoding': 'gzip' } })
-    expect(sent).toEqual([{ method: 'GET', path: '/api/fleet', headers: { authorization: 'Bearer test-key' }, body: null }])
+    await road.relayed(MAC, 'api/fleet', { headers: { authorization: 'Bearer test-key', 'accept-encoding': 'br' } })
+    // What the caller reads is its own line's business; the road asks in its own name (road-inflate.test.ts).
+    expect(sent).toEqual([{ method: 'GET', path: '/api/fleet', headers: { authorization: 'Bearer test-key', 'accept-encoding': 'gzip' }, body: null }])
   })
 
   it('keeps signed-out answers distinct from a device failing to respond', async () => {

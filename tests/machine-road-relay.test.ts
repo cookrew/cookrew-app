@@ -17,6 +17,8 @@ import { fakeAccount, tempBase } from './support/idv2'
 import { isSealPath, loopbackDialer, routeSeal, startRelayWorld, verifyDevice } from './support/seal2-relay-world'
 
 const FLEET = { workspaces: [{ id: 'work', name: 'Linux work' }] }
+/** An answer as long as a machine's own are. */
+const LONG = { turns: Array.from({ length: 2000 }, (_, n) => ({ terminalId: `terminal-${n}`, state: 'working', words: 'the same words again' })) }
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
 describe('device pairing on the sealed relay', () => {
@@ -32,6 +34,7 @@ describe('device pairing on the sealed relay', () => {
         const bridged = takeRelayDevice(request)
         if (cameOverRelayLine(request)) return respondJson(response, 403, { error: 'sealed-only' })
         if (await handleAccountPairRoutes(request, response, url, pairDoor, bridged)) return
+        if (url.pathname === '/api/activity') return respondJson(response, 200, LONG)
         respondJson(response, url.pathname === '/api/fleet' ? 200 : 404, FLEET)
       }),
       (port, mac, other) => {
@@ -100,10 +103,15 @@ describe('device pairing on the sealed relay', () => {
       expect(admitted.deviceFor(token)).toBe(caller.id)
 
       const guest = createMachineGuestDoor({ relayed: road.relayed, keyOf: () => token, asset: async () => null, locked: () => false, refused: () => undefined })
-      const request = () => new Request(`cookrew-machine://${machine}/api/m/${machine}/api/fleet`, { headers: { authorization: `Bearer ${token}` } })
+      const request = (route = 'fleet') => new Request(`cookrew-machine://${machine}/api/m/${machine}/api/${route}`, { headers: { authorization: `Bearer ${token}` } })
       const answer = await guest.handle(request())
       expect(answer.status).toBe(200)
       expect(await answer.json()).toEqual(FLEET)
+      // A long answer crosses the relay compressed, and is read as it was said.
+      const crossed = () => world.exchanges.reduce((sum, exchange) => sum + exchange.answered.length, 0)
+      const before = crossed()
+      expect(await (await guest.handle(request('activity'))).json()).toEqual(LONG)
+      expect(crossed() - before).toBeLessThan(JSON.stringify(LONG).length / 5)
       const relayView = world.relayCouldRead(fromLine, fromExchange)
       expect(relayView.includes(grant)).toBe(false)
       expect(relayView.includes(token)).toBe(false)
