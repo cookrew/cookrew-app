@@ -52,6 +52,9 @@ var (
 	errNoFetch = errors.New("this device cannot fetch files from that machine")
 	// errTooBigToHold is a file past what a build with no disk holds.
 	errTooBigToHold = errors.New("it is too large to fetch in a browser")
+	// errPastItsSize is a machine that sends more than the file's size as its card says it. There is no
+	// slack: the card's size and its sha256 are of the same bytes, so one more is another file.
+	errPastItsSize = errors.New("the machine sent more than that file holds")
 	// errKeepsCutting is a file that has to come in one go, on a line that is cut before its end.
 	errKeepsCutting = errors.New("the connection was cut each time before the whole file was here")
 )
@@ -87,12 +90,16 @@ type pullSink struct {
 	mem  bytes.Buffer
 	sum  hash.Hash
 	held int64
+	size int64 // the card's; 0 when it says none
 	say  func(int64)
 }
 
 func (k *pullSink) Write(p []byte) (int, error) {
 	var n int
 	var err error
+	if k.size > 0 && k.held+int64(len(p)) > k.size {
+		return 0, errPastItsSize
+	}
 	if k.f != nil {
 		n, err = k.f.Write(p)
 	} else if k.held+int64(len(p)) > pullHeldMax {
@@ -168,7 +175,7 @@ func (k *pullSink) carryOn(hash string, size int64) error {
 func (p filePull) run(ctx context.Context) (pulled, error) {
 	puller, canPull := p.src.(source.FilePulling)
 	fetcher, canFetch := p.src.(source.FileFetching)
-	sink := &pullSink{sum: sha256.New(), say: p.progress}
+	sink := &pullSink{sum: sha256.New(), size: p.size, say: p.progress}
 	at, part := "", ""
 	if !pullInMemory {
 		at, _ = fetchedPath(p.hash, p.name)
@@ -205,7 +212,7 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 		}
 	}
 	// Not past the card's size (that is another file): the door is asked.
-	if !got && canFetch && !errors.Is(last, errTooBigToHold) && (p.size <= 0 || sink.held <= p.size) {
+	if !got && canFetch && !errors.Is(last, errTooBigToHold) && !errors.Is(last, errPastItsSize) {
 		// What is held stays until the door gives a byte: it is what the next Get it goes on from.
 		door := &doorSink{sink: sink}
 		err := fetcher.FetchFile(ctx, p.ws, p.name, door)
@@ -221,6 +228,14 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 	if !got {
 		if last == nil {
 			last = errNoFetch
+		}
+		if errors.Is(last, errPastItsSize) {
+			// What is held is another file's: the next Get it does not go on from it.
+			if sink.f != nil {
+				sink.f.Close()
+				os.Remove(part)
+			}
+			return pulled{}, errPastItsSize
 		}
 		return pulled{}, last
 	}
@@ -283,10 +298,7 @@ func (p filePull) pull(ctx context.Context, puller source.FilePulling, sink *pul
 		switch {
 		case err == nil && !part.More && (p.size <= 0 || sink.held == p.size):
 			return true, nil
-		case errors.Is(err, errTooBigToHold), p.size > 0 && sink.held > p.size:
-			if err == nil {
-				err = errWrongBytes
-			}
+		case errors.Is(err, errTooBigToHold), errors.Is(err, errPastItsSize):
 			return false, err
 		case ctx.Err() != nil:
 			return false, ctx.Err()
