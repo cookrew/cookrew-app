@@ -29,6 +29,8 @@ type crewSlips struct {
 	heard map[string]*slipHeard
 	// hist is the end of each slip's ledger, read again when its turn moves on (slip_tail.go).
 	hist map[string]*slipHist
+	// again is whose page is asked for again, of those that did not come (slip_again.go).
+	again slipAgain
 }
 
 // slipHeard is one agent's prompts heard live this round, the last one, and its phase.

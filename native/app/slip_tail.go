@@ -52,6 +52,7 @@ type slipHist struct {
 	// Its long prompts are cut (prompt_cut.go): the page that landed, what they were last looked
 	// up in, and those being read whole.
 	landed uint64
+	fails  int // how often the page last asked for did not come (slip_again.go)
 	known  promptsKnown
 	reads  map[string]*promptRead
 }
@@ -115,10 +116,17 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		want = slipTailAfter(h.tail)
 	}
 	at := s.slipAt(a)
-	if !ok || h.at == at && h.tail == want {
+	if !ok {
+		return h.records
+	}
+	again := h.at == at && h.tail == want
+	if again && !s.slipAgainNow(h) {
 		return h.records
 	}
 	h.at, h.tail = at, want
+	if !again {
+		h.fails = 0 // another ask, on its way: not one that failed
+	}
 	h.read++
 	read := h.read
 	id, told := a.ID, a.LastReply
@@ -138,7 +146,9 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		tail, err := tails.ListTurnTail(ctx, id, want)
 		return source.ValidatedTurnTail{TurnTail: tail}, err
 	}, func(tail source.ValidatedTurnTail, err error) {
-		if err != nil || h.read != read || s.slips.hist[id] != h || h.at != at || h.tail != want {
+		current := h.read == read && s.slips.hist[id] == h && h.at == at && h.tail == want
+		s.slipAnswered(h, again, current, err)
+		if err != nil || !current {
 			return
 		}
 		if tail.Unchanged {
