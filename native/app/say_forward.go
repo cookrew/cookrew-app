@@ -123,18 +123,35 @@ func messageCount(n int) string {
 }
 
 // forwardMark makes a message part of the open batch's picking: a tap puts it in or out, and one in
-// it wears a ring.
-func (s *Store) forwardMark(k Ink, host ui.Element, it forwardItem) {
+// it wears a ring. One whose words are cut goes in when they were read whole (rest), its ring
+// faint until then.
+func (s *Store) forwardMark(k Ink, host ui.Element, it forwardItem, rest *saidRest) {
 	f := s.forward
 	if f == nil {
 		return
 	}
-	host.OnClick(func() { s.forwardToggle(it) })
+	host.OnClick(func() {
+		if rest == nil || f.at(it.key) >= 0 {
+			s.forwardToggle(it)
+			return
+		}
+		rest.read(func(words string) {
+			if s.forward == f && f.at(it.key) < 0 {
+				it.text = words
+				s.forwardToggle(it)
+			}
+		})
+	})
+	waiting := rest != nil && rest.busy()
 	in, round := f.at(it.key) >= 0, k.RF(12)
 	if k.sorbet != nil {
 		round = k.RF(sorbetPanelR)
 	}
 	host.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if waiting && !in {
+			p.Stroke(r, k.Gold.Alpha(0.5), round, 2)
+			return
+		}
 		if !in {
 			p.Stroke(r, k.Hair2, round, 1)
 			return

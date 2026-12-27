@@ -49,6 +49,11 @@ type slipHist struct {
 	// told is what the agent's machine said of its newest reply when `records` were asked for
 	// (FleetAgent.LastReply; nil: nothing). slip_told.go reads which of the two is the newer by it.
 	told *FleetLastReply
+	// Its long prompts are cut (prompt_cut.go): the page that landed, what they were last looked
+	// up in, and those being read whole.
+	landed uint64
+	known  promptsKnown
+	reads  map[string]*promptRead
 }
 
 // slipTailCovers is whether a tail of `have` turns holds a tail of `need`.
@@ -97,6 +102,7 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		h = &slipHist{at: "-", tail: least, got: slipTailNone}
 		s.slips.hist[a.ID] = h
 	}
+	s.slipKnown(a.ID, h, nil)
 	turns, ok := s.src.(source.Turns)
 	tails, tailed := s.src.(source.TurnTails)
 	want := h.tail
@@ -140,8 +146,10 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 			h.told = told
 			return
 		}
+		before := h.records
 		h.records, h.got, h.more, h.told = tail.Turns, want, tail.Total > len(tail.Turns), told
-		h.tag = tail.Tag
+		h.tag, h.landed = tail.Tag, read
+		s.slipKnown(id, h, before)
 	})
 	return h.records
 }

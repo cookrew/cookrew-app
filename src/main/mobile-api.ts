@@ -39,6 +39,7 @@ import type { UseSignalBus } from "./use-signal-bus";
 import type { UseSignal } from "../shared/use-signal";
 import type { EventLog, CookrewEvent, EventQuery } from "./event-log";
 import { pageTurns, wireTurns, type TerminalActivity, type TurnRecord } from "../shared/turn";
+import { cutPrompts } from "./turn-prompt-cut";
 import type { VersionPinRecord } from "../shared/version-pin";
 import type { AgentTuning, AgentTuningState } from "../shared/agent-tuning";
 import { TRANSLATE_MAX_CHARS } from "../shared/translate";
@@ -2284,7 +2285,7 @@ export async function handleMobileApi(
       response,
       200,
       paged
-        ? pageTurns(history, request)
+        ? cutPrompts(pageTurns(history, request), num("promptMax"))
         : history,
     );
     return true;

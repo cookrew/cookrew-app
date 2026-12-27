@@ -59,6 +59,8 @@ type TurnRecord struct {
 	Failure *TurnFailure `json:"failure,omitempty"`
 	// SeenAt is when its reply was read (shared/turn.ts · seenAt); unset while unread.
 	SeenAt *float64 `json:"seenAt,omitempty"`
+	// PromptCut says Prompt is only the start of a longer one (turn_cut.go); nil when it is whole.
+	PromptCut *TextCut `json:"promptCut,omitempty"`
 }
 
 // SecretListing is what anyone but the reader may know about a sealed secret.
@@ -118,9 +120,12 @@ type ValidatedTurnTail struct {
 	Unchanged bool
 }
 
-// TurnTailValidator revalidates an exact tail without transferring it again when it is unchanged.
+// TurnTailValidator reads a feed's tail: its long prompts cut (turn_cut.go), and not transferred
+// again when it is unchanged.
 type TurnTailValidator interface {
 	RevalidateTurnTail(ctx context.Context, id string, n int, tag string) (ValidatedTurnTail, error)
+	// WholeTurn is the turn of that index with all its words.
+	WholeTurn(ctx context.Context, id string, index int) (TurnRecord, error)
 }
 
 type Roles interface {
@@ -193,7 +198,11 @@ func (r *Remote) ListTurnTail(ctx context.Context, id string, n int) (TurnTail, 
 }
 
 func (r *Remote) RevalidateTurnTail(ctx context.Context, id string, n int, tag string) (ValidatedTurnTail, error) {
-	said, err := r.API.GetTagged(ctx, turnTailPath(id, n), tag)
+	path := turnTailPath(id, n)
+	if !r.RoomLoose { // a room member's road stays whole
+		path += "&promptMax=" + strconv.Itoa(FeedPromptMax)
+	}
+	said, err := r.API.GetTagged(ctx, path, tag)
 	if err != nil {
 		return ValidatedTurnTail{}, err
 	}
