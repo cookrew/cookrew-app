@@ -222,7 +222,7 @@ const originVerdict = (request: IncomingMessage, consoleOrigin: string | null): 
   const origin = request.headers.origin
   if (origin === undefined) return { ok: true, cors: {} }
   if (typeof origin !== 'string' || consoleOrigin === null || origin !== consoleOrigin) return { ok: false }
-  return { ok: true, cors: { 'access-control-allow-origin': consoleOrigin, 'access-control-expose-headers': 'etag, retry-after' } }
+  return { ok: true, cors: { 'access-control-allow-origin': consoleOrigin, 'access-control-expose-headers': 'etag, retry-after, content-range' } }
 }
 
 /**

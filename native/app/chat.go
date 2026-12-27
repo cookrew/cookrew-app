@@ -143,7 +143,7 @@ func (s *Store) chatTurnRoom(c *ui.Context, k Ink, a *FleetAgent, m *chatModel, 
 					// A translated body is marked in the margin (styles.css · [data-translated]).
 					t.Padding(8, 12, 8, 18).BorderWidth(0, 0, 0, 2).BorderColor(k.SealText)
 				}
-				if g.phone {
+				if g.phone && !b.cut {
 					left := float32(12)
 					if marked {
 						left = 18 + 2

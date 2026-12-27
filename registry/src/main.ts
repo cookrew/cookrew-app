@@ -2,11 +2,11 @@
 //
 // Usage:  npx esbuild --bundle registry/src/main.ts \
 //           --format=esm --platform=node --outfile=/tmp/registry.mjs
-//         node /tmp/registry.mjs [--port 8790] [--data <dir>] [--seed]
+//         node /tmp/registry.mjs [--port 8790] [--data <dir>]
 //
-//   --seed  publish the three seed presets into an EMPTY data dir before
-//           serving, so a fresh checkout has something to browse. Refuses on a
-//           non-empty store rather than duplicating or overwriting.
+//   Seed presets, so a fresh checkout has something to browse, are a command of
+//   their own, run before this one on the same data dir (seed-main.ts):
+//         npm run registry:seed -- [--data <dir>]
 //
 // Routes (spec §2; codes are the protocol, never chrome — R14):
 //   GET  /v1/presets?q=              browse / search
@@ -49,10 +49,9 @@
 //   --provider-devices cookrew-cloud=<id>,<id>  the machines, by device id, each may use.
 //   --official-capacity 4                       the official provider's sandboxes at once.
 //
-// Flags: --port --data --seed --origin --chain --terms-ttl. The origin defaults to the port that is
+// Flags: --port --data --origin --chain --terms-ttl. The origin defaults to the port that is
 // bound; pass it only to serve a ceremony on a host other than localhost, and a
 // value that contradicts --port refuses at boot.
-import { generateKeyPairSync } from 'node:crypto'
 import path from 'node:path'
 import { RegistryStore } from './store'
 import { TransparencyLog } from './log'
@@ -84,10 +83,6 @@ import { createNames, type NamesFeature } from './names'
 import { ORDERS_PER_WEEK } from './cert-store'
 import { createDnsServer, type DnsServer } from './dns-server'
 import { readNameServers } from './dns-glue'
-import { buildManifest, signManifest } from '../../src/main/preset-publish'
-import { scrubForPublish } from '../../src/main/preset-scrub'
-import type { TeamSnapshot } from '../../src/main/teams'
-import type { CanvasNode } from '../../src/shared/model'
 
 // This process holds every served door's downlink. A promise nobody awaited
 // must be a log line, never the end of the process.
@@ -128,89 +123,14 @@ const DEV = args.includes('--dev')
 const store = new RegistryStore(DATA)
 const log = new TransparencyLog(DATA)
 
-/** The same three shapes the client seed uses, so both ends demo one story. */
-const AUTHOR_DIR = '/Users/author/workspace/lab'
-let seq = 0
-const terminal = (name: string, preset: string, command = ''): CanvasNode =>
-  ({
-    kind: 'terminal',
-    id: `seed-t${++seq}`,
-    name,
-    preset,
-    command,
-    cwd: AUTHOR_DIR,
-    orch: false,
-    role: name,
-    position: { x: 40 * seq, y: 40 * seq },
-    size: { width: 420, height: 300 }
-  }) as CanvasNode
-
-const SEEDS: { name: string; version: number; visibility: 'public' | 'identified'; nodes: CanvasNode[] }[] = [
-  { name: 'Deep Research', version: 2, visibility: 'public', nodes: [terminal('Scout', 'Claude Code')] },
-  {
-    name: 'Ship Crew',
-    version: 4,
-    visibility: 'public',
-    nodes: [
-      terminal('Forge', 'Claude Code'),
-      terminal('Tinker', 'Codex'),
-      terminal('Runner', 'Shell', 'npm run build')
-    ]
-  },
-  {
-    // The 401 path needs traffic before M2 depends on it (approved in §2 of the
-    // design note). In A1 this answers 403 — honest, because no identity exists
-    // to offer yet — and A2 turns it into a real challenge with no route change.
-    name: 'Pro Toolkit',
-    version: 1,
-    visibility: 'identified',
-    nodes: [terminal('Auditor', 'Claude Code'), terminal('Sweeper', 'Shell', 'rm -rf ./dist')]
-  }
-]
-
+/*
+ * THE SEED PRESETS ARE A COMMAND OF THEIR OWN (seed-main.ts). Publishing one needs the desktop's
+ * scrubber, and that brought every harness's code into this file, which is deployed whole and has
+ * a size limit. A flag that once worked says where it went, and nothing is served half set up.
+ */
 if (args.includes('--seed')) {
-  if (store.list().length > 0) {
-    console.error(`refusing to seed: ${DATA} already holds ${store.list().length} preset(s)`)
-    process.exit(1)
-  }
-  for (const seed of SEEDS) {
-    const snapshot: TeamSnapshot = {
-      name: seed.name,
-      savedAt: Date.now(),
-      dir: AUTHOR_DIR,
-      dirs: [AUTHOR_DIR],
-      nodes: seed.nodes,
-      connections: [],
-      turns: {}
-    }
-    // Published for real: scrubbed, built, signed. A preset that would not
-    // survive a genuine publish is not written, so browsing the dev registry is
-    // evidence rather than decoration.
-    const scrub = scrubForPublish(snapshot)
-    if (!scrub.ok) throw new Error(`seed "${seed.name}" blocked by secret scan`)
-    const built = buildManifest({ scrub, version: seed.version, author: { handle: 'cookrew-seed' } })
-    if (!built.ok) throw new Error(`seed "${seed.name}" refused: ${built.reason}`)
-    const { privateKey } = generateKeyPairSync('ed25519')
-    const manifest = signManifest(built.manifest, privateKey)
-
-    store.putBlob(built.teamBytes)
-    store.putManifest({
-      manifest,
-      teamName: seed.name,
-      visibility: seed.visibility,
-      identityId: 'webauthn:seed'
-    })
-    log.append({
-      at: Date.now(),
-      kind: 'publish',
-      presetId: manifest.id,
-      version: seed.version,
-      authorKeyId: manifest.author.keyId,
-      // A3 replaces this with a real WebAuthn identity and countersignature.
-      identityId: 'webauthn:seed'
-    })
-  }
-  console.log(`seeded ${SEEDS.length} presets into ${DATA}`)
+  console.error('--seed is a command of its own now. Run `npm run registry:seed -- --data <dir>`, then start the registry on that dir.')
+  process.exit(1)
 }
 
 // A2: identity is live. The origin and the rpId must be what a browser will

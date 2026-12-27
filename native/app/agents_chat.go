@@ -1006,6 +1006,8 @@ func chatFoldWords(open bool, more int) string {
 	switch {
 	case open:
 		return "Show less"
+	case more <= 0: // its end is not here to count (prompt_cut.go)
+		return "Show all"
 	case more == 1:
 		return "Show all · +1 line"
 	default:
@@ -1126,7 +1128,7 @@ func (s *Store) chatCurrentPrompts(a FleetAgent, status string, turn TurnView, r
 		return current
 	}
 	if len(records) > 0 && (turnRecordOpen(records[len(records)-1]) || stoppedBeforeReply(records[len(records)-1])) {
-		return s.chatReplyPrompt(a, records[len(records)-1].Prompt, records[len(records)-1].StartedAt)
+		return s.chatReplyPrompt(a, recordPrompt(records[len(records)-1]))
 	}
 	return nil
 }

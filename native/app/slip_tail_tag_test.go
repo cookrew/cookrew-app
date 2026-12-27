@@ -21,6 +21,10 @@ func (s taggedTailSource) RevalidateTurnTail(ctx context.Context, id string, n i
 	return s.remote.RevalidateTurnTail(ctx, id, n, tag)
 }
 
+func (s taggedTailSource) WholeTurn(ctx context.Context, id string, index int) (source.TurnRecord, error) {
+	return s.remote.WholeTurn(ctx, id, index)
+}
+
 func TestSlipRevalidatesOnlyTheTailItHolds(t *testing.T) {
 	const newest, round = `W/"last-turn"`, `W/"round"`
 	type ask struct{ limit, tag string }

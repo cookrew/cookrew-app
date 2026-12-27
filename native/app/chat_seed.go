@@ -28,6 +28,10 @@ func (s *Store) chatSeed(m *chatModel) {
 		}
 		m.blocks = append(m.blocks, TraceBlock{ID: "seed-" + itoa(len(m.blocks)), Ordinal: len(m.blocks) + 1,
 			Prompt: r.Prompt, Reply: r.Reply, StartedAt: r.StartedAt, EndedAt: r.EndedAt})
+		if r.PromptCut != nil { // the record brings the rest (prompt_cut.go)
+			b := &m.blocks[len(m.blocks)-1]
+			b.Prompt, b.cut = strings.TrimSpace(r.Prompt)+"…", true
+		}
 		done = !turnRecordOpen(r)
 	}
 	// The turn in hand, when the ledger has not got it yet: its prompt, still open.

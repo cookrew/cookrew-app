@@ -84,7 +84,7 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 		if i == len(records)-1 && turnRecordOpen(r) {
 			continue
 		}
-		prompts := s.chatReplyPrompt(a, r.Prompt, r.StartedAt)
+		prompts := s.chatReplyPrompt(a, recordPrompt(r))
 		// Words taken into this turn while it ran, after its own prompt (loose_inner_takes.go).
 		prompts = append(prompts, s.looseTakenWithin(a.ID, r.StartedAt, r.EndedAt, r.Prompt)...)
 		reply := strings.TrimSpace(plainText(r.Reply))
@@ -106,11 +106,11 @@ func (s *Store) chatReplies(a FleetAgent, turn TurnView) []chatReply {
 	return replies
 }
 
-func (s *Store) chatReplyPrompt(a FleetAgent, text string, at float64) []roundPrompt {
-	if !realPrompt(text) {
+func (s *Store) chatReplyPrompt(a FleetAgent, p roundPrompt) []roundPrompt {
+	if !realPrompt(p.text) {
 		return nil
 	}
-	return s.loosePrompts(a, roundPrompt{text: strings.TrimSpace(text), at: at})
+	return s.loosePrompts(a, p)
 }
 
 // An activity report can lag the session history, especially after restart. Only
@@ -147,7 +147,7 @@ func (s *Store) chatReportedReply(a FleetAgent, act *Activity, turn TurnView, re
 			return chatReply{}, false
 		}
 	}
-	reply := chatReply{text: text, prompts: s.chatReplyPrompt(a, prompt, started)}
+	reply := chatReply{text: text, prompts: s.chatReplyPrompt(a, roundPrompt{text: prompt, at: started})}
 	if act != nil {
 		reply.failure = failureOfActivity(*act)
 	}
@@ -260,10 +260,13 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 	case person != "":
 		name = person
 	}
-	id := chatBubbleKey{kind: chatPromptBubble, turn: p.part, at: p.at, text: p.text}
+	id := chatBubbleKey{kind: chatPromptBubble, turn: p.part, at: p.at, text: promptKeyWords(p.text)}
 	state := s.chatBubble(c, a.ID, id)
-	more := s.chatBubbleMore(c, chatPromptBubble, p.text, maxW-2*padX)
-	state.overflow = more > 0
+	more := 0
+	if p.cut == nil {
+		more = s.chatBubbleMore(c, chatPromptBubble, p.text, maxW-2*padX)
+	}
+	state.overflow = more > 0 || p.cut != nil
 	row := ui.Row(c.Key(id)).Justify(ui.End).Gap(7).AlignItems(ui.End)
 	if queued {
 		row = row.Opacity(0.6)
@@ -316,7 +319,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 							ui.Text(c, "QUEUED").Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.Muted).NoWrap()
 						}
 						text = ui.Text(c.Key(chatBubbleKeyed("text", id)), p.text).FontSize(chatBubbleFontSize).
-							TextColor(k.Ink).Wrap().MaxLines(12).Shrink(1).MinWidth(0).MaxWidth(inside)
+							TextColor(k.Ink).Wrap().Shrink(1).MinWidth(0).MaxWidth(inside)
 						if k.sorbet != nil {
 							text.Font(k.Face).FontSize(sorbetBody).LineHeight(chatAnswerLineH).TextColor(k.sorbet.black)
 						}
@@ -324,6 +327,9 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 							text.MaxLines(chatPromptLines + 1).Ellipsis("")
 						}
 					})
+					if p.cut != nil && state.open {
+						s.promptRest(c, k, a.ID, p, id)
+					}
 				})
 			})
 			if !queued {
@@ -331,7 +337,7 @@ func (s *Store) chatPromptBubble(c *ui.Context, k Ink, ws *FleetWorkspace, a Fle
 				if from == nil && person == "" {
 					said = "" // the person's own words
 				}
-				s.holdSaid(c, k, bubble, a.ID, said, chatSaidKey(id), p.text, true,
+				s.holdSaidOf(c, k, bubble, s.saidPrompt(a.ID, said, chatSaidKey(id), p), true,
 					chatSaidPiece(c, chatPromptBubble, text, p.text, max(1, maxW-2*padX)))
 			}
 		})

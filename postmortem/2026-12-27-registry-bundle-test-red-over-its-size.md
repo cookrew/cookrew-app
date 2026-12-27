@@ -38,20 +38,31 @@ The modules lose their comments and blank lines on the way in, as the scripts di
 only, and the result is read again and has to be the same program. The bundle is made again:
 1,001,870 → 991,956 bytes. The freshness test holds every asset.
 
+The same day, the harness code: the seed presets are a command of their own
+(`npm run registry:seed`, `registry/src/seed-main.ts`), and the registry no longer imports the
+publish scrubber. 993,019 → 931,686 bytes; of the daemon the bundle carries one module, 745 bytes.
+`--seed` on the registry says where it went and exits.
+
 ## What holds it now
 
 - `tests/registry-assets-fresh.test.ts`: every asset of the committed bundle is its source as it
   stands, and the test names the stale ones; the cut keeps a template's text and a line's end.
-- `tests/registry-bundle.test.ts`: the budget, as before.
+- `tests/registry-bundle.test.ts`: the budget, as before; and the daemon's modules in the bundle,
+  by name, so a new one is seen when it comes in and not when the budget is met.
+- `tests/registry-seed.test.ts`: the seeds are still published for real, by the command.
 - Both name the bundle's entry in an import that is never called, so a push to dev that changes
   the registry, or a module it also runs as code, runs them.
 
 Not covered: a page, a page's script or a module that is only served (`host-kit`,
 `host-blackjack`) changed alone is held on main only. The size test still does not say how much
-room is left (8,044 bytes on the day of the fix), and the harness code is still in the bundle.
+room is left (68,314 bytes once the harness code was out). The list of names holds `src/main/`
+alone: `src/shared/` (25 files, 28,619 bytes) and the relay (22,211) grow unseen until the budget.
 
 ## If you see it again
 
 - Red on the budget: build with `--metafile` and read the largest inputs before raising the
-  number. The harness code behind `--seed` is the first 56 KB to take out.
+  number (the test writes one beside its bundle).
+- Red on the list of daemon modules: an import brought them. Read what each costs in the meta
+  file; add the name to the test when it is meant, and move what a command alone needs out of the
+  registry's entry, as the seeds were.
 - Red on freshness: `npm run registry:assets`, and commit the file with the change.

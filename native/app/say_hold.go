@@ -32,9 +32,14 @@ type sayHold struct {
 	piece      int
 	from, to   int // in the piece, UTF-16
 	said, all  string
-	x          float32 // the finger's
-	top, foot  float32 // the sentence's, in the window
-	copied     time.Time
+	// rest is set while all is only the message's start; partial, when the sentence may run past
+	// it, held at unit at. What needs words that are not here waits for them.
+	rest      *saidRest
+	partial   bool
+	at        int
+	x         float32 // the finger's
+	top, foot float32 // the sentence's, in the window
+	copied    time.Time
 }
 
 // saidPiece is one run of a message's words as drawn: its element, its words' inset in it, and its
@@ -46,17 +51,34 @@ type saidPiece struct {
 	shape     func() (*ui.TextLayout, string)
 }
 
+// saidWords is one message to hold: whose it is, who said it, what names it, and its words. rest is
+// set when the words are only its start.
+type saidWords struct {
+	agent, who, key, all string
+	rest                 *saidRest
+}
+
+// saidRest reads a cut message whole (prompt_cut.go).
+type saidRest struct {
+	read         func(then func(words string))
+	busy, failed func() bool
+}
+
 // holdSaid lets the message all of agent id, drawn in host as pieces, be held; key names it.
 // It is called once host's children are built.
 func (s *Store) holdSaid(c *ui.Context, k Ink, host ui.Element, id, who, key, all string, rightClick bool, pieces ...saidPiece) {
-	s.forwardMark(k, host, forwardItem{key: id + "/" + key, from: who, text: all})
+	s.holdSaidOf(c, k, host, saidWords{agent: id, who: who, key: key, all: all}, rightClick, pieces...)
+}
+
+func (s *Store) holdSaidOf(c *ui.Context, k Ink, host ui.Element, m saidWords, rightClick bool, pieces ...saidPiece) {
+	s.forwardMark(k, host, forwardItem{key: m.agent + "/" + m.key, from: m.who, text: m.all}, m.rest)
 	if (shelfTouch(c) && host.LongPressed()) || (rightClick && host.RightClicked()) {
 		px, py, _ := host.PointerPosition()
 		x, y := host.LocalToWindow(px, py)
-		s.sayHeld(id, who, key, all, x, y, pieces)
+		s.sayHeld(m, x, y, pieces)
 	}
 	h := s.sayHold
-	if h == nil || h.agent != id || h.key != key || h.piece >= len(pieces) {
+	if h == nil || h.agent != m.agent || h.key != m.key || h.piece >= len(pieces) {
 		return
 	}
 	p := pieces[h.piece]
@@ -86,7 +108,7 @@ func sayMark(k Ink) ui.Color {
 }
 
 // sayHeld opens the menu on the sentence at x, y in the window: in the piece there, else the nearest.
-func (s *Store) sayHeld(id, who, key, all string, x, y float32, pieces []saidPiece) {
+func (s *Store) sayHeld(m saidWords, x, y float32, pieces []saidPiece) {
 	best, near := -1, float32(0)
 	for i, p := range pieces {
 		b := p.el.Bounds()
@@ -105,14 +127,16 @@ func (s *Store) sayHeld(id, who, key, all string, x, y float32, pieces []saidPie
 	b := p.el.Bounds()
 	layout, words := p.shape()
 	units := utf16.Encode([]rune(words))
-	from, to := 0, len(units)
+	from, to, at := 0, len(units), 0
 	if !p.whole {
-		from, to = sentenceAt(words, layout.IndexAt(ui.Point{X: x - b.X - p.left, Y: y - b.Y - p.top}))
+		at = layout.IndexAt(ui.Point{X: x - b.X - p.left, Y: y - b.Y - p.top})
+		from, to = sentenceAt(words, at)
 	}
 	if from >= to {
 		return
 	}
-	h := &sayHold{agent: id, who: who, key: key, piece: best, from: from, to: to, said: string(utf16.Decode(units[from:to])), all: all, x: x, top: y, foot: y}
+	h := &sayHold{agent: m.agent, who: m.who, key: m.key, piece: best, from: from, to: to, said: string(utf16.Decode(units[from:to])), all: m.all, x: x, top: y, foot: y,
+		rest: m.rest, partial: m.rest != nil && to >= len(units), at: at}
 	for i, m := range layout.SelectionRects(ui.TextInputRange{Start: from, End: to}) {
 		top, foot := b.Y+p.top+m.Y, b.Y+p.top+m.Y+m.H
 		if i == 0 {
@@ -122,6 +146,21 @@ func (s *Store) sayHeld(id, who, key, all string, x, y float32, pieces []saidPie
 		h.top, h.foot = min(h.top, top), max(h.foot, foot)
 	}
 	s.sayHold = h
+	s.sayRest(h)
+}
+
+// sayRest reads the held message whole, when only its start is here.
+func (s *Store) sayRest(h *sayHold) {
+	if h.rest == nil {
+		return
+	}
+	h.rest.read(func(words string) {
+		if h.partial {
+			h.from, h.to = sentenceAt(words, h.at)
+			h.said = string(utf16.Decode(utf16.Encode([]rune(words))[h.from:h.to]))
+		}
+		h.all, h.rest, h.partial = words, nil, false
+	})
 }
 
 // sayReply is Reply: the agent's box, the sentence quoted over it.
@@ -164,12 +203,12 @@ func (s *Store) sayMenu(c *ui.Context, k Ink, ww, wh float32) {
 		top = min(h.foot+sayMenuGap, wh-sayMenuH-sayMenuEdge)
 	}
 	menu.Left(max(sayMenuEdge, min(h.x-w/2, ww-w-sayMenuEdge))).Top(top)
-	act := func(glyph, word string, do func()) {
+	act := func(glyph, word string, waits bool, do func()) {
 		b := ui.Column(c.Key("say-"+word)).Size(68, sayMenuH).Gap(4).AlignItems(ui.Center).Justify(ui.Center).KeepFocus().Label(word).Children(func() {
 			chatGlyph(c, glyph, k.Ink, 17)
 			ui.Text(c, word).Font(k.face()).FontSize(12).FontWeight(600).TextColor(k.Ink).NoWrap()
 		})
-		tapButton(b, k.Ink, k.R(12), false, do)
+		tapButton(b, k.Ink, k.R(12), waits, do)
 	}
 	copyWords := func(words string) func() {
 		return func() {
@@ -195,15 +234,20 @@ func (s *Store) sayMenu(c *ui.Context, k Ink, ww, wh float32) {
 			})
 			return
 		}
-		act("reply", "Reply", func() { s.sayReply(h.agent, h.said) })
+		act("reply", "Reply", h.partial, func() { s.sayReply(h.agent, h.said) })
 		if len(s.forwardPlaces()) > 0 {
-			act("forward", "Forward", func() {
+			act("forward", "Forward", h.partial, func() {
 				s.forwardPut(forwardItem{key: h.agent + "/" + h.key, from: h.who, text: h.said})
 			})
 		}
-		act("copy", "Copy", copyWords(h.said))
-		if jsTrim(h.all) != jsTrim(h.said) {
-			act("copyall", "Copy all", copyWords(h.all))
+		act("copy", "Copy", h.partial, copyWords(h.said))
+		switch {
+		case h.rest != nil && h.rest.failed():
+			act("copyall", "Read again", false, func() { s.sayRest(h) })
+		case h.rest != nil:
+			act("copyall", "Reading…", true, nil)
+		case jsTrim(h.all) != jsTrim(h.said):
+			act("copyall", "Copy all", false, copyWords(h.all))
 		}
 	})
 }

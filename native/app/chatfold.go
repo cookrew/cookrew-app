@@ -53,6 +53,7 @@ type TraceBlock struct {
 	Light   bool `json:"light,omitempty"`
 	Results int  `json:"results,omitempty"`
 	read    bool // its steps were read once: what is missing is what came since
+	cut     bool // a seed whose prompt is only its start (chat_seed.go): not to be held
 }
 
 type ChatStep struct {

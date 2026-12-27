@@ -496,7 +496,7 @@ func (s *Store) loosePrompts(a FleetAgent, p roundPrompt) []roundPrompt {
 		return speakerPrompts(lines, p.at)
 	}
 	sp := s.slipPrompt(a, p)
-	if sp.from == "" && sp.name == "" {
+	if sp.from == "" && sp.name == "" && sp.cut == nil {
 		// A room's ask of its agent: "who: words" a line, on the room's people (room_lines.go).
 		if lines := s.roomPromptLines(sp.text); lines != nil {
 			return speakerPrompts(lines, p.at)
@@ -541,36 +541,44 @@ func (s *Store) looseParts(id, text string) []string {
 // looseLines is the messages a prompt was made of, when it was a handover to this agent: each its
 // words and its speaker. A handover of one counts (a room member's @ with nothing waiting). nil else.
 func (s *Store) looseLines(id, text string) []looseLine {
-	norm := func(t string) string { return strings.TrimSpace(strings.ReplaceAll(t, "\r\n", "\n")) }
-	got := norm(text)
+	got := looseNorm(text)
 	if got == "" {
 		return nil
 	}
 	for i := len(s.loose.taken) - 1; i >= 0; i-- {
 		t := s.loose.taken[i]
-		if t.TerminalID != id || len(t.Texts) == 0 {
+		if t.TerminalID != id || takeSaid(t) != got {
 			continue
 		}
-		// Each message as the agent read it, "who: words" (main/loose-words.ts · takenPrompt).
-		said := make([]string, 0, len(t.Texts))
 		lines := make([]looseLine, 0, len(t.Texts))
 		for j := range t.Texts {
-			words := norm(t.Texts[j])
+			words := looseNorm(t.Texts[j])
 			if words == "" {
 				continue
 			}
-			said = append(said, norm(t.Line(j)))
 			who := ""
 			if j < len(t.Who) {
 				who = t.Who[j]
 			}
 			lines = append(lines, looseLine{text: words, who: who})
 		}
-		if strings.Join(said, "\n") == got {
-			return lines
-		}
+		return lines
 	}
 	return nil
+}
+
+func looseNorm(t string) string { return strings.TrimSpace(strings.ReplaceAll(t, "\r\n", "\n")) }
+
+// takeSaid is a handover as the agent read it: a message a line, "who: words"
+// (main/loose-words.ts · takenPrompt). "" when it holds none.
+func takeSaid(t source.LooseTake) string {
+	said := make([]string, 0, len(t.Texts))
+	for j := range t.Texts {
+		if looseNorm(t.Texts[j]) != "" {
+			said = append(said, looseNorm(t.Line(j)))
+		}
+	}
+	return strings.Join(said, "\n")
 }
 
 // roomPromptLines is a prompt of "who: words" lines split on the room's people (a room's ask of its

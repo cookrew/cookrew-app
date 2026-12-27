@@ -127,7 +127,7 @@ func (s *Store) pickTranslation(agent, code string) {
 		return
 	}
 	b := m.loadedAt(target)
-	if b == nil {
+	if b == nil || b.cut {
 		t.note(fmt.Sprintf("Checkpoint T%d is not loaded yet — scroll to it and try again.", target))
 		return
 	}

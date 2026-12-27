@@ -57,6 +57,19 @@ type roundPrompt struct {
 	name string
 	// who is the person who said it, a room's user id ("" when not known: the viewer's own at home).
 	who string
+	// cut: text is only the start of a turn's prompt (prompt_cut.go), raw as its page brought it.
+	cut  *source.TextCut
+	raw  string
+	turn int
+}
+
+// recordPrompt is a recorded turn's prompt.
+func recordPrompt(r source.TurnRecord) roundPrompt {
+	p := roundPrompt{text: strings.TrimSpace(r.Prompt), at: r.StartedAt}
+	if r.PromptCut != nil {
+		p.cut, p.raw, p.turn = r.PromptCut, r.Prompt, r.Index
+	}
+	return p
 }
 
 // senderLine is a prompt's signature, as cookrew ask and recruit sign it (shared/ask-sender.ts).
@@ -264,12 +277,13 @@ func (s *Store) askerAt(id string, at float64) string {
 // recruiterOf is the card that recruited id, when text is the brief it was recruited with: the
 // workspace keeps both, so the sender outlives a restart that forgets the cable's signals (owner
 // 12-10: an agent's prompt to another was taken for the owner's).
-func (s *Store) recruiterOf(id, text string) string {
+func (s *Store) recruiterOf(id string, p roundPrompt) string {
 	n := s.cardNode(id)
 	if n == nil || n.RecruitedBy == nil || *n.RecruitedBy == "" || n.Brief == "" {
 		return ""
 	}
-	if strings.Join(strings.Fields(n.Brief), " ") != strings.Join(strings.Fields(text), " ") {
+	brief, words := strings.Join(strings.Fields(n.Brief), " "), strings.Join(strings.Fields(p.text), " ")
+	if brief != words && (p.cut == nil || !strings.HasPrefix(brief, words)) {
 		return ""
 	}
 	return *n.RecruitedBy
@@ -384,7 +398,7 @@ func (s *Store) slipRoundFrom(a FleetAgent, status string, turn TurnView, recs [
 		var out []roundPrompt
 		for _, r := range recs[max(0, from):max(0, to)] {
 			if realPrompt(r.Prompt) {
-				out = append(out, roundPrompt{text: strings.TrimSpace(r.Prompt), at: r.StartedAt})
+				out = append(out, recordPrompt(r))
 			}
 		}
 		return out
@@ -492,7 +506,7 @@ func (s *Store) slipPrompt(a FleetAgent, p roundPrompt) roundPrompt {
 	}
 	p.from = s.askerAt(a.ID, p.at)
 	if p.from == "" {
-		p.from = s.recruiterOf(a.ID, p.text)
+		p.from = s.recruiterOf(a.ID, p)
 	}
 	return p
 }
