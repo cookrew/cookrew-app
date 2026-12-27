@@ -22,6 +22,7 @@ import { parseAccountMachines, type AccountMachines, type AccountMachinesRefusal
 import { navigationEndsHold, type NavigationDetails } from './board-hold'
 import { remoteMachineCall, type RemoteMachineAnswer, type RemoteMachineCall } from '../shared/remote-machine-calls'
 import type { FleetService } from './fleet/service'
+import { boundedBody, boundedJson } from './road-read'
 
 export const ZOOM_FLEET_EVENT_CHANNEL = 'zoom-fleet:event'
 
@@ -156,6 +157,19 @@ export interface ZoomFleetIpcDeps extends AccountMachinesDeps {
 /** What may be read off another machine: its own two answers, nothing else. */
 export type RemoteRead = 'api/fleet' | 'api/fleet/gauges'
 
+/**
+ * The most each may answer (road-read.ts). A fleet of 180 agents is 300 KB; gauges are a few numbers.
+ * By what was asked: nothing the answer says of itself moves it.
+ */
+const READ_MAX: Readonly<Record<RemoteRead, number>> = { 'api/fleet': 2 * 1024 * 1024, 'api/fleet/gauges': 64 * 1024 }
+
+/** The answer to such a read; null when it is a refusal, no JSON, or longer than it can be. */
+export async function readFleetAnswer(route: RemoteRead, response: Response): Promise<unknown | null> {
+  if (response.ok) return boundedJson(response, READ_MAX[route])
+  await response.body?.cancel().catch(() => undefined)
+  return null
+}
+
 const MACHINE_ID = /^[0-9a-f-]{36}$/i
 
 /** A read of another machine, or null for an id that is not one. */
@@ -213,30 +227,6 @@ export async function callMachine(deps: MachineCallDeps, machineId: unknown, met
 /** Another machine's answer, as the renderer is given it: JSON, or an image's bytes as base64. */
 /** The most a JSON answer brings back: a whole crew with its words is well under this. */
 const JSON_MAX = 2 * 1024 * 1024
-
-/** The body, up to `max` bytes; null past it, read no further than that. */
-async function boundedBody(response: Response, max: number): Promise<Buffer | null> {
-  const said = Number(response.headers.get('content-length'))
-  if (Number.isFinite(said) && said > max) {
-    await response.body?.cancel().catch(() => undefined)
-    return null
-  }
-  if (!response.body) return Buffer.alloc(0)
-  const reader = response.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    size += value.byteLength
-    if (size > max) {
-      await reader.cancel().catch(() => undefined)
-      return null
-    }
-    chunks.push(value)
-  }
-  return Buffer.concat(chunks)
-}
 
 export async function answerOf(call: RemoteMachineCall, response: Response): Promise<RemoteAnswer> {
   const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()

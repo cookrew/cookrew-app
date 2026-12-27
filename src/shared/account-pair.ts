@@ -79,6 +79,9 @@ export interface PairChallenge {
   readonly expiresAt: number
 }
 
+/** The most a machine answers a pairing: a challenge, or a token and a few names. */
+export const PAIR_ANSWER_MAX = 64 * 1024
+
 export type PairOutcome = 'admitted' | 'regrant' | 'resting' | 'refused' | 'unavailable'
 
 export type PairAnswer =

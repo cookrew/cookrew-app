@@ -79,7 +79,7 @@ import {
   PROBE_INTERVAL_MS,
   tmuxProbeDeps
 } from './board-index'
-import { accountMachines, answerOf, callMachine, NO_ANSWER, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
+import { accountMachines, answerOf, callMachine, NO_ANSWER, readFleetAnswer, registerZoomFleetIpc, type RemoteAnswer, type RemoteRead } from './zoom-fleet'
 import { createFleetSchedule } from './fleet-schedule/schedule'
 import { sharedGaugeWatch } from './machine-gauges'
 import { scheduleCall, type CallAnswer, type ScheduleMethod } from './fleet-schedule/remote'
@@ -188,7 +188,7 @@ import { consoleOrigin, siteOrigin } from './registry-origin'
 import { createMachineKeyStore, createRefusedMachines, dropMachineKeys, enterMachines, removedFromAccount } from './machine-keys'
 import { createMachineTrust } from './machine-trust-state'
 import { parseAccountMachines } from '../shared/zoom-fleet'
-import { GRANT_PATHS } from '../shared/account-pair'
+import { GRANT_PATHS, PAIR_ANSWER_MAX } from '../shared/account-pair'
 import { relayHandle } from './legacy-identity'
 import { WorkspaceShots } from './workspace-shots'
 import { closeLane, landLane, listLanes, openLane, repoOf } from './lanes'
@@ -217,7 +217,8 @@ import { createSealWatchKeys } from './seal-watch-keys'
 import { forgetWatchSeal, watchDeviceHttp, watchSealHost } from './seal-watch-gate'
 import { createSandboxOwnerSeal } from './sandbox-owner-seal'
 import { createMachineRoad } from './machine-road'
-import { createPeerLines, type LinePort } from './peer-lines'
+import { boundedBody, boundedJson } from './road-read'
+import { createPeerLines, LINE_ANSWER_MAX, type LinePort } from './peer-lines'
 import { readRowRelayNodes } from './relay-caller-nodes'
 import { isTrustedRtcNode } from './rtc-trusted-node'
 import { machineDeviceHttp } from './machine-device-http'
@@ -1895,7 +1896,7 @@ function collectMachineKeys(): Promise<void> {
         signal: AbortSignal.timeout(10_000)
       })
       if (!sent.ok) return null
-      return { status: sent.response.status, body: await sent.response.json().catch(() => null) }
+      return { status: sent.response.status, body: await boundedJson(sent.response, PAIR_ANSWER_MAX) }
     },
     sign: (message) => {
       const account = accounts.account()
@@ -1956,11 +1957,7 @@ async function readAccountMachine(machineId: string, route: RemoteRead): Promise
       const sent = await machineRoad.relayed(machineId, route, { headers: { ...headers, authorization: `Bearer ${key}` } })
       return sent.ok ? sent.response : null
     },
-    async (response) => {
-      if (response.ok) return (await response.json().catch(() => null)) as unknown
-      await response.body?.cancel().catch(() => undefined)
-      return null
-    }
+    (response) => readFleetAnswer(route, response)
   )
   if (read.response?.status === 401) keyRefused(machineId)
   return read.value
@@ -2276,7 +2273,9 @@ const peerLines = createPeerLines({
     const key = machineKeys.token(machine)
     if (key === null) return null
     const sent = await machineRoad.relayed(machine, route, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body, signal: AbortSignal.timeout(20_000) })
-    return sent.ok ? { status: sent.response.status, body: await sent.response.text() } : null
+    if (!sent.ok) return null
+    const said = await boundedBody(sent.response, LINE_ANSWER_MAX)
+    return said === null ? null : { status: sent.response.status, body: said.toString('utf8') }
   },
   road: (machine, road) => sealPeers.road(machine, road),
   may: (machine) => !IN_SANDBOX && !machineRoad.sealed(machine),

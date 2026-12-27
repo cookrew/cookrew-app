@@ -27,6 +27,7 @@ import {
   relayPathFromHeaders
 } from '../shared/machine-relay'
 import { MACHINE_GUEST_PAGE, guestMachineOf, type GuestBoot } from '../shared/machine-guest'
+import { boundedJson } from './road-read'
 
 /** What the relay answered, as account-v2.ts · relayed hands it back. */
 export type RelayedAnswer = { ok: true; response: Response } | { ok: false; reason: string }
@@ -171,10 +172,13 @@ function unsent(reason: string): Response {
   return refusal(503, reason === 'offline' ? 'offline' : 'no_link')
 }
 
+/** The most a 401 says: one sentence. The page still gets the whole answer. */
+const REFUSAL_MAX = 64 * 1024
+
 /** A machine's own 401 is a sentence about the key; the relay's says `unauthenticated` and is about the session. */
 async function keyWasRefused(answer: Response): Promise<boolean> {
   if (answer.status !== 401) return false
-  const said = (await answer.clone().json().catch(() => null)) as { error?: unknown } | null
+  const said = (await boundedJson(answer.clone(), REFUSAL_MAX)) as { error?: unknown } | null
   return said?.error !== RELAY_UNAUTHENTICATED
 }
 
