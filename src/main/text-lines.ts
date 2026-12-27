@@ -31,37 +31,83 @@ export const faultKind = (error: unknown): string =>
   error instanceof Error ? ((error as NodeJS.ErrnoException).code ?? error.name) : 'not an error'
 
 export function peerLines(onLine: (line: string) => void, onFault: (error: unknown) => void): (chunk: string) => void {
-  return textLines((line) => {
+  const fault = (error: unknown): void => {
     try {
-      onLine(line)
-    } catch (error) {
-      try {
-        onFault(error)
-      } catch {
-        // Nothing to add.
-      }
+      onFault(error)
+    } catch {
+      // Nothing to add.
     }
-  })
+  }
+  return textLines(
+    (line) => {
+      try {
+        onLine(line)
+      } catch (error) {
+        fault(error)
+      }
+    },
+    () => fault(new RangeError('a line past the longest kept'))
+  )
 }
 
-export function textLines(onLine: (line: string) => void): (chunk: string) => void {
-  /** The pieces of the line that has not ended, oldest first. */
+/**
+ * THE LONGEST LINE KEPT, in characters. A line with no end was kept piece by piece until joining it threw
+ * (V8's longest string is about 512 MB of characters), and it threw in a stream's `data` listener, where a
+ * throw ends the daemon. This is far past any line written here (a megabyte frame on a relay's line, a few
+ * megabytes on the registry's) and under what a join can make. A longer line is let go as it comes and
+ * skipped up to its newline; `onLong` hears of it once, and what it throws is dropped.
+ */
+export const LINE_MAX = 256 * 1024 * 1024
+
+export function textLines(onLine: (line: string) => void, onLong?: () => void, max: number = LINE_MAX): (chunk: string) => void {
+  /** The pieces of the line that has not ended, oldest first, and the characters they hold. */
   let pieces: string[] = []
+  let held = 0
+  /** The line that has not ended went past `max`: what comes is dropped up to its newline. */
+  let skipping = false
   /** The chunk being split and where its unsplit part begins; past its end between calls. */
   let text = ''
   let from = 0
+  const long = (): void => {
+    pieces = []
+    held = 0
+    try {
+      onLong?.()
+    } catch {
+      // Whoever hears of it must not be what ends the process.
+    }
+  }
   return (chunk) => {
     text = from < text.length ? text.slice(from) + chunk : chunk
     from = 0
     for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', from)) {
-      const tail = text.slice(from, at)
+      const start = from
+      from = at + 1
+      if (skipping) {
+        skipping = false
+        continue
+      }
+      if (held + at - start > max) {
+        long()
+        continue
+      }
+      const tail = text.slice(start, at)
       const line = pieces.length === 0 ? tail : pieces.join('') + tail
       pieces = []
-      from = at + 1
+      held = 0
       onLine(line)
     }
     // Appended in place: a copy per chunk would be quadratic in the chunks of one long line.
-    if (from < text.length) pieces.push(from === 0 ? text : text.slice(from))
+    if (from < text.length && !skipping) {
+      const rest = from === 0 ? text : text.slice(from)
+      if (held + rest.length > max) {
+        skipping = true
+        long()
+      } else {
+        pieces.push(rest)
+        held += rest.length
+      }
+    }
     text = ''
     from = 0
   }
