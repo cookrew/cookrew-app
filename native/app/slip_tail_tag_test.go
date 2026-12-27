@@ -121,6 +121,9 @@ func TestSlipKeepsNewestReadAcrossRepeatedStamp(t *testing.T) {
 			return nil
 		}
 	}
+	first := ask("replied") // a feed's first page is let come: the race is between those after it
+	first <- "first"
+	desk.land()
 	early, middle, latest := ask("thinking"), ask("waiting"), ask("thinking")
 	latest <- "latest"
 	desk.land()

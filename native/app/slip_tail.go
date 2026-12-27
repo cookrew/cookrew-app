@@ -52,6 +52,10 @@ type slipHist struct {
 	// Its long prompts are cut (prompt_cut.go): the page that landed, what they were last looked
 	// up in, and those being read whole.
 	landed uint64
+	// asking: the page last asked for is on its way. moved is the turn a has come to meanwhile, ""
+	// while it stands in the one asked at (slipTail).
+	asking bool
+	moved  string
 	fails  int // how often the page last asked for did not come (slip_again.go)
 	known  promptsKnown
 	reads  map[string]*promptRead
@@ -119,6 +123,14 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 	if !ok {
 		return h.records
 	}
+	if h.asking && h.got == slipTailNone && h.at != "-" && h.tail == want {
+		// THE FIRST PAGE IS LET COME. As a feed opens the fleet names its agents and their reports
+		// follow, which alone changes slipAt: the page was asked for twice, and the first answer
+		// thrown away. A turn that did move is read when this page is here: h stands at the turn it
+		// was asked at, so the page is asked for again, with its tag, for nothing if it is the same.
+		h.moved = at
+		return h.records
+	}
 	again := h.at == at && h.tail == want
 	if again && !s.slipAgainNow(h) {
 		return h.records
@@ -128,6 +140,7 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		h.fails = 0 // another ask, on its way: not one that failed
 	}
 	h.read++
+	h.asking, h.moved = true, ""
 	read := h.read
 	id, told := a.ID, a.LastReply
 	validator, validates := s.src.(source.TurnTailValidator)
@@ -147,6 +160,12 @@ func (s *Store) slipTail(a FleetAgent, least int, enough func([]source.TurnRecor
 		return source.ValidatedTurnTail{TurnTail: tail}, err
 	}, func(tail source.ValidatedTurnTail, err error) {
 		current := h.read == read && s.slips.hist[id] == h && h.at == at && h.tail == want
+		if h.read == read {
+			h.asking = false
+		}
+		if current && err != nil && h.moved != "" {
+			h.at = h.moved // what is asked for again is this turn's page
+		}
 		s.slipAnswered(h, again, current, err)
 		if err != nil || !current {
 			return
