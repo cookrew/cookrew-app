@@ -3,7 +3,7 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { sanitizeAttachmentName, shellQuotePath } from '../shared/attach'
 import type { CliRequest } from '../shared/model'
-import { imageMimeOf, imagePathTokens } from '../shared/prompt-images'
+import { imageMimeOf, imagePathTokens, namesAnotherComputer } from '../shared/prompt-images'
 import { PRIVATE_DIR_MODE, PRIVATE_FILE_MODE } from './atomic-file'
 import { MAX_ATTACHMENT_BYTES } from './attachments'
 
@@ -32,6 +32,8 @@ const within = (dir: string, file: string): boolean => file.startsWith(dir.endsW
 /** The store's copy of `file`, made once; null when it is not a picture we can copy. */
 async function copyIntoStore(file: string, store: string, realStore: string): Promise<string | null> {
   try {
+    // Never asked of the disk: on Windows it is a call to another computer (prompt-images.ts).
+    if (namesAnotherComputer(file)) return null
     const real = await realpath(file)
     if (within(realStore, real)) return null
     const info = await stat(real)

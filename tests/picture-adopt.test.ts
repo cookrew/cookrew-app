@@ -42,6 +42,15 @@ describe('adoptPictures', () => {
     expect(next).toBe(text.replace(shot, copy))
   })
 
+  it.skipIf(NO_PROMPT_PICTURE_PATHS)('leaves a path that names another computer as it was written', async () => {
+    const { store, out } = setup()
+    const shot = path.join(out, 'far.png')
+    writeFileSync(shot, PNG)
+    // With a doubled separator it is still this file here, and a share on another computer on Windows.
+    const text = `look /${shot} now`
+    expect(await adoptPictures(text, store)).toBe(text)
+  })
+
   it.skipIf(NO_PROMPT_PICTURE_PATHS)('reuses the copy when the same picture is sent again', async () => {
     const { store, out } = setup()
     const shot = path.join(out, 'a.png')

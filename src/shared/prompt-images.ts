@@ -63,6 +63,16 @@ export function pictureKindOf(filePath: string): 'image' | 'video' | 'pdf' | nul
   return media === 'application/pdf' ? 'pdf' : 'video'
 }
 
+/**
+ * A path that begins with two separators names ANOTHER COMPUTER on Windows (`//host/share/x.png`, or the same with backslashes):
+ * only looking at it there reaches out to that host, and can hand it the signed-in user's network sign-in.
+ * Anybody's words can end up in a prompt, and an address pasted without its scheme (`//cdn.example/x.png`) is
+ * such a path by accident. No picture of a prompt is kept at one, so it is never one, on any system: Windows's
+ * rule holds everywhere, as it does for a file that is opened (native/core/shell/open.go · localPath).
+ * In Go: native/app/prompt_attach.go · namesAnotherComputer.
+ */
+export const namesAnotherComputer = (filePath: string): boolean => /^[\\/]{2}/u.test(filePath)
+
 /** One whitespace-delimited token: backslash escapes keep a space inside it. */
 const TOKEN = /(?:\\.|[^\s\\])+/gu
 
@@ -75,7 +85,7 @@ export function imagePathTokens(text: string): Array<{ path: string; start: numb
     const token = match[0]
     if (!token.startsWith('/')) continue
     const path = unescape(token)
-    if (pictureKindOf(path) === null) continue
+    if (namesAnotherComputer(path) || pictureKindOf(path) === null) continue
     const start = match.index ?? 0
     found.push({ path, start, end: start + token.length })
   }

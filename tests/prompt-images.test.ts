@@ -3,7 +3,7 @@
 // prompt are pictures, and taking one out of the draft again.
 
 import { describe, expect, it } from 'vitest'
-import { imageMimeOf, imagePathsIn, mediaMimeOf, pictureKindOf, withoutImagePath } from '../src/shared/prompt-images'
+import { imageMimeOf, imagePathsIn, mediaMimeOf, pictureKindOf, withoutImagePath, namesAnotherComputer } from '../src/shared/prompt-images'
 
 const SHOT = '/Users/me/.cookrew/attachments/pasted-image-1.png'
 
@@ -39,6 +39,18 @@ describe('imagePathsIn', () => {
 
   it('a path named twice is drawn once', () => {
     expect(imagePathsIn(`${SHOT} vs ${SHOT}`)).toEqual([SHOT])
+  })
+
+  it('a path that begins with two separators is another computer on Windows, and never a picture', () => {
+    // An address pasted without its scheme is one by accident.
+    expect(imagePathsIn('see //files.example/share/shot.png and //cdn.example/x/y.png')).toEqual([])
+    // Escaped as a terminal drop is, it is the same path.
+    expect(imagePathsIn('see /\\/files.example/share/shot.png')).toEqual([])
+    expect(imagePathsIn(`${SHOT} //files.example/share/shot.png`)).toEqual([SHOT])
+    expect(namesAnotherComputer('\\\\files\\share\\shot.png')).toBe(true)
+    expect(namesAnotherComputer('/\\files/share/shot.png')).toBe(true)
+    expect(namesAnotherComputer('/Users/me/shot.png')).toBe(false)
+    expect(namesAnotherComputer('C:\\Users\\me\\shot.png')).toBe(false)
   })
 })
 

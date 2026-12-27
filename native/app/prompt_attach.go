@@ -36,6 +36,14 @@ type pathToken struct {
 	start, end int
 }
 
+// namesAnotherComputer: a path that begins with two separators is one on another computer on Windows, where
+// only looking at it reaches out to that host and can hand it the person's network sign-in. Never a prompt's
+// picture, on any system (src/shared/prompt-images.ts · namesAnotherComputer).
+func namesAnotherComputer(p string) bool {
+	sep := func(b byte) bool { return b == '/' || b == '\\' }
+	return len(p) >= 2 && sep(p[0]) && sep(p[1])
+}
+
 func imagePathTokens(rs []rune) []pathToken {
 	var found []pathToken
 	for i := 0; i < len(rs); {
@@ -58,7 +66,7 @@ func imagePathTokens(rs []rune) []pathToken {
 			i++
 			continue
 		}
-		if rs[i] == '/' && pictureKindOf(string(tok)) != "" {
+		if rs[i] == '/' && !namesAnotherComputer(string(tok)) && pictureKindOf(string(tok)) != "" {
 			found = append(found, pathToken{string(tok), i, j})
 		}
 		i = j

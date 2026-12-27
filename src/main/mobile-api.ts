@@ -6,6 +6,7 @@ import { ArtifactError } from "./artifact-book";
 import { activityOnWire, createActivityPace } from "./activity-wire";
 import { createCardRoutePace, type CardRouteRow } from "./card-route-wire";
 import type { SmallPictures } from "./small-picture";
+import { namesAnotherComputer } from "../shared/prompt-images";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
 import { forwardLoopback, loopbackPortAllowed, readLoopbackRequest, LOOPBACK_BODY_MAX } from "./loopback-forward";
@@ -1748,11 +1749,14 @@ export async function handleMobileApi(
     return true;
   }
   if (method === "GET" && p === "/api/git") {
-    respondJson(
-      response,
-      200,
-      await ops.gitInfo(url.searchParams.get("dir") ?? ""),
-    );
+    const dir = url.searchParams.get("dir") ?? "";
+    // A folder on another computer is never looked at: on Windows the look itself is a call to that host
+    // (prompt-images.ts · namesAnotherComputer). A reader's token is enough to ask this.
+    if (namesAnotherComputer(dir)) {
+      respondJson(response, 400, { error: "No such folder" });
+      return true;
+    }
+    respondJson(response, 200, await ops.gitInfo(dir));
     return true;
   }
 
@@ -2303,7 +2307,13 @@ export async function handleMobileApi(
   // Lanes: the same four operations the desktop menu calls, so LAND from the
   // phone is the same code path. Errors are the operation's own words.
   if (method === "GET" && p === "/api/lanes") {
-    respondJson(response, 200, await ops.laneList(url.searchParams.get("dir") ?? ""));
+    const dir = url.searchParams.get("dir") ?? "";
+    // As /api/git: git is never started in a folder on another computer.
+    if (namesAnotherComputer(dir)) {
+      respondJson(response, 400, { error: "No such folder" });
+      return true;
+    }
+    respondJson(response, 200, await ops.laneList(dir));
     return true;
   }
   const laneMatch = p.match(/^\/api\/lanes\/(open|land|close|auto)$/);
