@@ -1088,7 +1088,7 @@ describe('what one account may make this process hold', () => {
       )
     )
     expect(statuses).toContain('503 busy')
-    // A read has no body to queue: the stalled line still takes one (it waits for its answer).
+    // Those bodies were refused, not queued: the line has room for a read, which waits for its answer.
     const read = await fetch(`${bare.origin}${prefix()}/`, { headers: asPhone(), signal: AbortSignal.timeout(500) }).then((res) => String(res.status)).catch(() => 'waiting')
     expect(read).toBe('waiting')
     stop.abort()

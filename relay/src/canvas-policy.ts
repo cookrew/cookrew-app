@@ -99,12 +99,12 @@ export const RECEIPT_EVERY_MS = 40
 export const BODY_BUDGET = 64 * 1024 * 1024
 /**
  * Bytes waiting on one line for its Mac to read them, past which a request
- * WITH A BODY is refused (`busy`). BODY_BUDGET counts a body only until it is
+ * is refused (`busy`), its own body counted. BODY_BUDGET counts a body only until it is
  * framed; after that it waits in the line's own socket until the Mac reads it,
  * and a Mac that stopped reading would otherwise have every body sent to it
  * held here. Once the exchange cap was the only bound on that, and at 64 it is
- * not (review, latency 0.6.1). Four of the largest bodies; a read carries no
- * body and is never refused by it.
+ * not (review, latency 0.6.1). Four of the largest bodies; a read, whose path
+ * and headers wait there as well, is refused only once that much already does.
  */
 export const LINE_QUEUE_MAX = 16 * 1024 * 1024
 /**

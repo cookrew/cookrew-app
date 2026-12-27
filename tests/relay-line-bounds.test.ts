@@ -1,0 +1,117 @@
+// WHAT ONE LINE MAY MAKE THE RELAY HOLD (relay/src/canvas.ts), on a relay, machines and callers of this test's own.
+import http, { createServer, type IncomingMessage } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import { canvasName, createCanvasRelay, type CanvasRelayDeps } from '../relay/src/canvas'
+import type { CanvasGate, RelayCaller } from '../relay/src/gate'
+import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
+
+const cleanup: Array<() => unknown> = []
+afterEach(async () => {
+  for (const run of cleanup.splice(0).reverse()) await run()
+})
+
+const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+const until = async (what: () => boolean, why: string): Promise<void> => {
+  for (const deadline = Date.now() + 4_000; !what(); await pause(5)) if (Date.now() > deadline) throw new Error(`timed out waiting for ${why}`)
+}
+
+/** One machine id for each account of the test. */
+const MACHINES = { ann: '0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a', bob: '0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b' } as const
+type Account = keyof typeof MACHINES
+
+const callerOf = (request: IncomingMessage): RelayCaller | null => {
+  const account = request.headers['x-test-account'] as Account | undefined
+  if (account === undefined) return null
+  const id = MACHINES[account]
+  return { account, tokenDevice: id, device: { id, name: 'one' }, machines: [id] }
+}
+const gate: CanvasGate = { line: callerOf, caller: callerOf, isRetired: () => false, consoleOrigin: null }
+
+async function stand(bounds: Partial<CanvasRelayDeps> = {}) {
+  const relay = createCanvasRelay({ gate, ...bounds })
+  const server = createServer({ requestTimeout: 0 }, (request, response) => {
+    const url = new URL(request.url ?? '/', 'http://relay.local')
+    if (!relay.handle(request, response, url.pathname.split('/').filter(Boolean), url)) response.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  cleanup.push(() => new Promise<void>((resolve) => (relay.stop(), server.closeAllConnections(), server.close(() => resolve()))))
+  const port = (server.address() as AddressInfo).port
+  const headersOf = (account: Account) => ({ authorization: 'Bearer test', 'x-test-account': account })
+
+  /** One more uplink for the account's line: its status is 0 when it was cut off, null while it is held. */
+  const uplink = (account: Account) => {
+    const request = http.request({ port, method: 'POST', path: `/v2/canvas/link/${MACHINES[account]}`, headers: headersOf(account) })
+    let status: number | null = null
+    let said = ''
+    request.on('error', () => (status ??= 0))
+    request.on('response', (res) => {
+      status = res.statusCode ?? 0
+      res.on('data', (chunk) => (said += String(chunk)))
+    })
+    request.write('\n')
+    return { request, status: () => status, said: () => said, says: (frame: RelayFrame): boolean => request.write(`${encodeFrame(frame)}\n`) }
+  }
+
+  /** A machine that hears what it is asked and says what the test has it say. `deaf`: it stops reading its line. */
+  const machine = async (account: Account, { deaf = false } = {}) => {
+    const heard: RelayFrame[] = []
+    const down = http.get({ port, path: `/v2/canvas/link/${MACHINES[account]}`, headers: headersOf(account) })
+    down.on('error', () => undefined)
+    down.on('response', (res) => {
+      res.on('error', () => undefined)
+      if (deaf) return void res.pause()
+      let held = ''
+      res.on('data', (chunk: Buffer) => {
+        const lines = `${held}${chunk}`.split('\n')
+        held = lines.pop() ?? ''
+        heard.push(...lines.flatMap((line) => decodeFrame(line) ?? []))
+      })
+    })
+    await until(() => relay.hub.has(canvasName(account, MACHINES[account])), 'the line')
+    const up = uplink(account)
+    const opens = (): string[] => heard.flatMap((frame) => (frame.t === 'open' ? [frame.id] : []))
+    return { down, up, heard, opens, says: up.says }
+  }
+
+  /** A request whose body is written as the test likes; `status` is 0 when it was cut off. */
+  const ask = (account: Account, { method = 'POST', route = 'api/x' } = {}) => {
+    const request = http.request({ port, method, path: `/api/m/${MACHINES[account]}/${route}`, headers: headersOf(account) })
+    let said = ''
+    const answer = new Promise<IncomingMessage | null>((resolve) => {
+      request.on('error', () => resolve(null))
+      request.on('response', (res) => (res.on('error', () => undefined), resolve(res)))
+    })
+    const status = answer.then((res) => {
+      if (res !== null && res.statusCode !== 200) res.on('data', (chunk) => (said += String(chunk)))
+      return res?.statusCode ?? 0
+    })
+    cleanup.push(() => request.destroy())
+    return { request, answer, status, said: () => said }
+  }
+  return { relay, machine, uplink, ask }
+}
+
+describe('what waits for a machine that stopped reading its line', () => {
+  it('is bounded for a request with no body too, and another line has its own room', async () => {
+    const { machine, ask } = await stand({ lineQueueMax: 1024 * 1024 })
+    await machine('ann', { deaf: true })
+    const refused = async (method: string, body: string, route: string): Promise<boolean> => {
+      const one = ask('ann', { method, route })
+      one.request.end(body)
+      const status = await Promise.race([one.status, pause(15)])
+      if (status === undefined) one.request.destroy()
+      return status === 503
+    }
+    // What the kernel's own buffers take comes first; then it waits here.
+    let full = false
+    for (let n = 0; n < 60 && !full; n += 1) full = await refused('POST', 'x'.repeat(200 * 1024), 'api/x')
+    expect(full).toBe(true)
+    let bare = false
+    for (let n = 0; n < 60 && !bare; n += 1) bare = await refused('GET', '', `api/x?q=${'x'.repeat(12 * 1024)}`)
+    expect(bare).toBe(true)
+    const bob = await machine('bob')
+    ask('bob', { method: 'GET' }).request.end()
+    await until(() => bob.opens().length === 1, 'the other line asked')
+  })
+})

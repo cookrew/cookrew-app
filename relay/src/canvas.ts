@@ -666,8 +666,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         return
       }
       const body = Buffer.concat(chunks)
-      // A MAC THAT IS NOT READING ITS LINE is not sent another body to hold for it here.
-      if (body.byteLength > 0 && (live.socketOf(name)?.queued?.() ?? 0) + body.byteLength > lineQueueMax) {
+      // A MAC THAT IS NOT READING ITS LINE is not sent more to hold for it here: a request with no body waits there too.
+      if ((live.socketOf(name)?.queued?.() ?? 0) + body.byteLength > lineQueueMax) {
         deny(response, 503, 'busy', 'That machine is not taking what is sent to it right now. Try again in a moment.', { ...RELAY_PRIVATE, ...cors })
         return
       }
