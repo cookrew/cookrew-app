@@ -83,6 +83,13 @@ func (s *Store) slipAnswered(h *slipHist, asked, current bool, err error) {
 	s.wakeAfter(wait)
 }
 
+// slipLineBack asks for the failed pages at once when the machine's stream is back.
+func (s *Store) slipLineBack() {
+	if s.Link == string(api.Live) {
+		s.slips.again.tries, s.slips.again.due = 0, time.Time{}
+	}
+}
+
 // slipRefused is a machine that answered, and will answer the same again.
 func slipRefused(err error) bool {
 	var said *api.HTTPError

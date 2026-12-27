@@ -579,6 +579,7 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 			case source.LinkChanged:
 				json.Unmarshal(c.Payload, &s.Link)
 				s.notesLinkOf()
+				s.slipLineBack()
 			case source.StreamOpened:
 				s.notesLink(true)
 			case source.ChatEventChanged:

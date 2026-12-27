@@ -225,3 +225,29 @@ func TestAFeedWhosePagesFailedReadsOnOnEverySource(t *testing.T) {
 		t.Fatalf("the pages did not come: asked %v, %q", src.asks(), tt.Texts())
 	})
 }
+
+// The page as it runs: its stream says the line is back, and nothing waits out what a dead line cost.
+func TestALineThatIsBackIsAskedAtOnce(t *testing.T) {
+	src := &saidSource{accountSource: &accountSource{fx: loadFixture(t)}, say: make(chan source.Change)}
+	updates := make(chan func(), 4096)
+	s := &Store{stop: StopAgents}
+	s.Run(t.Context(), src, func(fn func()) { updates <- fn })
+	for _, c := range []struct {
+		link  string
+		waits bool
+	}{{"reconnecting", true}, {"live", false}} {
+		s.slips.again.tries, s.slips.again.due = 4, time.Now().Add(slipAgainWaits[4])
+		src.say <- source.Change{Kind: source.LinkChanged, Payload: []byte(`"` + c.link + `"`)}
+		for s.Link != c.link {
+			select {
+			case fn := <-updates:
+				fn()
+			case <-time.After(testSlow * 10 * time.Second):
+				t.Fatalf("the link did not come to %q", c.link)
+			}
+		}
+		if waits := time.Now().Before(s.slips.again.due); waits != c.waits || (s.slips.again.tries > 0) != c.waits {
+			t.Fatalf("%s: waits %v after %d tries", c.link, waits, s.slips.again.tries)
+		}
+	}
+}
