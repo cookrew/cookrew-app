@@ -45,8 +45,10 @@ export interface Seal2Stream {
 /** What a stream needs from its session. */
 export interface StreamHost {
   send(frame: Frame2): void
-  /** Resolves when the session has room for more. */
-  room(): Promise<void>
+  /** Resolves when the session has room for more of that stream. */
+  room(id: number): Promise<void>
+  /** The most of a stream's data to seal at once. */
+  piece(): number
   retire(id: number): void
   readonly window: number
   now(): number
@@ -172,9 +174,9 @@ export function createStream(host: StreamHost, id: number, kind: string, fields:
       if (localEnded) throw new Error('This side of the stream has ended')
       for (let at = 0; at < chunk.length; ) {
         while (sendCredit <= 0 && failure === null) await waitFor()
-        await host.room()
+        await host.room(id)
         alive()
-        const size = Math.min(chunk.length - at, sendCredit, DATA_MAX)
+        const size = Math.min(chunk.length - at, sendCredit, host.piece(), DATA_MAX)
         sendCredit -= size
         host.send({ kind: 'data', stream: id, data: chunk.subarray(at, at + size) })
         at += size
