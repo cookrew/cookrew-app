@@ -52,8 +52,9 @@ var (
 	errNoFetch = errors.New("this device cannot fetch files from that machine")
 	// errTooBigToHold is a file past what a build with no disk holds.
 	errTooBigToHold = errors.New("it is too large to fetch in a browser")
-	// errPastItsSize is a machine that sends more than the file's size as its card says it. There is no
-	// slack: the card's size and its sha256 are of the same bytes, so one more is another file.
+	// errPastItsSize is the sink's refusal of a machine that sends more than the file's size as its card
+	// says it. There is no slack: the card's size and its sha256 are of the same bytes, so one more is
+	// another file, and the fetch answers what another file's bytes are answered with (errWrongBytes).
 	errPastItsSize = errors.New("the machine sent more than that file holds")
 	// errKeepsCutting is a file that has to come in one go, on a line that is cut before its end.
 	errKeepsCutting = errors.New("the connection was cut each time before the whole file was here")
@@ -230,12 +231,13 @@ func (p filePull) run(ctx context.Context) (pulled, error) {
 			last = errNoFetch
 		}
 		if errors.Is(last, errPastItsSize) {
-			// What is held is another file's: the next Get it does not go on from it.
+			// What is held is another file's: the next Get it does not go on from it, and the person is
+			// told what bytes that are not the card's are told.
 			if sink.f != nil {
 				sink.f.Close()
 				os.Remove(part)
 			}
-			return pulled{}, errPastItsSize
+			return pulled{}, errWrongBytes
 		}
 		return pulled{}, last
 	}
