@@ -12,6 +12,7 @@ import { parseHostedTrace } from '../src/shared/hosted-trace'
 import { menuHeldOnScreen, waitChoiceOfScreen } from '../src/shared/wait-choice'
 import { hostedComposerDrawn } from '../src/main/harness-input'
 import { detectLiveWork } from '../src/shared/turn'
+import { stopKeys } from '../src/main/stop-turn'
 
 const HOST = path.join(__dirname, '..', 'cli', 'cookrew-acp.mjs')
 const FAKE = path.join(__dirname, 'fixtures', 'hosted', 'acp-fake-agent.mjs')
@@ -146,6 +147,25 @@ describe('the ACP host', () => {
     h.type('\x1b')
     await h.until(() => lines(file).filter((l) => l.includes('"t":"end"')).length === 2, 'cancelled turn ends')
     expect(parseHostedTrace(lines(file))[1]).toMatchObject({ final: true, outcome: 'interrupted' })
+  })
+
+  it('Esc and, a second later, Esc only arm the stop twice; a Stop press for a hosted agent is two in one write, and stops it', async () => {
+    const { home, cwd } = dirs()
+    const h = host(home, cwd)
+    await h.until(() => hostedComposerDrawn(h.screen()), 'input box')
+    h.type('SLOW\r')
+    await h.until(() => transcripts(home).length === 1 && lines(transcripts(home)[0]).some((l) => l.includes('"t":"user"')), 'the turn')
+    const file = transcripts(home)[0]
+    const ended = (): boolean => lines(file).some((l) => l.includes('"t":"end"'))
+    await new Promise((r) => setTimeout(r, 100))
+    h.type(stopKeys(false))
+    await new Promise((r) => setTimeout(r, 1000))
+    h.type(stopKeys(false))
+    await new Promise((r) => setTimeout(r, 1000)) // and that arming has run out too
+    expect(ended()).toBe(false)
+    h.type(stopKeys(true))
+    await h.until(ended, 'stopped turn ends')
+    expect(parseHostedTrace(lines(file))[0]).toMatchObject({ final: true, outcome: 'interrupted' })
   })
 
   it('a paste arrives whole, newlines kept; a prompt typed during a turn is queued', async () => {
