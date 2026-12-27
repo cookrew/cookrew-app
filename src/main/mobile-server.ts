@@ -597,6 +597,22 @@ export function handleUpgrade(
   socket: Duplex,
   head: Buffer
 ): void {
+  // AN UPGRADE MUST NOT THROW. It is answered inside the server's own listener: `handle()` has a catch behind
+  // it, this has nothing, so an exception here is an uncaught one and ends the daemon with every agent's turn.
+  // Whatever a route below could not read, the caller loses its socket and nobody else loses anything.
+  try {
+    routeUpgrade(deps, request, socket, head)
+  } catch {
+    socket.destroy()
+  }
+}
+
+function routeUpgrade(
+  deps: MobileServerDeps,
+  request: http.IncomingMessage,
+  socket: Duplex,
+  head: Buffer
+): void {
   // THE SAME HOST GATE, because an upgrade never reaches `handle()`.
   //
   // A WebSocket is the rebinding path that survives everything else: the

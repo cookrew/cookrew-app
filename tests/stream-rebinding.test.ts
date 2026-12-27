@@ -261,6 +261,31 @@ describe('the WebSocket upgrade, which never reaches handle()', () => {
     return state
   }
 
+  it('survives a route that throws: the socket is ended and nothing leaves the listener', () => {
+    const state = { destroyed: false }
+    const socket = {
+      write: () => true,
+      destroy: () => {
+        state.destroyed = true
+      }
+    } as unknown as Duplex
+    const request = streamRequest({ url: '/api/browser/b1/stream?w=390&h=844', host: 'localhost:8639' })
+    expect(() =>
+      handleUpgrade(
+        {
+          ...deps().value,
+          onUpgrade: () => {
+            throw new Error('a route that could not read its request')
+          }
+        },
+        request,
+        socket,
+        Buffer.alloc(0)
+      )
+    ).not.toThrow()
+    expect(state.destroyed).toBe(true)
+  })
+
   it('refuses a rebound page on the Host before the socket is ever handed on', () => {
     const state = upgrade({ host: 'evil.example', headers: { origin: 'https://evil.example' } })
     expect(state.reached).toBe(false)

@@ -119,6 +119,14 @@ const okDeps = () => ({
 })
 
 describe('upgrade() guards (sync, before any instance work)', () => {
+  // An upgrade is answered inside the server's own listener, where a throw is nobody's to catch: it ends the
+  // daemon and every agent with it. A stranger's first line must be able to do no more than lose its socket.
+  it.each(['//', '///', 'http://[', '//?token=x'])('ends the socket, and throws nothing, on the address %s', (target) => {
+    const socket = socketStub()
+    expect(() => createBrowserCast(okDeps()).upgrade(req(target), socket)).not.toThrow()
+    expect(socket.destroy).toHaveBeenCalled()
+    expect(socket.writes.join('')).not.toMatch(/101/)
+  })
   it('refuses a non-stream upgrade path (destroy, no 101)', () => {
     const socket = socketStub()
     createBrowserCast(okDeps()).upgrade(req('/api/browser/abc/other?w=1'), socket)
