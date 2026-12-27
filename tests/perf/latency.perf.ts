@@ -32,6 +32,7 @@ import { expectEvery, expectTail, measureWithin, removeRoot, tempRoot, timed } f
 const real = {
   readFileSync: fs.readFileSync,
   writeFileSync: fs.writeFileSync,
+  renameSync: fs.renameSync,
   appendFileSync: fs.appendFileSync,
   statSync: fs.statSync,
   openSync: fs.openSync
@@ -54,6 +55,12 @@ beforeAll(() => {
     if (counters.on && isWorkspaceJson(file)) counters.workspaceWrites += 1
     return (real.writeFileSync as (...a: unknown[]) => void).call(this, file, ...rest)
   } as typeof fs.writeFileSync
+  // A workspace is saved beside and moved in (atomic-file.ts · writeStateFile): the move is its write. Where the
+  // move is refused the file is written in place, which the count above takes; a move that fails counts nothing.
+  fs.renameSync = function countedMove(this: unknown, from: fs.PathLike, to: fs.PathLike) {
+    real.renameSync.call(this, from, to)
+    if (counters.on && isWorkspaceJson(to)) counters.workspaceWrites += 1
+  } as typeof fs.renameSync
   writableFs.statSync = function countedStat(this: unknown, file: Parameters<typeof fs.statSync>[0], ...rest: unknown[]) {
     if (counters.on && isWorkspaceJson(file)) counters.workspaceStats += 1
     return (real.statSync as (...a: unknown[]) => fs.Stats).call(this, file, ...rest)
@@ -73,6 +80,7 @@ beforeAll(() => {
 afterAll(() => {
   fs.readFileSync = real.readFileSync
   fs.writeFileSync = real.writeFileSync
+  fs.renameSync = real.renameSync
   fs.appendFileSync = real.appendFileSync
   writableFs.statSync = real.statSync
   fs.openSync = real.openSync
