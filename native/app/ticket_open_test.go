@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -118,10 +119,11 @@ func TestWhereNoPageIsShownATicketOpensItsTableInATab(t *testing.T) {
 	s.Native = nil
 	artifact(s)
 	draw(s)
+	// The fetch answers from a goroutine of its own, after the frame that asked for it.
 	select {
 	case fn := <-updates:
 		fn()
-	default:
+	case <-time.After(10 * time.Second):
 		t.Fatal("a small artifact page was not looked at")
 	}
 	if _, ok := draw(s).Find("Open the table"); ok {
