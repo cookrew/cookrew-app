@@ -208,6 +208,11 @@ export function headlessLaunchArgs(
     ...THROTTLE_FLAGS,
     // keychainOutOfReach: no keychain for this HOME, so no dialog asking to make one.
     ...(opts.mockKeychain ? ['--use-mock-keychain'] : []),
+    // Nothing after this is an option. A card's address is whatever its maker wrote, and Chrome reads an
+    // argument that begins with a dash (on Windows a slash too) as a switch of its own: measured on Chrome,
+    // "-user-agent=x" given as the address changed the browser's user agent. After the two dashes the same
+    // words are only an address that leads nowhere.
+    '--',
     url
   ]
 }
