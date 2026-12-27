@@ -24,6 +24,9 @@ import (
 func (s *Store) promptSubmit(to string, rows []whoRow) {
 	p := &s.pr
 	p.err = ""
+	if jsTrim(*s.promptDraft(to)) != "" {
+		s.chatOwnSend() // on the chat page the feed goes to its end, where the words will stand
+	}
 	// A room member's box speaks to the room's agent through the room (p6_room_app.go). On the
 	// chat page it shares the room's Active board as the owner's does: no @ waits there, and an @
 	// takes the waiting words in (loose_words.go · memberLoose).
