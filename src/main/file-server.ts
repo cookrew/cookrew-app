@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { closeSync, constants, fstatSync, openSync, read, readdirSync, realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { inside, safeRelative } from '../shared/shared-roots'
 import { mimeOf } from './artifact-view'
 
@@ -59,7 +60,6 @@ export interface FileDeps {
   readonly realpath?: (file: string) => string
   readonly stat?: (file: string) => { readonly size: number; readonly mtimeMs: number; isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }
   readonly readdir?: (dir: string) => string[]
-  readonly read?: (file: string) => Buffer
   readonly maxBytes?: number
 }
 
@@ -67,7 +67,6 @@ const depsOf = (deps: FileDeps) => ({
   realpath: deps.realpath ?? ((file: string) => realpathSync(file)),
   stat: deps.stat ?? ((file: string) => statSync(file)),
   readdir: deps.readdir ?? ((dir: string) => readdirSync(dir)),
-  read: deps.read ?? ((file: string) => readFileSync(file)),
   maxBytes: deps.maxBytes ?? FILE_MAX_BYTES
 })
 
@@ -175,8 +174,35 @@ export interface FileBytes {
   readonly bytes: Buffer
 }
 
-/** One file's bytes, with what a device needs to cache and to draw it. */
-export function readShared(shared: readonly string[], root: string, rel: string, deps: FileDeps = {}): FileBytes | FilesRefusal {
+const readFd = promisify(read)
+/** How much of a file is read and hashed before the thread is let go. */
+const PIECE = 1024 * 1024
+/** Never through a link put there since the check, and never waiting for a pipe's other end. */
+const OPEN_CHECKED = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)
+
+/** The first `size` bytes of an open file (fewer when it has got shorter), and their sha256, a piece at a time. */
+async function bytesOf(fd: number, size: number): Promise<{ bytes: Buffer; hash: string }> {
+  const whole = Buffer.allocUnsafeSlow(size)
+  const hash = createHash('sha256')
+  let at = 0
+  while (at < size) {
+    const { bytesRead } = await readFd(fd, whole, at, Math.min(PIECE, size - at), at)
+    if (bytesRead === 0) break
+    hash.update(whole.subarray(at, at + bytesRead))
+    at += bytesRead
+  }
+  return { bytes: whole.subarray(0, at), hash: hash.digest('hex') }
+}
+
+/**
+ * One file's bytes, with what a device needs to cache and to draw it.
+ *
+ * It is checked and opened in one go, with nothing of ours in between, and what
+ * was opened is what is read: only the reading, up to FILE_MAX_BYTES on a disk
+ * of any speed, lets the thread go between pieces (every agent's output and
+ * every other request wait on it).
+ */
+export async function readShared(shared: readonly string[], root: string, rel: string, deps: FileDeps = {}): Promise<FileBytes | FilesRefusal> {
   const d = depsOf(deps)
   const at = resolveShared(shared, root, rel, deps)
   if (!at.ok) return at.refusal
@@ -188,19 +214,22 @@ export function readShared(shared: readonly string[], root: string, rel: string,
   }
   if (!facts.isFile()) return refusal('not-file')
   if (facts.size > d.maxBytes) return refusal('too-large')
-  let bytes: Buffer
+  let fd: number
   try {
-    bytes = d.read(at.file)
+    fd = openSync(at.file, OPEN_CHECKED)
   } catch {
     return refusal('unreadable')
   }
-  return {
-    name: path.basename(at.file),
-    mime: mimeOf(at.file),
-    hash: createHash('sha256').update(bytes).digest('hex'),
-    size: bytes.length,
-    mtimeMs: facts.mtimeMs,
-    bytes
+  try {
+    const opened = fstatSync(fd)
+    if (!opened.isFile()) return refusal('not-file')
+    if (opened.size > d.maxBytes) return refusal('too-large')
+    const { bytes, hash } = await bytesOf(fd, opened.size)
+    return { name: path.basename(at.file), mime: mimeOf(at.file), hash, size: bytes.length, mtimeMs: opened.mtimeMs, bytes }
+  } catch {
+    return refusal('unreadable')
+  } finally {
+    closeSync(fd)
   }
 }
 
