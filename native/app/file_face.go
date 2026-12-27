@@ -236,13 +236,13 @@ var onPhone = runtime.GOOS == "android" || runtime.GOOS == "ios"
 
 // keepFetched writes fetched bytes where this device's apps may read them: the
 // cache, one folder per hash, under the file's own name (a share sheet and an
-// installer read the name).
+// installer read the name). They are the person's: nobody else of the computer reads them.
 func keepFetched(hash, name string, data []byte) (string, error) {
 	at, _ := fetchedPath(hash, name)
-	if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+	if err := makeFetchedFolder(at); err != nil {
 		return "", err
 	}
-	return at, os.WriteFile(at, data, 0o644)
+	return at, os.WriteFile(at, data, 0o600)
 }
 
 // shareFile hands a file of this device to the system: a phone's share sheet

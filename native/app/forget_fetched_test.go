@@ -3,8 +3,34 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
+
+// What came from a machine is read by nobody else of this computer, in a folder an older version
+// left open too.
+func TestFetchedFilesAreTheirOwnersAlone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows keeps people apart by access lists")
+	}
+	home := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CACHE_HOME"} {
+		t.Setenv(name, home)
+	}
+	if err := os.MkdirAll(fetchedFolder(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	at, err := keepFetched("abc", "report.pdf", []byte("words"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]os.FileMode{fetchedFolder(): 0o700, filepath.Dir(at): 0o700, at: 0o600} {
+		st, err := os.Stat(file)
+		if err != nil || st.Mode().Perm() != want {
+			t.Errorf("%s is %v (%v), want %v", filepath.Base(file), st.Mode().Perm(), err, want)
+		}
+	}
+}
 
 // A phone's sign-out takes the files fetched from a machine and the pages made to play them, and nothing beside them.
 func TestSignOutTakesTheFetchedFiles(t *testing.T) {

@@ -324,6 +324,15 @@ func fetchedFolder() string {
 	return filepath.Join(dir, "cookrew-files")
 }
 
+// makeFetchedFolder makes the folder of the file at, in a folder nobody else of this computer
+// enters: an older version left it open to all.
+func makeFetchedFolder(at string) error {
+	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		return err
+	}
+	return os.Chmod(fetchedFolder(), 0o700)
+}
+
 // ForgetFetched removes the files this device fetched and the pages it made to play them: a phone's
 // sign-out. They are the person's, and the cache would hold them until the system wants the room.
 func ForgetFetched() error {

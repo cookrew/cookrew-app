@@ -65,7 +65,7 @@ func mediaAddress(p string) string {
 	}
 	sum := sha256.Sum256([]byte(p))
 	page := filepath.Join(dir, hex.EncodeToString(sum[:])+".html")
-	if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(page, []byte(playerPage(p)), 0o644) != nil {
+	if os.MkdirAll(dir, 0o700) != nil || os.WriteFile(page, []byte(playerPage(p)), 0o600) != nil {
 		return fileURL(p)
 	}
 	return fileURL(page)
