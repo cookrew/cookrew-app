@@ -53,7 +53,7 @@ import { ensureCert, missingHosts, sansOf } from './cert'
 import { liteStateJson } from './canvas-json'
 import { handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobile-api'
 import type { LoopHealthSnapshot } from './loop-health'
-import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText } from './mobile-http'
+import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText, STREAM_GZIP_HEADER } from './mobile-http'
 import { companionAccepted } from './companion-gate'
 import { cutOpenWith, openedWith } from './open-callers'
 import { createPackedReader } from './packed-asset'
@@ -1323,13 +1323,22 @@ export const MEMBER_STREAM_EVENTS: ReadonlySet<string> = new Set([
   'hb'
 ])
 
-/** The member's stream: every `event:` frame not on MEMBER_STREAM_EVENTS is not written. */
+/** One frame as startSse writes it, and the line a stream opens with. */
+const MEMBER_FRAME = /^event: ([^\n]*)\ndata: [^\n]*\n\n$/
+const MEMBER_COMMENT = /^:[^\n]*\n\n$/
+
+/**
+ * The member's stream: what is written is one frame whose name is on MEMBER_STREAM_EVENTS, or a comment.
+ * Anything this cannot read as that is not written: a frame with no name, more than one at once, bytes
+ * that are no words.
+ */
 export function memberStreamOnly(response: http.ServerResponse): void {
   const write = response.write.bind(response) as (chunk: unknown, ...rest: unknown[]) => boolean
   response.write = ((chunk: unknown, ...rest: unknown[]): boolean => {
     const text = typeof chunk === 'string' ? chunk : Buffer.isBuffer(chunk) ? chunk.toString('utf8') : null
-    const named = text === null ? null : /^event: ([^\n]*)\n/.exec(text)
-    if (text === null || (named !== null && !MEMBER_STREAM_EVENTS.has(named[1]))) return true
+    if (text === null) return true
+    const named = MEMBER_FRAME.exec(text)
+    if (named === null ? !MEMBER_COMMENT.test(text) : !MEMBER_STREAM_EVENTS.has(named[1])) return true
     return write(chunk, ...rest)
   }) as typeof response.write
 }
@@ -1363,8 +1372,9 @@ export async function answerMemberView(
     respondJson(response, 404, { error: 'Not in this room' })
     return
   }
-  // Plain frames, so the stream below can be read frame by frame (startSse compresses when asked).
+  // Plain frames, so the stream below can be read frame by frame: startSse compresses when asked, in either way.
   delete request.headers['accept-encoding']
+  delete request.headers[STREAM_GZIP_HEADER]
   const inRoom = (terminalId: string): boolean => deps.store.ownerOf(terminalId) === workspaceId
   // The cards' turns are kept across every workspace (turn-tracker.ts): a member hears the room's alone.
   if (url.pathname === '/api/activity') {
