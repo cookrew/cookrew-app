@@ -342,6 +342,9 @@ type StreamOptions struct {
 	OnState func(StreamState)
 	// MaxDelay caps the reconnect backoff (default 10s).
 	MaxDelay time.Duration
+	// Query is what this dial says besides (a "k=v&k=v", or ""), asked at each one: what the
+	// client holds by then. again is false for a first dial that is to skip its snapshot.
+	Query func(again bool) string
 	// KeepInitialSnapshot asks for the initial snapshot on a newly scoped stream.
 	KeepInitialSnapshot bool
 	// Idle ends a connection that said nothing at all, not even a heartbeat,
@@ -387,6 +390,15 @@ func (c *Client) Events(ctx context.Context, o StreamOptions) {
 				sep = "&"
 			}
 			path += sep + "boot=" + bootNonce()
+		}
+		if o.Query != nil {
+			if q := o.Query(!first); q != "" {
+				sep := "?"
+				if strings.Contains(path, "?") {
+					sep = "&"
+				}
+				path += sep + q
+			}
 		}
 		if !c.NoRouteSchema {
 			path = WithRouteSchema(path)

@@ -608,7 +608,7 @@ describe('route diagnostics over the real mobile request handler', () => {
     expect((await api.request('/api/route', { ...bearer(OWNER), ...v2 })).status).toBe(401)
   })
 
-  it('downgrades an open root SSE stream after token rotation and keeps admitted readers full', async () => {
+  it('closes an open root stream on rotation and keeps the admitted reader live', async () => {
     const rotate = vi.mocked(rotatePairingToken)
     rotate.mockReturnValueOnce(OWNER)
     rotateActivePairingToken()
@@ -626,7 +626,7 @@ describe('route diagnostics over the real mobile request handler', () => {
       rotate.mockReturnValueOnce(NEXT_OWNER)
       expect(rotateActivePairingToken()).toBe(NEXT_OWNER)
       api.routeBus.emit('route', first)
-      restricted(await root('route'))
+      await expect(root('route')).rejects.toThrow(/terminated|Missing route frame/i)
       expect(JSON.parse(await admitted('route'))).toEqual(wire(first))
       const former = await api.request('/api/route', { ...bearer(OWNER), ...v2 })
       expect(former.status).toBe(401)

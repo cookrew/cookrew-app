@@ -44,7 +44,7 @@ func (s *Store) fullCard(c *ui.Context, k Ink, sw, sh float64) (ui.Element, full
 // cardKey is one of the head's keys: its key, its words (label and tooltip), its glyph and its press.
 type cardKey struct {
 	id, label string
-	glyph     func(c *ui.Context, k Ink, col ui.Color)
+	glyph     func(c *ui.Context, k Ink, col ui.Color) ui.Element
 	do        func()
 }
 
@@ -59,7 +59,7 @@ func cardKeysW(n int) float64 { return float64(n)*fullKeyD + float64(n-1)*2 + 4 
 func cardKeyEl(c *ui.Context, k Ink, key cardKey) ui.Element {
 	m := cardKeySlop(c)
 	el := slopBox(c, fullKeyD, fullKeyD, m).
-		Key(key.id).Label(key.label).Tooltip(key.label).Children(func() { key.glyph(c, k, k.InkSoft) })
+		Key(key.id).Label(key.label).Tooltip(key.label).Children(func() { slopFace(key.glyph(c, k, k.InkSoft)) })
 	return tapButtonIn(el, k.Ink, k.R(fullKeyD/2), m, false, key.do)
 }
 
@@ -68,15 +68,15 @@ func cardKeyEl(c *ui.Context, k Ink, key cardKey) ui.Element {
 func cardKeySlop(c *ui.Context) slop { return evenSlop(1, max(2, (pressFloor(c)-fullKeyD)/2)) }
 
 // keyWord is a key whose glyph is a character in the card's face (‹, ×).
-func keyWord(t string, size float32) func(c *ui.Context, k Ink, col ui.Color) {
-	return func(c *ui.Context, k Ink, col ui.Color) {
-		ui.Text(c, t).Font(k.face()).FontSize(size).FontWeight(600).LineHeight(1).TextColor(col).Translate(0, -1)
+func keyWord(t string, size float32) func(c *ui.Context, k Ink, col ui.Color) ui.Element {
+	return func(c *ui.Context, k Ink, col ui.Color) ui.Element {
+		return ui.Text(c, t).Font(k.face()).FontSize(size).FontWeight(600).LineHeight(1).TextColor(col).Translate(0, -1)
 	}
 }
 
 // keyGlyph is a key drawn from the glyph set (crglyph.go).
-func keyGlyph(name string) func(c *ui.Context, k Ink, col ui.Color) {
-	return func(c *ui.Context, k Ink, col ui.Color) { k.CrGlyph(c, name, col, 14) }
+func keyGlyph(name string) func(c *ui.Context, k Ink, col ui.Color) ui.Element {
+	return func(c *ui.Context, k Ink, col ui.Color) ui.Element { return k.CrGlyph(c, name, col, 14) }
 }
 
 // backKey and closeKey are the two keys every card has.
@@ -97,7 +97,7 @@ func deckArrow(c *ui.Context, k Ink, key, glyph, label string, off bool, step fu
 	m := hitSlop(c, 24, 22, 3, 4)
 	var face ui.Element
 	b := slopBox(c.Key(key), 24, 22, m).Label(label).Children(func() {
-		face = ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		face = slopFace(ui.Box(c).Size(24, 22).Radius(k.R(7)).Background(k.Card).Border(1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 			ui.Text(c, glyph).Font(Mono).FontSize(13).TextColor(k.Ink)
 		})
 	})

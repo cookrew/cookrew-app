@@ -970,7 +970,7 @@ func (s *Store) chatFace(c *ui.Context, k Ink, a FleetAgent, status string, d fl
 	m := hitSlop(c, d, d, 3, 3)
 	var face ui.Element
 	el := tapFeelIn(slopBox(c.Key("chat-face-"+a.ID), d, d, m).Label(a.Name).OnClick(press), k.Ink, k.FaceR(d/2), m).Children(func() {
-		face = ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper).Children(func() {
+		face = slopFace(ui.Box(c).Size(d, d).Radius(k.FaceR(d / 2)).Background(k.Paper)).Children(func() {
 			s.agentFace(c, k, a.ID, a.Harness, status, a.Orch, d, weightFor(d))
 		})
 	})

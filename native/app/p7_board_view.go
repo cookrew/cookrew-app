@@ -74,7 +74,7 @@ func (s *Store) p7BoardBox(c *ui.Context, k Ink, b *boardPanel, w float32) {
 				s.closeBoard()
 			}
 		}), k.Ink, k.R(4), sl).Children(func() {
-			k.CrGlyph(c, "close", k.Muted, 12)
+			slopFace(k.CrGlyph(c, "close", k.Muted, 12))
 		})
 	})
 }

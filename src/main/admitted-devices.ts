@@ -253,6 +253,8 @@ export const mintCompanionToken = (): string => randomBytes(24).toString('base64
 export type AdmittedDeviceStoreDeps = {
   readonly base?: string
   readonly now?: () => number
+  /** Rows that are gone, once the file says so: what they hold open goes too (open-callers.ts). */
+  readonly gone?: (devices: readonly AdmittedDevice[]) => void
 }
 
 /**
@@ -284,6 +286,14 @@ export const createAdmittedDeviceStore = (
   // Re-read on every call rather than caching: the file is tiny, and a stale
   // in-memory copy is how a forgotten phone keeps getting in.
   const load = (): AdmittedDevice[] => readAdmittedDevices(deps.base)
+  const tellGone = (devices: readonly AdmittedDevice[]): void => {
+    try {
+      deps.gone?.(devices)
+    } catch (error) {
+      // The admission has ended all the same: what is told of it must not say otherwise.
+      console.error('What a device held open could not be ended:', error instanceof Error ? error.message : 'unknown')
+    }
+  }
 
   return {
     list: () => load().sort((a, b) => b.lastSeenAt - a.lastSeenAt),
@@ -349,6 +359,7 @@ export const createAdmittedDeviceStore = (
       if (kept.length === existing.length) return true
       try {
         writeAdmittedDevices(kept, deps.base)
+        tellGone(existing.filter((device) => device.deviceId === deviceId))
         return true
       } catch (error) {
         // The one honest false: the file would not take the change, so the
@@ -372,6 +383,7 @@ export const createAdmittedDeviceStore = (
           existing.filter((device) => !gone(device)),
           deps.base
         )
+        tellGone(forgotten)
         return forgotten
       } catch (error) {
         // The same honesty as forget's one false. The rows survived, so the

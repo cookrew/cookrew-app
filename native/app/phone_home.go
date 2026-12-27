@@ -170,7 +170,7 @@ func (s *Store) consoleAvatar(c *ui.Context, k Ink, right, top float32) {
 	m := hitSlop(c, 30, 28, 3, 8)
 	tapFeelIn(slopBoxAt(c.Key("phone-avatar"), right, top, 30, 28, m).
 		Label("Account @"+name+" and menu").OnClick(s.toggleMore), k.Ink, k.R(14), m).Children(func() {
-		ui.Box(c).Size(30, 28).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		slopFace(ui.Box(c).Size(30, 28).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 			ui.Box(c).Size(26, 26).Radius(k.R(13)).Background(k.Gold).Border(1.5, ring).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, consoleInitials(name)).Font(Mono).FontSize(9.5).FontWeight(600).TextColor(k.OnGold).NoWrap()
 			})

@@ -55,6 +55,7 @@ import { handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobi
 import type { LoopHealthSnapshot } from './loop-health'
 import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText } from './mobile-http'
 import { companionAccepted } from './companion-gate'
+import { cutOpenWith, openedWith } from './open-callers'
 import { createPackedReader } from './packed-asset'
 import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
@@ -92,6 +93,7 @@ import { openStream as openFleetStream } from './fleet/routes'
 import { fleetServiceFor, prewarmFleet, type FleetMountOptions } from './fleet/mount'
 import { turnHistoryOf } from './stream-adapters'
 import { roomFleetView } from './fleet/member-fleet'
+import { activityOnWire } from './activity-wire'
 import { readMachineDisplay } from './machine-display'
 import type { FleetService } from './fleet/service'
 import { consoleOrigin } from './registry-origin'
@@ -623,7 +625,17 @@ function routeUpgrade(
   // is answered entirely there; anything else meets the host gate as before.
   if (activeForwardGate()?.upgrade(request, socket, head)) return
   if (refuseMisdirectedUpgrade(request, socket, companionHosts())) return
+  openedWith(upgradeKey(request), socket)
   deps.onUpgrade?.(request, socket)
+}
+
+/** The key a socket's handshake carries: in its URL, as the handlers read it. */
+function upgradeKey(request: http.IncomingMessage): string | null {
+  try {
+    return new URL(request.url ?? '/', 'http://localhost').searchParams.get('token')
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -1065,8 +1077,10 @@ export function activePairingTokenValue(): string | null {
  * the next restart. The write and the swap belong together.
  */
 export function rotateActivePairingToken(): string {
-  activePairingToken = rotatePairingToken()
-  return activePairingToken
+  const next = rotatePairingToken()
+  cutOpenWith(activePairingToken)
+  activePairingToken = next
+  return next
 }
 
 /**
@@ -1346,7 +1360,7 @@ export async function answerMemberView(
   const inRoom = (terminalId: string): boolean => deps.store.ownerOf(terminalId) === workspaceId
   // The cards' turns are kept across every workspace (turn-tracker.ts): a member hears the room's alone.
   if (url.pathname === '/api/activity') {
-    respondJson(response, 200, deps.turns.list().filter((one) => inRoom(one.terminalId)))
+    respondJson(response, 200, deps.turns.list().filter((one) => inRoom(one.terminalId)).map(activityOnWire))
     return
   }
   if (url.pathname === '/api/events') memberStreamOnly(response)
@@ -1429,6 +1443,9 @@ export async function handle(
   // `x-cookrew-device` headers are taken off the request whatever they say, so
   // only the bridge can name a phone here. See relay-device.ts.
   const bridgeDevice = takeRelayDevice(request)
+
+  // While it is open, whose key it came with: a device taken out loses its streams with its admission.
+  openedWith(presentedToken(request, url), response)
 
   // A PERSON'S MCP ENDPOINT (artifact-mcp-remote.ts): its own registry-signed token admits it, checked there, and
   // it answers that route alone; no pairing token, guest pass or session is read for it.

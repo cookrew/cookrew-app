@@ -212,7 +212,7 @@ func p3FrameButton(c *ui.Context, k Ink, key, label, glyph string, on, disabled 
 		tapFeelIn(b.OnClick(click), k.Ink, k.R(6), sl)
 	}
 	b.Children(func() {
-		ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		slopFace(ui.Box(c).Size(30, 30).Radius(k.R(6)).Border(1, edge).Background(ui.RGBA(0, 0, 0, 0.55)).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 			ui.Text(c, glyph).Font(Sans).FontSize(14).TextColor(ink).NoWrap()
 		})
 	})

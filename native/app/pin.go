@@ -78,7 +78,7 @@ func (s *Store) pinButtonIn(c *ui.Context, k Ink, key, id, title string, d float
 	button := slopBox(c.Key(key), d, d, sl).Radius(k.R(6)).Focusable().Label(label).Tooltip(tip).
 		Disabled(card == nil).OnClick(func() { s.setPinned(id, !pinned) })
 	return k.focusMarksIn(button, card != nil && button.Focused(), sl).Children(func() {
-		pinGlyph(c, k, col, 14, pinned)
+		slopFace(pinGlyph(c, k, col, 14, pinned))
 	})
 }
 

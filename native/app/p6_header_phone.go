@@ -38,7 +38,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				// The bar is higher than its keys: each takes the press as far over and under it as a finger needs (hit_slop.go).
 				m := hitSlop(c, 23, 21, 4, 12)
 				tapFeelIn(slopBox(c, 23, 21, m).Key("route-device").Label(s.machineName()).OnClick(s.dockTitlePress), k.Ink, k.R(6), m).Children(func() {
-					ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+					slopFace(ui.Row(c).Size(23, 21).Justify(ui.Center).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2)).Children(func() {
 						k.Glyph(c, "device", btn, 13)
 					})
 				})
@@ -89,7 +89,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 		}
 		m := hitSlop(c, 30, 28, 3, 8)
 		tapFeelIn(slopBoxAt(c, searchRight, 10+dy, 30, 28, m).Label("Search the board").OnClick(s.openBoard), k.Ink, k.R(6), m).Children(func() {
-			ui.Box(c).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+			slopFace(ui.Box(c).Size(30, 28).Background(k.Card).Radius(k.R(6)).Border(1, k.Rule)).Children(func() {
 				At(k.Glyph(c, "search", k.Muted, 14), 7, 6)
 				// While the board is open its box covers the magnifier and carries the count itself.
 				if n := s.needsYouHere(); n > 0 && (s.board == nil || s.boardBehindSheet()) {
@@ -108,7 +108,7 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 			moreBg = k.GoldSoft
 		}
 		tapFeelIn(slopBoxAt(c, 10, 10+dy, 30, 28, m).Label(s.moreButtonLabel()).OnClick(s.toggleMore), k.Ink, k.R(6), m).Children(func() {
-			ui.Box(c).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+			slopFace(ui.Box(c).Size(30, 28).Background(moreBg).Radius(k.R(6)).Border(1, k.Rule)).Children(func() {
 				At(k.Glyph(c, "more", k.Ink, 14), 7, 6)
 				s.moreUpdateDot(c, k)
 			})
@@ -150,7 +150,7 @@ func (s *Store) p6PhoneFullRoute(c *ui.Context, k Ink, w float32) bool {
 	At(ui.Row(c).Height(30).Gap(4).AlignItems(ui.Center).Children(func() {
 		m := hitSlop(c, 30, 30, 4, 7)
 		tapFeelIn(slopBox(c, 30, 30, m).Key("route-back").Label(label).OnClick(back), k.Ink, k.R(15), m).Children(func() {
-			ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			slopFace(ui.Box(c).Size(30, 30).Radius(k.R(15)).Border(p6CSSBorder(c, 1.5), k.Hair2).Background(k.Card).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 				// The ‹ is set in p6BackFace, 1 lower than its 3 padding puts it in MyGo.
 				ui.Text(c, "‹").Font(p6BackFace(k)).FontSize(20).FontWeight(600).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 1, 0)
 			})

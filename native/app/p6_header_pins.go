@@ -63,7 +63,7 @@ func (s *Store) p6HeaderPins(c *ui.Context, k Ink, right, top float32) float32 {
 		s.adock.open, s.adock.hot = false, false
 		s.openItem(id)
 	}), k.Ink, k.R(6), m).Children(func() {
-		ui.Box(c).Size(w, 28).Background(bg).Radius(k.R(6)).Border(1, k.Rule).Children(func() {
+		slopFace(ui.Box(c).Size(w, 28).Background(bg).Radius(k.R(6)).Border(1, k.Rule)).Children(func() {
 			At(pinGlyph(c, k, k.Seal, 14, true), 8, 6)
 		})
 	})

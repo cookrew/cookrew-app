@@ -30,7 +30,7 @@ func (s *Store) chatSideHead(c *ui.Context, k Ink, w float32, kind, label string
 				}
 				s.chatNew = kind
 			}), k.Ink, k.R(9), m).Children(func() {
-			ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			slopFace(ui.Box(c).Size(18, 18).Radius(k.R(9)).Background(bg).InsetShadow(0, 0, 0, 1, k.Hair2).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 				ui.Text(c, "+").Font(Mono).FontSize(13).FontWeight(600).LineHeight(1).TextColor(fg)
 			})
 		})

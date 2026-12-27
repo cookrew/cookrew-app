@@ -634,7 +634,7 @@ func (s *Store) pagerPip(c *ui.Context, k Ink, crew []FleetAgent, deck []deckCar
 	// The pip takes its press over and under the strip too (pipSlop); it is drawn in its slot as before.
 	m := pipSlop(c)
 	pipPress(slopBox(c.Key("pip-"+a.ID), pw, 24, m).Label(a.Name).OnClick(func() { s.goDeck(deck, i) }), k, m).Children(func() {
-		ui.Box(c).Size(pw, 24).Children(func() {
+		slopFace(ui.Box(c).Size(pw, 24)).Children(func() {
 			dx, dw := (pw-8)/2, float32(8)
 			if on {
 				dx, dw = 5, 20

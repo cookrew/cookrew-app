@@ -242,7 +242,7 @@ func (s *Store) p7RemoteRouteSteps(c *ui.Context, k Ink, in *p7RemoteRoute, btn 
 	// 23 high as drawn: what takes its press is a little higher, in the bar's own space (hit_slop.go).
 	sl := hitSlop(c, fingerFloor, 23, 0, 4)
 	tapFeelIn(slopRound(c.Key("route-device"), sl).Label(in.device+": its workspaces, and again every device").OnClick(command("device")), k.Ink, k.R(6), sl).Children(func() {
-		ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2).Children(func() {
+		slopFace(ui.Row(c).Height(23).Padding(0, 8).Gap(6).AlignItems(ui.Center).Background(k.Card).Radius(k.R(6)).Border(1, k.Hair2)).Children(func() {
 			if s.PathRelayed {
 				p7PathDot(c, k, s.pathView())
 			} else {

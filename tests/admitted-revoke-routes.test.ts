@@ -17,11 +17,13 @@
 // to this Mac — an ordinary GET, the event stream, and the browser-cast
 // socket — before and after the registry's revoked list reaches the ledger.
 
-import type http from 'node:http'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { EventEmitter } from 'node:events'
 import type { Duplex } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { handle, type MobileServerDeps } from '../src/main/mobile-server'
+import { handle, handleUpgrade, type MobileServerDeps } from '../src/main/mobile-server'
+import { cutOpenOf } from '../src/main/open-callers'
 import { createBrowserCast } from '../src/main/browser-cast'
 import { companionTokenAccepted } from '../src/main/mobile-server'
 import { companionAccepted } from '../src/main/companion-gate'
@@ -252,5 +254,96 @@ describe('a per-device token opens the three surfaces, until the revoke reaches 
     // The module-level gate the WebSocket uses answers the same way with no
     // server started: no token minted, nothing opens.
     expect(companionTokenAccepted(PHONE_TOKEN, (one) => store().deviceFor(one))).toBe(false)
+  })
+})
+
+// What a device holds open is asked about nothing any more: it is ended with the admission.
+describe('a stream already open when the device is taken out', () => {
+  const OTHER = 'ffffffff-1111-8222-8333-444444444444'
+  const OTHER_TOKEN = 'another-phones-per-device-token2'
+
+  /** A real server on a real port, its events said by the test. */
+  async function served() {
+    writeAdmittedDevices(
+      [
+        { deviceId: PHONE, name: 'iPhone', admittedAt: 1, lastSeenAt: 1, tokenHash: hashToken(PHONE_TOKEN) },
+        { deviceId: OTHER, name: 'iPad', admittedAt: 1, lastSeenAt: 1, tokenHash: hashToken(OTHER_TOKEN) }
+      ],
+      temp.base
+    )
+    const turns = Object.assign(new EventEmitter(), { list: () => [] })
+    const sockets: Duplex[] = []
+    const plain = deps(true)
+    const store = Object.assign(new EventEmitter(), { focusedId: 'w1', focusedState: { nodes: [] }, workspaceState: () => ({ nodes: [] }), list: () => ({ workspaces: [] }), bySlug: () => undefined })
+    const all = { ...plain, store, turns, onUpgrade: (_request: unknown, socket: Duplex) => void (sockets.push(socket), socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')) } as unknown as MobileServerDeps
+    const server = http.createServer((request, response) => void handle(request, response, all))
+    server.on('upgrade', (request, socket, head) => handleUpgrade(all, request, socket, head))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const events = async (token: string) => {
+      const heard = { text: '', closed: false }
+      const answer = await new Promise<http.IncomingMessage>((resolve, reject) => {
+        http.get({ port, host: '127.0.0.1', path: '/api/events', headers: { host: HOST, authorization: `Bearer ${token}` } }, resolve).on('error', reject)
+      })
+      answer.on('data', (chunk: Buffer) => void (heard.text += chunk.toString()))
+      answer.on('error', () => undefined)
+      answer.on('close', () => void (heard.closed = true))
+      return heard
+    }
+    const cast = async (token: string) => {
+      const heard = { closed: false }
+      const socket = await new Promise<Duplex>((resolve, reject) => {
+        http
+          .get({ port, host: '127.0.0.1', path: `/api/browser/b1/stream?token=${token}`, headers: { host: HOST, connection: 'Upgrade', upgrade: 'websocket' } })
+          .on('upgrade', (_answer, its) => resolve(its))
+          .on('error', reject)
+      })
+      socket.on('error', () => undefined)
+      socket.on('close', () => void (heard.closed = true))
+      socket.resume()
+      return heard
+    }
+    return { turns, events, cast, close: () => new Promise<void>((resolve) => (sockets.forEach((one) => one.destroy()), server.closeAllConnections(), server.close(() => resolve()))) }
+  }
+
+  const until = async (what: () => boolean): Promise<void> => {
+    for (let i = 0; i < 200 && !what(); i += 1) await new Promise((r) => setTimeout(r, 5))
+    expect(what()).toBe(true)
+  }
+
+  it.each([
+    ['pruned by the registry\'s list', (all: ReturnType<typeof createAdmittedDeviceStore>) => all.prune([PHONE])],
+    ['forgotten on this machine', (all: ReturnType<typeof createAdmittedDeviceStore>) => all.forget(PHONE)]
+  ])('%s: its events and its live view are closed and it hears nothing more; another device\'s go on', async (_how, take) => {
+    const on = await served()
+    try {
+      const [phone, view, other, otherView] = [await on.events(PHONE_TOKEN), await on.cast(PHONE_TOKEN), await on.events(OTHER_TOKEN), await on.cast(OTHER_TOKEN)]
+      on.turns.emit('activity', { terminalId: 't1', prompt: 'before' })
+      await until(() => phone.text.includes('before') && other.text.includes('before'))
+      take(createAdmittedDeviceStore({ base: temp.base, gone: cutOpenOf }))
+      on.turns.emit('activity', { terminalId: 't1', prompt: 'after' })
+      await until(() => phone.closed && view.closed && other.text.includes('after'))
+      expect(phone.text).not.toContain('after')
+      expect([other.closed, otherView.closed]).toEqual([false, false])
+      await until(() => on.turns.listenerCount('activity') === 1) // and nothing is made for it any more
+    } finally {
+      await on.close()
+    }
+  })
+
+  it('a device that stays, a list that names nobody here, and an answer already finished cut nothing', async () => {
+    const on = await served()
+    try {
+      const pad = await on.events(OTHER_TOKEN)
+      createAdmittedDeviceStore({ base: temp.base, gone: cutOpenOf }).prune(['somebody-else'])
+      on.turns.emit('activity', { terminalId: 't1', prompt: 'after' })
+      await until(() => pad.text.includes('after'))
+      expect(cutOpenOf([{}])).toBe(0)
+      expect(pad.closed).toBe(false)
+    } finally {
+      await on.close()
+    }
+    await new Promise((r) => setTimeout(r, 50))
+    expect(cutOpenOf([{ tokenHash: hashToken(OTHER_TOKEN) }])).toBe(0) // closed by itself: no longer noted
   })
 })
