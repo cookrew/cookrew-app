@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -39,15 +40,16 @@ import (
 func consoleShell() *app.ConsoleApp {
 	// No gesture bar at the bottom edge: a swipe up from it brings it back for a moment.
 	mygo.SystemBars.SetNavigationHidden(true)
-	kept, pending := mobileKV("kept"), mobileKV("pending")
+	stores := phoneStores()
+	kept, pending := &fileKV{file: stores["kept.json"]}, &fileKV{file: stores["pending.json"]}
 	router := console.NewMemRouter(startRoute())
 	c := console.New(console.Platform{
 		Config: phoneConfig(),
 		Kept:   kept, Pending: pending,
-		// The key is the app's own file, sealed by the system's protection; no passkey here:
+		// The key is a file of the app's own, readable by it alone (phone_stores.go); no passkey here:
 		// the ladder offers the device approval and the authenticator, and a passkey is used
 		// in the phone's browser (the app hands that address over and comes back).
-		Devices: &fileDevices{file: dataFile("device-v2.json")},
+		Devices: &fileDevices{file: stores["device-v2.json"]},
 		// The phone's own user agent, plus the mark the auth page knows (src/shared/oauth.ts ·
 		// PHONE_APP_MARK): the request is named 'Console on iPhone' and its answer points back at
 		// the app, not at a browser page.
@@ -152,9 +154,23 @@ func dataFile(name string) string {
 	return filepath.Join(dir, name)
 }
 
-// mobileKV is one of the console's two stores (Kept, Pending) as one JSON file.
-func mobileKV(name string) console.KV {
-	return &fileKV{file: dataFile(name + ".json")}
+// phoneStores is where the console's two stores and this device's key stand (phone_stores.go):
+// on Android in the folder no backup takes, moved there by the first start that knows it.
+func phoneStores() map[string]string {
+	from := filepath.Dir(dataFile("kept.json"))
+	if runtime.GOOS != "android" {
+		at := map[string]string{}
+		for _, name := range phoneStoreFiles {
+			at[name] = filepath.Join(from, name)
+		}
+		return at
+	}
+	at, said := settlePhoneStores(from, noBackupFolder(filepath.Dir(from)))
+	for _, line := range said {
+		log.Printf("[cookrew] %s", line)
+		signinTrace("%s", line)
+	}
+	return at
 }
 
 // fileDevices keeps this device's key in its own file (console/device.go · PrivateJSON).
