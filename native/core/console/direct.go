@@ -5,13 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/cookrew/cookrew-app/native/core/rtcplane"
 	"github.com/cookrew/cookrew-app/native/core/seal2"
 )
 
@@ -87,47 +84,6 @@ func (r *Relay) publicDirect(machine string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.rtcNodes[strings.ToLower(machine)]
-}
-
-// How a direct line is looked for (the old console's race-loop.ts, in short):
-// at once when the session opens, then again after waits that grow while
-// nothing opens.
-const (
-	directDialTimeout = 20 * time.Second
-	// A public dial may knock twice (stun, then turn), each waiting for its candidates and its link.
-	directPublicDialTimeout = 45 * time.Second
-	directFirstWait         = 30 * time.Second // after an answer that proved nothing; directWaits after any other miss
-	directLongestWait       = 10 * time.Minute
-	directAfterEnd          = 2 * time.Second
-	directKnockMax          = 256 * 1024
-	// How often the device's network is looked at (Relay.Network): on another
-	// network a line is looked for at once, and an open one is let go and dialled again.
-	directNetworkEvery = 3 * time.Second
-)
-
-// The first waits after a miss; then the wait doubles, up to directLongestWait.
-var directWaits = []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
-
-// directWait is how long to wait after so many rounds in a row found no line.
-// Quick at first (a phone just come home, a computer just woken), as slow as
-// ever in the end: each answered knock holds a peer on the machine for 30 s,
-// and a device that can never go direct would ask all day.
-func directWait(misses int) time.Duration {
-	if misses <= len(directWaits) {
-		return directWaits[max(misses, 1)-1]
-	}
-	return doubled(directWaits[len(directWaits)-1], misses-len(directWaits))
-}
-
-// unboundWait is directWait for a machine whose answer did not prove itself:
-// every knock hands the relay both ends' addresses.
-func unboundWait(misses int) time.Duration { return doubled(directFirstWait, misses-1) }
-
-func doubled(wait time.Duration, times int) time.Duration {
-	for ; times > 0 && wait < directLongestWait; times-- {
-		wait *= 2
-	}
-	return min(wait, directLongestWait)
 }
 
 // directLine is the machine's open direct line, or nil.
@@ -238,6 +194,9 @@ func (r *Relay) knockThrough(machine string) DirectKnock {
 	}
 }
 
+// directKnockMax is the most a machine may answer to a knock.
+const directKnockMax = 256 * 1024
+
 // ownAsk posts this device's own word about a direct line to the machine, as knockThrough says it leaves.
 func (r *Relay) ownAsk(ctx context.Context, machine, path string, body []byte) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(CodeSealed(ctx), http.MethodPost, r.Base(machine)+path, bytes.NewReader(body))
@@ -263,167 +222,26 @@ func (r *Relay) ownAsk(ctx context.Context, machine, path string, body []byte) (
 	return res.StatusCode, answer, nil
 }
 
-// safeDial is dial, with a panic inside it (a browser that lacks a call the
-// link needs, a platform's network refusing to be read) taken as no line: the
-// session stays on the relay instead of the app ending.
-func safeDial(ctx context.Context, dial DirectDial, machine string, public bool, knock DirectKnock) (line DirectLine, err error) {
-	defer func() {
-		if said := recover(); said != nil {
-			line, err = nil, fmt.Errorf("console: the direct line's dial panicked: %v", said)
-		}
-	}()
-	return dial(ctx, machine, public, knock)
-}
+// linkSession is a sealed link as the search reads it.
+type linkSession struct{ *seal2.Link }
 
-// seekDirect looks for a direct line for as long as the session lives: one
-// line at a time, the session moved onto it when it opens and back when it ends.
+func (l linkSession) Closed() bool { return l.Conn.Closed() }
+
+// seekDirect looks for the machine's direct line while its link lives (direct_search.go).
 func (r *Relay) seekDirect(machine string, link *seal2.Link) {
-	dial := r.Direct
-	if dial == nil {
+	if r.Direct == nil {
 		return
 	}
-	wait := r.DirectEvery
-	network := func() string {
-		if r.Network == nil {
-			return ""
-		}
-		return r.Network()
+	search := &directSearch{
+		machine: machine, session: linkSession{link}, rest: &r.rest,
+		dial: r.Direct, knock: r.knockThrough(machine),
+		public:  func() bool { return r.publicDirect(machine) },
+		network: r.Network,
+		took:    func(line DirectLine) { r.setDirect(machine, line) },
+		left:    func(line DirectLine) { r.dropDirect(machine, line) },
+		held:    func(why string) { r.setHeld(machine, why) },
+		tell:    func(steps ...directStep) { r.tell(machine, steps...) },
+		every:   r.DirectEvery, look: r.directLook,
 	}
-	look := directNetworkEvery
-	if r.directLook > 0 {
-		look = r.directLook
-	} else if wait > 0 {
-		look = wait
-	}
-	// moved waits until the device is on another network than `on`; never, when nothing tells.
-	moved := func(on string, stop <-chan struct{}) <-chan struct{} {
-		out := make(chan struct{})
-		if r.Network == nil {
-			return out
-		}
-		go func() {
-			tick := time.NewTicker(look)
-			defer tick.Stop()
-			for {
-				select {
-				case <-tick.C:
-					if network() != on {
-						close(out)
-						return
-					}
-				case <-stop:
-					return
-				}
-			}
-		}()
-		return out
-	}
-	misses := 0
-	// sleep waits before the next look, and says whether there is one. On another network, or
-	// with the app back on the screen, the search starts from its beginning: not for a machine
-	// that proved nothing (unproved), which only another network brings an earlier knock.
-	sleep := func(d time.Duration, unproved bool) bool {
-		if wait > 0 {
-			d = wait
-		}
-		t := time.NewTimer(d)
-		defer t.Stop()
-		stop := make(chan struct{})
-		defer close(stop)
-		asleep := r.rest.asleep()
-		if unproved {
-			asleep = nil
-		}
-		select {
-		case <-t.C:
-		case <-moved(network(), stop):
-			if !unproved {
-				misses = 0
-			}
-		case <-asleep:
-			misses = 0 // nothing is dialled at rest: the look after this waits for the waking
-		case <-link.Done():
-			return false
-		}
-		return !link.Conn.Closed()
-	}
-	// Every knock ends with the session.
-	alive, ended := context.WithCancel(context.Background())
-	defer ended()
-	go func() {
-		select {
-		case <-link.Done():
-			ended()
-		case <-alive.Done():
-		}
-	}()
-	for !link.Conn.Closed() {
-		if r.rest.wait(alive) != nil {
-			return
-		}
-		public, within := r.publicDirect(machine), directDialTimeout
-		if public {
-			within = directPublicDialTimeout
-		}
-		began := time.Now()
-		ctx, cancel := context.WithTimeout(alive, within)
-		line, err := safeDial(ctx, dial, machine, public, r.knockThrough(machine))
-		cancel()
-		if err != nil || line == nil {
-			misses++
-			if alive.Err() == nil {
-				r.missed(machine, began, err)
-			}
-			pause := directWait(misses)
-			var unbound *rtcplane.UnboundError
-			unproved := errors.As(err, &unbound)
-			if unproved {
-				pause = unboundWait(misses)
-			}
-			if !sleep(pause, unproved) {
-				return
-			}
-			continue
-		}
-		misses = 0
-		if link.Conn.Closed() {
-			line.Close()
-			return
-		}
-		r.setDirect(machine, line)
-		link.Rehome()
-		since := time.Now()
-		stop := make(chan struct{})
-		elsewhere, why := false, ""
-		asleep, away := r.rest.asleep(), moved(network(), stop)
-		sample := time.NewTimer(directSampleFirst)
-		for why == "" {
-			select {
-			case <-sample.C:
-				r.tell(machine, lineStep("open", line, since))
-				sample.Reset(directSampleEvery)
-			case <-asleep:
-				elsewhere, why = true, "at rest" // let go of at rest, and looked for at once on waking
-			case <-line.Done():
-				why = whyEnded(line)
-			case <-link.Done():
-				why = "session ended"
-			case <-away:
-				elsewhere, why = true, "network changed" // the line may be gone with the network: not waited for
-			}
-		}
-		sample.Stop()
-		close(stop)
-		ended := lineStep("ended", line, since)
-		ended.Why = why
-		r.dropDirect(machine, line)
-		link.Rehome() // what was being read on it is asked again, through the relay
-		r.tell(machine, ended)
-		if elsewhere {
-			continue
-		}
-		if !sleep(directAfterEnd, false) {
-			return
-		}
-	}
+	search.run()
 }

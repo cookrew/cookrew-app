@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/rtcplane"
@@ -134,8 +135,18 @@ func (r *Relay) HeldOf(u string) string {
 	return r.helds[machine]
 }
 
+// setHeld keeps why the machine's session stays on the relay.
+func (r *Relay) setHeld(machine, why string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.helds == nil {
+		r.helds = map[string]string{}
+	}
+	r.helds[machine] = why
+}
+
 // missed keeps why a dial opened no line, and tells the machine.
-func (r *Relay) missed(machine string, began time.Time, err error) {
+func (d *directSearch) missed(began time.Time, err error) {
 	if err == nil {
 		err = errors.New("console: no line and no error")
 	}
@@ -150,15 +161,10 @@ func (r *Relay) missed(machine string, began time.Time, err error) {
 	if !slices.Contains(heldWords, why) {
 		why = ""
 	}
-	r.mu.Lock()
-	if r.helds == nil {
-		r.helds = map[string]string{}
-	}
-	r.helds[machine] = why
-	r.mu.Unlock()
+	d.held(why)
 	// A knock refused for the key is not told: the same gate would refuse the telling, and
 	// the machine wrote the refusal itself.
-	r.tell(machine, slices.DeleteFunc(slices.Clone(stages), func(s directStep) bool { return s.Why == "unpaired" })...)
+	d.tell(slices.DeleteFunc(slices.Clone(stages), func(s directStep) bool { return s.Why == "unpaired" })...)
 }
 
 // lineStep is an open line's step: what it runs on, for how long, and its round trips.
@@ -199,41 +205,67 @@ func whyEnded(line DirectLine) string {
 	return "other"
 }
 
-// tell sends steps to the machine they are about, with those that waited; what
-// cannot be sent now waits for the next. It does not hold its caller.
+// tell sends steps to the machine they are about, over a session it has already.
 func (r *Relay) tell(machine string, steps ...directStep) {
-	r.mu.Lock()
-	if r.steps == nil {
-		r.steps = map[string][]directStep{}
-	}
-	r.steps[machine] = newestSteps(append(r.steps[machine], steps...))
-	r.mu.Unlock()
 	// Never a session opened for its sake.
-	if r.Resting() || !r.SealedWith(machine) {
+	now := !r.Resting() && r.SealedWith(machine)
+	r.steps.tell(machine, now, func(ctx context.Context, body []byte) error {
+		_, _, err := r.ownAsk(ctx, machine, "/api/rtc/report", body)
+		return err
+	}, steps...)
+}
+
+// stepQueue holds the steps no machine has been told yet, by machine.
+type stepQueue struct {
+	mu      sync.Mutex
+	waiting map[string][]directStep
+}
+
+// forget drops them all.
+func (q *stepQueue) forget() {
+	q.mu.Lock()
+	q.waiting = nil
+	q.mu.Unlock()
+}
+
+func (q *stepQueue) put(machine string, before, after []directStep) {
+	if q.waiting == nil {
+		q.waiting = map[string][]directStep{}
+	}
+	q.waiting[machine] = newestSteps(append(slices.Clone(before), after...))
+}
+
+// tell sends steps with those that waited, if it may now; what cannot be sent
+// waits for the next. It does not hold its caller.
+func (q *stepQueue) tell(machine string, now bool, send func(ctx context.Context, body []byte) error, steps ...directStep) {
+	q.mu.Lock()
+	q.put(machine, q.waiting[machine], steps)
+	q.mu.Unlock()
+	if !now {
 		return
 	}
 	go func() {
-		r.mu.Lock()
-		waiting := r.steps[machine]
-		delete(r.steps, machine)
-		r.mu.Unlock()
+		q.mu.Lock()
+		waiting := q.waiting[machine]
+		delete(q.waiting, machine)
+		q.mu.Unlock()
 		if len(waiting) == 0 {
 			return
 		}
-		now := time.Now()
+		at := time.Now()
 		told := make([]directStep, len(waiting))
 		for i, s := range waiting {
-			s.Ago = max(0, int64(now.Sub(s.at).Seconds()))
+			s.Ago = max(0, int64(at.Sub(s.at).Seconds()))
 			told[i] = s
 		}
 		body, _ := json.Marshal(map[string]any{"steps": told})
 		ctx, cancel := context.WithTimeout(context.Background(), directTellWithin)
 		defer cancel()
 		// Any answer is an end to it: a machine from before this has no such route.
-		if _, _, err := r.ownAsk(ctx, machine, "/api/rtc/report", body); err != nil {
-			r.mu.Lock()
-			r.steps[machine] = newestSteps(append(waiting, r.steps[machine]...))
-			r.mu.Unlock()
+		if send(ctx, body) != nil {
+			q.mu.Lock()
+			q.put(machine, waiting, q.waiting[machine])
+			q.mu.Unlock()
 		}
 	}()
 }
