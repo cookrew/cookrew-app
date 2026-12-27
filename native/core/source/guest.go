@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -65,6 +66,15 @@ var ErrGuestCall = errors.New("source: the guest's call failed")
 
 func (g GuestTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return g.Owner.doorTrip(req, GuestScheme, "machine-guest:fetch", GuestBodyMax)
+}
+
+// ViaOf names the direct line the calls to a guest's address ride now, "" through the relay (viaOf).
+func (g GuestTransport) ViaOf(u string) string {
+	at, err := url.Parse(u)
+	if err != nil || at.Scheme != GuestScheme || g.Owner.PeerVia == nil {
+		return ""
+	}
+	return g.Owner.PeerVia(at.Host)
 }
 
 // doorTrip is one call through one of main's doors (the guest's, a room's, this machine's

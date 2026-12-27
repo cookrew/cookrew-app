@@ -115,6 +115,9 @@ func raw(v any) (json.RawMessage, error) { return json.Marshal(v) }
 // Owner reads the desktop's own daemon over the owner link.
 type Owner struct {
 	Link *ownerlink.Link
+	// PeerVia names the direct line the daemon's session to another computer of the account rides,
+	// "" on the relay: the app carries those lines (core/console · PeerLines.Via). Nil: it carries none.
+	PeerVia func(machine string) string
 	// Shared is every operation this machine serves all doors the same way, run on own: this
 	// machine through its own door (own.go, shared.go).
 	Shared

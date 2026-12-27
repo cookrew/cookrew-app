@@ -157,6 +157,14 @@ type p6GuestWatch struct {
 	left func(why string)
 }
 
+// ViaOf passes on the door's word for the line the machine's session rides (source · GuestTransport.ViaOf).
+func (w p6GuestWatch) ViaOf(u string) string {
+	if teller, ok := w.next.(interface{ ViaOf(string) string }); ok {
+		return teller.ViaOf(u)
+	}
+	return ""
+}
+
 func (w p6GuestWatch) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := w.next.RoundTrip(req)
 	if err != nil || res.StatusCode != http.StatusUnauthorized {
