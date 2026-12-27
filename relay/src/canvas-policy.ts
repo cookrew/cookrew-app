@@ -170,7 +170,9 @@ const REQUEST_HEADERS = new Set([
   'accept-encoding',
   'last-event-id',
   'authorization',
-  'if-none-match'
+  'if-none-match',
+  'range',
+  'if-range'
 ])
 
 /**
@@ -185,6 +187,9 @@ const REQUEST_HEADERS = new Set([
  * reader's business to state and nobody's to learn; `content-encoding` was
  * already coming back, since it is not hop-by-hop. `if-none-match` crosses
  * for the same reason: a validator the reader holds. (Perf lane L7.)
+ *
+ * `range` AND `if-range` CROSS so that a file can be asked for in pieces, and
+ * taken up where it was cut (main/artifact-serve.ts).
  */
 
 /**
@@ -346,7 +351,7 @@ export const isPageType = (contentType: string): boolean =>
  * or Refresh, no Service-Worker-Allowed, no Link, no policy and no CORS grant
  * of its own. What a reader needs is the type, the encoding and a validator.
  */
-const ANSWER_HEADERS = new Set(['content-type', 'content-encoding', 'etag', 'last-modified', 'retry-after'])
+const ANSWER_HEADERS = new Set(['content-type', 'content-encoding', 'content-range', 'accept-ranges', 'etag', 'last-modified', 'retry-after'])
 
 /** What a header value may be made of here: printable ASCII and tabs. */
 const HEADER_VALUE = /^[\t\x20-\x7e]*$/
@@ -356,7 +361,7 @@ export const RELAY_ANSWER_CSP = "default-src 'none'; sandbox; frame-ancestors 'n
 
 /** What a page of the console may send on the relay path, and how (answered to its preflight). */
 /** x-cookrew-guest-proof: a Room's member on the console signs each request with its own key (shared/room-guest-client.ts). */
-export const RELAY_CORS_HEADERS = `authorization, content-type, if-none-match, last-event-id, ${RELAY_SESSION_HEADER}, ${RELAY_MACHINE_HEADER}, ${RELAY_ROUTE_HEADER}, ${GUEST_PROOF_HEADER}`
+export const RELAY_CORS_HEADERS = `authorization, content-type, if-none-match, range, if-range, last-event-id, ${RELAY_SESSION_HEADER}, ${RELAY_MACHINE_HEADER}, ${RELAY_ROUTE_HEADER}, ${GUEST_PROOF_HEADER}`
 export const RELAY_CORS_METHODS = 'GET, POST, PUT, DELETE'
 /** Ten minutes: the ceiling OWASP names, so a changed allow-list is honoured soon (main/companion-cors.ts). */
 export const RELAY_CORS_MAX_AGE = '600'

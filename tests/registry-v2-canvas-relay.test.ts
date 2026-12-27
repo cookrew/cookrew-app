@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
@@ -12,6 +12,7 @@ import { IdentityService } from '../registry/src/identity'
 import { DoorStore } from '../registry/src/doors'
 import { StarStore } from '../registry/src/stars'
 import { createV2 } from '../registry/src/v2-routes'
+import { serveArtifactFile } from '../src/main/artifact-serve'
 import { BRIDGE_MAX_OPEN } from '../src/main/canvas-bridge'
 import {
   EXCHANGES_PER_LINK,
@@ -46,6 +47,9 @@ import { decodeFrame, encodeFrame } from '../src/shared/relay-frame'
  * crosses, and nothing a machine answers can run, redirect or set a cookie on
  * the origin it is read from.
  */
+
+/** What `/file` answers: longer than one frame, and no two ranges of it alike. */
+const FILE = Buffer.from(Array.from({ length: 200_000 }, (_, n) => String(n % 10)).join('') + 'the end')
 
 const PASSWORD = 'correct horse battery staple'
 
@@ -175,6 +179,12 @@ const mobileServer = (): Server =>
       // An API answer that CLAIMS immutability is not under /assets/: private.
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, immutable' })
       response.end('{}')
+      return
+    }
+    if (url.pathname === '/file') {
+      // A file artifact, answered by the code that answers it on a machine.
+      const file = path.join(dir, 'a-file.bin')
+      void serveArtifactFile(request, response, { kind: 'file', name: 'a-file.bin', mime: 'application/octet-stream', path: file, size: FILE.byteLength, mtimeMs: 1, stored: null })
       return
     }
     if (url.pathname === '/bytes') {
@@ -982,7 +992,7 @@ describe('the console’s origin, on a registry that serves one', () => {
     expect(res.status).toBe(204)
     expect(res.headers.get('access-control-allow-origin')).toBe(CONSOLE)
     // x-cookrew-guest-proof: a console that is a Room's member signs each of its requests (shared/room-guest-client.ts).
-    expect(res.headers.get('access-control-allow-headers')).toBe('authorization, content-type, if-none-match, last-event-id, x-cookrew-session, x-cookrew-machine, x-cookrew-route, x-cookrew-guest-proof')
+    expect(res.headers.get('access-control-allow-headers')).toBe('authorization, content-type, if-none-match, range, if-range, last-event-id, x-cookrew-session, x-cookrew-machine, x-cookrew-route, x-cookrew-guest-proof')
     expect(res.headers.get('access-control-allow-methods')).toBe('GET, POST, PUT, DELETE')
     expect(res.headers.get('access-control-allow-credentials')).toBeNull()
     expect(res.headers.get('vary')).toContain('origin')
@@ -997,9 +1007,12 @@ describe('the console’s origin, on a registry that serves one', () => {
     expect(pre.status).toBe(204)
     expect(pre.headers.get('access-control-allow-origin')).toBe(CONSOLE)
     expect(pre.headers.get('access-control-allow-headers')).toContain('x-cookrew-route')
+    // A file asked for in pieces: the range, whose bytes they are, and what came back.
+    expect(pre.headers.get('access-control-allow-headers')?.split(', ')).toEqual(expect.arrayContaining(['range', 'if-range']))
     const res = await fetch(`${split.origin}/api/m`, { headers: asPhone({ origin: CONSOLE, [RELAY_MACHINE_HEADER]: deviceId, [RELAY_ROUTE_HEADER]: 'api/' }) })
     expect(res.status).toBe(200)
     expect(res.headers.get('access-control-allow-origin')).toBe(CONSOLE)
+    expect(res.headers.get('access-control-expose-headers')?.split(', ')).toContain('content-range')
     await res.arrayBuffer()
     const other = await fetch(`${split.origin}/api/m`, { headers: asPhone({ origin: 'https://cookrew.dev', [RELAY_MACHINE_HEADER]: deviceId, [RELAY_ROUTE_HEADER]: 'api/' }) })
     expect(other.status).toBe(403)
@@ -1063,6 +1076,38 @@ async function standBare(
     }
   }
 }
+
+describe('a file asked for in ranges', () => {
+  const ranged = (headers: Record<string, string>): Promise<Response> => fetch(`${site.origin}${prefix()}/file`, { headers: asPhone(headers) })
+  beforeAll(() => writeFileSync(path.join(dir, 'a-file.bin'), FILE))
+
+  it('comes back as the range, with what says so', async () => {
+    const res = await ranged({ range: 'bytes=100-149999' })
+    expect(res.status).toBe(206)
+    expect(res.headers.get('content-range')).toBe(`bytes 100-149999/${FILE.byteLength}`)
+    expect(res.headers.get('accept-ranges')).toBe('bytes')
+    expect(Buffer.from(await res.arrayBuffer()).equals(FILE.subarray(100, 150_000))).toBe(true)
+    // The rest, of those same bytes; and the whole of it when they are others.
+    const etag = res.headers.get('etag') ?? ''
+    expect(etag).toMatch(/^"[0-9a-f]{64}"$/)
+    const rest = await ranged({ range: 'bytes=150000-', 'if-range': etag })
+    expect(rest.status).toBe(206)
+    expect(Buffer.from(await rest.arrayBuffer()).equals(FILE.subarray(150_000))).toBe(true)
+    const other = await ranged({ range: 'bytes=150000-', 'if-range': `"${'0'.repeat(64)}"` })
+    expect(other.status).toBe(200)
+    expect((await other.arrayBuffer()).byteLength).toBe(FILE.byteLength)
+    const past = await ranged({ range: `bytes=${FILE.byteLength}-` })
+    expect(past.status).toBe(416)
+    expect(past.headers.get('content-range')).toBe(`bytes */${FILE.byteLength}`)
+  })
+
+  it('comes whole when no range is asked for', async () => {
+    const res = await ranged({})
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-range')).toBeNull()
+    expect(Buffer.from(await res.arrayBuffer()).equals(FILE)).toBe(true)
+  })
+})
 
 describe('what one account may make this process hold', () => {
   it('carries a whole page boot at once: as many exchanges as the machine’s own bridge takes (latency 0.6.1)', async () => {
