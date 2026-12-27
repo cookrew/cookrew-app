@@ -553,18 +553,37 @@ func streamKind(name string) (Kind, bool) {
 func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 	go r.followFleet(ctx, fn)
 	first := true
+	// Whole activities alone, after a part that did not fit (activity_parts.go). A room's member asks for
+	// no parts: the address of their stream is held to its boot nonce (shared/room-guest-routes.ts).
+	plain := r.RoomLoose
 	for ctx.Err() == nil {
 		r.mu.Lock()
 		streamCtx, stop := context.WithCancel(ctx)
 		r.stopStream = stop
 		seat := r.seat
 		r.mu.Unlock()
+		path := "/api/events"
+		if !plain {
+			path += "?keep=1"
+		}
+		plain = r.RoomLoose
+		parts := activityParts{}
 		r.API.Events(streamCtx, api.StreamOptions{
-			Path:                seated("/api/events", seat),
+			Path:                seated(path, seat),
 			KeepInitialSnapshot: !first,
 			Query:               r.canvasQuery,
 			OnEvent: func(e api.Event) {
 				if streamCtx.Err() != nil {
+					return
+				}
+				if e.Name == "activity-part" {
+					whole, ok := parts.laid(e.Data)
+					if !ok {
+						plain = true
+						stop() // dial again, for whole ones
+						return
+					}
+					fn(Change{Kind: ActivityChanged, Payload: whole})
 					return
 				}
 				kind, ok := streamKind(e.Name)
@@ -573,6 +592,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 				}
 				payload := e.Data
 				switch kind {
+				case ActivityChanged:
+					parts.whole(e.Data)
 				case WorkspaceChanged:
 					r.canvas.streamed(payload)
 				case WorkspacesChanged:

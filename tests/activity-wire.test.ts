@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import type net from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useOneClock } from './support/one-clock'
 import { activityOnWire, createActivityPace } from '../src/main/activity-wire'
 import { STREAM_TICK_MS } from '../src/main/stream-pace'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
@@ -48,7 +49,7 @@ const ticking = (n: number): Partial<TerminalActivity> => ({
 describe('one stream’s activities, paced', () => {
   afterEach(() => vi.useRealTimers())
   const paced = () => {
-    vi.useFakeTimers()
+    useOneClock()
     const sent: TerminalActivity[] = []
     return { sent, pace: createActivityPace((one) => void sent.push(one)) }
   }
@@ -106,7 +107,7 @@ describe('one stream’s activities, paced', () => {
   })
 
   it('leave a card on what was last said, whatever was said and when', () => {
-    vi.useFakeTimers()
+    useOneClock()
     let seed = 7
     const upTo = (n: number): number => (seed = (seed * 48271) % 2147483647) % n
     for (let run = 0; run < 60; run++) {
