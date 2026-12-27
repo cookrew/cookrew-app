@@ -237,13 +237,13 @@ func (l *Link) knows() (speed int64, number, out int) {
 func TestAFirstUploadReadsANarrowLineAsNarrow(t *testing.T) {
 	for _, speed := range []int{22_000, 44_000, 88_000} {
 		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-			f.speed = speed
+			f.setSpeed(speed)
 			body := bytes.Repeat([]byte{5}, 3<<19)
 			for _, which := range []string{"first", "second"} {
 				took := ask(t, l, "/sum", body)
 				alone := time.Duration(len(body)) * time.Second / time.Duration(speed)
-				if f.cut != 0 || took > alone*11/10+2*far {
-					t.Errorf("%d a second, the %s upload: %v where the line needs %v, %d POSTs cut", speed, which, took, alone, f.cut)
+				if cut, _ := f.cuts(); cut != 0 || took > alone*11/10+2*far {
+					t.Errorf("%d a second, the %s upload: %v where the line needs %v, %d POSTs cut", speed, which, took, alone, cut)
 				}
 				read, number, _ := l.knows()
 				want := float64(speed) * (time.Second + 2*far).Seconds()
@@ -258,13 +258,13 @@ func TestAFirstUploadReadsANarrowLineAsNarrow(t *testing.T) {
 // One half on the line while the other is answered: no POST is larger, and none leaves right behind another.
 func TestAnUploadGoesUpInHalves(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 88_000
+		f.setSpeed(88_000)
 		ask(t, l, "/sum", bytes.Repeat([]byte{5}, 3<<19))
 		_, number, _ := l.knows()
 		from := f.count()
 		ask(t, l, "/sum", bytes.Repeat([]byte{6}, 3<<19))
 		var last *farPost
-		for _, p := range f.posts[from:] {
+		for _, p := range f.sent()[from:] {
 			if p.size > number*11/20 {
 				t.Errorf("a POST of %d bytes, the number is %d", p.size, number)
 			}
@@ -286,7 +286,7 @@ func TestASmallRequestBesideAnUploadIsAnsweredSoon(t *testing.T) {
 		early, late time.Duration
 	}{{22_000, 8 * time.Second, 3 * time.Second}, {44_000, 4 * time.Second, 3 * time.Second}, {88_000, 4 * time.Second, 3 * time.Second}} {
 		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-			f.speed = one.speed
+			f.setSpeed(one.speed)
 			done := make(chan struct{})
 			go func() { ask(t, l, "/sum", bytes.Repeat([]byte{5}, 4<<20)); close(done) }()
 			time.Sleep(2 * time.Second)
@@ -390,13 +390,13 @@ func TestOnlyDataWaitsForTheLine(t *testing.T) {
 // all is answered nothing stands in the way of the next.
 func TestAPostThatGoesAgainLeavesTheNumberFree(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 44_000
-		f.way = func(n int) (time.Duration, int) {
+		f.setSpeed(44_000)
+		f.setWay(func(n int) (time.Duration, int) {
 			if n%4 == 1 && n < 30 {
 				return far, []int{-1, 502, 409}[n/4%3]
 			}
 			return far, 0
-		}
+		})
 		ask(t, l, "/sum", bytes.Repeat([]byte{5}, 1<<20))
 		// And one that ends the wait of the POSTs on the line, and sends them again.
 		done := make(chan struct{})
@@ -419,20 +419,16 @@ func TestAPostThatGoesAgainLeavesTheNumberFree(t *testing.T) {
 // goes again in smaller ones (link.go · ranOut). All of it arrives, and the number follows the line.
 func TestALineThatNarrowsUnderAnUpload(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 2_000_000
+		f.setSpeed(2_000_000)
 		done := make(chan struct{})
 		go func() { ask(t, l, "/sum", bytes.Repeat([]byte{5}, 12<<20)); close(done) }()
 		time.Sleep(4 * time.Second)
 		if _, number, _ := l.knows(); number != aheadWide {
 			t.Errorf("on the wide line the number is %d", number)
 		}
-		f.mu.Lock()
-		f.speed = 22_000
-		f.mu.Unlock()
+		f.setSpeed(22_000)
 		time.Sleep(3 * time.Minute)
-		f.mu.Lock()
-		cut := f.cut
-		f.mu.Unlock()
+		cut, _ := f.cuts()
 		if cut == 0 {
 			t.Error("no POST was cut")
 		}
@@ -443,9 +439,7 @@ func TestALineThatNarrowsUnderAnUpload(t *testing.T) {
 			t.Errorf("a small request then took %v", took)
 		}
 		// And wide again: at the next upload at the latest it is read as that.
-		f.mu.Lock()
-		f.speed = 2_000_000
-		f.mu.Unlock()
+		f.setSpeed(2_000_000)
 		<-done
 		ask(t, l, "/sum", bytes.Repeat([]byte{6}, 4<<20))
 		if _, number, _ := l.knows(); number != aheadWide {
@@ -462,7 +456,7 @@ func TestALineThatNarrowsUnderAnUpload(t *testing.T) {
 // On a wide line a session pays for its first upload at most: the second takes the POSTs it always took.
 func TestTheSecondUploadOverAWideLineIsAsItWas(t *testing.T) {
 	onFarLine(t, 100*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 2_000_000
+		f.setSpeed(2_000_000)
 		body := bytes.Repeat([]byte{5}, 3<<19)
 		first, before := ask(t, l, "/sum", body), f.count()
 		second, posts := ask(t, l, "/sum", body), f.count()-before
@@ -475,12 +469,12 @@ func TestTheSecondUploadOverAWideLineIsAsItWas(t *testing.T) {
 // A POST that was lost and goes again is timed from when it went again: what its first try waited is no trip.
 func TestALostPostIsNotALongWay(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.way = func(n int) (time.Duration, int) {
+		f.setWay(func(n int) (time.Duration, int) {
 			if n%2 == 0 {
 				return 5 * time.Second, -1
 			}
 			return far, 0
-		}
+		})
 		for range 2 * tripsKept {
 			ask(t, l, "/small", nil)
 			time.Sleep(30 * time.Second)
@@ -527,7 +521,7 @@ func TestAReadingOverHoursIsStillASpeed(t *testing.T) {
 // upon another say nothing of the speed and may never leave it empty.
 func TestSmallRequestsDoNotHoldBackABody(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 200_000
+		f.setSpeed(200_000)
 		var wg sync.WaitGroup
 		var worst atomic.Int64
 		headers := map[string]string{"x-long": strings.Repeat("h", 2000)}
@@ -602,7 +596,7 @@ func TestAWriterIsToldThatItsSessionEnded(t *testing.T) {
 // answer at most, with the upload still on the line.
 func TestASmallBodyIsSealedAfterOneAnswer(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 44_000
+		f.setSpeed(44_000)
 		ask(t, l, "/sum", bytes.Repeat([]byte{5}, 1<<20))
 		done := make(chan struct{})
 		go func() { ask(t, l, "/sum", bytes.Repeat([]byte{6}, 8<<20)); close(done) }()
