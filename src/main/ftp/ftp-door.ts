@@ -50,6 +50,8 @@ export interface FtpDoorDeps {
   /** The account's other desktops (sandboxes are desktops); null when the account could not be asked. */
   machines(): Promise<readonly FtpMachine[] | null>
   readonly port?: number
+  /** FTP_FILE_MAX, lowered by a test. */
+  readonly maxFileBytes?: number
   log(line: string): void
 }
 
@@ -179,7 +181,7 @@ export function createFtpDoor(deps: FtpDoorDeps): FtpDoor {
       await mkdir(incoming, { recursive: true })
       const tmp = path.join(incoming, `${randomUUID()}.part`)
       try {
-        await ftpGet(targetOf(f), remotePath, createWriteStream(tmp, { flags: 'wx', mode: 0o600 }))
+        await ftpGet(targetOf(f), remotePath, createWriteStream(tmp, { flags: 'wx', mode: 0o600 }), deps.maxFileBytes)
         return deps.keep(workspaceId, await storeFile(deps.storeDir, tmp, path.posix.basename(remotePath)))
       } finally {
         await rm(tmp, { force: true })

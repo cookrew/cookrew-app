@@ -2,6 +2,7 @@ import net from 'node:net'
 import type { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import tls from 'node:tls'
+import { capped, FTP_FILE_MAX } from './ftp-cap'
 
 /**
  * THE DAEMON'S OWN FTPS CLIENT (ftp-server.ts is the other end): what "send
@@ -203,11 +204,11 @@ export function ftpPut(target: FtpTarget, path: string, source: Readable): Promi
   })
 }
 
-/** Fetches `path` from the far machine into `sink`. */
-export function ftpGet(target: FtpTarget, path: string, sink: Writable): Promise<void> {
+/** Fetches `path` from the far machine into `sink`, no more than `max` bytes of it. */
+export function ftpGet(target: FtpTarget, path: string, sink: Writable, max = FTP_FILE_MAX): Promise<void> {
   return session(target, async (control, data, start) => {
     await start(`RETR ${path}`)
-    await pipeline(await data(), sink)
+    await pipeline(await data(), capped(max), sink)
     expect(await control.next(), [226, 250], 'RETR')
   })
 }

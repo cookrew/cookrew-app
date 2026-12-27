@@ -3,7 +3,7 @@
 // in-process. The seal is stood in for by paired web streams; everything else
 // is real: sockets, TLS, the door, the store.
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Readable, Writable } from 'node:stream'
@@ -13,6 +13,7 @@ import type { SealPeer } from '../src/main/canvas-seal-terminus'
 import { keepAsCard } from '../src/main/file-artifacts'
 import { artifactsVolume } from '../src/main/ftp/artifacts-volume'
 import { ftpGet, ftpPut } from '../src/main/ftp/ftp-client'
+import { createFtpDoor } from '../src/main/ftp/ftp-door'
 import { startFtpServer, type FtpServer } from '../src/main/ftp/ftp-server'
 import { FTP_SEAL_KIND, ftpTunnelHandler, openFtpForward, type FtpForward } from '../src/main/ftp/ftp-tunnel'
 import type { BrowserNodeData, CanvasNode } from '../src/shared/model'
@@ -136,5 +137,60 @@ describe('a file sent to another machine of the account', () => {
     const { forward } = await twoMachines()
     expect(forward.port).toBeGreaterThan(0)
     expect(FTP_SEAL_KIND).toBe('ftp')
+  })
+})
+
+describe('a file fetched from another machine of the account', () => {
+  const MB = 1024 * 1024
+
+  /** This machine's door, and a far one whose only file is `bytes` long whatever size it says. */
+  async function fetching(bytes: number, maxFileBytes: number) {
+    const sent = { bytes: 0 }
+    const endless = (): Readable =>
+      new Readable({
+        read(size) {
+          const n = Math.min(size, bytes - sent.bytes)
+          sent.bytes += n
+          this.push(n === 0 ? null : Buffer.alloc(n, 7))
+        }
+      })
+    const volume = { list: async () => [], read: async () => ({ size: 3, stream: endless() }), write: async () => 'no' }
+    const server = await startFtpServer({ host: '127.0.0.1', port: 0, tls: cert, user: 'cookrew', password: () => PASSWORD, volume })
+    closers.push(() => server.close())
+    const far = ftpTunnelHandler({ server: () => server })
+    const storeDir = tmp()
+    const nodes: CanvasNode[] = []
+    const door = createFtpDoor({
+      home: tmp(),
+      storeDir,
+      workspaces: () => [{ id: 'w', slug: 'here' }],
+      focusedId: () => 'w',
+      nodes: () => nodes,
+      keep: (_id, stored) => keepAsCard({ nodes: () => nodes, add: (n: BrowserNodeData) => (nodes.push(n), n) }, stored),
+      openStream: async (_peer, kind, fields) => {
+        const { here, there } = streamPair(kind, fields)
+        far(there, { mode: 'device', deviceId: 'mac-1' }, {} as never)
+        return here
+      },
+      machines: async () => [{ id: 'far-1', name: 'Far' }],
+      maxFileBytes,
+      log: () => undefined
+    })
+    closers.push(() => door.close())
+    return { door, nodes, sent, left: () => readdirSync(path.join(storeDir, '.incoming')) }
+  }
+
+  it('is given up past the cap, in words, and nothing of it is kept', async () => {
+    const { door, nodes, sent, left } = await fetching(256 * MB, 2 * MB)
+    await expect(door.fetch('Far', '/here/big.bin', null)).rejects.toThrow('Over the 2 MB cap; nothing was kept.')
+    expect([nodes.length, left()]).toEqual([0, []])
+    // What stood in the buffers on the way, and no more.
+    expect(sent.bytes).toBeLessThan(64 * MB)
+  })
+
+  it('is kept when it is as long as the cap', async () => {
+    const { door, nodes } = await fetching(2 * MB, 2 * MB)
+    expect(await door.fetch('Far', '/here/big.bin', null)).toMatchObject({ name: 'big.bin', size: 2 * MB })
+    expect(nodes).toHaveLength(1)
   })
 })
