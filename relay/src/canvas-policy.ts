@@ -80,6 +80,11 @@ export const CANVAS_CHUNK = 384 * 1024
 export const EXCHANGES_PER_LINK = 64
 /** Lines one account may hold: one per desktop, and nobody has eight Macs. */
 export const LINKS_PER_ACCOUNT = 8
+/**
+ * Uplinks one line may have at once. A desktop opens exactly one, when its line is confirmed
+ * (src/main/canvas-link.ts · openUplink), and each may hold an unfinished frame of a megabyte here.
+ */
+export const UPLINKS_PER_LINE = 2
 /** How long an exchange may wait for its first head frame before it is given up on. */
 export const HEAD_DEADLINE_MS = 30_000
 /**
@@ -88,6 +93,13 @@ export const HEAD_DEADLINE_MS = 30_000
  * chunk, and every chunk resets this.
  */
 export const IDLE_DEADLINE_MS = 120_000
+/**
+ * Bytes of one sealed answer that may wait here for its reader, past which it is given up. A sealed
+ * session ends itself once 32 MB of it stand unacknowledged (seal2/spec.ts · HARD_LIMIT, and
+ * canvas-seal-terminus.ts · SEAL_OUTBOX_HARD), and what waits here is not acknowledged: twice that,
+ * so a reader that is only slow never meets this.
+ */
+export const SEALED_ANSWER_MAX = 64 * 1024 * 1024
 /**
  * How often, at most, an uplink that asked is told how much of it has arrived
  * (`got`, relay-frame.ts). Coalesced rather than per read: a fast line would
@@ -98,13 +110,19 @@ export const RECEIPT_EVERY_MS = 40
 /** Request bodies being buffered across the WHOLE relay at once. */
 export const BODY_BUDGET = 64 * 1024 * 1024
 /**
+ * How long a request may take to arrive: CANVAS_BODY_MAX on a line of 35 KB/s. As long as the machine
+ * gives a sealed one (canvas-seal-terminus.ts · SEAL_BODY_MS), and the servers have no deadline of
+ * their own, because a line is held for hours.
+ */
+export const BODY_DEADLINE_MS = 120_000
+/**
  * Bytes waiting on one line for its Mac to read them, past which a request
- * WITH A BODY is refused (`busy`). BODY_BUDGET counts a body only until it is
+ * is refused (`busy`), its own body counted. BODY_BUDGET counts a body only until it is
  * framed; after that it waits in the line's own socket until the Mac reads it,
  * and a Mac that stopped reading would otherwise have every body sent to it
  * held here. Once the exchange cap was the only bound on that, and at 64 it is
- * not (review, latency 0.6.1). Four of the largest bodies; a read carries no
- * body and is never refused by it.
+ * not (review, latency 0.6.1). Four of the largest bodies; a read, whose path
+ * and headers wait there as well, is refused only once that much already does.
  */
 export const LINE_QUEUE_MAX = 16 * 1024 * 1024
 /**

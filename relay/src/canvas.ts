@@ -10,6 +10,7 @@ import { readRenewal } from './renewal'
 import type { CanvasGate, RelayCaller } from './gate'
 import {
   BODY_BUDGET,
+  BODY_DEADLINE_MS,
   CANVAS_BODY_MAX,
   CANVAS_CHUNK,
   EXCHANGES_PER_LINK,
@@ -27,7 +28,9 @@ import {
   RELAY_CORS_MAX_AGE,
   RELAY_CORS_METHODS,
   RELAY_PRIVATE,
+  SEALED_ANSWER_MAX,
   SEALED_ONLY,
+  UPLINKS_PER_LINE,
   allowedRequestHeaders,
   callerDeviceHeaders,
   canvasName,
@@ -167,8 +170,12 @@ export interface CanvasRelayDeps {
   /** RECEIPT_EVERY_MS, shortened by tests. */
   receiptMs?: number
   bodyBudget?: number
+  /** BODY_DEADLINE_MS, shortened by a test. */
+  bodyDeadlineMs?: number
   /** LINE_QUEUE_MAX, lowered by a test. */
   lineQueueMax?: number
+  /** SEALED_ANSWER_MAX, lowered by a test. */
+  sealedAnswerMax?: number
   /** Where line sightings persist (line-seen.ts); absent = memory only. */
   seenFile?: string
   /** RECHECK_EVERY_MS, shortened by tests. Only a gate with stillValid is rechecked. */
@@ -255,7 +262,11 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const idleMs = deps.idleDeadlineMs ?? IDLE_DEADLINE_MS
   const receiptMs = deps.receiptMs ?? RECEIPT_EVERY_MS
   const budget = deps.bodyBudget ?? BODY_BUDGET
+  const bodyMs = deps.bodyDeadlineMs ?? BODY_DEADLINE_MS
+  /** One account's part of that budget: a quarter, and never less than one whole body. */
+  const accountShare = Math.max(budget / 4, CANVAS_BODY_MAX)
   const lineQueueMax = deps.lineQueueMax ?? LINE_QUEUE_MAX
+  const sealedAnswerMax = deps.sealedAnswerMax ?? SEALED_ANSWER_MAX
   const guestRoomsCap = deps.guestRoomsPerAccount ?? GUEST_ROOMS_PER_ACCOUNT
   const guestPerRoom = deps.guestExchangesPerRoom ?? GUEST_EXCHANGES_PER_ROOM
   /** guest account → line → that guest's exchanges in flight on it (the guest caps above). */
@@ -274,6 +285,14 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const holding = new Map<string, Set<string>>()
   /** Request bytes buffered right now, across every exchange. */
   let buffering = 0
+  /** The same, for each account that asks. */
+  const bufferingOf = new Map<string, number>()
+  const buffer = (account: string, by: number): void => {
+    buffering += by
+    const left = (bufferingOf.get(account) ?? 0) + by
+    if (left > 0) bufferingOf.set(account, left)
+    else bufferingOf.delete(account)
+  }
   /** When each line was last opened, beaten or closed — presence's lastSeenAt, kept across a restart. */
   const nowMs = deps.now ?? ((): number => Date.now())
   const seen = createLineSeen(deps.seenFile ?? null, nowMs)
@@ -308,6 +327,13 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     drop: (name, why) => dropLink(name, why)
   })
 
+  /** A line's uplinks end with it: nothing they bring has anywhere to go, and the next line has its own places. */
+  const endUplinks = (name: string): void => {
+    const halves = [...(uplinks.get(name)?.values() ?? [])]
+    uplinks.delete(name)
+    halves.forEach((half) => half.cut())
+  }
+
   const dropLink = (name: string, why: string): void => {
     const socket = live.socketOf(name)
     live.release(name)
@@ -316,6 +342,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     // The downlink ends too, so the desktop LEARNS and redials: a response
     // ending is the one signal a client reliably observes.
     socket?.close()
+    endUplinks(name)
     log(`canvas relay: ${name} ${why}`)
   }
 
@@ -402,6 +429,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         live.release(name)
         releasesLine(name)
         hub.closeDoor(name)
+        endUplinks(name)
         log(`canvas relay: ${name} closed its line`)
       }
     })
@@ -451,6 +479,10 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     const socket = live.socketOf(name)
     if (socket === undefined) {
       deny(response, 409, 'no_link', 'Open the downlink for this Mac before its uplink.')
+      return
+    }
+    if ((uplinks.get(name)?.size ?? 0) >= UPLINKS_PER_LINE) {
+      deny(response, 429, 'too_many_uplinks', 'This Mac’s line already has its uplink.', { connection: 'close' })
       return
     }
     // Held beside its line, so a line that is cut takes this half with it.
@@ -631,32 +663,45 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     let counted = 0
     let refusal: 'too_large' | 'busy' | null = null
     const release = (): void => {
-      buffering -= counted
+      buffer(signed.account, -counted)
       counted = 0
     }
+    const late = setTimeout(() => {
+      chunks.length = 0
+      release()
+      deny(response, 408, 'timed_out', 'That request took too long to arrive. Try again on a better connection.', { ...RELAY_PRIVATE, ...cors, connection: 'close' })
+    }, bodyMs)
+    late.unref?.()
     request.on('data', (chunk: Buffer) => {
-      if (refusal !== null) return
+      if (refusal !== null || response.headersSent) return
       size += chunk.byteLength
       // Two different noes: this body is too big for the path, or the process
-      // is already holding as much as it will hold for everybody at once.
+      // is already holding as much as it will hold for everybody, or for this
+      // account, at once.
       if (size > CANVAS_BODY_MAX) refusal = 'too_large'
-      else if (buffering + chunk.byteLength > budget) refusal = 'busy'
+      else if (buffering + chunk.byteLength > budget || (bufferingOf.get(signed.account) ?? 0) + chunk.byteLength > accountShare) refusal = 'busy'
       if (refusal !== null) {
         chunks.length = 0
         release()
         request.resume()
         return
       }
-      buffering += chunk.byteLength
+      buffer(signed.account, chunk.byteLength)
       counted += chunk.byteLength
       chunks.push(chunk)
     })
     // Whatever ends this request — an end, an abort, a dropped network — the
     // budget is given back. A leak here is a relay that refuses everybody
     // after a while and cannot say why.
-    request.on('close', release)
-    request.on('end', () => {
+    request.on('close', () => {
+      clearTimeout(late)
       release()
+    })
+    request.on('end', () => {
+      clearTimeout(late)
+      release()
+      // Answered already: it was late.
+      if (response.headersSent) return
       if (refusal === 'too_large') {
         deny(response, 413, 'too_large', 'That was larger than this path carries. Four megabytes is the limit.', { ...RELAY_PRIVATE, ...cors })
         return
@@ -666,8 +711,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         return
       }
       const body = Buffer.concat(chunks)
-      // A MAC THAT IS NOT READING ITS LINE is not sent another body to hold for it here.
-      if (body.byteLength > 0 && (live.socketOf(name)?.queued?.() ?? 0) + body.byteLength > lineQueueMax) {
+      // A MAC THAT IS NOT READING ITS LINE is not sent more to hold for it here: a request with no body waits there too.
+      if ((live.socketOf(name)?.queued?.() ?? 0) + body.byteLength > lineQueueMax) {
         deny(response, 503, 'busy', 'That machine is not taking what is sent to it right now. Try again in a moment.', { ...RELAY_PRIVATE, ...cors })
         return
       }
@@ -749,6 +794,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     let headed = false
     /** The answer was refused at its head: nothing after it is written. */
     let refused = false
+    /** What of this answer may wait here for its reader (SEALED_ANSWER_MAX). */
+    const waitMax = isSealedRoute(exchange.path.slice(1)) ? sealedAnswerMax : Infinity
     /** This exchange's stream on the line, once it is open. */
     let streamId: string | null = null
     let down = 0
@@ -807,6 +854,12 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         down += bytes.byteLength
         counts.bytesDown += bytes.byteLength
         if (!response.writableEnded) response.write(bytes)
+        if (response.writableLength > waitMax && streamId !== null) {
+          log(`canvas relay: ${label} session ${streamId} given up: its reader fell too far behind`)
+          // The machine first, so nothing more is routed here; then what waited goes with the connection.
+          hub.closeCaller(streamId)
+          response.destroy()
+        }
         return
       }
       if (frame.t === 'end') {
