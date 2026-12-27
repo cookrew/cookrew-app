@@ -2,7 +2,7 @@ import net from 'node:net'
 import type { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import tls from 'node:tls'
-import { capped, FTP_FILE_MAX } from './ftp-cap'
+import { capped, FTP_FILE_MAX, TooBig } from './ftp-cap'
 import { FTP_STILL_MS, SENDER_TIMES, transferClock, type TransferClock } from './ftp-clock'
 
 /**
@@ -113,9 +113,14 @@ class Control {
     return new Promise((resolve) => (this.waiting = resolve))
   }
 
-  async send(line: string, ...ok: number[]): Promise<Reply> {
+  /** A command, and whatever is said to it. */
+  ask(line: string): Promise<Reply> {
     this.socket.write(`${line}\r\n`)
-    return expect(await this.next(), ok, line)
+    return this.next()
+  }
+
+  async send(line: string, ...ok: number[]): Promise<Reply> {
+    return expect(await this.ask(line), ok, line)
   }
 }
 
@@ -224,6 +229,9 @@ export function ftpPut(target: FtpTarget, path: string, source: Readable): Promi
 /** Fetches `path` from the far machine into `sink`, no more than `max` bytes of it. */
 export function ftpGet(target: FtpTarget, path: string, sink: Writable, max = FTP_FILE_MAX): Promise<void> {
   return session(target, stillOf(target), async (control, data, start, clock) => {
+    // Refused before it comes, where the far machine says its size; one that says less than it sends meets the cap.
+    const size = await control.ask(`SIZE ${path}`)
+    if (size.code === 213 && Number(size.text) > max) throw new TooBig(max)
     await start(`RETR ${path}`)
     await pipeline(await data(), clock.moved(), capped(max), sink)
     expect(await control.next(), [226, 250], 'RETR')

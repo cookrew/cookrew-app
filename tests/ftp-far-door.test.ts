@@ -54,10 +54,13 @@ function pour(to: Writable, piece: string, most: number): { sent: number } {
 interface FarDoor {
   /** What it does once it said 150: the control line, and the data line. */
   readonly transfer: (control: tls.TLSSocket, data: tls.TLSSocket) => void
+  /** What it says a file's size is; none: it does not know the word. */
+  readonly size?: number
+  readonly heard?: string[]
 }
 
 /** A door that logs anybody in, and then does as the test says. */
-async function farDoor({ transfer }: FarDoor): Promise<FtpTarget> {
+async function farDoor({ transfer, size, heard = [] }: FarDoor): Promise<FtpTarget> {
   // The client dials the data line before it asks for anything on it.
   let dialled: (socket: net.Socket) => void = () => undefined
   const dataLine = new Promise<net.Socket>((resolve) => (dialled = resolve))
@@ -70,6 +73,8 @@ async function farDoor({ transfer }: FarDoor): Promise<FtpTarget> {
       control.on('error', () => undefined)
       control.on('data', (chunk: Buffer) => {
         const verb = chunk.toString().split(/[ \r]/)[0]
+        heard.push(verb)
+        if (verb === 'SIZE') return void control.write(size === undefined ? '502 What?\r\n' : `213 ${size}\r\n`)
         if (verb === 'EPSV') return void control.write(`229 Here (|||${dataPort}|).\r\n`)
         if (verb === 'RETR' || verb === 'NLST' || verb === 'STOR') {
           void dataLine.then((raw) => {
@@ -304,4 +309,24 @@ describe('a transfer that stands still', () => {
     expect(await within(8_000, ftpPut(target(60_000), '/x', stops(50_000)))).toBe('FTP STOR: 426 Nothing moved for 1 s; the transfer was given up and nothing was kept.')
     expect(file).toMatchObject({ discarded: true, kept: false })
   }, 10_000)
+})
+
+describe('a far file’s size', () => {
+  const MB = 1024 * 1024
+  const all = (n: number) => (_control: tls.TLSSocket, data: tls.TLSSocket): void => void data.end(Buffer.alloc(n))
+
+  it('over the cap is refused before a byte of it is asked for', async () => {
+    const heard: string[] = []
+    const target = await farDoor({ transfer: all(10), size: 2 * MB + 1, heard })
+    await expect(ftpGet(target, '/x', nowhere(), 2 * MB)).rejects.toThrow('Over the 2 MB cap; nothing was kept.')
+    expect(heard).toContain('SIZE')
+    expect(heard).not.toContain('RETR')
+  })
+
+  it('that is not said, or is less than what comes, leaves it to the cap as it comes', async () => {
+    for (const size of [undefined, 5]) {
+      const target = await farDoor({ transfer: all(3 * MB), ...(size === undefined ? {} : { size }) })
+      await expect(ftpGet(target, '/x', nowhere(), 2 * MB)).rejects.toThrow('Over the 2 MB cap; nothing was kept.')
+    }
+  })
 })
