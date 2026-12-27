@@ -55,6 +55,6 @@ func (v *castView) drawRing(c *ui.Context, fx, fy, fw, fh float32) {
 	x := fx + fw*float32(v.ring.part.x)
 	y := fy + fh*float32(v.ring.part.y)
 	// White on a dark line, about a grey that is neither: it is seen on a light window and on a dark one.
-	At(ui.Box(c).Size(across, across).Radius(across/2).Background(ui.RGBA(120, 120, 128, .32)).Border(2.5, ui.RGBA(255, 255, 255, .95)).
-		Shadow(0, 0, 0, 1.5, ui.RGBA(0, 0, 0, .65)).Opacity(seen).HitTest(p6NoHit), float64(x-across/2), float64(y-across/2))
+	At(ui.Box(c).Size(across, across).Radius(across/2).Background(ui.RGBA(120, 120, 128, .32)).Border(2.5, ui.RGBA(255, 255, 255, .95)). // round: a finger's mark over another screen, not app chrome
+																		Shadow(0, 0, 0, 1.5, ui.RGBA(0, 0, 0, .65)).Opacity(seen).HitTest(p6NoHit), float64(x-across/2), float64(y-across/2)) // round: its dark line, which every theme keeps
 }
