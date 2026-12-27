@@ -116,18 +116,46 @@ func (r *Remote) StreamBlocks(ctx context.Context, id string, c Cursor) (json.Ra
 	return r.get(ctx, streamPath(id, "?"+q.Encode()))
 }
 
-// FollowTail reads /stream/live: its tail events.
+// FollowTail reads /stream/live: the newest turn whole, then what it gained (tail_grown.go). When
+// what is held and what the machine counts differ, it connects again for whole turns only, as an
+// older machine sends them.
 func (r *Remote) FollowTail(ctx context.Context, id string, light bool, fn func(json.RawMessage)) {
-	leaf := "/live"
+	path := "/live"
 	if light {
-		leaf = "/live?light=1"
+		path += "?light=1"
 	}
-	r.API.Events(ctx, api.StreamOptions{
-		Path: streamPath(id, leaf),
-		OnEvent: func(e api.Event) {
-			if e.Name == "tail" {
-				fn(append(json.RawMessage(nil), e.Data...))
-			}
-		},
-	})
+	ask := path + map[bool]string{true: "&", false: "?"}[light] + "grow=1"
+	for {
+		link, stop := context.WithCancel(ctx)
+		agree := true
+		var held *heldTail
+		r.API.Events(link, api.StreamOptions{
+			Path: streamPath(id, ask),
+			OnEvent: func(e api.Event) {
+				if !agree {
+					return
+				}
+				switch e.Name {
+				case "tail":
+					whole := append(json.RawMessage(nil), e.Data...)
+					held = heldOf(whole)
+					fn(whole)
+				case "grown":
+					next, whole, ok := held.grown(e.Data)
+					if !ok {
+						agree = false
+						stop()
+						return
+					}
+					held = next
+					fn(whole)
+				}
+			},
+		})
+		stop()
+		if agree || ctx.Err() != nil {
+			return
+		}
+		ask = path
+	}
 }

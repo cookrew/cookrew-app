@@ -311,7 +311,8 @@ export async function handleStreamRoutes(
       handleStreamLive(request, response, terminalId, source, {
         ...deps,
         ...(since !== null ? { since } : {}),
-        ...(isLight(url) ? { light: true } : {})
+        ...(isLight(url) ? { light: true } : {}),
+        ...(url.searchParams.get('grow') === '1' ? { grow: true } : {})
       })
       return true
     }

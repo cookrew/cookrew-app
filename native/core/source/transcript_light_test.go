@@ -47,8 +47,8 @@ func TestADeviceReadsAConversationLight(t *testing.T) {
 		"/api/terminal/t1/stream/open?light=1&window=1",
 		"/api/terminal/t1/stream?after=u1&light=1&limit=20",
 		"/api/terminal/t1/stream?after=u1&limit=1",
-		"/api/terminal/t1/stream/live?light=1",
-		"/api/terminal/t1/stream/live?",
+		"/api/terminal/t1/stream/live?grow=1&light=1",
+		"/api/terminal/t1/stream/live?grow=1",
 	}
 	if !reflect.DeepEqual(asked, want) {
 		t.Fatalf("asked %q, want %q", asked, want)

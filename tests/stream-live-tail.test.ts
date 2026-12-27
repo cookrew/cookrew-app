@@ -139,7 +139,7 @@ describe('GET /stream/live', () => {
   /** Open the live route and collect frames until `until` is satisfied. */
   async function open(
     service: ReturnType<typeof bed>['service'],
-    options: { pollMs: number; heartbeatMs: number; since?: number; light?: boolean }
+    options: { pollMs: number; heartbeatMs: number; since?: number; light?: boolean; grow?: boolean }
   ) {
     const server = http.createServer((request, response) => {
       handleStreamLive(request, response, 't-live', 'file', {
@@ -147,7 +147,8 @@ describe('GET /stream/live', () => {
         pollMs: options.pollMs,
         heartbeatMs: options.heartbeatMs,
         ...(options.since !== undefined ? { since: options.since } : {}),
-        ...(options.light === true ? { light: true } : {})
+        ...(options.light === true ? { light: true } : {}),
+        ...(options.grow === true ? { grow: true } : {})
       })
     })
     cleanup.push(() => server.close())
@@ -245,6 +246,22 @@ describe('GET /stream/live', () => {
     const read = await live.until((f) => tails(f).length === 3)
     expect(tails(read)[2].queued).toBeUndefined()
     expect(tails(read)[2].added?.map((a) => a.text)).toEqual(['also this'])
+  })
+
+  it('grown, sends the turn whole once and then what it gained', async () => {
+    const { file, service } = bed([prompt('u1', 'ask', T0), reply('The first part.', T0 + 1, null)])
+    const live = await open(service, { pollMs: 20, heartbeatMs: 10_000, light: true, grow: true })
+    const told = (f: Frame[]) => f.filter((frame) => frame.event === 'tail' || frame.event === 'grown')
+    await live.until((f) => told(f).length === 1)
+    appendFileSync(file, `${reply('The second part.', T0 + 2, 'end_turn')}\n`)
+    const grown = told(await live.until((f) => told(f).length === 2))
+    expect(grown.map((frame) => frame.event)).toEqual(['tail', 'grown'])
+    expect(grown[1].data).toMatchObject({ id: 'u1', final: true, total: 1, reply: '\n\nThe second part.' })
+    expect(JSON.stringify(grown[1].data)).not.toContain('first part')
+    // Another turn is whole; a viewer that did not ask is told whole turns only (the tests above).
+    appendFileSync(file, `${prompt('u2', 'second ask', T0 + 3)}\n`)
+    const next = told(await live.until((f) => told(f).length === 3))
+    expect(next[2]).toMatchObject({ event: 'tail', data: { ordinal: 2, block: { id: 'u2' } } })
   })
 
   it('light, says a result landed without sending it', async () => {

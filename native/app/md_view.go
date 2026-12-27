@@ -187,7 +187,7 @@ func markdownIn(c *ui.Context, k Ink, src string, w float32, body, itemFont stri
 // markdownAt is markdownIn at the type sizes t.
 func markdownAt(c *ui.Context, k Ink, t mdType, src string, w float32, body, itemFont string, line float32, inlineFirst bool) {
 	mdSize := t.size
-	blocks := ParseMarkdown(src)
+	blocks := parsedMarkdown(src)
 	ui.Column(c).MaxWidth(w).Children(func() {
 		prevBottom := float32(0)
 		for i, b := range blocks {

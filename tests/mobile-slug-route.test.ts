@@ -272,6 +272,9 @@ describe('a slugged phone is a full SEAT, not a reader (Magpie)', () => {
   it('has the rest of what a live seat needs', () => {
     for (const p of [
       '/api/terminal/t1/stream', // pane content
+      '/api/terminal/t1/stream/open',
+      '/api/terminal/t1/stream/index',
+      '/api/terminal/t1/stream/live',
       '/api/terminal/t1/resize', // geometry
       '/api/terminal/t1/input',
       '/api/terminal/t1/ask',
@@ -332,6 +335,7 @@ describe('a slugged phone is a full SEAT, not a reader (Magpie)', () => {
     for (const p of [
       '/api/terminal/t1/raw',
       '/api/terminal/t1/stream',
+      '/api/terminal/t1/stream/index',
       '/api/terminal/t1/resize',
       '/api/terminal/t1/jump',
       '/api/terminal/t1/seen',

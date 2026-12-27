@@ -105,3 +105,22 @@ var searchHints = []string{"Search agents, browsers, notes", "Search agents, not
 
 // headNameLeast is the smallest a card's head sets its agent's name before cutting it.
 const headNameLeast = 13.5
+
+// metaShorter is "Claude Code · cookrew/DeepSeek-V4.1-Flash-HS · High" in fewer words, longest
+// first: the provider's name goes, then the harness (its face says it), then the effort. The model
+// is what the line is for: it read "Claude Code · cook…".
+func metaShorter(meta string) []string {
+	parts := strings.Split(meta, " · ")
+	if len(parts) != 3 {
+		return []string{meta}
+	}
+	model := parts[1][strings.LastIndex(parts[1], "/")+1:]
+	return []string{meta, parts[0] + " · " + model + " · " + parts[2], model + " · " + parts[2], model}
+}
+
+// metaThatFits is the first of metaShorter that stands on one line of width.
+func metaThatFits(c *ui.Context, k Ink, meta string, width float32) string {
+	return firstThatFits(metaShorter(meta), width, func(t string) float32 {
+		return wordsWidth(c, t, k.Face, sorbetAgentMeta, 600)
+	})
+}

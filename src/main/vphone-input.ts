@@ -53,10 +53,10 @@ export interface GestureMapperOptions {
    */
   readonly liveDrag?: boolean
   /**
-   * A computer tells a double click from two clicks. The count a viewer's mouse
-   * gave goes with the press, and a finger's quick second tap lands where its
-   * first did: every system counts two presses only within a few points, and a
-   * finger on a small picture of a big screen never lands that close.
+   * A computer tells a double click from two clicks: the count a viewer's mouse
+   * gave goes with its press. A finger gives none, and its quick second tap comes
+   * already placed on the first one's spot (native/app/cast_screen_fingers.go),
+   * by the one who knows how big the picture under it is: the system counts them.
    */
   readonly clickRows?: boolean
 }
@@ -68,9 +68,6 @@ export interface ScreenPoints {
 
 /** A release this close to its press is a tap, not a swipe. */
 export const TAP_SLOP_PT = 10
-/** Two taps of a finger this close in time and place are meant for one spot: about 10 points of a phone showing a whole screen. */
-export const FINGER_ROW_MS = 500
-export const FINGER_ROW_PT = 40
 export const SWIPE_MIN_SECONDS = 0.1
 export const SWIPE_MAX_SECONDS = 2
 export const WHEEL_SWIPE_SECONDS = 0.2
@@ -105,7 +102,6 @@ interface Press {
   readonly at: number
   /** The viewer's own count of this press, over 1. */
   readonly count?: number
-  readonly finger?: true
 }
 
 export class VphoneGestureMapper {
@@ -113,8 +109,6 @@ export class VphoneGestureMapper {
   private ignoring = false
   /** Where a live drag's pointer is; null when it holds no button down on the device. */
   private held: { x: number; y: number } | null = null
-  /** The finger's tap before this one, where it was placed. */
-  private tapped: Press | null = null
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -174,9 +168,7 @@ export class VphoneGestureMapper {
     }
     if (Math.hypot(x - this.press.x, y - this.press.y) < TAP_SLOP_PT) return []
     this.held = { x, y }
-    const from = this.placed(this.press, this.press.x, this.press.y)
-    this.tapped = null
-    return [pointer('input.down', from.x, from.y, this.press.count), pointer('input.move', x, y)]
+    return [pointer('input.down', this.press.x, this.press.y, this.press.count), pointer('input.move', x, y)]
   }
 
   private letGo(x: number | null, y: number | null): PointerCall[] {
@@ -262,7 +254,7 @@ export class VphoneGestureMapper {
         const y = num(points[0].y)
         if (x === null || y === null) return []
         this.ignoring = false
-        this.press = { x, y, at: this.now(), finger: true }
+        this.press = { x, y, at: this.now() }
         this.last = { x, y }
         return []
       }
@@ -294,12 +286,7 @@ export class VphoneGestureMapper {
     this.press = null
     if (!press) return []
     const travelled = Math.hypot(x - press.x, y - press.y)
-    if (travelled < TAP_SLOP_PT) {
-      const at = this.placed(press, x, y)
-      this.tapped = press.finger ? { ...press, ...at } : null
-      return [tap(at.x, at.y, press.count)]
-    }
-    this.tapped = null
+    if (travelled < TAP_SLOP_PT) return [tap(x, y, press.count)]
     const elapsed = (this.now() - press.at) / 1000
     const seconds = Math.min(SWIPE_MAX_SECONDS, Math.max(SWIPE_MIN_SECONDS, Math.round(elapsed * 100) / 100))
     return [swipe(press.x, press.y, x, y, seconds)]
@@ -309,15 +296,6 @@ export class VphoneGestureMapper {
   private rowOf(params: Record<string, unknown>): { count?: number } {
     const count = num(params.clickCount) ?? 1
     return this.options.clickRows && count > 1 ? { count } : {}
-  }
-
-  /** Where a press goes: a finger's second tap in a row, where the one before it went. */
-  private placed(press: Press, x: number, y: number): { x: number; y: number } {
-    const before = this.tapped
-    const again =
-      this.options.clickRows && press.finger && before !== null &&
-      press.at - before.at <= FINGER_ROW_MS && Math.hypot(x - before.x, y - before.y) <= FINGER_ROW_PT
-    return again ? { x: before.x, y: before.y } : { x, y }
   }
 
   private text(params: Record<string, unknown>): VphoneCall[] {

@@ -11,9 +11,10 @@ import (
 // screenWorld is a computer's screen as one way in shows it: 1600 by 1000 points sent as a
 // 3200-pixel frame, in a view a phone's width, so a point of the view is 4 of the display.
 type screenWorld struct {
-	v   *castView
-	mac *sharpMac
-	tt  *ui.Tester
+	v     *castView
+	mac   *sharpMac
+	tt    *ui.Tester
+	store *Store
 }
 
 const (
@@ -35,9 +36,9 @@ func onEveryScreen(t *testing.T, use string, check func(t *testing.T, w *screenW
 		}
 		mac.h.OnMessage(map[string]any{"t": "frame", "seq": 1.0, "jpeg": jpegOf(t, 3200, 2000), "meta": map[string]any{"revision": 1.0, "displayScale": 2.0}})
 		sw.settle()
-		tt := ui.NewTester(func(c *ui.Context) { v.pageView(c, InkOf(sw.s.Skin, false), "page", screenViewW, screenViewH) }, screenViewW, screenViewH)
+		tt := ui.NewTester(func(c *ui.Context) { v.view(c, InkOf(sw.s.Skin, false), "page", screenViewW, screenViewH) }, screenViewW, screenViewH)
 		tt.SetPreferences(ui.Preferences{TextScale: 1, AnyPointer: ui.PointerCoarse})
-		check(t, &screenWorld{v: v, mac: mac, tt: tt})
+		check(t, &screenWorld{v: v, mac: mac, tt: tt, store: sw.s})
 	})
 }
 

@@ -21,7 +21,6 @@ type barProps struct {
 	Connection  string
 	Error       string
 	Notice      string
-	Zoomed      bool
 	SetUpButton bool
 	Band        bool
 }
@@ -48,9 +47,6 @@ func barLines(p barProps) []uline {
 		if m.SetUp && p.SetUpButton {
 			add("Set up", "button", "set-up-unlock")
 		}
-		if p.Zoomed {
-			add("Fit", "button", "fit")
-		}
 		add("End", "button", "end")
 		return ls
 	}
@@ -73,9 +69,6 @@ func barLines(p barProps) []uline {
 	if m.Mine {
 		add("Give back", "button", "give")
 		add("Give", "short", "give")
-	}
-	if p.Zoomed {
-		add("Fit", "button", "fit")
 	}
 	add("End session", "button", "end")
 	add("End", "short", "end")

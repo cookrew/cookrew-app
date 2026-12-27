@@ -1,0 +1,533 @@
+{
+ "about": "Written by tests/stream-grown.test.ts (GROWN_WRITE=1), read by tail_grown_test.go.",
+ "turns": [
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "",
+    "activity": [],
+    "startedAt": 1,
+    "endedAt": 1,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1"
+   },
+   "final": false,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "",
+    "activity": [
+     {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "",
+      "at": 0
+     }
+    ],
+    "startedAt": 1,
+    "endedAt": 2,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1",
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red.\nWhy?"
+     }
+    ]
+   },
+   "final": false,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "",
+    "activity": [
+     {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "missing file",
+      "at": 0
+     }
+    ],
+    "startedAt": 1,
+    "endedAt": 3,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1",
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red.\nWhy?"
+     }
+    ],
+    "queued": [
+     "and the tests"
+    ]
+   },
+   "final": false,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "Looking 🙂.",
+    "activity": [
+     {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "missing file",
+      "at": 0
+     },
+     {
+      "tool": "Edit",
+      "args": "src/a.ts",
+      "result": "",
+      "at": 11
+     }
+    ],
+    "startedAt": 1,
+    "endedAt": 4,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1",
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red.\nWhy?"
+     }
+    ]
+   },
+   "final": false,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "Looking 🙂.\n\nFixed <it> & done.",
+    "activity": [
+     {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "missing file",
+      "at": 0
+     },
+     {
+      "tool": "Edit",
+      "args": "src/a.ts",
+      "result": "ok",
+      "at": 11
+     }
+    ],
+    "startedAt": 1,
+    "endedAt": 5,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1",
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red.\nWhy?"
+     }
+    ]
+   },
+   "final": true,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u1",
+    "index": 7,
+    "ordinal": 7,
+    "prompt": "Fix the build",
+    "reply": "Rewritten.",
+    "activity": [],
+    "startedAt": 1,
+    "endedAt": 6,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1"
+   },
+   "final": true,
+   "total": 7
+  },
+  {
+   "block": {
+    "id": "u2",
+    "index": 7,
+    "ordinal": 8,
+    "prompt": "Next",
+    "reply": "Yes.",
+    "activity": [],
+    "startedAt": 1,
+    "endedAt": 1,
+    "compacted": false,
+    "file": "s.jsonl",
+    "sessionId": "s1"
+   },
+   "final": true,
+   "total": 8
+  }
+ ],
+ "whole": [
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u1",
+     "index": 7,
+     "ordinal": 7,
+     "prompt": "Fix the build",
+     "reply": "",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 1,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": false,
+    "ordinal": 7,
+    "total": 7
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "activity": [
+     {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "",
+      "at": 0
+     }
+    ],
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red.\nWhy?"
+     }
+    ],
+    "set": {
+     "endedAt": 2
+    },
+    "holds": {
+     "reply": 0,
+     "activity": 1,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "steps": {
+     "0": {
+      "tool": "Bash",
+      "args": "run the build",
+      "result": "missing file",
+      "at": 0
+     }
+    },
+    "set": {
+     "endedAt": 3,
+     "queued": [
+      "and the tests"
+     ]
+    },
+    "holds": {
+     "reply": 0,
+     "activity": 1,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "reply": "Looking 🙂.",
+    "activity": [
+     {
+      "tool": "Edit",
+      "args": "src/a.ts",
+      "result": "",
+      "at": 11
+     }
+    ],
+    "set": {
+     "endedAt": 4
+    },
+    "unset": [
+     "queued"
+    ],
+    "holds": {
+     "reply": 11,
+     "activity": 2,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": true,
+    "total": 7,
+    "reply": "\n\nFixed <it> & done.",
+    "steps": {
+     "1": {
+      "tool": "Edit",
+      "args": "src/a.ts",
+      "result": "ok",
+      "at": 11
+     }
+    },
+    "set": {
+     "endedAt": 5
+    },
+    "holds": {
+     "reply": 31,
+     "activity": 2,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u1",
+     "index": 7,
+     "ordinal": 7,
+     "prompt": "Fix the build",
+     "reply": "Rewritten.",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 6,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": true,
+    "ordinal": 7,
+    "total": 7
+   }
+  },
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u2",
+     "index": 7,
+     "ordinal": 8,
+     "prompt": "Next",
+     "reply": "Yes.",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 1,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": true,
+    "ordinal": 8,
+    "total": 8
+   }
+  }
+ ],
+ "light": [
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u1",
+     "index": 7,
+     "ordinal": 7,
+     "prompt": "Fix the build",
+     "reply": "",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 1,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": false,
+    "ordinal": 7,
+    "total": 7
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "activity": [
+     {
+      "tool": "Bash",
+      "at": 0,
+      "args": "run the build"
+     }
+    ],
+    "thoughts": [
+     {
+      "at": 0,
+      "calls": 0,
+      "text": "Red."
+     }
+    ],
+    "set": {
+     "endedAt": 2,
+     "light": true,
+     "results": 0
+    },
+    "holds": {
+     "reply": 0,
+     "activity": 1,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "set": {
+     "endedAt": 3,
+     "queued": [
+      "and the tests"
+     ],
+     "results": 1
+    },
+    "holds": {
+     "reply": 0,
+     "activity": 1,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": false,
+    "total": 7,
+    "reply": "Looking 🙂.",
+    "activity": [
+     {
+      "tool": "Edit",
+      "at": 11,
+      "args": "src/a.ts"
+     }
+    ],
+    "set": {
+     "endedAt": 4
+    },
+    "unset": [
+     "queued"
+    ],
+    "holds": {
+     "reply": 11,
+     "activity": 2,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "grown",
+   "data": {
+    "id": "u1",
+    "final": true,
+    "total": 7,
+    "reply": "\n\nFixed <it> & done.",
+    "set": {
+     "endedAt": 5,
+     "results": 2
+    },
+    "holds": {
+     "reply": 31,
+     "activity": 2,
+     "thoughts": 1
+    }
+   }
+  },
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u1",
+     "index": 7,
+     "ordinal": 7,
+     "prompt": "Fix the build",
+     "reply": "Rewritten.",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 6,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": true,
+    "ordinal": 7,
+    "total": 7
+   }
+  },
+  {
+   "event": "tail",
+   "data": {
+    "block": {
+     "id": "u2",
+     "index": 7,
+     "ordinal": 8,
+     "prompt": "Next",
+     "reply": "Yes.",
+     "activity": [],
+     "startedAt": 1,
+     "endedAt": 1,
+     "compacted": false,
+     "file": "s.jsonl",
+     "sessionId": "s1"
+    },
+    "final": true,
+    "ordinal": 8,
+    "total": 8
+   }
+  }
+ ]
+}

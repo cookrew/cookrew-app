@@ -122,6 +122,9 @@ export const MEMBER_VIEW_ROUTES: readonly GuestRoute[] = [
   { name: 'view', method: 'GET', pattern: /^api\/fleet\/stream$/ },
   // A card's terminal as a picture and its turns: read, never typed into (no /raw, /input, /resize).
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/stream(?:/open|/live)?${VIEW_QUERY}$`) },
+  // The rail's rows as the opening gives them, further back: a page before a turn, never the whole list. A turn taken
+  // back (/rewind), or whose transcript is gone, is a row here as it is there, and no block above.
+  { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/stream/index\\?before=[A-Za-z0-9_.%-]{1,200}(?:&limit=\\d{1,3})?$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/(?:turns|trace|trace/index|latest)${VIEW_QUERY}$`) },
   { name: 'view', method: 'GET', pattern: new RegExp(`^api/terminal/${CARD}/trace/markers$`) },
 ]
