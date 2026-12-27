@@ -107,6 +107,13 @@
  *   reader takes bytes, so a slow reader holds back only its own stream. DATA
  *   past the credit aborts the stream (code FLOW). The session as a whole is
  *   held back by unacknowledged bytes (HIGH_WATER) and ended past HARD_LIMIT.
+ *   AHEAD OF THE LINE (each sender's own, nothing of it is on the wire): records
+ *   are delivered in the order they were sealed, so what is sealed ahead of a
+ *   slow line is what a small request waits behind. The end that answers paces
+ *   what it seals (pace.ts, turns.ts). Of the ends that ask, the app's (Go,
+ *   native/core/seal2/ahead.go) seals DATA no further ahead than its line
+ *   carries in a second and a trip, its streams taking turns; this one
+ *   (http-link.ts) seals as far as credit and HIGH_WATER allow.
  *   LIVENESS: each end sends PING every PING_MS (a quiet session less, QUIET_PING_MS); ACK, PING and every other
  *   frame are what say the far end is alive.
  *   ACKS: every frame but ACK asks for one. Acks are what let a sender forget
