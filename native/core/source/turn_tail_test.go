@@ -47,3 +47,32 @@ func TestRemoteListTurnTailOfAnEmptyLedger(t *testing.T) {
 		t.Fatalf("read %+v, %v", tail, err)
 	}
 }
+
+func TestRemoteRevalidatesTurnTail(t *testing.T) {
+	const tag = `W/"page"`
+	calls := make(chan string, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls <- r.URL.Query().Get("limit") + " " + r.URL.Query().Get("etag")
+		if r.URL.Query().Get("etag") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", tag)
+		_, _ = w.Write([]byte(`{"turns":[{"index":4,"reply":"Done"}],"total":4}`))
+	}))
+	defer server.Close()
+	client := api.NewConsole(nil)
+	client.Enter(api.Scope{Base: server.URL})
+	remote := &Remote{API: client}
+	fresh, err := remote.RevalidateTurnTail(t.Context(), "agent", 8, "")
+	if err != nil || fresh.Tag != tag || fresh.Unchanged || fresh.Total != 4 || len(fresh.Turns) != 1 {
+		t.Fatalf("first read: %+v, %v", fresh, err)
+	}
+	unchanged, err := remote.RevalidateTurnTail(t.Context(), "agent", 8, fresh.Tag)
+	if err != nil || !unchanged.Unchanged || len(unchanged.Turns) != 0 {
+		t.Fatalf("second read: %+v, %v", unchanged, err)
+	}
+	if first, second := <-calls, <-calls; first != "8 " || second != "8 "+tag {
+		t.Fatalf("asked %q and %q", first, second)
+	}
+}

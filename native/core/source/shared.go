@@ -64,6 +64,7 @@ type Shared interface {
 	Tuning
 	TurnSearch
 	TurnTails
+	TurnTailValidator
 	Turns
 	Watch
 	Wiring
