@@ -495,8 +495,9 @@ func (b *bridgeLine) post(body map[string]any, batch *bridgeBatch, ackAlone bool
 		switch {
 		case err != nil:
 			b.again(batch)
-			// Proof the path died, unless a newer line has already replaced it.
-			if b.resumable && !ackAlone && !b.resuming && postedAt >= b.resumedAt {
+			// Proof the path died, unless a newer line has already replaced it: the POSTs that line
+			// put an end to (resumed) can be of the same millisecond, and it was dialled again for them.
+			if b.resumable && !ackAlone && !b.resuming && postedAt > b.resumedAt {
 				b.lost()
 			}
 		case answer == postedGone:
