@@ -14,13 +14,16 @@ import (
 
 const (
 	turnFlashFor  = 2400 * time.Millisecond
-	turnJumpPages = 50 // index pages of 100 a jump may read back before it gives up
+	turnJumpPages = 50               // index pages of 100 a jump may read back before it gives up
+	turnJumpWait  = 20 * time.Second // how long it waits for one of them
 )
 
 type turnJump struct {
 	agent   string
 	ordinal int
-	pages   int
+	pages   int       // index pages asked for
+	oldest  int       // the oldest turn held when it last looked: a page that came moves it
+	waited  time.Time // since when no page has come
 }
 
 type turnJumps struct {
@@ -49,10 +52,14 @@ func (s *Store) applyTurnJump(m *chatModel) {
 		s.jumps.pending = nil
 		return
 	}
-	if len(m.index) > 0 && j.ordinal < m.index[0].Ordinal && !m.atOldest && j.pages < turnJumpPages {
+	if len(m.index) > 0 && j.ordinal < m.index[0].Ordinal && !m.atOldest && j.pages < turnJumpPages && j.waits(m.index[0].Ordinal) {
+		// A page is counted when it is asked for. After a read that failed the index rests
+		// (chat_rest.go), and a build during the rest asks for nothing: counted, some fifty
+		// builds gave the jump up after one read that failed.
 		if !m.paging {
-			j.pages++
-			s.pageChatBack(m)
+			if s.pageChatBack(m); m.paging {
+				j.pages++
+			}
 		}
 		return
 	}
@@ -64,6 +71,17 @@ func (s *Store) applyTurnJump(m *chatModel) {
 	s.fillChat(m, j.ordinal)
 	s.jumps.flashAgent, s.jumps.flashOrdinal, s.jumps.flashAt = m.id, j.ordinal, time.Now()
 	s.wakeAfter(turnFlashFor + 60*time.Millisecond)
+}
+
+// waits says the jump still waits for an older page: one came since it last looked, or it has
+// waited less than turnJumpWait for the next. Over a line that answers nothing the jump ends
+// there, the transcript left at its foot: it is not moved under its reader minutes later.
+func (j *turnJump) waits(oldest int) bool {
+	now := time.Now()
+	if j.waited.IsZero() || oldest != j.oldest {
+		j.oldest, j.waited = oldest, now
+	}
+	return now.Sub(j.waited) < turnJumpWait
 }
 
 // turnFlash rings the turn a jump landed on while its moment lasts.
