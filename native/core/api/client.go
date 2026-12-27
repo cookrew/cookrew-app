@@ -53,6 +53,9 @@ type Client struct {
 	// guest routes take no such query (room-guest-routes.ts · MEMBER_VIEW_ROUTES), and
 	// who has no use for the owner's route frames.
 	NoRouteSchema bool
+	// ReadSilence is how long a GetTaggedGrowing may bring nothing before it ends; 0 is
+	// growingReadSilence. Set before the client is used.
+	ReadSilence time.Duration
 
 	mu    sync.RWMutex
 	scope Scope
@@ -290,6 +293,10 @@ type Tagged struct {
 // answers that nothing changed. The tag goes in the address (http-compress.ts · etagParamOf): a
 // browser's page may not send it as a header across origins.
 func (c *Client) GetTagged(ctx context.Context, path, tag string) (Tagged, error) {
+	return c.getTagged(ctx, path, tag, nil)
+}
+
+func (c *Client) getTagged(ctx context.Context, path, tag string, progress func()) (Tagged, error) {
 	if tag != "" {
 		sep := "?"
 		if strings.Contains(path, "?") {
@@ -306,15 +313,20 @@ func (c *Client) GetTagged(ctx context.Context, path, tag string) (Tagged, error
 		return Tagged{}, err
 	}
 	defer res.Body.Close()
+	var body io.Reader = res.Body
+	if progress != nil {
+		progress()
+		body = progressReader{body, progress}
+	}
 	if tag != "" && res.StatusCode == http.StatusNotModified {
 		return Tagged{Tag: tag, Unchanged: true}, nil
 	}
 	if res.StatusCode/100 != 2 {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		b, _ := io.ReadAll(io.LimitReader(body, 4096))
 		return Tagged{}, &HTTPError{Status: res.StatusCode, Body: strings.TrimSpace(string(b))}
 	}
 	out := Tagged{Tag: res.Header.Get("ETag")}
-	return out, json.NewDecoder(res.Body).Decode(&out.Body)
+	return out, json.NewDecoder(body).Decode(&out.Body)
 }
 
 // Get is Do with GET.

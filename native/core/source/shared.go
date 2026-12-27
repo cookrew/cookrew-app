@@ -39,6 +39,7 @@ type Shared interface {
 	Metrics
 	Nodes
 	Notifications
+	OlderTurnPages
 	Pictures
 	Prompting
 	Renamer

@@ -102,8 +102,9 @@ type Turns interface {
 
 // TurnTail is the newest turns of an agent's ledger, and how many turns the ledger holds.
 type TurnTail struct {
-	Turns []TurnRecord `json:"turns"`
-	Total int          `json:"total"`
+	Turns  []TurnRecord `json:"turns"`
+	Total  int          `json:"total"`
+	Offset int          `json:"offset"`
 }
 
 // TurnTails answers the end of an agent's ledger alone: what a line of the feed draws, and
@@ -197,12 +198,26 @@ func (r *Remote) ListTurnTail(ctx context.Context, id string, n int) (TurnTail, 
 	return out, err
 }
 
+// OlderTurnPages lets the remote feed walk backwards without transferring the
+// part of the ledger it already holds.
+type OlderTurnPages interface {
+	OlderTurnPage(ctx context.Context, id string, n, before int) (TurnTail, error)
+}
+
+func (r *Remote) OlderTurnPage(ctx context.Context, id string, n, before int) (TurnTail, error) {
+	page, err := r.readTurnPage(ctx, turnTailPath(id, n)+"&beforeIndex="+strconv.Itoa(before), "")
+	return page.TurnTail, err
+}
+
 func (r *Remote) RevalidateTurnTail(ctx context.Context, id string, n int, tag string) (ValidatedTurnTail, error) {
-	path := turnTailPath(id, n)
+	return r.readTurnPage(ctx, turnTailPath(id, n), tag)
+}
+
+func (r *Remote) readTurnPage(ctx context.Context, path, tag string) (ValidatedTurnTail, error) {
 	if !r.RoomLoose { // a room member's road stays whole
 		path += "&promptMax=" + strconv.Itoa(FeedPromptMax)
 	}
-	said, err := r.API.GetTagged(ctx, path, tag)
+	said, err := r.API.GetTaggedGrowing(ctx, path, tag)
 	if err != nil {
 		return ValidatedTurnTail{}, err
 	}

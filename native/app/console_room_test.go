@@ -136,6 +136,9 @@ func TestConsoleMemberOpensTheRoomAsTheOwnersApp(t *testing.T) {
 	if st.stop != StopAgents || st.member == nil || st.member.owner != "mira" {
 		t.Fatalf("the room's app at %v, member %+v", st.stop, st.member)
 	}
+	if n := strings.Count(sb.seen(), "GET /api/workspace Bearer "); n != 1 {
+		t.Fatalf("the store did not reuse the canvas from its probe: %d reads", n)
+	}
 	if !strings.Contains(sb.seen(), "GET /api/workspace Bearer pass-"+id+" proof=yes") {
 		t.Fatalf("the canvas was not read with the member's pass and proof:\n%s", sb.seen())
 	}
