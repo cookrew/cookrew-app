@@ -6,7 +6,8 @@ import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import type net from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ACTIVITY_TICK_MS, activityOnWire, createActivityPace } from '../src/main/activity-wire'
+import { activityOnWire, createActivityPace } from '../src/main/activity-wire'
+import { STREAM_TICK_MS } from '../src/main/stream-pace'
 import { handleMobileApi, type MobileApiDeps } from '../src/main/mobile-api'
 import { CableSignalBus } from '../src/main/cable-signal'
 import type { TerminalActivity } from '../src/shared/turn'
@@ -60,7 +61,7 @@ describe('one stream’s activities, paced', () => {
     }
     expect(sent.length).toBeGreaterThanOrEqual(10)
     expect(sent.length).toBeLessThanOrEqual(11)
-    vi.advanceTimersByTime(ACTIVITY_TICK_MS)
+    vi.advanceTimersByTime(STREAM_TICK_MS)
     expect(sent.at(-1)).toEqual(activity(ticking(39)))
     const rested = sent.length
     vi.advanceTimersByTime(60_000)
@@ -122,7 +123,7 @@ describe('one stream’s activities, paced', () => {
         expect([card.get(terminalId)?.phase, card.get(terminalId)?.turnCount]).toEqual([one.phase, one.turnCount])
         vi.advanceTimersByTime(upTo(700))
       }
-      vi.advanceTimersByTime(ACTIVITY_TICK_MS)
+      vi.advanceTimersByTime(STREAM_TICK_MS)
       expect([...card]).toEqual(expect.arrayContaining([...said]))
     }
   })

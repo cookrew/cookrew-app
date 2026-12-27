@@ -4,6 +4,7 @@ import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
 import { activityOnWire, createActivityPace } from "./activity-wire";
+import { createCardRoutePace, type CardRouteRow } from "./card-route-wire";
 import type { SmallPictures } from "./small-picture";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
@@ -3091,8 +3092,13 @@ export async function handleMobileApi(
         console.warn("[route] Dropped an SSE frame.");
       }
     };
-    const onCardRoute = (row: { terminalId: string }): void => {
+    // A request that went the way of the last waits for the second (card-route-wire.ts).
+    const routePace = createCardRoutePace((row) => {
       if (inScopedCanvas(row.terminalId)) send("card-route", row);
+    });
+    onClose(routePace.close);
+    const onCardRoute = (row: CardRouteRow): void => {
+      if (inScopedCanvas(row.terminalId)) routePace.push(row);
     };
     // Client-first: a stream from a client that does not name the route schema
     // gets no route frames at all (see shared/route.ts · ROUTE_SCHEMA_PARAM).
@@ -3121,7 +3127,7 @@ export async function handleMobileApi(
     const onReach = (): void => send("reach", { at: Date.now() });
     deps.reachBus?.on("changed", onReach);
     onClose(() => deps.reachBus?.removeListener("changed", onReach));
-    // What only ticks waits for the second (activity-wire.ts · createActivityPace).
+    // What only ticks waits for the second (stream-pace.ts).
     // One that waited is held to the scope again: its card may have left the workspace meanwhile.
     const tell = (to: (activity: TerminalActivity) => void) => (activity: TerminalActivity): void => {
       if (inScopedCanvas(activity.terminalId)) to(activityOnWire(activity));
