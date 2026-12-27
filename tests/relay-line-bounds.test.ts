@@ -2,9 +2,11 @@
 import http, { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canvasName, createCanvasRelay, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
+import { canvasName, createCanvasRelay, SEALED_ANSWER_MAX, UPLINKS_PER_LINE, type CanvasRelayDeps } from '../relay/src/canvas'
 import type { CanvasGate, RelayCaller } from '../relay/src/gate'
+import { SEAL_OUTBOX_HARD } from '../src/main/canvas-seal-terminus'
 import { decodeFrame, encodeFrame, type RelayFrame } from '../src/shared/relay-frame'
+import { HARD_LIMIT } from '../src/shared/seal2/spec'
 
 const cleanup: Array<() => unknown> = []
 afterEach(async () => {
@@ -152,5 +154,56 @@ describe('the uplinks of a line', () => {
     const another = uplink('ann')
     await pause(50)
     expect([next.up.status(), another.status()]).toEqual([null, null])
+  })
+})
+
+describe('a sealed answer its reader takes slowly', () => {
+  /** A read of the sealed session that is headed and has taken nothing yet, and a way to answer it `n` MB more. */
+  const open = async (bounds: Partial<CanvasRelayDeps>) => {
+    const { relay, machine, ask } = await stand(bounds)
+    const ann = await machine('ann')
+    const read = ask('ann', { method: 'GET', route: '~seal/v2/down' })
+    read.request.end()
+    await until(() => ann.opens().length === 1, 'the machine asked')
+    const id = ann.opens()[0]
+    ann.says({ t: 'head', id, status: 200, headers: {} })
+    const piece = Buffer.alloc(256 * 1024, 7).toString('base64')
+    const more = (mb: number): void => {
+      for (let n = 0; n < mb * 4; n += 1) ann.says({ t: 'chunk', id, data: piece })
+    }
+    more(1)
+    const res = await read.answer
+    if (res === null) throw new Error('no answer')
+    return { relay, ann, id, more, res }
+  }
+
+  it('has room for twice what a sealed session lets stand before it ends itself', () => {
+    expect(SEALED_ANSWER_MAX).toBe(2 * HARD_LIMIT)
+    expect(SEALED_ANSWER_MAX).toBe(2 * SEAL_OUTBOX_HARD)
+  })
+
+  it('comes whole when what waits is inside the bound', async () => {
+    const { ann, id, more, res } = await open({ sealedAnswerMax: 24 * 1024 * 1024 })
+    more(19)
+    ann.says({ t: 'end', id })
+    await pause(300)
+    let got = 0
+    res.on('data', (chunk: Buffer) => (got += chunk.byteLength))
+    await until(() => res.complete, 'the end of it')
+    expect(got).toBe(20 * 1024 * 1024)
+  })
+
+  it('is given up past the bound: its machine is told, and what waited is let go', async () => {
+    const { relay, ann, id, more, res } = await open({ sealedAnswerMax: 2 * 1024 * 1024 })
+    more(19)
+    await until(() => ann.heard.some((frame) => frame.t === 'end' && frame.id === id), 'the machine told')
+    await until(() => relay.stats().open === 0, 'the exchange let go')
+    let got = 0
+    res.on('data', (chunk: Buffer) => (got += chunk.byteLength))
+    await until(() => res.destroyed, 'the reader told')
+    expect(res.complete).toBe(false)
+    expect(got).toBeLessThan(19 * 1024 * 1024)
+    // The line goes on.
+    expect(relay.live('ann', MACHINES.ann)).toBe(true)
   })
 })

@@ -94,6 +94,13 @@ export const HEAD_DEADLINE_MS = 30_000
  */
 export const IDLE_DEADLINE_MS = 120_000
 /**
+ * Bytes of one sealed answer that may wait here for its reader, past which it is given up. A sealed
+ * session ends itself once 32 MB of it stand unacknowledged (seal2/spec.ts · HARD_LIMIT, and
+ * canvas-seal-terminus.ts · SEAL_OUTBOX_HARD), and what waits here is not acknowledged: twice that,
+ * so a reader that is only slow never meets this.
+ */
+export const SEALED_ANSWER_MAX = 64 * 1024 * 1024
+/**
  * How often, at most, an uplink that asked is told how much of it has arrived
  * (`got`, relay-frame.ts). Coalesced rather than per read: a fast line would
  * otherwise get a receipt for every TCP segment. 40 ms keeps a slow line's

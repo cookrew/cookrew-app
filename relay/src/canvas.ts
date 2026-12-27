@@ -27,6 +27,7 @@ import {
   RELAY_CORS_MAX_AGE,
   RELAY_CORS_METHODS,
   RELAY_PRIVATE,
+  SEALED_ANSWER_MAX,
   SEALED_ONLY,
   UPLINKS_PER_LINE,
   allowedRequestHeaders,
@@ -170,6 +171,8 @@ export interface CanvasRelayDeps {
   bodyBudget?: number
   /** LINE_QUEUE_MAX, lowered by a test. */
   lineQueueMax?: number
+  /** SEALED_ANSWER_MAX, lowered by a test. */
+  sealedAnswerMax?: number
   /** Where line sightings persist (line-seen.ts); absent = memory only. */
   seenFile?: string
   /** RECHECK_EVERY_MS, shortened by tests. Only a gate with stillValid is rechecked. */
@@ -257,6 +260,7 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
   const receiptMs = deps.receiptMs ?? RECEIPT_EVERY_MS
   const budget = deps.bodyBudget ?? BODY_BUDGET
   const lineQueueMax = deps.lineQueueMax ?? LINE_QUEUE_MAX
+  const sealedAnswerMax = deps.sealedAnswerMax ?? SEALED_ANSWER_MAX
   const guestRoomsCap = deps.guestRoomsPerAccount ?? GUEST_ROOMS_PER_ACCOUNT
   const guestPerRoom = deps.guestExchangesPerRoom ?? GUEST_EXCHANGES_PER_ROOM
   /** guest account → line → that guest's exchanges in flight on it (the guest caps above). */
@@ -763,6 +767,8 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
     let headed = false
     /** The answer was refused at its head: nothing after it is written. */
     let refused = false
+    /** What of this answer may wait here for its reader (SEALED_ANSWER_MAX). */
+    const waitMax = isSealedRoute(exchange.path.slice(1)) ? sealedAnswerMax : Infinity
     /** This exchange's stream on the line, once it is open. */
     let streamId: string | null = null
     let down = 0
@@ -821,6 +827,12 @@ export function createCanvasRelay(deps: CanvasRelayDeps): CanvasRelay {
         down += bytes.byteLength
         counts.bytesDown += bytes.byteLength
         if (!response.writableEnded) response.write(bytes)
+        if (response.writableLength > waitMax && streamId !== null) {
+          log(`canvas relay: ${label} session ${streamId} given up: its reader fell too far behind`)
+          // The machine first, so nothing more is routed here; then what waited goes with the connection.
+          hub.closeCaller(streamId)
+          response.destroy()
+        }
         return
       }
       if (frame.t === 'end') {
