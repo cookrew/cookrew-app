@@ -273,7 +273,7 @@ func (s *Store) trayButton(c *ui.Context, k Ink, phone bool) func(icon, label, t
 		// back is that box: the press is its own, the chip is drawn inside it.
 		rm := hitSlop(c, w+2*m, d+2*m, 3, 6)
 		b := slopBox(c, w+2*m, d+2*m, rm).Shrink(0).Key("tray-" + label).Label(label).Tooltip(tip).Children(func() {
-			chip := ui.Box(c).Size(w, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			chip := slopFace(ui.Box(c).Size(w, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 				if trayWord(icon) {
 					ui.Text(c, icon).Font(Mono).FontSize(11).FontWeight(600).TextColor(fg)
 					return
@@ -378,7 +378,7 @@ func (s *Store) promptTrayMore(c *ui.Context, k Ink, shown, phone bool) {
 		next := !shown
 		p.toolsPick, p.toolsSaved, p.toolsSet = &next, next, true
 	}), k.Ink, k.R(d/2), rm.past(m)).Children(func() {
-		more := ui.Box(c).Size(d, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		more := slopFace(ui.Box(c).Size(d, d).Radius(k.R(d / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 			k.Glyph(c, "more-tools", fg, 13)
 		})
 		if edge != (ui.Color{}) {

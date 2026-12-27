@@ -73,7 +73,7 @@ func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, w
 	row.Children(func() {
 		for _, t := range items {
 			tapFeelIn(slopRound(c.Key("chat-artifact-"+t.ID), m).Label("Open artifact: "+t.Title).OnClick(func() { s.openArtifactHere(t.ID) }), k.Ink, k.R(8), m).Children(func() {
-				ui.Row(c).Gap(5).AlignItems(ui.Center).Padding(4, 7).Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card).Children(func() {
+				slopFace(ui.Row(c).Gap(5).AlignItems(ui.Center).Padding(4, 7).Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card)).Children(func() {
 					s.coin(c, k, t, 16)
 					ui.Text(c, t.Title).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(150)
 				})

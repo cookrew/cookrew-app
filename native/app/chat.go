@@ -104,7 +104,7 @@ func (s *Store) p2OpenTerminal(c *ui.Context, k Ink, key string) ui.Element {
 	// 20 tall as drawn: what takes its press is a little higher (hit_slop.go).
 	m := hitSlop(c, fingerFloor, 20, 0, 6)
 	return tapFeelIn(slopRound(c.Key(key), m).Shrink(0).Label("Open terminal").OnClick(func() { s.look = LookLive }), k.Ink, k.R(5), m).Children(func() {
-		ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		slopFace(ui.Box(c).Height(20).Padding(0, 8).Radius(k.R(5)).Background(k.Card).Border(1, k.Rule).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 			ui.Text(c, "OPEN TERMINAL").Font(Mono).FontSize(8.5).LetterSpacing(0.68).TextColor(k.Ink).NoWrap().Translate(0, -1) // MyGo's mono sits a pixel low
 		})
 	})

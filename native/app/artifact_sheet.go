@@ -179,7 +179,7 @@ func artifactPanel(c *ui.Context, k Ink, w, h float32, title string, onClose, on
 		// reaches into that (hit_slop.go).
 		sl := hitSlop(c, 32, 32, 5, 6)
 		tapFeelIn(slopBox(c.Key("artifact-"+label), 32, 32, sl).Label(label).OnClick(click), k.Ink, k.R(6), sl).Children(func() {
-			ui.Box(c).Size(32, 32).Radius(k.R(6)).Border(line, k.Rule).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+			slopFace(ui.Box(c).Size(32, 32).Radius(k.R(6)).Border(line, k.Rule).Background(k.Paper).AlignItems(ui.Center).Justify(ui.Center)).Children(func() {
 				ui.Text(c, glyph).Font(Mono).FontSize(18).LineHeight(1).TextColor(k.Ink).Padding(0, 0, 2, 0)
 			})
 		})

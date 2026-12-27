@@ -54,10 +54,20 @@ func (m slop) key(r ui.Rect) ui.Rect {
 	return ui.Rect{X: r.X + m.left, Y: r.Y + m.top, W: r.W - m.left - m.right, H: r.H - m.top - m.bottom}
 }
 
+// slopFace is the key as it is drawn inside the clear box that takes its press: it ignores
+// input, so that all of the box is the box's own. The toolkit aims a finger that lands on what
+// takes no press at the nearest thing that does (ui/touch.go · aimTouch), and it asks only the
+// innermost element under the finger: a face that took the finger's landing was "nothing", and
+// a finger on a key's edge went to the key beside it (0.8.378: the right of Agents opened
+// Artifacts). Every key drawn in a slopBox, a slopBoxAt or a slopRound is drawn through it
+// (hit_slop_finger_test.go reads the sources for that). See
+// postmortem/2026-12-01-a-finger-on-one-key-pressed-the-key-beside-it.md.
+func slopFace(face ui.Element) ui.Element { return face.IgnoreInput(true) }
+
 // slopBox is the clear box that takes the press for a key drawn w by h inside it. It stands in
 // a row or a column as the key alone would: its margins take back what the slop adds, so
-// nothing beside it moves. The caller keys and labels it, draws the key inside it and gives it
-// its press with tapButtonIn or tapFeelIn, whose veil stays on the key.
+// nothing beside it moves. The caller keys and labels it, draws the key inside it (slopFace)
+// and gives it its press with tapButtonIn or tapFeelIn, whose veil stays on the key.
 func slopBox(c *ui.Context, w, h float32, m slop) ui.Element {
 	return ui.Box(c).Size(w+m.left+m.right, h+m.top+m.bottom).Padding(m.top, m.right, m.bottom, m.left).
 		Margin(-m.top, -m.right, -m.bottom, -m.left).AlignItems(ui.Center).Justify(ui.Center)

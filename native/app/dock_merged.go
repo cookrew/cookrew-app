@@ -243,7 +243,7 @@ func (s *Store) dockIconWith(c *ui.Context, k Ink, which string, pic func(fg ui.
 	}
 	var el ui.Element
 	tapFeelIn(slopBox(c.Key("dock-"+which), dockIconD, dockIconD, m).Label(label).Tooltip(label).OnClick(press), k.Ink, k.R(dockIconD/2), m).Children(func() {
-		el = ui.Box(c).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center)
+		el = slopFace(ui.Box(c).Size(dockIconD, dockIconD).Radius(k.R(dockIconD / 2)).Background(bg).AlignItems(ui.Center).Justify(ui.Center))
 		if which == "agents" && (s.barAgent() != nil || s.gulpAgent() != nil || s.newPickHarness() != "") {
 			el.Background(ui.Transparent)
 			if lit {

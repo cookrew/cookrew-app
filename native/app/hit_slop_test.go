@@ -55,10 +55,10 @@ func TestASlopTakesThePressAndMovesNothing(t *testing.T) {
 			tapButton(ui.Box(c).Size(26, 26).Label("key"), k.Ink, 0, false, func() { pressed["plain"]++ })
 		},
 		"box": func(c *ui.Context) {
-			tapButtonIn(slopBox(c, 26, 26, m).Label("key"), k.Ink, 0, m, false, func() { pressed["box"]++ }).Children(func() { ui.Box(c).Size(26, 26) })
+			tapButtonIn(slopBox(c, 26, 26, m).Label("key"), k.Ink, 0, m, false, func() { pressed["box"]++ }).Children(func() { slopFace(ui.Box(c).Size(26, 26)) })
 		},
 		"round": func(c *ui.Context) {
-			tapButtonIn(slopRound(c, m).Label("key"), k.Ink, 0, m, false, func() { pressed["round"]++ }).Children(func() { ui.Box(c).Size(26, 26) })
+			tapButtonIn(slopRound(c, m).Label("key"), k.Ink, 0, m, false, func() { pressed["round"]++ }).Children(func() { slopFace(ui.Box(c).Size(26, 26)) })
 		},
 		"grown": func(c *ui.Context) {
 			tapButtonIn(m.grow(ui.Box(c).Size(26+m.left+m.right, 26+m.top+m.bottom)).Label("key"), k.Ink, 0, m, false, func() { pressed["grown"]++ })

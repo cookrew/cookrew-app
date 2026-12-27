@@ -71,7 +71,7 @@ func routeLineBtn(c *ui.Context, k Ink, label string, w float32, primary, disabl
 // the sheet's padding over, under and right of it (hit_slop.go).
 func routeClose(c *ui.Context, k Ink, label string, do func()) {
 	sl := hitSlop(c, 28, 24, 5, 10)
-	tapButtonIn(slopRound(c, sl).Label(label), k.Ink, 0, sl, false, do).Children(func() { routeBtnFace(c, k, "✕", k.Card, k.Ink) })
+	tapButtonIn(slopRound(c, sl).Label(label), k.Ink, 0, sl, false, do).Children(func() { slopFace(routeBtnFace(c, k, "✕", k.Card, k.Ink)) })
 }
 
 func routeSeg(c *ui.Context, k Ink, title, hint string, w float32) {
