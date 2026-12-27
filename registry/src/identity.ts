@@ -182,6 +182,27 @@ function keyFor(jwk: Record<string, unknown>): { key: KeyObject; hash: 'sha256' 
   return { key, hash: jwk.kty === 'OKP' ? null : 'sha256' }
 }
 
+/**
+ * A public key as it may be enrolled: flat, as a browser and Node export one
+ * (text, a flag, a list of text), and one this registry can verify with.
+ *
+ * Checked when it is offered, so that what is held can be written to the file
+ * and read at the next sign-in.
+ */
+function readableJwk(jwk: unknown): jwk is Record<string, unknown> {
+  if (typeof jwk !== 'object' || jwk === null || Array.isArray(jwk)) return false
+  const flat = Object.values(jwk).every(
+    (part) => typeof part === 'string' || typeof part === 'boolean' || (Array.isArray(part) && part.every((item) => typeof item === 'string'))
+  )
+  if (!flat) return false
+  try {
+    keyFor(jwk as Record<string, unknown>)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export interface AssertionInput {
   credentialId: string
   /** base64url, exactly as the browser produced them. */
@@ -237,13 +258,17 @@ export class IdentityService {
    * deployment must parse attestation before this endpoint faces the internet.
    */
   register(credentialId: string, jwk: Record<string, unknown>): { ok: boolean; reason?: string } {
+    // Before anything is held: what is refused here must not be in the list the next enrolment writes.
+    if (!readableJwk(jwk)) return { ok: false, reason: 'bad_key' }
     const existing = this.credentials.find((c) => c.credentialId === credentialId)
     if (existing) {
       const same = JSON.stringify(existing.jwk) === JSON.stringify(jwk)
       return same ? { ok: true } : { ok: false, reason: 'credential_exists' }
     }
-    this.credentials = [...this.credentials, { credentialId, jwk }]
-    writeFileSync(this.file, JSON.stringify(this.credentials, null, 2))
+    // Written, then held: a write that fails leaves the list as the file has it.
+    const enrolled = [...this.credentials, { credentialId, jwk }]
+    writeFileSync(this.file, JSON.stringify(enrolled, null, 2))
+    this.credentials = enrolled
     return { ok: true }
   }
 
@@ -376,20 +401,27 @@ export class IdentityService {
     input: AssertionInput,
     expectedBinding: string | null
   ): { ok: true; credentialId: string } | { ok: false; reason: AssertFailure } {
+    // WHAT ARRIVES IS A STRANGER'S, whatever its type says: callers hand over
+    // a parsed body as it came. Each part is text, or it is no assertion, and
+    // nothing but text is read as bytes.
+    if (typeof input !== 'object' || input === null) return { ok: false, reason: 'unknown_credential' }
     const credential = this.credentials.find((c) => c.credentialId === input.credentialId)
     if (!credential) return { ok: false, reason: 'unknown_credential' }
 
-    let clientData: { type?: string; origin?: string; challenge?: string }
+    if (typeof input.clientDataJSON !== 'string') return { ok: false, reason: 'unknown_challenge' }
+    let clientData: { type?: unknown; origin?: unknown; challenge?: unknown } | null
     try {
       clientData = JSON.parse(fromB64url(input.clientDataJSON).toString('utf8'))
     } catch {
       return { ok: false, reason: 'unknown_challenge' }
     }
+    if (typeof clientData !== 'object' || clientData === null) return { ok: false, reason: 'unknown_challenge' }
 
     // Single-use: consumed whether or not the rest passes, so a captured
     // challenge cannot be retried against a different assertion.
-    const entry = clientData.challenge ? this.challenges.get(clientData.challenge) : undefined
-    if (clientData.challenge) this.challenges.delete(clientData.challenge)
+    const challenge = typeof clientData.challenge === 'string' ? clientData.challenge : ''
+    const entry = challenge === '' ? undefined : this.challenges.get(challenge)
+    if (challenge !== '') this.challenges.delete(challenge)
     if (entry === undefined || entry.exp < this.now()) {
       return { ok: false, reason: 'unknown_challenge' }
     }
@@ -404,6 +436,9 @@ export class IdentityService {
     // trusting clientData's own origin would make the check circular.
     if (clientData.origin !== this.config.origin) return { ok: false, reason: 'wrong_origin' }
 
+    if (typeof input.authenticatorData !== 'string' || typeof input.signature !== 'string') {
+      return { ok: false, reason: 'bad_signature' }
+    }
     const authData = fromB64url(input.authenticatorData)
     if (authData.byteLength < 37) return { ok: false, reason: 'bad_signature' }
     const rpIdHash = createHash('sha256').update(this.config.rpId).digest()
@@ -416,9 +451,10 @@ export class IdentityService {
       authData,
       createHash('sha256').update(fromB64url(input.clientDataJSON)).digest()
     ])
-    const { key, hash } = keyFor(credential.jwk)
     let good = false
     try {
+      // The key is read in here: one enrolled before keys were checked may be one nobody can read.
+      const { key, hash } = keyFor(credential.jwk)
       good = verify(hash, signed, key, fromB64url(input.signature))
     } catch {
       good = false

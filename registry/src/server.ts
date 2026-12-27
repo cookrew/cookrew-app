@@ -869,71 +869,13 @@ export function createRegistry(deps: RegistryDeps): Server {
         json(response, 404, { error: 'not_found' })
         return
       }
-      let body = ''
-      request.on('data', (chunk) => {
-        body += chunk
-        // A body this size is already not a WebAuthn assertion; stop reading
-        // rather than let an unauthenticated route grow memory.
-        if (body.length > 64 * 1024) request.destroy()
-      })
-      request.on('end', () => {
-        let parsed: Record<string, string> & { publicKeyJwk?: Record<string, unknown> }
-        try {
-          parsed = JSON.parse(body)
-        } catch {
-          json(response, 400, { error: 'bad_request' })
-          return
+      // Nobody is signed in here, so whatever a body makes this throw is answered and goes no further.
+      handleIdentityCeremony(identity, (handle) => deps.v2?.accounts.isRetired(handle) === true, parts[2], request, response).catch(
+        (error: unknown) => {
+          deps.note?.(`identity ${parts[2]} failed: ${error instanceof Error ? error.message : String(error)}`)
+          if (!response.headersSent) json(response, 400, { error: 'bad_request' })
         }
-        if (parts[2] === 'register') {
-          // The credential id becomes an ACCOUNT — the handle the market
-          // prints and stars key on — so it is held to the handle's shape
-          // here, not only by the page that offered it.
-          if (
-            typeof parsed.credentialId !== 'string' ||
-            !HANDLE_SHAPE.test(parsed.credentialId) ||
-            typeof parsed.publicKeyJwk !== 'object' ||
-            parsed.publicKeyJwk === null
-          ) {
-            json(response, 400, { error: 'bad_request' })
-            return
-          }
-          // A deleted name stays deleted, on this older route as well.
-          if (deps.v2?.accounts.isRetired(parsed.credentialId) === true) {
-            json(response, 409, { error: 'credential_exists' })
-            return
-          }
-          const out = identity.register(parsed.credentialId, parsed.publicKeyJwk)
-          json(response, out.ok ? 201 : 409, out.ok ? { ok: true } : { error: out.reason })
-          return
-        }
-        if (parts[2] === 'assert') {
-          // SCOPE CROSSES THE WIRE. Without this the assert route could only
-          // ever mint download tokens, so authorize's 403 branch — a valid
-          // identity that does not cover the request (D4) — was unreachable
-          // over HTTP and untestable from outside the process. An unknown or
-          // absent value falls back to `download`: the narrower scope is the
-          // safe default, and a caller asking for something unrecognised must
-          // not be handed the broader one.
-          const scope: TokenScope =
-            parsed.scope === 'publish' ? 'publish' : parsed.scope === 'call' ? 'call' : 'download'
-          const out = identity.assert(
-            {
-              credentialId: parsed.credentialId,
-              clientDataJSON: parsed.clientDataJSON,
-              authenticatorData: parsed.authenticatorData,
-              signature: parsed.signature
-            },
-            scope,
-            typeof parsed.aud === 'string' ? parsed.aud : undefined
-          )
-          // The refusal REASON stays server-side. A client learns only that the
-          // ceremony did not take, because which check failed is a map of the
-          // verifier for anyone probing it.
-          json(response, out.ok ? 200 : 401, out.ok ? { token: out.token, scope } : {})
-          return
-        }
-        json(response, 404, { error: 'not_found' })
-      })
+      )
       return
     }
 
@@ -1039,6 +981,81 @@ export function createRegistry(deps: RegistryDeps): Server {
     // is no route above is nothing on this registry, whatever it used to be.
     json(response, 404, { error: 'not_found' })
   }
+}
+
+/**
+ * ENROLLING A KEY, AND SIGNING IN WITH ONE — the two routes a stranger posts to.
+ *
+ * The body is read by the shared reader, inside a promise the route catches:
+ * a listener of the route's own is behind no catch at all.
+ */
+async function handleIdentityCeremony(
+  identity: IdentityService,
+  retired: (handle: string) => boolean,
+  which: string,
+  request: IncomingMessage,
+  response: ServerResponse
+): Promise<void> {
+  // A body this size is already not a WebAuthn assertion.
+  const body = await readJsonBody(request, 64 * 1024)
+  if (!body.ok) {
+    json(response, body.reason === 'too_large' ? 413 : 400, { error: 'bad_request' })
+    return
+  }
+  const parsed = body.value
+  if (which === 'register') {
+    // The credential id becomes an ACCOUNT — the handle the market
+    // prints and stars key on — so it is held to the handle's shape
+    // here, not only by the page that offered it.
+    const { credentialId, publicKeyJwk } = parsed
+    if (
+      typeof credentialId !== 'string' ||
+      !HANDLE_SHAPE.test(credentialId) ||
+      typeof publicKeyJwk !== 'object' ||
+      publicKeyJwk === null
+    ) {
+      json(response, 400, { error: 'bad_request' })
+      return
+    }
+    // A deleted name stays deleted, on this older route as well.
+    if (retired(credentialId)) {
+      json(response, 409, { error: 'credential_exists' })
+      return
+    }
+    const out = identity.register(credentialId, publicKeyJwk as Record<string, unknown>)
+    if (out.ok) json(response, 201, { ok: true })
+    // A key nobody can read is a bad request; a name that is taken is a conflict.
+    else json(response, out.reason === 'bad_key' ? 400 : 409, { error: out.reason === 'bad_key' ? 'bad_request' : out.reason })
+    return
+  }
+  if (which === 'assert') {
+    // SCOPE CROSSES THE WIRE. Without this the assert route could only
+    // ever mint download tokens, so authorize's 403 branch — a valid
+    // identity that does not cover the request (D4) — was unreachable
+    // over HTTP and untestable from outside the process. An unknown or
+    // absent value falls back to `download`: the narrower scope is the
+    // safe default, and a caller asking for something unrecognised must
+    // not be handed the broader one.
+    const scope: TokenScope = parsed.scope === 'publish' ? 'publish' : parsed.scope === 'call' ? 'call' : 'download'
+    // Each part is text, or it is nothing: the service refuses an empty one as it refuses a wrong one.
+    const text = (value: unknown): string => (typeof value === 'string' ? value : '')
+    const out = identity.assert(
+      {
+        credentialId: text(parsed.credentialId),
+        clientDataJSON: text(parsed.clientDataJSON),
+        authenticatorData: text(parsed.authenticatorData),
+        signature: text(parsed.signature)
+      },
+      scope,
+      typeof parsed.aud === 'string' ? parsed.aud : undefined
+    )
+    // The refusal REASON stays server-side. A client learns only that the
+    // ceremony did not take, because which check failed is a map of the
+    // verifier for anyone probing it.
+    json(response, out.ok ? 200 : 401, out.ok ? { token: out.token, scope } : {})
+    return
+  }
+  json(response, 404, { error: 'not_found' })
 }
 
 /**
