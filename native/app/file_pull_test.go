@@ -222,7 +222,9 @@ func TestAFetchStopsAtTheFilesSize(t *testing.T) {
 		noPullPause(t)
 		src := &onAndOn{phoneFiles: &phoneFiles{}, refuse: refuse}
 		_, err := filePull{src: src, id: "f1", ws: "w", name: "a.bin", hash: "00", size: 300_000}.run(context.Background())
-		if err != errPastItsSize {
+		// In the words of a file of other bytes: past the card's size it is one (file_view_test.go holds
+		// what the card then says).
+		if err != errWrongBytes {
 			t.Errorf("%s: %v", name, err)
 		}
 		if src.taken > 400_000 {
