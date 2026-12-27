@@ -41,11 +41,28 @@ export interface SealPeersDeps {
   log?(line: string): void
 }
 
+/**
+ * A SHORTER WAY TO A PEER FOR ITS SESSION'S OWN REQUESTS (a direct line): the `~seal` calls of an
+ * open session go over it while it stands, and through the relay again when it does not. It
+ * carries sealed records alone and is never what lets anybody in: a session is only ever
+ * opened through the relay, by both computers' keys.
+ */
+export interface PeerRoad {
+  /** One request to that machine, its path the machine's own. Rejects when the road cannot carry it. */
+  fetch(path: string, init: RequestInit): Promise<Response>
+  /** Settles when the road has ended, however it ended. */
+  readonly ended: Promise<void>
+  /** Let go of: the session ended, another road took its place, or this one failed a request. */
+  close(): void
+}
+
 export interface SealPeers {
   openStream(peer: string, kind: string, fields?: Fields): Promise<Seal2Stream>
   fetch(peer: string, request: SealedRequest): Promise<SealedResponse>
   /** The words this desktop and that one both show for their pair. */
   words(peer: string): Promise<KeyFingerprint>
+  /** Puts the open session to that desktop on a road. False, and the road closed, when there is none. */
+  road(peer: string, road: PeerRoad): Promise<boolean>
   /** Ends every session. */
   close(): void
   /** Ends the session to that desktop only. */
@@ -78,11 +95,18 @@ async function waitForConnection<T>(connection: Promise<T>, signal: AbortSignal 
   }
 }
 
+/** One session, and the road it is on: null, the relay. */
+interface PeerSession extends Seal2Link {
+  take(road: PeerRoad): void
+}
+
+const isDown = (route: string): boolean => route.startsWith('/~seal/down')
+
 export function createSealPeers(deps: SealPeersDeps): SealPeers {
-  const links = new Map<string, Promise<Seal2Link>>()
+  const links = new Map<string, Promise<PeerSession>>()
   const log = deps.log ?? ((): void => undefined)
 
-  const dial = async (peer: string, onEnded: () => void): Promise<Seal2Link> => {
+  const dial = async (peer: string, onEnded: () => void): Promise<PeerSession> => {
     const self = deps.self()
     if (self === null) throw new SealPeerRefusedError('This desktop is not signed in to an account.')
     if (deps.pins !== undefined && !deps.pins.allows(peer)) throw new SealPeerRefusedError('Compare the words for this machine on both screens first.')
@@ -99,22 +123,57 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
       deadline
     )
     deps.onContact?.(peer)
-    return runSeal2Link(http, done.session, {
+    let on: PeerRoad | null = null
+    /** Back to the relay, if the session is still on that road. */
+    const leave = (road: PeerRoad): boolean => {
+      if (on !== road) return false
+      on = null
+      road.close()
+      return true
+    }
+    const carry = async (route: string, init: RequestInit): Promise<Response> => {
+      const road = on
+      if (road === null) return deps.relayed(peer, route, init)
+      try {
+        return await road.fetch(route, init)
+      } catch (error) {
+        // The asker stopped it: not the road's doing.
+        if (init.signal?.aborted) throw error
+        // What was being read on it is asked again too, unless this is that very ask.
+        if (leave(road) && !isDown(route)) link.rehome()
+        return deps.relayed(peer, route, init)
+      }
+    }
+    const link = runSeal2Link({ ...http, fetchFn: ((input, init) => carry(String(input), init ?? {})) as typeof fetch }, done.session, {
       onClose: (why) => {
         log(`seal peers: the session to ${peer} ended, ${why}`)
+        if (on !== null) leave(on)
         onEnded()
       },
       log
     })
+    return {
+      ...link,
+      take(road) {
+        on?.close()
+        on = road
+        link.rehome()
+        void road.ended
+          .catch(() => undefined)
+          .then(() => {
+            if (leave(road)) link.rehome()
+          })
+      }
+    }
   }
 
-  const linkTo = (peer: string): Promise<Seal2Link> => {
+  const linkTo = (peer: string): Promise<PeerSession> => {
     const live = links.get(peer)
     if (live !== undefined) return live
     const forget = (): void => {
       if (links.get(peer) === opening) links.delete(peer)
     }
-    const opening: Promise<Seal2Link> = dial(peer, forget)
+    const opening: Promise<PeerSession> = dial(peer, forget)
     links.set(peer, opening)
     opening.catch(forget)
     return opening
@@ -139,6 +198,15 @@ export function createSealPeers(deps: SealPeersDeps): SealPeers {
       const self = deps.self()
       if (self === null) throw new SealPeerRefusedError('This desktop is not signed in to an account.')
       return pairWords(self.deviceId, peer)
+    },
+    async road(peer, road) {
+      const session = await links.get(peer)?.catch(() => null)
+      if (!session || session.connection.closed) {
+        road.close()
+        return false
+      }
+      session.take(road)
+      return true
     },
     closePeer(peer) {
       const link = links.get(peer)
