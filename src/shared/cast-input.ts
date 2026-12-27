@@ -32,6 +32,8 @@ export interface MapContext {
   /** Page CSS viewport bounds, for clamping. */
   viewportWidth: number
   viewportHeight: number
+  /** The page is a Mac's screen, where Control and Command are two keys: a key may say it means Control. */
+  controlKey?: boolean
 }
 
 /** Largest single wheel delta and key text we accept (anti-abuse bounds). */
@@ -321,6 +323,9 @@ export function sanitizeInput(raw: unknown, ctx: MapContext): CdpInputCommand[] 
         ...(code ? { code } : {}),
         ...(text ? { text } : {}),
         ...(modifiers ? { modifiers } : {}),
+        // Ctrl with a letter has always been the viewer's shortcut key, so on a Mac it is ⌘.
+        // `control: true` says the Control key itself is meant; only a Mac's screen is told.
+        ...(ctx.controlKey === true && msg.control === true && (modifiers & MOD_CTRL) !== 0 ? { control: true } : {}),
         // Non-text keys need the virtual key code or the browser won't act on
         // them (Backspace won't delete, Enter won't submit, arrows won't move).
         // Never as nativeVirtualKeyCode: on a Mac that is a different numbering,

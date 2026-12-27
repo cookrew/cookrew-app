@@ -29,6 +29,34 @@ func TestTheVocabularysKeys(t *testing.T) {
 	}
 }
 
+func TestAKeyIsPressedWithItsModifiersHeld(t *testing.T) {
+	for _, c := range []struct {
+		name, mods string
+		vk         uint16
+		held       []uint16 // the outermost first
+	}{
+		{"t", "shift+cmd", 0x54, []uint16{0x11, 0x10}},
+		{"left", "ctrl+alt+shift", 0x25, []uint16{0x11, 0x12, 0x10}},
+		{"tab", "shift", 0x09, []uint16{0x10}},
+		{"z", "ctrl+cmd", 0x5A, []uint16{0x11}}, // the two shortcut keys are one here
+		{"home", "", 0x24, nil},
+		{"forwarddelete", "win+x", 0x2E, nil}, // not a modifier: nothing is held
+	} {
+		ev, err := Plan(Gesture{Method: "input.key", Params: map[string]any{"name": c.name, "mods": c.mods}}, Points{W: 1, H: 1}, left)
+		if err != nil || len(ev) != 2+2*len(c.held) {
+			t.Fatalf("%s+%s: %+v, %v", c.mods, c.name, ev, err)
+		}
+		for i, vk := range c.held {
+			if down, up := ev[i], ev[len(ev)-1-i]; down.VK != vk || down.Up || up.VK != vk || !up.Up {
+				t.Errorf("%s+%s holds %+v", c.mods, c.name, ev)
+			}
+		}
+		if at := ev[len(c.held)]; at.VK != c.vk || at.Up {
+			t.Errorf("%s+%s presses %+v", c.mods, c.name, ev)
+		}
+	}
+}
+
 func TestATapIsARatioOfTheFrameLaidOnTheMonitor(t *testing.T) {
 	g := func(x, y any) Gesture { return Gesture{Method: "input.tap", Params: map[string]any{"x": x, "y": y}} }
 	cases := []struct {

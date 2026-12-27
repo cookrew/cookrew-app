@@ -107,6 +107,15 @@ describe('xdotoolCalls: keys and text', () => {
     expect(argv({ method: 'input.key', params: { name: '1', mods: 'cmd' } })).toEqual([['key', '--clearmodifiers', 'ctrl+1']])
   })
 
+  it('a key goes with the modifiers held for it; the two shortcut keys are one', () => {
+    const sent = (name: string, mods: string): string | undefined => argv({ method: 'input.key', params: { name, mods } })[0].at(-1)
+    expect(sent('t', 'shift+cmd')).toBe('ctrl+shift+t')
+    expect(sent('left', 'ctrl+alt')).toBe('ctrl+alt+Left')
+    expect(sent('z', 'ctrl+cmd')).toBe('ctrl+z')
+    expect(sent('home', 'shift')).toBe('shift+Home')
+    expect(sent('forwarddelete', 'super')).toBe('Delete')
+  })
+
   it('a key with no X name is refused in words, never passed through for xdotool to read', () => {
     expect(() => argv({ method: 'input.key', params: { name: 'ctrl+alt+Delete' } })).toThrow(/no 'ctrl\+alt\+Delete' key on this machine/)
     expect(() => argv({ method: 'input.key', params: { name: '--help' } })).toThrow(/no '--help' key/)

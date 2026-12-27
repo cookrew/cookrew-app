@@ -44,7 +44,10 @@ export const isPointerCall = (call: VphoneCall | PointerCall): call is PointerCa
 export interface GestureMapperOptions {
   /** A wheel is a scroll on a desktop, not a swipe of its delta (a phone has no wheel). */
   readonly wheelAsScroll?: boolean
-  /** A computer has shortcuts: Ctrl or ⌘ with a key is a chord, not a typed letter. */
+  /**
+   * A computer has shortcuts: Ctrl, ⌥ or ⌘ with a letter or digit is a chord, not a
+   * typed letter; a named key keeps its modifiers, and there are more named keys.
+   */
   readonly chords?: boolean
   /**
    * A press that travels is held, moved and let go as the viewer does it
@@ -86,13 +89,26 @@ const KEY_NAMES: Record<string, string> = {
   ArrowRight: 'right'
 }
 
+/** What a computer's keyboard has besides: a phone has no such keys (Android's `home` is another thing). */
+const COMPUTER_KEY_NAMES: Record<string, string> = {
+  Home: 'home',
+  End: 'end',
+  PageUp: 'pageup',
+  PageDown: 'pagedown',
+  Delete: 'forwarddelete'
+}
+
 /** The vphoned `input.key` name for a browser key, or null for one a phone has no key for. */
 export const vphoneKeyName = (key: string): string | null => KEY_NAMES[key] ?? null
 
 const isAsciiPrintable = (text: string): boolean => /^[\x20-\x7e]+$/.test(text)
 
-/** CDP's modifier bits: the two a phone's bar and a desktop viewer mean a shortcut with. */
-const CHORD_MODIFIERS = 2 | 4
+/** CDP's modifier bits (shared/cast-input.ts), in the order a gesture's `mods` names them (mac-ax.ts · MOD_ORDER). */
+const MODIFIER_WORDS: ReadonlyArray<readonly [number, string]> = [[2, 'ctrl'], [1, 'alt'], [8, 'shift'], [4, 'cmd']]
+const CTRL = 2
+const META = 4
+/** Those that make a letter a chord. Shift alone makes another letter, which comes as its text. */
+const CHORD_MODIFIERS = 1 | CTRL | META
 const CHORD_KEY = /^[a-z0-9]$/i
 
 const num = (value: unknown): number | null =>
@@ -335,8 +351,16 @@ export class VphoneGestureMapper {
     if (params.type !== 'keyDown') return []
     const text = typeof params.text === 'string' ? params.text : ''
     const key = typeof params.key === 'string' ? params.key : ''
-    if (this.options.chords && ((num(params.modifiers) ?? 0) & CHORD_MODIFIERS) !== 0 && CHORD_KEY.test(key)) {
-      return [{ method: 'input.key', params: { name: key.toLowerCase(), mods: 'cmd' } }]
+    if (this.options.chords) {
+      const held = num(params.modifiers) ?? 0
+      if ((held & CHORD_MODIFIERS) !== 0 && CHORD_KEY.test(key)) {
+        // Ctrl with a letter is the shortcut key of most viewers, a phone's Copy among them: ⌘ here,
+        // unless the viewer said it means Control.
+        const shortcut = (held & CTRL) !== 0 && (held & META) === 0 && params.control !== true
+        return [keyPress(key.toLowerCase(), shortcut ? (held & ~CTRL) | META : held)]
+      }
+      const name = vphoneKeyName(key) ?? COMPUTER_KEY_NAMES[key]
+      if (name) return [keyPress(name, held)]
     }
     const named = vphoneKeyName(key)
     if (named) return [{ method: 'input.key', params: { name: named } }]
@@ -351,6 +375,11 @@ const tap = (x: number, y: number, count?: number): VphoneCall => ({
   method: 'input.tap',
   params: { x: Math.round(x), y: Math.round(y), ...(count ? { count } : {}) }
 })
+
+const keyPress = (name: string, held: number): VphoneCall => {
+  const mods = MODIFIER_WORDS.filter(([bit]) => (held & bit) !== 0).map(([, word]) => word).join('+')
+  return { method: 'input.key', params: { name, ...(mods ? { mods } : {}) } }
+}
 
 const pointer = (method: PointerCall['method'], x: number, y: number, count?: number): PointerCall => ({
   method,
