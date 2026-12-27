@@ -55,6 +55,7 @@ import { handleMobileApi, MobileApiDeps, MobileOps, type ServeOps } from './mobi
 import type { LoopHealthSnapshot } from './loop-health'
 import { holdSocketsOpen, presentedToken, readJson, respondJson, respondJsonText } from './mobile-http'
 import { companionAccepted } from './companion-gate'
+import { openedWith } from './open-callers'
 import { createPackedReader } from './packed-asset'
 import { COMPANION_BOOTSTRAPS } from '../shared/lan-token-mode'
 import { FixedWindowLimiter } from '../shared/fixed-window-limiter'
@@ -624,7 +625,17 @@ function routeUpgrade(
   // is answered entirely there; anything else meets the host gate as before.
   if (activeForwardGate()?.upgrade(request, socket, head)) return
   if (refuseMisdirectedUpgrade(request, socket, companionHosts())) return
+  openedWith(upgradeKey(request), socket)
   deps.onUpgrade?.(request, socket)
+}
+
+/** The key a socket's handshake carries: in its URL, as the handlers read it. */
+function upgradeKey(request: http.IncomingMessage): string | null {
+  try {
+    return presentedToken(request, new URL(request.url ?? '/', 'http://localhost'))
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -1430,6 +1441,9 @@ export async function handle(
   // `x-cookrew-device` headers are taken off the request whatever they say, so
   // only the bridge can name a phone here. See relay-device.ts.
   const bridgeDevice = takeRelayDevice(request)
+
+  // While it is open, whose key it came with: a device taken out loses its streams with its admission.
+  openedWith(presentedToken(request, url), response)
 
   // A PERSON'S MCP ENDPOINT (artifact-mcp-remote.ts): its own registry-signed token admits it, checked there, and
   // it answers that route alone; no pairing token, guest pass or session is read for it.

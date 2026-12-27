@@ -196,6 +196,7 @@ import type { LaneInfo, LandResult } from '../shared/model'
 import { laneGit } from './git'
 import { republishDoors, servingChange } from './serving-identity'
 import { createAdmittedDeviceStore } from './admitted-devices'
+import { cutOpenOf } from './open-callers'
 import { createAccountPairDoor } from './account-pair'
 import { pairingHandout } from './pairing-handout'
 import type { PairingHandout } from '../shared/account-v2'
@@ -1742,7 +1743,7 @@ function publishDoorClaims(): void {
  * token this Mac mints), so a phone is authorised by holding it, on the relay
  * exactly as on the LAN, and none of the three has anything left to decide.
  */
-const admittedDevices = createAdmittedDeviceStore()
+const admittedDevices = createAdmittedDeviceStore({ gone: cutOpenOf })
 
 /**
  * ENTERING THIS MACHINE WITH THE ACCOUNT (owner 2026-11-09): a device brings a
