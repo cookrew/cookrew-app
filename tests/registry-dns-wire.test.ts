@@ -120,6 +120,41 @@ describe('queries', () => {
     expect(budgetFor(200)).toBe(UDP_FLOOR)
   })
 
+  /** A query with `before` records ahead of its OPT, each named by a pointer back at the question. */
+  const queryWithOptAfter = (asked: string, before: number): Buffer => {
+    const plain = buildQuery({ name: asked, type: T.SOA })
+    const filler = Buffer.from([0xc0, 0x0c, 0, T.TXT, 0, 1, 0, 0, 0, 0, 0, 0])
+    const opt = buildQuery({ name: asked, type: T.SOA, edns: 4096 }).subarray(plain.length)
+    const query = Buffer.concat([plain, ...Array.from({ length: before }, () => filler), opt])
+    query.writeUInt16BE(before + 1, 10)
+    return query
+  }
+
+  it('looks for the OPT among the first four additional records, and no further', () => {
+    for (const before of [0, 1, 2, 3]) {
+      const parsed = parseQuery(queryWithOptAfter(ZONE, before))
+      expect(parsed.ok && parsed.query.edns, `${before} before it`).toBe(4096)
+    }
+    const late = parseQuery(queryWithOptAfter(ZONE, 4))
+    expect(late.ok && late.query.edns).toBeNull()
+    expect(late.ok && late.query.question.name).toBe(ZONE)
+  })
+
+  it('reads a query of the largest size in the time of its question', () => {
+    // The longest name there is, and as many records after it as a message holds.
+    const asked = Array.from({ length: 126 }, () => 'a').join('.')
+    const largest = queryWithOptAfter(asked, 5_400)
+    expect(largest.length).toBeGreaterThan(65_000)
+    expect(largest.length).toBeLessThan(65_536)
+    const began = performance.now()
+    for (let i = 0; i < 50; i += 1) {
+      const parsed = parseQuery(largest)
+      expect(parsed.ok && parsed.query.question.name).toBe(asked)
+    }
+    // Many times what it takes here; every record read, it was a second and more.
+    expect(performance.now() - began).toBeLessThan(300)
+  })
+
   it('drops a response and refuses a query with no question', () => {
     const response = buildQuery({ name: ZONE, type: T.SOA })
     response.writeUInt16BE(0x8000, 2)

@@ -241,10 +241,18 @@ export interface DnsQuery {
 export type ParseFailure = { ok: false; id: number | null; reason: 'formerr' | 'drop' }
 export type ParsedQuery = { ok: true; query: DnsQuery } | ParseFailure
 
-/** The OPT record in the additional section, if the query carried one. */
+/**
+ * How many additional records of a query are looked at for its OPT. A resolver
+ * sends the OPT alone, or with a signature after it. The count in the header is
+ * the sender's word for how many follow, and the rest are not read.
+ */
+const OPT_WITHIN = 4
+
+/** The OPT record in the additional section, if the query carried one among its first. */
 function ednsOf(buf: Uint8Array, from: number, count: number): number | null {
   let at = from
-  for (let i = 0; i < count; i += 1) {
+  const within = Math.min(count, OPT_WITHIN)
+  for (let i = 0; i < within; i += 1) {
     const name = readName(buf, at)
     if (name === null || name.next + 10 > buf.length) return null
     const type = (buf[name.next] << 8) | buf[name.next + 1]
