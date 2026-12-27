@@ -130,7 +130,7 @@ func (s *Store) confirmClose(c *ui.Context, k Ink, ww, wh float32) {
 				ui.Text(c, "✕").FontSize(14).FontWeight(600).TextColor(k.Ink)
 				ui.Text(c, p.title).Font(k.face()).FontSize(18).FontWeight(600).TextColor(k.Ink).NoWrap()
 			})
-			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine().Width(inner)
+			ui.Text(c, p.subject).Font(Mono).FontSize(13).FontWeight(600).TextColor(k.Ink).Wrap().Width(inner) // whole: it is what is about to go
 			ui.Text(c, p.consequence).Font(Sans).FontSize(12.5).LineHeight(1.5).TextColor(k.Ink).Wrap().Width(inner)
 			if s.closeErr != "" {
 				ui.Text(c, s.closeErr).Font(Sans).FontSize(12.5).TextColor(k.Wait).Wrap().Width(inner)

@@ -51,10 +51,12 @@ func (s *Store) p6PhoneHeader(c *ui.Context, k Ink, w float32) {
 				step := tapFeel(ui.Row(c).Height(25).Padding(0, 4).Gap(4).AlignItems(ui.Center).Radius(k.R(6)).Children(func() {
 					ui.Text(c, iconOf(ws)).FontSize(11).Width(14.1).NoWrap()
 					// It stops short of the bar's buttons at the right (magnifier, pinned, account, More).
+					room := max(60, s.p6RouteRoom(w, p6RouteNameLeft))
 					title := ui.Text(c, ws.Name).Font(k.face()).FontSize(13).FontWeight(600).LetterSpacing(0.065).TextColor(k.Ink).SingleLine().
-						MaxWidth(max(60, s.p6RouteRoom(w, p6RouteNameLeft)))
+						MaxWidth(room)
 					if k.sorbet != nil {
-						title.Font(sorbetHeavy).FontSize(sorbetTitle).FontWeight(800)
+						// Set smaller before it is cut.
+						title.Font(sorbetHeavy).FontSize(sizeToFit(c, ws.Name, sorbetHeavy, sorbetTitle, 12, 800, room-0.065*float32(len([]rune(ws.Name)))-1)).FontWeight(800)
 					}
 				}).Key("route-workspace").OnClick(s.dockTitlePress), k.Ink, k.R(6))
 				if agent == nil {
