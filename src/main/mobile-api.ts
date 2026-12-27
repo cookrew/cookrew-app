@@ -3,6 +3,7 @@ import type { ArtifactDesk } from "./artifact-desk";
 import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
 import { ArtifactError } from "./artifact-book";
+import { activityOnWire } from "./activity-wire";
 import type { SmallPictures } from "./small-picture";
 import { readCardSignin, writeCardSignin, type CardSigninDeps } from "./card-signin";
 import type { Guide } from "../shared/guide";
@@ -33,7 +34,7 @@ import type { CableSignal } from "../shared/cable-signal";
 import type { UseSignalBus } from "./use-signal-bus";
 import type { UseSignal } from "../shared/use-signal";
 import type { EventLog, CookrewEvent, EventQuery } from "./event-log";
-import { pageTurns, wireTurns, type TurnRecord } from "../shared/turn";
+import { pageTurns, wireTurns, type TerminalActivity, type TurnRecord } from "../shared/turn";
 import type { VersionPinRecord } from "../shared/version-pin";
 import type { AgentTuning, AgentTuningState } from "../shared/agent-tuning";
 import { TRANSLATE_MAX_CHARS } from "../shared/translate";
@@ -1301,7 +1302,7 @@ export async function handleMobileApi(
     return true;
   }
   if (method === "GET" && p === "/api/activity") {
-    respondJson(response, 200, turns.list());
+    respondJson(response, 200, turns.list().map(activityOnWire));
     return true;
   }
   // ⋯ → Phone app from the web companion: the owner, a sealed line, the step-up (phone-invite.ts).
@@ -3120,11 +3121,10 @@ export async function handleMobileApi(
     const onReach = (): void => send("reach", { at: Date.now() });
     deps.reachBus?.on("changed", onReach);
     onClose(() => deps.reachBus?.removeListener("changed", onReach));
-    for (const activity of turns.list()) {
-      if (inScopedCanvas((activity as { terminalId: string }).terminalId)) {
-        send("activity", activity);
-      }
-    }
+    const onActivity = (activity: TerminalActivity): void => {
+      if (inScopedCanvas(activity.terminalId)) send("activity", activityOnWire(activity));
+    };
+    turns.list().forEach(onActivity);
     // THE focus-flip channel. Unscoped it stays exactly as it was — 'change'
     // means "the canvas on screen changed". Scoped, it listens to the tagged
     // per-workspace signal instead, so a desktop switching workspaces no
@@ -3179,11 +3179,6 @@ export async function handleMobileApi(
             ? { ...list, activeId: seat }
             : list,
       );
-    const onActivity = (activity: unknown): void => {
-      if (inScopedCanvas((activity as { terminalId: string }).terminalId)) {
-        send("activity", activity);
-      }
-    };
     // Observability stream: every store mutation, cross-workspace (toasts).
     const onOp = (event: CookrewEvent): void => send("event", event);
     // A secret's activity is no store op, so it reaches the owner's phone by its

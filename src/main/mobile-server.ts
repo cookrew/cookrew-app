@@ -92,6 +92,7 @@ import { openStream as openFleetStream } from './fleet/routes'
 import { fleetServiceFor, prewarmFleet, type FleetMountOptions } from './fleet/mount'
 import { turnHistoryOf } from './stream-adapters'
 import { roomFleetView } from './fleet/member-fleet'
+import { activityOnWire } from './activity-wire'
 import { readMachineDisplay } from './machine-display'
 import type { FleetService } from './fleet/service'
 import { consoleOrigin } from './registry-origin'
@@ -1346,7 +1347,7 @@ export async function answerMemberView(
   const inRoom = (terminalId: string): boolean => deps.store.ownerOf(terminalId) === workspaceId
   // The cards' turns are kept across every workspace (turn-tracker.ts): a member hears the room's alone.
   if (url.pathname === '/api/activity') {
-    respondJson(response, 200, deps.turns.list().filter((one) => inRoom(one.terminalId)))
+    respondJson(response, 200, deps.turns.list().filter((one) => inRoom(one.terminalId)).map(activityOnWire))
     return
   }
   if (url.pathname === '/api/events') memberStreamOnly(response)

@@ -1107,6 +1107,9 @@ describe('the member’s live stream', () => {
     const answer = await r.send('GET', '/api/activity', r.asGuest('GET', '/api/activity'))
     expect(answer.status).toBe(200)
     expect(JSON.parse(answer.body)).toEqual([{ terminalId: 't-agent' }])
+    // Nor, in a turn, the lines of its screen (activity-wire.ts).
+    ;(r.deps as unknown as { turns: { list: () => unknown[] } }).turns.list = () => [{ terminalId: 't-agent', phase: 'thinking', prompt: 'Go', lines: ['on the screen'] }]
+    expect((await r.send('GET', '/api/activity', r.asGuest('GET', '/api/activity'))).body).not.toContain('on the screen')
   })
 })
 
