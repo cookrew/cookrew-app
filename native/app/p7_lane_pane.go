@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -80,8 +79,7 @@ func p7LandWords(a source.LandResult) string {
 func p7Lines(c *ui.Context, text string, size, w float32) float32 {
 	n := float32(0)
 	for _, para := range strings.Split(text, "\n") {
-		tw, _ := c.MeasureText(0, ui.Span{Text: para, Font: Mono, Size: size})
-		n += max(1, float32(math.Ceil(float64(tw/w))))
+		n += max(1, textLines(c, Mono, para, size, 0, w))
 	}
 	return n
 }
