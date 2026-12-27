@@ -67,13 +67,16 @@ func (s *Store) chatAttachments(c *ui.Context, k Ink, items []FleetAttachment, w
 	if wrap {
 		row = row.Wrap()
 	}
+	// A chip is 24 high, 4 under the turn's words and 4 over its keys: under a finger its press
+	// reaches half way into each gap (hit_slop.go).
+	m := hitSlop(c, fingerFloor, 24, 0, 2)
 	row.Children(func() {
 		for _, t := range items {
-			tapFeel(ui.Row(c.Key("chat-artifact-"+t.ID)).Gap(5).AlignItems(ui.Center).Padding(4, 7).
-				Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card).
-				Label("Open artifact: "+t.Title).OnClick(func() { s.openArtifactHere(t.ID) }), k.Ink, k.R(8)).Children(func() {
-				s.coin(c, k, t, 16)
-				ui.Text(c, t.Title).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(150)
+			tapFeelIn(slopRound(c.Key("chat-artifact-"+t.ID), m).Label("Open artifact: "+t.Title).OnClick(func() { s.openArtifactHere(t.ID) }), k.Ink, k.R(8), m).Children(func() {
+				ui.Row(c).Gap(5).AlignItems(ui.Center).Padding(4, 7).Radius(k.R(8)).InsetShadow(0, 0, 0, 1, k.Hair2).Background(k.Card).Children(func() {
+					s.coin(c, k, t, 16)
+					ui.Text(c, t.Title).Font(k.face()).FontSize(12).TextColor(k.Ink).SingleLine().MaxWidth(150)
+				})
 			})
 		}
 	})

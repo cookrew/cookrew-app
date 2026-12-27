@@ -166,7 +166,9 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 		switch m.mode {
 		case "root":
 			item := func(key, word, sub, mode string) {
-				r := tapFeel(ui.Row(c).FillWidth().Padding(9, 10).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Key(key).Label(word+" "+sub).OnClick(func() {
+				// The rows stand on each other, so a row has no space to reach into: under a finger
+				// it is itself the 44 a finger needs (hit_slop.go), its words in its middle.
+				r := tapFeel(ui.Row(c).FillWidth().MinHeight(pressFloor(c)).Padding(9, 10).AlignItems(ui.Center).Key(key).Label(word+" "+sub).OnClick(func() {
 					if mode == "make-role" {
 						close()
 						s.roleMake(n.ID, n.Name)
@@ -178,8 +180,10 @@ func (s *Store) cardMenuView(c *ui.Context, k Ink, ww, wh float32) {
 					r.Background(k.GoldSoft)
 				}
 				r.Children(func() {
-					ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).NoWrap()
-					ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.32).TextColor(k.InkSoft).SingleLine().MaxWidth(130)
+					ui.Row(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).AlignItems(ui.Baseline).Justify(ui.SpaceBetween).Children(func() {
+						ui.Text(c, word).Font(Mono).FontSize(9.5).LetterSpacing(0.76).TextColor(k.Ink).NoWrap()
+						ui.Text(c, sub).Font(Mono).FontSize(8).LetterSpacing(0.32).TextColor(k.InkSoft).SingleLine().MaxWidth(130)
+					})
 				})
 				ui.Box(c).FillWidth().Height(1).Background(k.Hair2)
 			}

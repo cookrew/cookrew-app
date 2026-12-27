@@ -57,3 +57,26 @@ func TestARoomsPlaceIsPickedAnywhereOnItsCardOnEverySource(t *testing.T) {
 		}
 	})
 }
+
+// Under a finger the lists that stand row on row are a finger high, on every way in (an
+// agent's menu), and a turn's chips take their press into the gaps over and under them.
+func TestRowsAndChipsHoldAFingerOnEverySource(t *testing.T) {
+	asShipped(t)
+	underAFinger(t)
+	onEverySource(t, 390, func(t *testing.T, sw *sourceWorld) {
+		s, tt := sw.s, sw.tt
+		setFaceLook(mobileInk(InkOf("ink", false), 390))
+		sw.settle()
+		for _, name := range []string{"Open artifact: Main display", "Open artifact: iPhone 17 Pro"} {
+			if r := pressOf(t, tt, name).Bounds; r.H < 28 {
+				t.Errorf("%q takes its press %v high", name, r.H)
+			}
+		}
+		a, _ := chatTwoAgents(t, s)
+		s.openCardMenu(a.ID, 60, 120)
+		sw.settle()
+		if r := pressOf(t, tt, "RENAME ").Bounds; r.H < fingerFloor {
+			t.Errorf("a row of an agent's menu is %v high", r.H)
+		}
+	})
+}
