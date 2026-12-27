@@ -524,7 +524,10 @@ export function startMobileServer(deps: MobileServerDeps): void {
   const requestHandler = (request: http.IncomingMessage, response: http.ServerResponse): void => {
     if (deps.countRoute) countAnswer(deps.countRoute, fromOwnerDoor(request) ? 'own' : 'net', request, response)
     void handle(request, response, deps).catch((error: Error) => {
-      respondJson(response, 500, { error: error.message })
+      // Its head is out (a stream, an answer being piped): there is no 500 left to send, and a
+      // second head would throw where nobody hears and leave the answer open for good.
+      if (response.headersSent) response.destroy()
+      else respondJson(response, 500, { error: error.message })
     })
   }
 
@@ -749,7 +752,7 @@ export async function refreshMobileCert(): Promise<void> {
  * exactly the network the user is complaining about, since a phone on a
  * v6-only carrier reaches the v6 address first.
  */
-function listenWithRetry(server: net.Server, port: number): void {
+export function listenWithRetry(server: net.Server, port: number): void {
   let retries = 0
   let dualStack = true
   const bind = (): void => {
@@ -757,6 +760,12 @@ function listenWithRetry(server: net.Server, port: number): void {
     else server.listen({ port, host: '0.0.0.0' })
   }
   server.on('error', (error: NodeJS.ErrnoException) => {
+    if (server.listening) {
+      // It is bound: this is an accept that failed (no descriptors left), not a bind. Binding
+      // again would throw inside this listener, and that ends the daemon.
+      console.error(`Mobile server error on :${port}:`, error.code ?? error.name)
+      return
+    }
     if (error.code === 'EADDRINUSE') {
       // Another (usually outgoing) app instance still holds the port — keep
       // trying so this instance takes over whenever it frees up. A capped
