@@ -29,8 +29,16 @@ var errInflatedTooLong = errors.New("the machine's answer is too long")
 // THE LIVE VIEW'S STREAM (bridge_line.go) comes compressed too: its picture is base64, and gzip takes the third
 // that costs back. The machine ends a piece at every event (mobile-http.ts · startSse), so none waits for the
 // next. It is asked for by a header of its own: a machine older than the header compresses when offered gzip
-// and loses the last words of a stream it ends (why a view failed), and so stays plain.
-const streamGzipHeader = "x-cookrew-stream-gzip"
+// and loses the last words of a stream it ends (why a view failed), and so stays plain. And by this word, not
+// the "1" it began with: 0.8.397 and 0.8.398 answer that with one window for the whole stream.
+//
+// NO OTHER STREAM IS ASKED FOR SO. An event of the others holds words an outsider may choose (a page's title)
+// beside private ones, and its compressed length would tell them to whoever carries the line, each event by
+// itself or not (mobile-http.ts · streamFlush, which turns it down as well).
+const (
+	streamGzipHeader = "x-cookrew-stream-gzip"
+	streamGzipEvent  = "event"
+)
 
 // inflatedEventMax is the most one event of such a stream may inflate to: a socket's message is 16 MB at most
 // (ws-client.ts), and base64 inside JSON. The stream itself has no end to count to.

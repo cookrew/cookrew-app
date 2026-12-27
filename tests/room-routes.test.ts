@@ -1115,6 +1115,7 @@ describe('the member’s live stream', () => {
     expect(written).toEqual([SSE_HEARTBEAT_FRAME])
   })
 
+  // See postmortem/2026-12-27-a-room-members-stream-could-carry-the-owners-frames.md
   it('is plain and by name whatever its request asks: a member turns no compression on', async () => {
     const { MEMBER_STREAM_EVENTS } = await import('../src/main/mobile-server')
     const { STREAM_GZIP_HEADER } = await import('../src/main/mobile-http')
@@ -1141,6 +1142,24 @@ describe('the member’s live stream', () => {
       expect(sent.filter((name) => !MEMBER_STREAM_EVENTS.has(name)), said).toEqual([])
       expect(stream.captured.body, said).not.toContain('next quarter')
       stream.response.end()
+    }
+  })
+
+  it('the owner’s streams are plain inside a seal, however they are asked for', async () => {
+    const { STREAM_GZIP_EVENT, STREAM_GZIP_HEADER } = await import('../src/main/mobile-http')
+    const { sealProofHeaders } = await import('../src/main/seal-proof')
+    for (const path of ['/api/events', '/api/room/stream?after=0']) {
+      for (const asked of [{ 'accept-encoding': 'gzip' }, { [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT }, { [STREAM_GZIP_HEADER]: '1' }] as Record<string, string>[]) {
+        const r = room({ canvas: true })
+        const sealed = await r.open('GET', path, { ...r.owner, ...sealProofHeaders(), ...asked })
+        expect(sealed.captured.headers['content-type'], path).toContain('text/event-stream')
+        expect(sealed.captured.headers['content-encoding'], `${path} ${JSON.stringify(asked)}`).toBeUndefined()
+        sealed.response.end()
+      }
+      const r = room({ canvas: true })
+      const open = await r.open('GET', path, { ...r.owner, 'accept-encoding': 'gzip' })
+      expect(open.captured.headers['content-encoding'], path).toBe('gzip')
+      open.response.end()
     }
   })
 

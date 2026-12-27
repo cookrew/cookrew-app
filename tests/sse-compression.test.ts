@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import { createGunzip, gunzipSync } from 'node:zlib'
 import { Writable } from 'node:stream'
-import { respondJson, SSE_HEARTBEAT_MS, startSse, STREAM_GZIP_HEADER, type SseSend } from '../src/main/mobile-http'
+import { respondJson, SSE_HEARTBEAT_MS, startSse, STREAM_GZIP_EVENT, STREAM_GZIP_HEADER, type SseSend, type StreamKind } from '../src/main/mobile-http'
+import { sealProofHeaders } from '../src/main/seal-proof'
 
 /**
  * Measured on a working canvas, 30 s of /api/events to one phone:
@@ -299,31 +301,31 @@ describe('a stream the server ended while its reader had stalled', () => {
 })
 
 /**
- * A stream the app asks for travels inside the seal, where whoever carries the line still sees how long each
- * event is. A compressor that remembers the events before makes that length say whether an event repeats their
- * words, and a stream can be asked again and again. So each of the app's events is compressed by itself. A reader
- * that offers gzip itself keeps the window: it is what makes a snapshot sent again small (the numbers above).
+ * Whoever carries a sealed line sees how long each event is, and compression makes that length depend on its
+ * words. So inside a seal only a stream its route says is pictures is compressed, each event by itself; what the
+ * reader asks turns nothing on. Outside a seal a reader that offers gzip keeps the window from event to event: it
+ * is what makes a snapshot sent again small (the numbers above).
  */
-describe('a compressed stream, by who asks for it', () => {
+describe('a compressed stream, by its route, its reader and the seal', () => {
   const cleanup: Array<() => void> = []
   afterEach(() => {
     for (const run of cleanup.splice(0)) run()
   })
 
   /** The whole stream as it crossed the line: opened, the events sent, ended by the machine. */
-  const crossed = async (headers: Record<string, string>, events: string[]): Promise<Buffer> => {
+  const crossed = async (headers: Record<string, string>, events: string[], kind?: StreamKind): Promise<{ encoding: string | undefined; body: Buffer }> => {
     const server = http.createServer((_request, response) => {
-      const send = startSse(response)
+      const send = startSse(response, kind)
       for (const words of events) send('c', words)
       send.end()
     })
     cleanup.push(() => server.close())
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    return new Promise<Buffer>((resolve, reject) => {
+    return new Promise((resolve, reject) => {
       const request = http.get({ host: '127.0.0.1', port: (server.address() as net.AddressInfo).port, path: '/', headers }, (response) => {
         const parts: Buffer[] = []
         response.on('data', (part: Buffer) => parts.push(part))
-        response.on('end', () => resolve(Buffer.concat(parts)))
+        response.on('end', () => resolve({ encoding: response.headers['content-encoding'], body: Buffer.concat(parts) }))
         response.on('error', reject)
       })
       request.on('error', reject)
@@ -331,19 +333,52 @@ describe('a compressed stream, by who asks for it', () => {
   }
   const words = 'a title somebody chose, and beside it a line of a terminal: 4f9c1e07a2b85d36c0de'
   /** What a first event costs, and what the same event costs again right after it. */
-  const firstAndAgain = async (headers: Record<string, string>): Promise<[number, number]> => {
-    const [none, once, twice] = [await crossed(headers, []), await crossed(headers, [words]), await crossed(headers, [words, words])]
-    expect(gunzipSync(twice).toString().split(JSON.stringify(words)).length - 1).toBe(2)
-    return [once.byteLength - none.byteLength, twice.byteLength - once.byteLength]
+  const firstAndAgain = async (headers: Record<string, string>, kind?: StreamKind): Promise<[number, number]> => {
+    const [none, once, twice] = [await crossed(headers, [], kind), await crossed(headers, [words], kind), await crossed(headers, [words, words], kind)]
+    expect(gunzipSync(twice.body).toString().split(JSON.stringify(words)).length - 1).toBe(2)
+    return [once.body.byteLength - none.body.byteLength, twice.body.byteLength - once.body.byteLength]
   }
+  const seal = sealProofHeaders()
+  const gzip = { 'accept-encoding': 'gzip' }
+  const asks: Record<string, string>[] = [{ [STREAM_GZIP_HEADER]: STREAM_GZIP_EVENT }, { [STREAM_GZIP_HEADER]: '1' }]
 
-  it('compresses each event by itself for the app: one that repeats the last costs as much again', async () => {
-    const [first, again] = await firstAndAgain({ [STREAM_GZIP_HEADER]: '1' })
-    expect(again).toBeGreaterThanOrEqual(first * 0.9)
+  it('pictures: each event by itself for either word, sealed or not, also beside an offer of gzip', async () => {
+    for (const ask of asks) {
+      for (const beside of [{}, seal, { ...seal, ...gzip }]) {
+        const [first, again] = await firstAndAgain({ ...ask, ...beside }, { pictures: true })
+        expect(again).toBeGreaterThanOrEqual(first * 0.9)
+      }
+    }
   })
 
-  it('keeps its window for a reader that offers gzip itself: a repeat costs a fraction', async () => {
-    const [first, again] = await firstAndAgain({ 'accept-encoding': 'gzip' })
-    expect(again).toBeLessThan(first / 3)
+  it('any other stream: a header turns nothing on', async () => {
+    for (const ask of asks) for (const beside of [{}, seal]) expect((await crossed({ ...ask, ...beside }, [words])).encoding).toBeUndefined()
+  })
+
+  it('inside a seal, no window for a reader that offers gzip, on any stream', async () => {
+    for (const kind of [undefined, { pictures: true }]) expect((await crossed({ ...seal, ...gzip }, [words], kind)).encoding).toBeUndefined()
+    for (const ask of asks) expect((await crossed({ ...seal, ...gzip, ...ask }, [words])).encoding).toBeUndefined()
+  })
+
+  it('outside one, it keeps its window: a repeat costs a fraction. A made-up proof is none', async () => {
+    const made = Object.fromEntries(Object.keys(seal).map((name) => [name, 'x'.repeat(43)]))
+    for (const beside of [{}, made]) {
+      const [first, again] = await firstAndAgain({ ...gzip, ...beside })
+      expect(again).toBeLessThan(first / 3)
+    }
+  })
+
+  it('only the live view says it is pictures', () => {
+    const said = readdirSync(new URL('../src/main', import.meta.url), { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts') && /startSse\([^)]*pictures/.test(readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')))
+    expect(said.sort()).toEqual(['socket-bridge-session.ts', 'socket-bridge.ts'])
+  })
+
+  it('the app asks in the word this machine knows (core/console/inflate.go), and not in the one 0.8.397 answers with a window', () => {
+    const app = readFileSync(new URL('../native/core/console/inflate.go', import.meta.url), 'utf8')
+    const said = (name: string): string | undefined => new RegExp(`${name}\\s*= "([^"]*)"`).exec(app)?.[1]
+    expect(said('streamGzipHeader')).toBe(STREAM_GZIP_HEADER)
+    expect(said('streamGzipEvent')).toBe(STREAM_GZIP_EVENT)
+    expect(STREAM_GZIP_EVENT).not.toBe('1')
   })
 })

@@ -428,7 +428,7 @@ func (r *Relay) sendSealed(req *http.Request, link *seal2.Link, path string) (*h
 	if offered {
 		headers["accept-encoding"] = "gzip"
 	} else if stream {
-		headers[streamGzipHeader] = "1"
+		headers[streamGzipHeader] = streamGzipEvent
 	}
 	// The body goes up as it is read (seal2 · FetchFrom): it was read whole up to
 	// 8 MB and no further, so a 40 MB file arrived as its first 8 MB, kept as an

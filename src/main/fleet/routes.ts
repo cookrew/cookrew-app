@@ -14,10 +14,10 @@
 
 import type http from 'node:http'
 import { createHash, randomBytes } from 'node:crypto'
-import { createGzip, constants as zlibConstants } from 'node:zlib'
+import { createGzip } from 'node:zlib'
 import type { FleetEvent, FleetSnapshot } from '../../shared/fleet'
-import { acceptsGzip, etagMatches, sendBody, validatorOf } from '../http-compress'
-import { pipeInto, respondJson } from '../mobile-http'
+import { etagMatches, sendBody, validatorOf } from '../http-compress'
+import { pipeInto, respondJson, streamFlush } from '../mobile-http'
 import type { GaugeReader } from '../machine-gauges'
 import { handleGaugeRoute } from './gauges-route'
 import { fleetParts } from './parts'
@@ -101,7 +101,7 @@ function answerSnapshot(request: http.IncomingMessage, response: http.ServerResp
 }
 
 /**
- * Unnamed `data:` frames (the default 'message' event), gzip when asked, a ':' line on a timer.
+ * Unnamed `data:` frames (the default 'message' event), gzip when asked outside a seal (mobile-http.ts · streamFlush), a ':' line on a timer.
  * `shape` (a room member's feed, member-fleet.ts) rewrites each event, or drops it (null).
  */
 export function openStream(
@@ -112,15 +112,15 @@ export function openStream(
   shape?: (event: FleetEvent) => FleetEvent | null,
   query?: URLSearchParams
 ): void {
-  const compressed = acceptsGzip(request.headers['accept-encoding'])
+  const flush = streamFlush(request)
   response.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-store',
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
-    ...(compressed ? { 'content-encoding': 'gzip', vary: 'accept-encoding, origin' } : {})
+    ...(flush !== null ? { 'content-encoding': 'gzip', vary: 'accept-encoding, origin' } : {})
   })
-  const gzip = compressed ? createGzip() : null
+  const gzip = flush !== null ? createGzip() : null
   if (gzip) {
     pipeInto(gzip, response)
     gzip.on('error', () => response.destroy())
@@ -128,12 +128,12 @@ export function openStream(
   let open = true
   const write = (frame: string): void => {
     if (!open || response.writableEnded || response.destroyed) return
-    if (!gzip) {
+    if (!gzip || flush === null) {
       response.write(frame)
       return
     }
     gzip.write(frame)
-    gzip.flush(zlibConstants.Z_SYNC_FLUSH)
+    gzip.flush(flush)
   }
   const resumable = !shape && query?.get('fleet') === '1'
   const have = resumable ? query?.get('have') : null

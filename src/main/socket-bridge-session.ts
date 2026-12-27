@@ -156,7 +156,9 @@ export class BridgeSession {
     private readonly credential: string,
     private readonly now: () => number,
     private readonly onEnd: (id: string) => void,
-    private readonly onDetach: () => void
+    private readonly onDetach: () => void,
+    /** The live view's, whose events are pictures; a layout stream's are the page's words (mobile-http.ts · streamFlush). */
+    private readonly pictures = false
   ) {
     this.heardAt = now()
   }
@@ -167,7 +169,7 @@ export class BridgeSession {
   }
 
   attach(response: http.ServerResponse): void {
-    const send = startSse(response)
+    const send = startSse(response, { pictures: this.pictures })
     const beat = setInterval(() => send('hb', {}), SOCKET_BRIDGE_BEAT_MS)
     beat.unref?.()
     const listener: Listener = { response, send, beat }

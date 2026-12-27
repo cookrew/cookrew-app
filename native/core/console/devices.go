@@ -171,6 +171,7 @@ type Devices struct {
 	running      int
 	watching     int
 	stopAccount  context.CancelFunc
+	summaries    context.Context // of every summary read: it ends with the level's watch
 	stopSummary  context.CancelFunc
 	asking       map[string]bool
 	reproofAsked bool
@@ -263,7 +264,7 @@ func (v *Devices) compose() []func() {
 
 func (v *Devices) askAccount(ctx context.Context) {
 	if v.readAccount(ctx, 0) {
-		v.askSummaries(ctx)
+		v.askSummaries()
 	}
 }
 
@@ -369,12 +370,16 @@ func (v *Devices) askOne(ctx context.Context, id string) {
 	}
 }
 
-func (v *Devices) askSummaries(ctx context.Context) {
+// askSummaries asks each readable machine for its fleet while the level is on screen, whoever set it
+// going: a machine entered ends the reads under way. A phone opens its last machine the moment the
+// account's list is there, and that machine's whole fleet crossed a slow line beside its own feed's.
+func (v *Devices) askSummaries() {
 	v.mu.Lock()
 	if v.running == 0 || v.watching == 0 || !v.d.GateOpen() {
 		v.mu.Unlock()
 		return
 	}
+	ctx := v.summaries
 	var ids []string
 	for _, r := range v.rows {
 		if readable(r) && !v.passRefused[r.ID] {
@@ -447,9 +452,9 @@ func (v *Devices) Watch() func() {
 	v.watching++
 	if v.watching == 1 {
 		ctx, cancel := context.WithCancel(context.Background())
-		v.stopSummary = cancel
-		go v.askSummaries(ctx)
-		go every(ctx, SummaryEvery, func() { v.askSummaries(ctx) })
+		v.summaries, v.stopSummary = ctx, cancel
+		go v.askSummaries()
+		go every(ctx, SummaryEvery, v.askSummaries)
 	}
 	v.mu.Unlock()
 	var once sync.Once
@@ -486,7 +491,7 @@ func (v *Devices) GateChanged() {
 	v.mu.Unlock()
 	call(fns)
 	if changed {
-		go v.askSummaries(context.Background())
+		go v.askSummaries()
 	}
 }
 
@@ -500,6 +505,6 @@ func (v *Devices) Reread(ctx context.Context) bool {
 	if !v.readAccount(ctx, RegistryAnswerTimeout) {
 		return false
 	}
-	go v.askSummaries(ctx)
+	go v.askSummaries()
 	return true
 }
