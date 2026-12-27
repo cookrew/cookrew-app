@@ -23,7 +23,7 @@ export interface CastStats {
   readonly codec: CastStatsCodec
   /** The window these numbers cover. */
   readonly windowMs: number
-  /** Frames that arrived, and frames drawn (or passed over for a newer one). */
+  /** Frames that arrived, and frames drawn; one a newer frame replaced first is not counted (a native viewer's from 2026-12-27: before, when it was taken). */
   readonly frames: number
   readonly painted: number
   /** What arrived, in kilobytes per second, and per frame. */
@@ -35,7 +35,10 @@ export interface CastStats {
   /** H.264: arrival → the decoder's picture, in ms (paint is then decoded → drawn). 0 for JPEG or an older phone. */
   readonly decodeP50: number
   readonly decodeP95: number
-  /** Peak age and depth of the H.264 decode queue, including work discarded at recovery. */
+  /**
+   * The longest an H.264 chunk waited for the decoder, in ms, and the most that waited behind the one it was busy
+   * with; 0 when each found it free. A native viewer said 0 whatever happened until 2026-12-27.
+   */
   readonly decodeBacklogMs: number
   readonly decodeBacklogFrames: number
   /** The viewer's input → the next frame drawn after it, in ms; 0 with no input. */

@@ -25,6 +25,11 @@ type CastHandlers struct {
 	OnOpen    func()
 	OnMessage func(map[string]any)
 	OnClose   func()
+	// A line across a network says two things more (bridge_line.go); either may be nil. OnBeat is the
+	// machine's beat, once a second and in order with its messages: all it sent before is here.
+	// OnResuming is the line dropped and dialled again (true), then back (false); it is still open.
+	OnBeat     func()
+	OnResuming func(on bool)
 }
 
 // CastLine is an open stream: what the view says to the page's cast.

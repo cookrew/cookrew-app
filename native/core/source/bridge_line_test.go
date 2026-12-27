@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -107,9 +108,12 @@ func TestBridgeLineCarriesTheCast(t *testing.T) {
 	var mu sync.Mutex
 	var opened, closed int
 	var got []map[string]any
+	beats, resuming := 0, []bool{}
 	line := r.OpenCast("rr browser", CastHandlers{
-		OnOpen:  func() { mu.Lock(); opened++; mu.Unlock() },
-		OnClose: func() { mu.Lock(); closed++; mu.Unlock() },
+		OnBeat:     func() { mu.Lock(); beats++; mu.Unlock() },
+		OnResuming: func(on bool) { mu.Lock(); resuming = append(resuming, on); mu.Unlock() },
+		OnOpen:     func() { mu.Lock(); opened++; mu.Unlock() },
+		OnClose:    func() { mu.Lock(); closed++; mu.Unlock() },
 		OnMessage: func(m map[string]any) {
 			mu.Lock()
 			got = append(got, m)
@@ -188,6 +192,9 @@ func TestBridgeLineCarriesTheCast(t *testing.T) {
 	mu.Lock()
 	if opened != 1 || closed != 0 {
 		t.Fatalf("opened %d closed %d across a resume", opened, closed)
+	}
+	if beats != 1 || !slices.Equal(resuming, []bool{true, false}) {
+		t.Errorf("%d beats heard, resuming told %v", beats, resuming)
 	}
 	mu.Unlock()
 

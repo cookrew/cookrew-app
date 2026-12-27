@@ -187,6 +187,10 @@ func (b *bridgeLine) event(gen int, ev api.Event) {
 		if b.h.OnOpen != nil {
 			b.later = append(b.later, b.h.OnOpen)
 		}
+	case "hb":
+		if b.state == bridgeOpen && b.h.OnBeat != nil {
+			b.later = append(b.later, b.h.OnBeat)
+		}
 	case "m", "f", "v":
 		// v: an H.264 chunk (socket-bridge-session.ts · videoChunk), in order and never replaced.
 		var text string
@@ -606,6 +610,7 @@ func (b *bridgeLine) lost() {
 		b.lossHeard = b.lastHeard.UnixMilli()
 		b.attempt = 0
 		b.deadline = time.Now().Add(bridgeResumeBudget)
+		b.tellResuming(true)
 	}
 	if b.dialTimer != nil {
 		return
@@ -618,6 +623,12 @@ func (b *bridgeLine) lost() {
 		b.dialTimer = nil
 		b.dial()
 	})
+}
+
+func (b *bridgeLine) tellResuming(on bool) {
+	if b.h.OnResuming != nil {
+		b.later = append(b.later, func() { b.h.OnResuming(on) })
+	}
 }
 
 func (b *bridgeLine) dial() {
@@ -658,6 +669,7 @@ func (b *bridgeLine) resumed() {
 	}
 	b.resuming = false
 	b.resumedAt = nowMS()
+	b.tellResuming(false)
 	// What is still in flight went down the old line and may never answer.
 	for _, cancel := range b.posts {
 		cancel()
