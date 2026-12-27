@@ -162,10 +162,12 @@ export function narrow(far: { readonly fetchFn: typeof fetch }, bytesPerSecond: 
     spent.posts += 1
     spent.sizes.push(size)
     for (let at = 0; at < size; at += PIECE) {
-      // A timer that fired late is made up for by the next piece; a line that stood idle is not.
+      // A timer that fired late is made up for by the next pieces, which wait for none of their own (Windows
+      // rounds each up to ~15.6 ms, 260 KB/s at a timer a piece); a line that stood idle is not.
       if (performance.now() - due > 100) due = performance.now()
       due += (Math.min(PIECE, size - at) * 1000) / speed
-      await sleep(Math.max(0, due - performance.now()))
+      const ahead = due - performance.now()
+      if (ahead > 0) await sleep(ahead)
       if (init?.signal?.aborted) {
         spent.cut += 1
         spent.cutBytes += at
