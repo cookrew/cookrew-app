@@ -89,11 +89,15 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
   pagedown: 'Next',
   forwarddelete: 'Delete'
 }
+/** The signs a shortcut is made with, by their keysyms: xdotool reads `+` and the rest as its own grammar. */
+const SIGN_KEYS: Readonly<Record<string, string>> = {
+  '-': 'minus', '=': 'equal', '[': 'bracketleft', ']': 'bracketright', '\\': 'backslash', ';': 'semicolon', "'": 'apostrophe', ',': 'comma', '.': 'period', '/': 'slash', '`': 'grave'
+}
 /** A letter or digit is its own keysym: the keys a shortcut is made of. */
 const PLAIN_KEY = /^[a-z0-9]$/
 
 /** The keysym for a key name, or null when this vocabulary has no such key. */
-export const xdotoolKey = (name: string): string | null => (Object.hasOwn(NAMED_KEYS, name) ? NAMED_KEYS[name] : PLAIN_KEY.test(name) ? name : null)
+export const xdotoolKey = (name: string): string | null => (Object.hasOwn(NAMED_KEYS, name) ? NAMED_KEYS[name] : Object.hasOwn(SIGN_KEYS, name) ? SIGN_KEYS[name] : PLAIN_KEY.test(name) ? name : null)
 
 const finite = (value: number | string | undefined): number => {
   const n = Number(value)

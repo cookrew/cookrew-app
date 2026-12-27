@@ -113,6 +113,8 @@ describe('xdotoolCalls: keys and text', () => {
     expect(sent('left', 'ctrl+alt')).toBe('ctrl+alt+Left')
     expect(sent('z', 'ctrl+cmd')).toBe('ctrl+z')
     expect(sent('home', 'shift')).toBe('shift+Home')
+    expect(sent('=', 'shift+cmd')).toBe('ctrl+shift+equal')
+    expect(sent(',', 'cmd')).toBe('ctrl+comma')
     expect(sent('forwarddelete', 'super')).toBe('Delete')
   })
 

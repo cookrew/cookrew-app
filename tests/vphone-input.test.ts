@@ -6,6 +6,7 @@
 // a swipe, a wheel is a swipe, a key is a key name vphoned knows, and
 // printable text is typed. Pure, so the mapping is tested without a VM.
 import { describe, expect, it } from 'vitest'
+import { xdotoolKey } from '../src/main/linux-input'
 import { macKeyCode } from '../src/main/mac-bridge'
 import { VphoneGestureMapper, vphoneKeyName } from '../src/main/vphone-input'
 
@@ -286,6 +287,27 @@ describe('chords, on a computer', () => {
     expect(sent('e', ALT)).toEqual({ name: 'e', mods: 'alt' })
     // A viewer's own shortcut key with Shift is still its shortcut key.
     expect(sent('z', CTRL | SHIFT)).toEqual({ name: 'z', mods: 'shift+cmd' })
+  })
+
+  it('a sign is a shortcut too, by the key it is on', () => {
+    expect([',', '[', ']', '-', '=', '/', '.', ';', "'", '\\', '`'].map((k) => sent(k, META))).toEqual(
+      [',', '[', ']', '-', '=', '/', '.', ';', "'", '\\', '`'].map((name) => ({ name, mods: 'cmd' }))
+    )
+    expect(sent('/', META | SHIFT)).toEqual({ name: '/', mods: 'shift+cmd' })
+    // As a phone's keyboard says it: the sign, and no Shift.
+    expect(sent('?', META)).toEqual({ name: '/', mods: 'shift+cmd' })
+    expect(sent('+', CTRL)).toEqual({ name: '=', mods: 'shift+cmd' })
+    expect(sent('{', CTRL, { control: true })).toEqual({ name: '[', mods: 'ctrl+shift' })
+    for (const sign of [',', '[', ']', '-', '=', '/', '.', ';', "'", '\\', '`']) {
+      expect(macKeyCode(sign), sign).not.toBeNull()
+      expect(xdotoolKey(sign), sign).toMatch(/^[a-z]+$/)
+    }
+  })
+
+  it('a sign with no modifier, or with Shift alone, is typed', () => {
+    expect(sent(',', 0, { text: ',' })).toEqual({ text: ',' })
+    expect(sent('?', SHIFT, { text: '?' })).toEqual({ text: '?' })
+    expect(sent('é', META)).toBeUndefined()
   })
 
   it('Control is Control when the viewer says so', () => {

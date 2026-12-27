@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"image/jpeg"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -62,6 +63,9 @@ func TestAComputersKeysOverThePhonesKeyboard(t *testing.T) {
 		one("⌘ let go, then a", map[string]any{"key": "a", "code": "", "text": "a"})
 		press("Escape")
 		one("esc after it", map[string]any{"key": "Escape", "code": "Escape"})
+		press(command)
+		tt.Type(",")
+		one("⌘,", map[string]any{"key": ",", "code": "", "mods": 4})
 		press(shift, "Select all in the page’s field")
 		one("All", map[string]any{"key": "a", "code": "KeyA", "mods": 2})
 		press("Hide the keyboard")
@@ -120,5 +124,39 @@ func TestScreenKeysShots(t *testing.T) {
 		tt.Frame()
 		tt.Frame()
 		markShot(t, tt, map[int]string{390: "keys-upright-held", 844: "keys-side-held", 320: "keys-narrow-held"}[w])
+	}
+}
+
+// On every way in, a viewer's own keyboard sends a shortcut with a digit or a sign to a computer's
+// screen, and leaves it to Cookrew over a page or a phone's screen, or one that takes no input.
+func TestAShortcutWithASignReachesAComputer(t *testing.T) {
+	press := func(w *screenWorld, key ui.Key, held ui.Modifiers) []map[string]any {
+		w.tt.ClickAt(200, 100) // the view has the keys
+		w.keys()
+		w.tt.Key(held, key)
+		w.tt.Frame()
+		return w.keys()
+	}
+	onEveryScreen(t, "computer", func(t *testing.T, w *screenWorld) {
+		for key, want := range map[ui.Key]string{ui.KeyComma: ",", ui.KeyBracketLeft: "[", ui.KeyMinus: "-", ui.KeyEqual: "=", ui.KeySlash: "/", ui.Key4: "4"} {
+			got := press(w, key, ui.Super|ui.Shift)
+			if len(got) != 1 || got[0]["key"] != want || got[0]["mods"] != 12 {
+				t.Errorf("⇧⌘%s sent %v", want, got)
+			}
+		}
+		if got := press(w, ui.KeyComma, 0); slices.ContainsFunc(got, func(m map[string]any) bool { return m["t"] == "key" }) {
+			t.Errorf("a comma alone went as a key: %v", got)
+		}
+		w.v.device.Input = false
+		if got := press(w, ui.KeyComma, ui.Super); len(got) != 0 {
+			t.Errorf("a screen that takes no input was sent %v", got)
+		}
+	})
+	for _, use := range []string{"", "phone"} {
+		onEveryScreen(t, use, func(t *testing.T, w *screenWorld) {
+			if got := press(w, ui.KeyComma, ui.Super); len(got) != 0 {
+				t.Errorf("a card of %q was sent %v", use, got)
+			}
+		})
 	}
 }

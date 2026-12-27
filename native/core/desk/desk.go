@@ -134,11 +134,21 @@ var keys = map[string]struct {
 	"forwarddelete": {0x2E, true},
 }
 
+// signs are the keys a shortcut's sign is on: Windows' virtual keys of a US keyboard. On another
+// layout the brackets, the slashes and the quotes sit elsewhere; the comma, the period, the minus
+// and the plus are the same key on every one.
+var signs = map[string]uint16{
+	",": 0xBC, ".": 0xBE, "-": 0xBD, "=": 0xBB, "/": 0xBF, ";": 0xBA, "'": 0xDE, "[": 0xDB, "]": 0xDD, "\\": 0xDC, "`": 0xC0,
+}
+
 // KeyOf is the virtual key a name of the vocabulary presses: a named key, or a
-// letter or digit (the keys a shortcut is made of). ok is false for anything else.
+// letter, digit or sign (the keys a shortcut is made of). ok is false for anything else.
 func KeyOf(name string) (vk uint16, extended, ok bool) {
 	if k, found := keys[name]; found {
 		return k.vk, k.extended, true
+	}
+	if sign, found := signs[name]; found {
+		return sign, false, true
 	}
 	if len(name) == 1 {
 		c := name[0]
