@@ -49,7 +49,7 @@ function buildCommand(): string {
   return build
     .replace(/^esbuild /, `"${esbuild}" `)
     .replace('$(git rev-parse HEAD)', 'bundle-test')
-    .replace('--outfile=/tmp/registry.mjs', `--outfile="${bundle}"`)
+    .replace('--outfile=/tmp/registry.mjs', `--outfile="${bundle}" --metafile="${bundle}.meta.json"`)
 }
 
 function freePort(): Promise<number> {
@@ -185,6 +185,19 @@ describe('registry:build', () => {
     const bytes = statSync(bundle).size
     expect(bytes).toBeLessThan(CONFIGMAP_MAX)
     expect(bytes).toBeLessThan(BUNDLE_BUDGET)
+  })
+
+  /**
+   * What the bundle carries of the desktop's daemon, by name. One import of the publish scrubber once brought
+   * the eight harnesses with it, 61 KB that only a development flag used, and nothing said so until the budget
+   * above was met (postmortem/2026-12-27-registry-bundle-test-red-over-its-size.md). A new name here is a
+   * choice: read what it brings (bytesInOutput in the meta file) and add it when that is meant.
+   */
+  it.skipIf(NO_REGISTRY_BUILD)('carries of the desktop’s daemon only what checks a manifest', () => {
+    const meta = JSON.parse(readFileSync(`${bundle}.meta.json`, 'utf8')) as { outputs: Record<string, { inputs: Record<string, { bytesInOutput: number }> }> }
+    const carried = Object.values(meta.outputs).flatMap((output) => Object.entries(output.inputs))
+    const daemon = carried.filter(([name, part]) => name.startsWith('src/main/') && part.bytesInOutput > 0).map(([name]) => name)
+    expect(daemon.sort()).toEqual(['src/main/preset-publish.ts'])
   })
 })
 
