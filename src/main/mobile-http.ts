@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from 'node:crypto'
 import { createGzip, constants as zlibConstants, type Gzip } from 'node:zlib'
 import type { JsonAnswer } from './canvas-json'
 import { acceptsGzip, etagParamOf, sendBody, sendTagged, validatorOf } from './http-compress'
+import { packedOpeningFrame } from './opening-snapshot'
 import { carriesSealProof } from './seal-proof'
 
 /** Small HTTP helpers shared by the mobile server's route modules. */
@@ -195,6 +196,8 @@ export type SseSend = (event: string, data: unknown) => void
 
 /** The emitter, and the stream's end and backlog: a compressor in between holds bytes the response does not know of. */
 export interface SseStream extends SseSend {
+  /** The whole workspace at open. The route checks eligibility before asking to pack it. */
+  readonly openingWorkspace: (data: unknown, packed: boolean) => void
   /** Ends the stream after all that was sent. `response.end()` drops what the compressor still holds. */
   readonly end: () => void
   /** Bytes sent and not yet taken by the reader's line. */
@@ -357,16 +360,22 @@ export function startSse(response: http.ServerResponse, kind?: StreamKind): SseS
 
   /** Digest of the last payload per snapshot event, to drop exact repeats. */
   const lastSnapshot = new Map<string, string>()
-  const send: SseSend = (event, data) => {
+  const post = (event: string, data: unknown, framed: (payload: string) => string): void => {
     const payload = JSON.stringify(data)
     if (SNAPSHOT_EVENTS.has(event)) {
       const digest = createHash('sha1').update(payload).digest('base64')
       if (lastSnapshot.get(event) === digest) return
       lastSnapshot.set(event, digest)
     }
-    write(`event: ${event}\ndata: ${payload}\n\n`)
+    write(framed(payload))
   }
+  const plainly = (event: string) => (payload: string): string => `event: ${event}\ndata: ${payload}\n\n`
+  // Handed to many callers: it takes an event and its data, and nothing that could pack one.
+  const send: SseSend = (event, data) => post(event, data, plainly(event))
+  const openingWorkspace = (data: unknown, packed: boolean): void =>
+    post('workspace', data, (payload) => (packed ? packedOpeningFrame('workspace', payload) : null) ?? plainly('workspace')(payload))
   return Object.assign(send, {
+    openingWorkspace,
     end: () => {
       if (!over()) (gzip ?? response).end()
     },

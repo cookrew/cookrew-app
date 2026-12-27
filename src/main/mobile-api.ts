@@ -1,4 +1,5 @@
 import type { BrowserHandoff, HandBack } from "../shared/browser-handoff";
+import { asksPackedOpening } from "./opening-snapshot";
 import type { ArtifactDesk } from "./artifact-desk";
 import type { NoteLine } from "./note-line";
 import { handleNoteLine, NOTES_PATH } from "./note-line-routes";
@@ -2996,9 +2997,14 @@ export async function handleMobileApi(
     const tellCanvas = (frame: CanvasFrame | null): void => {
       if (frame !== null) send(frame[0], frame[1]);
     };
-    if (telling) tellCanvas(telling.opening(scopedState(), spendBootNonce(url.searchParams.get("boot"))));
-    else if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
-      send("workspace", canvasOf(scopedState()));
+    // The whole document alone, also to a client whose canvas this machine no longer knows; a patch goes as it is.
+    const packOpening = deps.memberReader !== true && asksPackedOpening(request, url.searchParams);
+    if (telling) {
+      const opening = telling.opening(scopedState(), spendBootNonce(url.searchParams.get("boot")));
+      if (opening?.[0] === "workspace") send.openingWorkspace(opening[1], packOpening);
+      else tellCanvas(opening);
+    } else if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
+      send.openingWorkspace(canvasOf(scopedState()), packOpening);
     }
     send("workspaces", ops.listWorkspaces());
     // The HITL book is read where it is asked for (GET /api/hitl/book), never sent here: it rode

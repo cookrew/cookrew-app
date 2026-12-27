@@ -1,6 +1,8 @@
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { sealProofHeaders } from '../src/main/seal-proof'
 import { afterEach, describe, expect, it } from 'vitest'
 import { fleetParts, PARTS_LEAST_CHARS } from '../src/main/fleet/parts'
 import { openStream } from '../src/main/fleet/routes'
@@ -18,11 +20,15 @@ const servers: http.Server[] = []
 afterEach(() => servers.splice(0).forEach((server) => (server.closeAllConnections(), server.close())))
 
 /** The first `count` events of a stream opened with this query on a service that holds `snapshot`. */
-async function opened(snapshot: FleetSnapshot, query: string, count: number, shape?: (event: FleetEvent) => FleetEvent | null): Promise<any[]> {
+async function openedFrames(
+  snapshot: FleetSnapshot, query: string, count: number, shape?: (event: FleetEvent) => FleetEvent | null,
+  headers?: Record<string, string>, laterSnapshot = false
+): Promise<string[]> {
   const service = {
     subscribe: (send: (event: FleetEvent) => void) => {
       send({ type: 'snapshot', snapshot })
-      send({ type: 'focus', rev: snapshot.rev + 1, workspaceId: null })
+      if (laterSnapshot) send({ type: 'snapshot', snapshot: { ...snapshot, rev: snapshot.rev + 1 } })
+      else send({ type: 'focus', rev: snapshot.rev + 1, workspaceId: null })
       return () => undefined
     }
   } as unknown as FleetService
@@ -31,12 +37,23 @@ async function opened(snapshot: FleetSnapshot, query: string, count: number, sha
   servers.push(server)
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
   const { port } = server.address() as { port: number }
-  const answer = await fetch(`http://127.0.0.1:${port}/api/fleet/stream${query}`)
+  const answer = await fetch(`http://127.0.0.1:${port}/api/fleet/stream${query}`, { headers })
   const reader = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
   let text = ''
-  while (text.split('\n\n').length <= count) text += (await reader.read()).value ?? ''
-  await reader.cancel()
-  return text.split('\n\n').slice(0, count).map((frame) => JSON.parse(frame.slice('data: '.length)))
+  try {
+    while (text.split('\n\n').length <= count) {
+      const next = await reader.read()
+      if (next.done) throw new Error('fleet ended before the expected frames')
+      text += next.value
+    }
+    return text.split('\n\n').slice(0, count)
+  } finally {
+    await reader.cancel()
+  }
+}
+
+async function opened(snapshot: FleetSnapshot, query: string, count: number, shape?: (event: FleetEvent) => FleetEvent | null): Promise<any[]> {
+  return (await openedFrames(snapshot, query, count, shape)).map((frame) => JSON.parse(frame.slice('data: '.length)))
 }
 
 /** `whole` with artifacts enough on a resting agent that two parts are worth it. */
@@ -87,5 +104,37 @@ describe('GET /api/fleet/stream?parts=1', () => {
     for (const have of [rest.mark, rest.tag]) {
       expect((await opened(snapshot, `?fleet=1&parts=1&have=${have}`, 1))[0]).toMatchObject({ type: 'resume', have })
     }
+  })
+})
+
+
+describe('a padded fleet opening', () => {
+  const snapshot = { ...large(), machine: { ...fixture.whole.machine, name: 'fixture'.repeat(3000) } }
+  const query = '?fleet=1&parts=1&have='
+  const asked = `${query}&opening=gzip`
+  const sealed = sealProofHeaders()
+
+  it('packs the opening parts independently and leaves the next snapshot byte for byte plain', async () => {
+    const plain = await openedFrames(snapshot, query, 3, undefined, sealed, true)
+    const packed = await openedFrames(snapshot, asked, 3, undefined, sealed, true)
+    for (const [i, kind] of ['snapshot', 'rest'].entries()) {
+      const [event, data] = packed[i].split('\n')
+      expect(event).toBe(`event: ${kind}-gzip`)
+      const member = Buffer.from(JSON.parse(data.slice(6)), 'base64')
+      expect(member[3] & 4).toBe(4)
+      expect(gunzipSync(member).toString()).toBe(plain[i].slice(6))
+    }
+    expect(packed[2]).toBe(plain[2])
+  })
+
+  it('requires both the query and the proof, and keeps reshaped member frames unchanged', async () => {
+    const plain = await openedFrames(snapshot, query, 2)
+    expect(await openedFrames(snapshot, asked, 2)).toEqual(plain)
+    expect(await openedFrames(snapshot, query, 2, undefined, { ...sealed, 'x-cookrew-stream-gzip': 'event' })).toEqual(plain)
+    const shape = (event: FleetEvent) => event
+    expect(await openedFrames(snapshot, asked, 2, shape, sealed)).toEqual(await openedFrames(snapshot, query, 2, shape, sealed))
+    const tag = JSON.parse(plain[1].slice(6)).tag
+    const [resume] = await openedFrames(snapshot, `?fleet=1&parts=1&have=${tag}&opening=gzip`, 1, undefined, sealed)
+    expect(JSON.parse(resume.slice(6)).type).toBe('resume')
   })
 })

@@ -38,6 +38,7 @@ export { createNoteLine } from './src/main/note-line.ts'
 export { handleNoteLine, NOTES_PATH } from './src/main/note-line-routes.ts'
 export { createSocketBridge, SOCKET_BRIDGE_PATH } from './src/main/socket-bridge.ts'
 export { openStream } from './src/main/fleet/routes.ts'
+export { asksPackedOpening } from './src/main/opening-snapshot.ts'
 export { startSse } from './src/main/mobile-http.ts'
 export { createBrowserCast } from './src/main/browser-cast.ts'
 export { castStatsFile } from './src/main/cast-stats-log.ts'
@@ -240,7 +241,12 @@ const machine = async (req, res, sealed) => {
     if (req.headers['x-cookrew-stream-gzip'] === '1') req.headers['accept-encoding'] = 'gzip'
     for (const name of ['x-cookrew-stream-gzip', ...Object.keys(v.sealProofHeaders())]) delete req.headers[name]
   }
-  if (kept?.fleet) return void v.openStream(req, res, { subscribe: (send) => (send(kept.fleet), () => undefined) })
+  if (kept?.fleet) return void v.openStream(req, res, { subscribe: (send) => (send(kept.fleet), () => undefined) }, undefined, undefined, url.searchParams)
+  if (kept?.workspaceOpening) {
+    const send = v.startSse(res)
+    send.openingWorkspace(kept.workspaceOpening, v.asksPackedOpening(req, url.searchParams))
+    return
+  }
   if (kept?.event) {
     v.startSse(res, { pictures: kept.pictures === true })('ready', kept.event)
     return

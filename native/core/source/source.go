@@ -420,6 +420,7 @@ func (r *Remote) followFleet(ctx context.Context, fn func(Change)) {
 	r.API.Events(ctx, api.StreamOptions{
 		Path:                "/api/fleet/stream",
 		Query:               r.fleetQuery,
+		Opening:             api.OpeningFleet,
 		KeepInitialSnapshot: true,
 		MaxDelay:            8 * time.Second,
 		OnEvent: func(e api.Event) {
@@ -604,6 +605,7 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 			Path:                seated(path, seat),
 			KeepInitialSnapshot: !first,
 			Query:               r.canvasQuery,
+			Opening:             api.OpeningWorkspace,
 			OnEvent: func(e api.Event) {
 				if streamCtx.Err() != nil {
 					return

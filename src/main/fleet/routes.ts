@@ -18,6 +18,7 @@ import { createGzip } from 'node:zlib'
 import type { FleetEvent, FleetSnapshot } from '../../shared/fleet'
 import { etagMatches, sendBody, validatorOf } from '../http-compress'
 import { pipeInto, respondJson, streamFlush } from '../mobile-http'
+import { asksPackedOpening, packedOpeningFrame } from '../opening-snapshot'
 import type { GaugeReader } from '../machine-gauges'
 import { handleGaugeRoute } from './gauges-route'
 import { fleetParts } from './parts'
@@ -138,6 +139,11 @@ export function openStream(
   const resumable = !shape && query?.get('fleet') === '1'
   const have = resumable ? query?.get('have') : null
   const inParts = resumable && query?.get('parts') === '1'
+  const packOpening = !shape && asksPackedOpening(request, query)
+  const writeOpening = (kind: 'snapshot' | 'rest', frame: unknown): void => {
+    const json = JSON.stringify(frame)
+    write((packOpening ? packedOpeningFrame(kind, json) : null) ?? `data: ${json}\n\n`)
+  }
   let opening = true
   const send = (event: FleetEvent): void => {
     const shown = shape ? shape(event) : event
@@ -147,12 +153,13 @@ export function openStream(
     const frame = resumable ? fleetFrame(shown, first ? have : null) : shown
     const parts = first && inParts && shown.type === 'snapshot' && frame.type === 'snapshot' ? fleetParts(shown.snapshot) : null
     if (parts === null) {
-      write(`data: ${JSON.stringify(frame)}\n\n`)
+      if (first && frame.type === 'snapshot') writeOpening('snapshot', frame)
+      else write(`data: ${JSON.stringify(frame)}\n\n`)
       return
     }
     // Only the second part carries the mark a reconnect names: a viewer cut off between the two has no fleet to go on from.
-    write(`data: ${JSON.stringify({ type: 'snapshot', snapshot: parts.first, more: true })}\n\n`)
-    write(`data: ${JSON.stringify({ ...frame, type: 'rest', snapshot: undefined, rev: parts.first.rev, ...parts.rest })}\n\n`)
+    writeOpening('snapshot', { type: 'snapshot', snapshot: parts.first, more: true })
+    writeOpening('rest', { ...frame, type: 'rest', snapshot: undefined, rev: parts.first.rev, ...parts.rest })
   }
   let unsubscribe: () => void
   try {

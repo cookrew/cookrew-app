@@ -34,7 +34,7 @@ import type { PeerRoad } from './seal-peers'
 /** Long enough to close a window and open it again; short enough not to keep one of the other computer's few places. */
 export const REST_MS = 2 * 60_000
 /** The most of an answer to a knock: an SDP and its binding are a few KB. */
-const ANSWER_MAX = 256 * 1024
+export const LINE_ANSWER_MAX = 256 * 1024
 
 const PATHS = { offer: 'api/rtc/offer', report: 'api/rtc/report' } as const
 
@@ -133,7 +133,7 @@ export function createPeerLines(deps: PeerLinesDeps): PeerLines {
   const knock = async (session: Session, kind: unknown, body: unknown): Promise<Said> => {
     if ((kind !== 'offer' && kind !== 'report') || typeof body !== 'string') return { status: 0 }
     const answer = await deps.ask(session.machine, PATHS[kind], body).catch(() => null)
-    if (answer === null || answer.body.length > ANSWER_MAX) return { status: 0 }
+    if (answer === null || answer.body.length > LINE_ANSWER_MAX) return { status: 0 }
     if (kind === 'offer' && answer.status === 200) session.proved = await provedBy(session.machine, body, answer.body)
     return { status: answer.status, body: answer.body }
   }

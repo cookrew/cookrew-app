@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/cookrew/cookrew-app/native/core/api"
 )
 
 // A SEALED ANSWER COMES COMPRESSED (http-compress.ts · sendBody, the machine's
@@ -42,7 +44,7 @@ const (
 
 // inflatedEventMax is the most one event of such a stream may inflate to: a socket's message is 16 MB at most
 // (ws-client.ts), and base64 inside JSON. The stream itself has no end to count to.
-const inflatedEventMax = 32 << 20
+const inflatedEventMax = api.InflatedEventMax
 
 // offersGzip says whether a request may have its answer compressed. An event stream is left as it is, but for
 // the live view's (isBridgeStream).

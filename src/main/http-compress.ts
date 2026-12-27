@@ -55,7 +55,7 @@ const BROTLI_QUALITY = 5
  * second poll costs a hash (0.9 ms), not a pass.
  */
 const DYNAMIC_BROTLI_QUALITY = 4
-const DYNAMIC_GZIP_LEVEL = 3
+export const DYNAMIC_GZIP_LEVEL = 3
 
 export type Encoding = 'br' | 'gzip'
 

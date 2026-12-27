@@ -368,6 +368,19 @@ describe('a compressed stream, by its route, its reader and the seal', () => {
     }
   })
 
+  it('the emitter handed to every caller packs nothing, whatever else it is given', async () => {
+    const server = http.createServer((_request, response) => {
+      const send = startSse(response) as SseSend & { end: () => void }
+      ;(send as unknown as (...given: unknown[]) => void)('workspace', words.repeat(1000), true)
+      ;(send as unknown as (...given: unknown[]) => void)('activity', words.repeat(1000), true)
+      send.end()
+    })
+    cleanup.push(() => server.close())
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const said = await (await fetch(`http://127.0.0.1:${(server.address() as net.AddressInfo).port}/`, { headers: { ...seal, 'accept-encoding': 'identity' } })).text()
+    expect([...said.matchAll(/^event: (.*)$/gm)].map((one) => one[1])).toEqual(['workspace', 'activity'])
+  })
+
   it('only the live view says it is pictures', () => {
     const said = readdirSync(new URL('../src/main', import.meta.url), { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.ts') && /startSse\([^)]*pictures/.test(readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')))

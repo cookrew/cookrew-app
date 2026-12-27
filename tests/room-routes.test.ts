@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net'
 import type { StopAnswer } from '../src/main/stop-turn'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Readable } from 'node:stream'
+import { gunzipSync } from 'node:zlib'
+import { sealProofHeaders } from '../src/main/seal-proof'
 import { describe, expect, it, vi } from 'vitest'
 import { handle, type MobileServerDeps } from '../src/main/mobile-server'
 import { createGuestGate } from '../src/main/room/guest-gate'
@@ -94,7 +96,7 @@ function exchange(method: string, url: string, headers: Record<string, string>, 
 
 type StateUnknown = 'missing' | 'unreachable'
 
-function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; loose?: boolean; make?: boolean; artifacts?: RoomArtifacts } = {}) {
+function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<string>; hosted?: HostedVerdict; state?: 'open' | 'ended'; stateUnknown?: StateUnknown; verify?: 'unreachable'; canvas?: boolean; largeCanvas?: boolean; loose?: boolean; make?: boolean; artifacts?: RoomArtifacts } = {}) {
   let guests: readonly string[] = options.guests ?? [GUEST]
   let registryDown = false
   let state: 'open' | 'ended' = options.state ?? 'open'
@@ -121,6 +123,10 @@ function room(options: { guests?: string[]; ask?: (prompt: string) => Promise<st
     note('n-other', 'roadmap', 'next quarter'),
     browser('b-twin', 'Chrome', ['https://github.com/settings/tokens'])
   ]
+  if (options.largeCanvas) {
+    nodes.push(note('n-large-room', 'Room note', 'fixture'.repeat(3000)))
+    elsewhere.push(note('n-large-own', 'Owner note', 'fixture'.repeat(3000)))
+  }
   // The owner's grants, kept where the sandbox keeps its room (room-grants.ts).
   const grants = createRoomGrants({ file: path.join(mkdtempSync(path.join(tmpdir(), 'room-routes-grants-')), 'browser-grants.json') })
   const browsed = vi.fn(async (_card: string, _action: unknown) => 'done' as const)
@@ -1097,7 +1103,7 @@ describe('the member’s live stream', () => {
     const written: string[] = []
     const response = { write: (chunk: string) => (written.push(chunk), true) } as unknown as http.ServerResponse
     memberStreamOnly(response)
-    for (const name of ['workspace', 'activity', 'event', 'board', 'inbox', 'hitl-book', 'skin', 'sous', 'use', 'reach', 'guides', 'handoffs']) {
+    for (const name of ['workspace', 'activity', 'event', 'board', 'inbox', 'hitl-book', 'skin', 'sous', 'use', 'reach', 'guides', 'handoffs', 'workspace-gzip', 'snapshot-gzip', 'rest-gzip']) {
       response.write(`event: ${name}\ndata: {}\n\n`)
     }
     response.write(':hb\n\n')
@@ -1161,6 +1167,77 @@ describe('the member’s live stream', () => {
       expect(open.captured.headers['content-encoding'], path).toBe('gzip')
       open.response.end()
     }
+  })
+
+  it('packs only the owner’s full opening canvas when the sealed reader asks', async () => {
+    const r = room({ canvas: true, largeCanvas: true })
+    const query = '/api/events?canvas=1&changes=1'
+    const path = `${query}&opening=gzip`
+    const frame = /^event: workspace\ndata: (.*)$/m
+    const sealed = { ...r.owner, ...sealProofHeaders() }
+    const refusal = await r.open('GET', path, sealProofHeaders())
+    expect(refusal.captured.status).toBe(401)
+    const plain = await r.open('GET', query, sealed)
+    const unsealed = await r.open('GET', path, r.owner)
+    const packed = await r.open('GET', path, sealed)
+    for (const stream of [plain, unsealed, packed]) stream.response.end()
+    const expected = frame.exec(plain.captured.body)![1]
+    expect(frame.exec(unsealed.captured.body)![1]).toBe(expected)
+    expect(packed.captured.headers['content-encoding']).toBeUndefined()
+    const member = Buffer.from(JSON.parse(/^event: workspace-gzip\ndata: (.*)$/m.exec(packed.captured.body)?.[1] ?? 'null'), 'base64')
+    expect(member[3] & 4).toBe(4)
+    expect(gunzipSync(member).toString()).toBe(expected)
+
+    const live = await r.open('GET', '/api/events?opening=gzip', sealed)
+    r.storeSays('change', { nodes: [note('later', 'Later', 'updated'.repeat(3000))], edges: [] })
+    live.response.end()
+    expect(live.captured.body.match(/^event: workspace-gzip$/gm)).toHaveLength(1)
+    expect(frame.exec(live.captured.body)?.[1]).toContain('updatedupdated')
+
+    const current = await r.open('GET', `${path}&have=${JSON.parse(expected).tag}`, sealed)
+    current.response.end()
+    expect(current.captured.body).not.toMatch(/^event: workspace(?:-gzip)?$/m)
+    // One that names a canvas this machine no longer knows is sent the whole document, packed as well.
+    const unknown = await r.open('GET', `${path}&have=another`, sealed)
+    unknown.response.end()
+    const again = Buffer.from(JSON.parse(/^event: workspace-gzip\ndata: (.*)$/m.exec(unknown.captured.body)?.[1] ?? 'null'), 'base64')
+    expect(again[3] & 4).toBe(4)
+    expect(gunzipSync(again).toString()).toBe(expected)
+    // One whose canvas it still knows is sent what changed since, plain, however long that is.
+    const store = r.deps.store as unknown as { focusedState: { nodes: CanvasNode[] } }
+    store.focusedState = { ...store.focusedState, nodes: [...store.focusedState.nodes, note('n-since', 'Since', 'changed'.repeat(3000))] }
+    const since = await r.open('GET', `${path}&have=${JSON.parse(expected).tag}`, sealed)
+    since.response.end()
+    expect(since.captured.body).toMatch(/^event: workspace-patch\ndata: .*changedchanged/m)
+    expect(since.captured.body).not.toContain('-gzip')
+  })
+
+  it('keeps the member’s opening canvas plain, with the existing route and frame filters', async () => {
+    const r = room({ canvas: true, largeCanvas: true })
+    const path = '/api/events'
+    const headers = { ...sealProofHeaders(), ...r.asGuest('GET', path) }
+    const stream = await r.open('GET', path, headers)
+    stream.response.end()
+    expect(stream.captured.body).toContain('event: workspace\ndata: ')
+    expect(stream.captured.body).toContain('Room note')
+    expect(stream.captured.body).not.toContain('Owner note')
+    const asked = `${path}?opening=gzip`
+    const denied = await r.open('GET', asked, { ...sealProofHeaders(), ...r.asGuest('GET', asked) })
+    expect(denied.captured.status).toBe(403)
+    expect(denied.captured.body).not.toContain('workspace-gzip')
+  })
+
+  it('past the route list a member is still sent the canvas plain', async () => {
+    const { answerMemberView } = await import('../src/main/mobile-server')
+    const r = room({ canvas: true, largeCanvas: true })
+    const asked = '/api/events?opening=gzip'
+    const made = exchange('GET', asked, { ...sealProofHeaders(), ...r.asGuest('GET', asked) })
+    await answerMemberView(made.request, made.response, new URL(`http://room.test${asked}`), r.deps, 'w-main')
+    made.response.end()
+    expect(made.captured.body).toContain('event: workspace\ndata: ')
+    expect(made.captured.body).toContain('Room note')
+    expect(made.captured.body).not.toContain('Owner note')
+    expect(made.captured.body).not.toContain('-gzip')
   })
 
   it('writes nothing it cannot read as one frame on the list', async () => {

@@ -19,7 +19,7 @@ func (c *Client) Stream(ctx context.Context, path string, emit func(Event), open
 	if opened == nil {
 		opened = func() {}
 	}
-	return c.streamOnce(ctx, path, emit, opened, nil, 0, nil, nil)
+	return c.streamOnce(ctx, path, emit, opened, nil, 0, nil, nil, 0)
 }
 
 // PostStream POSTs in as JSON and reads the answer as an event stream until it
