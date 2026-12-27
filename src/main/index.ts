@@ -300,6 +300,7 @@ import { pacedMap } from './paced'
 import { resumableCards } from './sleep-resumable'
 import { historyAsks } from './turn-history-asks'
 import { isCodexCommand, resolveCodexRolloutByPid, validCodexSessionRef } from './codex-bind'
+import { createPackedRollouts } from './codex-packed'
 import { codexRolloutToFollow } from './codex-lineage'
 import { harnessLaunchLine } from './harness-launch'
 import { AgentNotices, noticeSent } from './agent-notice'
@@ -3554,6 +3555,7 @@ const streamService = createStreamService({
   // A built transcript (an Alma task, an OpenCode child) first; every real file through its parser.
   documentOf: async (file, kind) => (await harnessSubagents.documentOf(file)) ?? traces.documentOf(file, kind),
   fileOf: (node) => traces.watchSpec(node.id)?.file ?? null,
+  packed: createPackedRollouts({ dir: `${defaultStreamStateDir()}-unpacked` }),
   subagentFile: (streamId) => subagentFileFor(streamId)
 })
 

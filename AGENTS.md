@@ -68,6 +68,9 @@ paths are known and which test holds each one.
   To test "before my change", use a second worktree on the base commit.
 - **`docs/` and `scratchpad/` are ignored by git.** A new file there is never committed.
   What others need goes in `postmortem/`, a README, or a comment beside the code.
+- **`git add -A` takes whatever a script left in the worktree, and a push is a release.**
+  Stage your files by name and read `git show --stat HEAD` before you push: what is pushed
+  stays in the public history. A script of yours writes to a temporary folder of its own.
 - **Do not quit or restart a Cookrew that is in use.** It can end the turn of every agent
   it runs, you included. Try a change on a copy with a `HOME` and a `TMPDIR` of its own.
 - **Address an agent or a card by its id, never by a name you remember.** Agents are renamed

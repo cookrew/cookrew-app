@@ -300,6 +300,9 @@ export async function handleStreamRoutes(
       await serveStreamIndex(response, url, terminalId, source, deps)
       return true
     }
+    // A person is opening this conversation, or reading on in it: a transcript Codex has packed is made
+    // readable first (codex-packed.ts). No other read of a stream does.
+    if (leaf === '/open' || leaf === '/blocks') await service.unpacked?.(terminalId)
     if (leaf === '/open') {
       await serveStreamOpen(response, url, terminalId, source, deps)
       return true

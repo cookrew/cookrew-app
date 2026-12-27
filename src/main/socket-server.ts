@@ -1720,7 +1720,7 @@ export async function cmdAsk(request: CliRequest, deps: SocketServerDeps): Promi
  * and surfaced there as `unresponsive`. Reading `idle` here means "no turn is
  * running", never "this agent is healthy and available".
  */
-function cmdStatus(request: CliRequest, deps: SocketServerDeps): string {
+export function cmdStatus(request: CliRequest, deps: SocketServerDeps): string {
   const [name] = request.args
   // NEVER herdr: this command's whole contract is the tracker's verified
   // busy/idle, because the per-pane detector flaps (measured stuck at idle
@@ -1744,7 +1744,10 @@ function cmdStatus(request: CliRequest, deps: SocketServerDeps): string {
 
   return rows
     .map((entry) => {
-      const label = deps.store.node(entry.terminalId)?.name ?? entry.terminalId.slice(0, 8)
+      // By its name on whichever canvas it stands: the window mostly shows another workspace
+      // than the one an agent works in, and its id's first letters name nobody.
+      const node = deps.store.node(entry.terminalId) ?? deps.store.nodeAcrossWorkspaces?.(entry.terminalId)?.node
+      const label = node?.name ?? entry.terminalId.slice(0, 8)
       const meaning: Record<string, string> = {
         thinking: 'working',
         waiting: 'BLOCKED on a human',

@@ -19,7 +19,7 @@
 // transcript-source.ts) the PTY tracker still provides it — that is the one
 // place scraping remains."
 
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { harnessFor } from './harness'
 import { harnessHas } from './harness-features'
@@ -58,6 +58,7 @@ import { createKeptTurns, keptTurnsEnabled, type KeptTurnsStore } from './kept-t
 import { tailIsFinal, type FinalityDeps } from './stream-finality'
 import { transcriptSourceFor, type TranscriptSource } from './transcript-source'
 import { parseSubagentStreamId } from '../shared/subagents'
+import type { PackedRollouts } from './codex-packed'
 import { blocksOfRows, filesOfRows, windowRows } from './stream-window'
 import type { TraceDocument, TraceKind } from './trace'
 
@@ -86,6 +87,12 @@ export interface StreamService {
   chain(terminalId: string): Promise<StreamChain>
   /** The one join: positions + what is attached to them. */
   checkpoints(terminalId: string): Promise<CheckpointsResult>
+  /**
+   * Makes a transcript its harness has packed readable (codex-packed.ts), before a person's opening reads it.
+   * Asked by /stream/open and /stream/blocks alone: a poll never unpacks. Throws words for the person when it
+   * cannot be. OPTIONAL like `materialised`.
+   */
+  unpacked?(terminalId: string): Promise<void>
   /** A window of blocks, by identity, never the whole chain. */
   blocks(terminalId: string, request?: StreamBlocksRequest): Promise<StreamBlocksResult>
   /** The stream's last block with the settled finality rule applied. */
@@ -143,6 +150,8 @@ export interface StreamServiceDeps {
   stateOptions?: StreamStateOptions
   finality?: FinalityDeps
   exists?: (file: string) => boolean
+  /** The packed transcripts of a harness that packs them, and the copies read in their place. */
+  packed?: PackedRollouts
   /** False answers every /turns from the transcripts. Default: COOKREW_KEPT_TURNS (kept-turns.ts). */
   keepTurns?: boolean
   /** Test seams. */
@@ -216,14 +225,14 @@ function coalesce<T>(
   run: (terminalId: string) => Promise<T>,
   clock: () => number,
   ttl: number
-): (terminalId: string) => Promise<T> {
+): Coalesced<T> {
   interface Entry {
     at: number
     settled: boolean
     value: Promise<T>
   }
   const cache = new Map<string, Entry>()
-  return async (terminalId) => {
+  const ask = async (terminalId: string): Promise<T> => {
     const cached = cache.get(terminalId)
     const at = clock()
     if (cached !== undefined && (!cached.settled || at - cached.at < ttl)) return cached.value
@@ -252,6 +261,17 @@ function coalesce<T>(
     }
     return entry.value
   }
+  const forget = async (terminalId: string): Promise<void> => {
+    const held = cache.get(terminalId)
+    await held?.value.catch(() => undefined) // two passes at once would both write the state
+    if (cache.get(terminalId) === held) cache.delete(terminalId)
+  }
+  return Object.assign(ask, { forget })
+}
+
+type Coalesced<T> = ((terminalId: string) => Promise<T>) & {
+  /** The next ask reads again, whatever the clock says. */
+  forget(terminalId: string): Promise<void>
 }
 
 /** How far into each transcript the materialised index reaches — the byte
@@ -284,7 +304,7 @@ function subagentChain(agentId: string, entry: string | { file: string; kind: Tr
 }
 
 /** The coalescing chain resolver — see CHAIN_COALESCE_MS. */
-function chainResolver(deps: StreamServiceDeps): (terminalId: string) => Promise<StreamChain> {
+function chainResolver(deps: StreamServiceDeps): Coalesced<StreamChain> {
   const resolve = coalesce(
     async (terminalId: string): Promise<StreamChain> => {
       const sub = parseSubagentStreamId(terminalId)
@@ -299,14 +319,40 @@ function chainResolver(deps: StreamServiceDeps): (terminalId: string) => Promise
   return resolve
 }
 
-export function createStreamService(deps: StreamServiceDeps): StreamService {
+/**
+ * The same reads, a packed transcript's from the copy that stands for it. The stream goes on calling the file
+ * by its own name, in its rows and its state: only where its bytes are read changes, and the plain file wins
+ * the moment it is back.
+ */
+function readingPacked(deps: StreamServiceDeps): StreamServiceDeps & Pick<StreamReaderDeps, 'sizeOf'> {
+  const { packed } = deps
+  if (packed === undefined) return deps
+  const plain = deps.exists ?? existsSync
+  const placeOf = (file: string): string => (plain(file) ? file : (packed.standIn(file) ?? file))
+  return {
+    ...deps,
+    exists: (file) => plain(file) || packed.standIn(file) !== null,
+    documentOf: (file, kind) => deps.documentOf(placeOf(file), kind),
+    sizeOf: (file) => {
+      try {
+        return statSync(placeOf(file)).size
+      } catch {
+        return null
+      }
+    }
+  }
+}
+
+export function createStreamService(given: StreamServiceDeps): StreamService {
+  const deps = readingPacked(given)
   const chainOf = chainResolver(deps)
   const markListeners = new Set<(terminalId: string) => void>()
 
   const readerDeps: StreamReaderDeps = {
     chainOf,
     documentOf: deps.documentOf,
-    ...(deps.exists ? { exists: deps.exists } : {})
+    ...(deps.exists ? { exists: deps.exists } : {}),
+    ...(deps.sizeOf ? { sizeOf: deps.sizeOf } : {})
   }
   const reader = createStreamReader(readerDeps)
   // THE RAIL READS THE MATERIALISED INDEX, not the raw walk. The two agree on
@@ -364,6 +410,17 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
       return node === null ? null : transcriptSourceFor(node)
     },
     chain: chainOf,
+    async unpacked(terminalId) {
+      const { packed } = deps
+      if (packed === undefined) return
+      const { files, missing } = await chainOf(terminalId)
+      for (const { file } of [...files, ...missing]) await packed.unpack(file)
+      if (missing.some(({ file }) => packed.standIn(file) !== null)) {
+        // The chain said it was missing, and the index was drawn without it.
+        await chainOf.forget(terminalId)
+        await materialiseOf.forget(terminalId)
+      }
+    },
     checkpoints: (terminalId) => checkpointReader.checkpoints(terminalId),
     materialised: materialiseOf,
     ...(keptTurns ? { keptTurns } : {}),
