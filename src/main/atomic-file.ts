@@ -34,6 +34,8 @@ const LOCK_ATTEMPTS = 200
 export interface AtomicWriteDeps {
   /** Injected so the crash-between-temp-and-rename gate can simulate it. */
   rename?: (from: string, to: string) => void
+  /** Injected so a write cut short (a full disk) can be simulated. */
+  write?: (file: string, text: string) => void
   now?: () => number
 }
 
@@ -46,14 +48,49 @@ export interface AtomicWriteDeps {
  */
 export function writeFileAtomic(file: string, text: string, deps: AtomicWriteDeps = {}): void {
   const rename = deps.rename ?? renameSync
+  const write = deps.write ?? ((at: string, words: string): void => writeFileSync(at, words, { mode: PRIVATE_FILE_MODE }))
   const tmp = `${file}.tmp`
   mkdirSync(path.dirname(file), { recursive: true, mode: PRIVATE_DIR_MODE })
   try {
-    writeFileSync(tmp, text, { mode: PRIVATE_FILE_MODE })
+    write(tmp, text)
     rename(tmp, file)
   } catch (error) {
     rmSync(tmp, { force: true })
     throw error instanceof Error ? error : new Error(String(error))
+  }
+}
+
+/** What a rename over a file says when somebody still has that file open (Windows). */
+const HELD_OPEN = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+/**
+ * A STATE FILE, SAVED WHOLE (the workspaces' registry, a workspace, the agents, the teams).
+ *
+ * Written in place, a save cut short left half a file: a kill in the middle, or a full disk, which empties the file
+ * and then fails. The next start could not read the registry and began a fresh one, with no workspace in it. Written
+ * beside and moved in, the file is the last whole save or the new one.
+ *
+ * Where the move is refused because the file is held open, it is written in place as it always was: a save must not
+ * be lost to an indexer that looked at the file. Any other failure leaves the file alone and is thrown.
+ */
+export function writeStateFile(file: string, text: string, deps: AtomicWriteDeps = {}): void {
+  const rename = deps.rename ?? renameSync
+  let held = false
+  try {
+    writeFileAtomic(file, text, {
+      ...deps,
+      rename: (from, to) => {
+        try {
+          rename(from, to)
+        } catch (error) {
+          held = HELD_OPEN.has((error as NodeJS.ErrnoException).code ?? '')
+          throw error
+        }
+      }
+    })
+  } catch (error) {
+    if (!held) throw error
+    writeFileSync(file, text, { encoding: 'utf8', mode: PRIVATE_FILE_MODE })
   }
 }
 
