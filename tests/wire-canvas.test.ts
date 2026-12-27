@@ -116,12 +116,12 @@ describe('only a switch sends the canvas twice', () => {
   it('lightens only the change that followed a switch', () => {
     expect(api).toContain('const light = wasSwitch ? lightenCanvas(state) : null')
     // Nothing to cut, one frame: two identical canvases help nobody.
-    expect(api).toContain('if (light === null) { send("workspace", state); return; }')
+    expect(api).toContain('if (light === null) { send("workspace", canvasOf(state)); return; }')
   })
 
   it('sends the whole canvas after it, and not into a stream that has gone', () => {
     expect(api).toContain('if (response.writableEnded || response.destroyed) return;')
-    expect(api).toMatch(/setImmediate\(\(\) => \{[^}]*send\("workspace", state\);/)
+    expect(api).toMatch(/setImmediate\(\(\) => \{[^}]*send\("workspace", canvasOf\(state\)\);/)
   })
 
   it('takes the switch listener off with the rest — one leak per phone otherwise', () => {

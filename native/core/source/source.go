@@ -244,6 +244,8 @@ type Remote struct {
 	// refused in the file's words before it leaves (AttachLimit).
 	BodyMax int
 
+	canvas heldCanvas // the document this device holds, and its tag (canvas_held.go)
+
 	mu         sync.Mutex
 	seat       string
 	stopStream context.CancelFunc
@@ -256,7 +258,12 @@ func (r *Remote) get(ctx context.Context, path string) (json.RawMessage, error) 
 }
 
 func (r *Remote) Workspace(ctx context.Context) (json.RawMessage, error) {
-	return r.get(ctx, "/api/workspace")
+	keep := r.canvas.reading()
+	raw, err := r.get(ctx, r.canvasPath())
+	if err == nil {
+		keep(raw)
+	}
+	return raw, err
 }
 
 func (r *Remote) Workspaces(ctx context.Context) (json.RawMessage, error) {
@@ -530,6 +537,7 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 		r.API.Events(streamCtx, api.StreamOptions{
 			Path:                seated("/api/events", seat),
 			KeepInitialSnapshot: !first,
+			Query:               r.canvasQuery,
 			OnEvent: func(e api.Event) {
 				if streamCtx.Err() != nil {
 					return
@@ -540,6 +548,8 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 				}
 				payload := e.Data
 				switch kind {
+				case WorkspaceChanged:
+					r.canvas.streamed(payload)
 				case WorkspacesChanged:
 					payload = r.streamList(e.Data, seat)
 				case SkinChanged:
@@ -556,6 +566,9 @@ func (r *Remote) Follow(ctx context.Context, fn func(Change)) {
 				if streamCtx.Err() == nil {
 					b, _ := raw(string(s))
 					fn(Change{Kind: LinkChanged, Payload: b})
+					if held := r.canvas.spared(s); held != nil {
+						fn(Change{Kind: WorkspaceChanged, Payload: held})
+					}
 				}
 			},
 		})

@@ -76,7 +76,8 @@ import { lightenCanvas } from "../shared/wire-canvas";
 import { machineCopy } from "../shared/machine-words";
 import { SEAT_GONE, type WorkspaceCheck, type WorkspaceRemovePlan } from "../shared/workspace-door";
 import { readBytes, readJson, respondJson, respondJsonAnswer, startSse, pairingAuthorized, presentedToken } from "./mobile-http";
-import { canvasAnswer } from "./canvas-json";
+import { canvasAnswer, taggedCanvasAnswer } from "./canvas-json";
+import { asksCanvasTag, holdsCanvas, tagged } from "./canvas-tag";
 import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
@@ -1201,7 +1202,8 @@ export async function handleMobileApi(
     // Embed git per terminal (node.git) and per workspace dir (dirsGit) so
     // phone cards show branch/dirty without a round-trip (Fresco GitChip).
     // The bytes are kept with the canvas (canvas-json.ts): an unchanged one is not made again.
-    respondJsonAnswer(response, await canvasAnswer(scopedState(), ops.gitGlance ?? ops.gitInfo));
+    const answerOf = asksCanvasTag(url.searchParams) ? taggedCanvasAnswer : canvasAnswer;
+    respondJsonAnswer(response, await answerOf(scopedState(), ops.gitGlance ?? ops.gitInfo));
     return true;
   }
   // The main process reading its own event loop. Behind the /api GET gate
@@ -2950,7 +2952,12 @@ export async function handleMobileApi(
     // by itself, and that reconnect must get the snapshot, which is how a
     // dropped stream heals. The workspace LIST still opens every stream: a
     // kilobyte, and the switcher's source of truth (perf lane L7).
-    if (!spendBootNonce(url.searchParams.get("boot"))) send("workspace", scopedState());
+    // A client that keeps the canvas (canvas-tag.ts) says which one it holds
+    // when it comes back, and is not sent that one again.
+    const canvasOf = asksCanvasTag(url.searchParams) ? tagged : (state: WorkspaceState): WorkspaceState => state;
+    if (!spendBootNonce(url.searchParams.get("boot")) && !holdsCanvas(url.searchParams, scopedState())) {
+      send("workspace", canvasOf(scopedState()));
+    }
     send("workspaces", ops.listWorkspaces());
     // The HITL book (shared/hitl-book.ts · compactBook) rides the stream's
     // opening frames, so a phone's bar has it without a boot request of its own
@@ -3160,7 +3167,7 @@ export async function handleMobileApi(
       switched = false;
       const light = wasSwitch ? lightenCanvas(state) : null;
       if (light === null) {
-        send("workspace", state);
+        send("workspace", canvasOf(state));
         return;
       }
       send("workspace", light);
@@ -3169,14 +3176,14 @@ export async function handleMobileApi(
       // for, because writing into a destroyed gzip stream throws.
       setImmediate(() => {
         if (response.writableEnded || response.destroyed) return;
-        send("workspace", state);
+        send("workspace", canvasOf(state));
       });
     };
     const onScopedChange = (payload: {
       workspaceId: string;
       state: WorkspaceState;
     }): void => {
-      if (payload.workspaceId === scope) send("workspace", payload.state);
+      if (payload.workspaceId === scope) send("workspace", canvasOf(payload.state));
     };
     // The store speaks for the desktop; a seated stream hears its own seat as
     // active for as long as that workspace is there.
