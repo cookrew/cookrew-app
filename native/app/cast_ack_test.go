@@ -175,7 +175,7 @@ func TestAnOlderMacHearsAcknowledgementsAsMessages(t *testing.T) {
 func TestAChunkIsAcknowledgedBeforeItIsDecoded(t *testing.T) {
 	var log sentLog
 	acked := -1
-	cv := newCastVideo(log.send)
+	cv := newCastVideo(newCastDecoder, log.send)
 	cv.newDecoder = func() (h264dec.Decoder, error) { return decodeFunc(func() { acked = len(log.msgs) }), nil }
 	if cv.push(chunk(1, true)) == nil || acked != 1 || log.kinds()[0] != "vack" {
 		t.Fatalf("sent %v, %d of them before decoding", log.kinds(), acked)

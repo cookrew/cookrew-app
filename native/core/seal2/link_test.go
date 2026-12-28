@@ -32,6 +32,12 @@ type farPost struct {
 
 type farLine struct {
 	oneWay time.Duration
+	far    *Conn
+	down   chan []byte
+
+	// All below is shared with the link's own goroutines while one is on the line: under mu, and a
+	// test reads and sets it through the methods (setSpeed, setWay, sent, took, cuts, peak, count).
+	mu sync.Mutex
 	// way is how long POST n takes to arrive, and what becomes of it: 0 to be taken by the far end,
 	// or the status the line answers in its place (-1: lost, no answer at all). Nil: oneWay, taken.
 	way func(n int) (time.Duration, int)
@@ -42,15 +48,12 @@ type farLine struct {
 	cut   int // POSTs cut while they crossed, and what they spent
 	cutB  int
 
-	far     *Conn
-	mu      sync.Mutex
 	posts   []*farPost
 	arrived []uint64 // the first record of each POST, in the order the far end took them
 	open    int
 	bytes   int
 	most    int // POSTs, then bytes, on the line at once at the most
 	mostB   int
-	down    chan []byte
 }
 
 func newFarLine(t *testing.T, oneWay time.Duration, onStream func(*Stream)) (*farLine, *Started) {
@@ -97,6 +100,7 @@ func (f *farLine) do(req *http.Request) (*http.Response, error) {
 	f.open++
 	f.bytes += len(body)
 	f.most, f.mostB = max(f.most, f.open), max(f.mostB, f.bytes)
+	way := f.way
 	f.mu.Unlock()
 	defer func() {
 		f.mu.Lock()
@@ -105,8 +109,8 @@ func (f *farLine) do(req *http.Request) (*http.Response, error) {
 		f.mu.Unlock()
 	}()
 	wait, instead := f.oneWay, 0
-	if f.way != nil {
-		wait, instead = f.way(n)
+	if way != nil {
+		wait, instead = way(n)
 	}
 	if err := f.cross(ctx, len(body)); err != nil {
 		return nil, err
@@ -145,8 +149,12 @@ func (f *farLine) do(req *http.Request) (*http.Response, error) {
 // cross is a body's way over a narrow line, a piece at a time beside the others on it.
 func (f *farLine) cross(ctx context.Context, size int) error {
 	const piece = 4096
-	for at := 0; f.speed > 0 && at < size; at += piece {
+	for at := 0; at < size; at += piece {
 		f.mu.Lock()
+		if f.speed <= 0 {
+			f.mu.Unlock()
+			return nil
+		}
 		if now := time.Now(); f.due.Before(now) {
 			f.due = now
 		}
@@ -257,6 +265,52 @@ func (f *farLine) count() int {
 	return len(f.posts)
 }
 
+// setSpeed and setWay change the line under a link that may be on it.
+func (f *farLine) setSpeed(bytesASecond int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.speed = bytesASecond
+}
+
+func (f *farLine) setWay(way func(n int) (time.Duration, int)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.way = way
+}
+
+// sent is the POSTs so far as they stand, each a copy: the line goes on writing its own.
+func (f *farLine) sent() []*farPost {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	posts := make([]*farPost, len(f.posts))
+	for i, p := range f.posts {
+		c := *p
+		posts[i] = &c
+	}
+	return posts
+}
+
+// took is the first record of each POST the far end took, in that order.
+func (f *farLine) took() []uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.arrived)
+}
+
+// cuts is the POSTs cut while they crossed, and the bytes they spent.
+func (f *farLine) cuts() (posts, spent int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cut, f.cutB
+}
+
+// peak is the most POSTs, and the most bytes, that were on the line at once.
+func (f *farLine) peak() (posts, size int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.most, f.mostB
+}
+
 // far is a phone-to-machine-and-back of 650 ms, as the relay was measured (0634e0df0).
 const far = 325 * time.Millisecond
 
@@ -324,20 +378,20 @@ func TestTheLineUpHoldsWhatTheRelayAndTheInboxTake(t *testing.T) {
 				wg.Go(func() { ask(t, l, "/sum", bytes.Repeat([]byte{byte(i)}, 700_000+i)) })
 			}
 			wg.Wait()
-			if f.mostB > upBytesInFlight || f.mostB <= upBytesInFlight/2 || f.most > upInFlight {
-				t.Errorf("%d bytes in %d POSTs on the line at once", f.mostB, f.most)
+			if posts, size := f.peak(); size > upBytesInFlight || size <= upBytesInFlight/2 || posts > upInFlight {
+				t.Errorf("%d bytes in %d POSTs on the line at once", size, posts)
 			}
 		})
 	})
 	t.Run("the span, from the oldest record not answered", func(t *testing.T) {
 		onFarLine(t, 5*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
 			const held = 15 * time.Second
-			f.way = func(n int) (time.Duration, int) {
+			f.setWay(func(n int) (time.Duration, int) {
 				if n == 0 {
 					return held, 0
 				}
 				return 5 * time.Millisecond, 0
-			}
+			})
 			var body bytes.Buffer
 			r, w := io.Pipe()
 			go func() {
@@ -359,7 +413,7 @@ func TestTheLineUpHoldsWhatTheRelayAndTheInboxTake(t *testing.T) {
 				t.Error("the body did not arrive as it was sent")
 			}
 			var reached uint64
-			for _, p := range f.posts {
+			for _, p := range f.sent() {
 				if p.at.Sub(from) < held {
 					reached = max(reached, p.last)
 				}
@@ -382,7 +436,7 @@ func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
 	for seed := range uint64(40) {
 		onFarLine(t, 20*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
 			dice := mathrand.New(mathrand.NewPCG(seed, 1))
-			f.way = func(int) (time.Duration, int) {
+			f.setWay(func(int) (time.Duration, int) {
 				f.mu.Lock()
 				defer f.mu.Unlock()
 				status := 0
@@ -390,10 +444,12 @@ func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
 					status = []int{-1, 409, 502, 503}[roll%4]
 				}
 				return time.Duration(dice.IntN(400)) * time.Millisecond, status
-			}
+			})
 			var wg sync.WaitGroup
 			for i := range 30 {
+				f.mu.Lock() // the line rolls these dice too, for each POST
 				size, wait := dice.IntN(20_000), time.Duration(dice.IntN(3000))*time.Millisecond
+				f.mu.Unlock()
 				if i%10 == 0 {
 					size = 900_000
 				}
@@ -404,7 +460,7 @@ func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
 			}
 			wg.Wait()
 			sent := map[uint64]*farPost{}
-			for _, p := range f.posts {
+			for _, p := range f.sent() {
 				if was := sent[p.first]; was != nil {
 					again++
 					if was.last != p.last || was.size != p.size {
@@ -413,8 +469,8 @@ func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
 				}
 				sent[p.first] = p
 			}
-			for i := 1; i < len(f.arrived); i++ {
-				if f.arrived[i] < f.arrived[i-1] {
+			for took, i := f.took(), 1; i < len(took); i++ {
+				if took[i] < took[i-1] {
 					overtook++
 				}
 			}
@@ -429,12 +485,12 @@ func TestPostsLateLostAndOutOfOrderLoseNothing(t *testing.T) {
 // the end, for what waits and for the POSTs still being tried.
 func TestWhatTheFarEndSaysToAPost(t *testing.T) {
 	onFarLine(t, 20*time.Millisecond, func(t *testing.T, f *farLine, l *Link) {
-		f.way = func(n int) (time.Duration, int) {
+		f.setWay(func(n int) (time.Duration, int) {
 			if n < 3*upTries {
 				return 20 * time.Millisecond, 409
 			}
 			return 20 * time.Millisecond, 0
-		}
+		})
 		ask(t, l, "/small", nil)
 		if l.Conn.Closed() {
 			t.Error("the session ended for a 409")
@@ -442,12 +498,12 @@ func TestWhatTheFarEndSaysToAPost(t *testing.T) {
 	})
 	synctest.Test(t, func(t *testing.T) {
 		f, started := newFarLine(t, 20*time.Millisecond, answering)
-		f.way = func(n int) (time.Duration, int) {
+		f.setWay(func(n int) (time.Duration, int) {
 			if n == 1 {
 				return 500 * time.Millisecond, 404
 			}
 			return 20 * time.Millisecond, 502
-		}
+		})
 		why := make(chan string, 1)
 		l := RunLink(f.carrier(), started, func(said string) { why <- said })
 		for range upInFlight + 3 {
@@ -515,20 +571,20 @@ func TestAnUploadArrivesOverANarrowLine(t *testing.T) {
 		{14_000, mb * 3 / 4, 100 * time.Second},
 	} {
 		onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-			f.speed = one.speed
+			f.setSpeed(one.speed)
 			took := ask(t, l, "/sum", bytes.Repeat([]byte{5}, one.size))
-			t.Logf("%d KB at %d KB/s: %v, %d POSTs, %d cut with %d KB", one.size>>10, one.speed/1000, took.Round(time.Second), f.count(), f.cut, f.cutB>>10)
-			if took > one.most || f.cutB >= one.size {
-				t.Errorf("%d bytes at %d a second took %v and spent %d on POSTs that were cut", one.size, one.speed, took, f.cutB)
+			before, spent := f.cuts()
+			t.Logf("%d KB at %d KB/s: %v, %d POSTs, %d cut with %d KB", one.size>>10, one.speed/1000, took.Round(time.Second), f.count(), before, spent>>10)
+			if took > one.most || spent >= one.size {
+				t.Errorf("%d bytes at %d a second took %v and spent %d on POSTs that were cut", one.size, one.speed, took, spent)
 			}
 			// It knows the line now: the next is not cut at all.
-			before := f.cut
 			ask(t, l, "/sum", bytes.Repeat([]byte{6}, mb))
-			if f.cut != before {
-				t.Errorf("at %d a second the next upload was cut %d times", one.speed, f.cut-before)
+			if cut, _ := f.cuts(); cut != before {
+				t.Errorf("at %d a second the next upload was cut %d times", one.speed, cut-before)
 			}
 			// And a line that got wide again has full batches again.
-			f.speed = 0
+			f.setSpeed(0)
 			ask(t, l, "/sum", bytes.Repeat([]byte{7}, 4*mb))
 			if l.mu.Lock(); l.most() < upBatch {
 				t.Errorf("after %d a second and then a wide line, %d bytes at once", one.speed, l.most())
@@ -541,11 +597,11 @@ func TestAnUploadArrivesOverANarrowLine(t *testing.T) {
 // Where the line carries it, nothing is cut and the POSTs are the ones there always were.
 func TestAnUploadOverAWideLineIsAsItWas(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
-		f.speed = 2_000_000
+		f.setSpeed(2_000_000)
 		took := ask(t, l, "/sum", bytes.Repeat([]byte{5}, 3<<20))
 		t.Logf("3 MB at 2 MB/s: %v, %d POSTs", took.Round(10*time.Millisecond), f.count())
-		if f.cut != 0 || f.count() > 10 {
-			t.Errorf("%d POSTs, %d cut", f.count(), f.cut)
+		if cut, _ := f.cuts(); cut != 0 || f.count() > 10 {
+			t.Errorf("%d POSTs, %d cut", f.count(), cut)
 		}
 	})
 }

@@ -18,18 +18,29 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// toldVia is the address a test says its line has. A view's goroutines ask for it (its report, its
+// watch of the line) beside the test that changes it.
+type toldVia struct{ v atomic.Value }
+
+func (t *toldVia) set(via string) { t.v.Store(via) }
+
+func (t *toldVia) String() string {
+	via, _ := t.v.Load().(string)
+	return via
+}
+
 type toldLine struct {
 	sharpLine
-	via  *string
+	via  *toldVia
 	trip time.Duration
 }
 
-func (l toldLine) Via() string              { return *l.via }
+func (l toldLine) Via() string              { return l.via.String() }
 func (l toldLine) RoundTrip() time.Duration { return l.trip }
 
 type toldMac struct {
 	*sharpMac
-	via  *string
+	via  *toldVia
 	held string
 }
 
@@ -74,7 +85,7 @@ func markPage(w, h int, dark bool) *image.RGBA {
 	}, w, h, 1)
 }
 
-func (m toldMac) Via() string { return *m.via }
+func (m toldMac) Via() string { return m.via.String() }
 
 // The corner of a page watched from afar and the header's badge tell one line, the session's own,
 // on every way in: the dot alone, the word for a while when the line changes, the whole of it when
@@ -82,7 +93,7 @@ func (m toldMac) Via() string { return *m.via }
 func TestTheLiveDotTellsTheLine(t *testing.T) {
 	onEverySource(t, 1180, func(t *testing.T, sw *sourceWorld) {
 		s := sw.s
-		via := ""
+		var via toldVia
 		mac := toldMac{&sharpMac{Source: s.src, far: sw.kind != sourceOwn}, &via, ""}
 		s.src, s.Link = mac, "live"
 		const w, h = 368, 560
@@ -113,7 +124,7 @@ func TestTheLiveDotTellsTheLine(t *testing.T) {
 		for _, step := range []struct{ via, word string }{
 			{"192.168.1.20", "LAN"}, {"100.101.102.103", "TAILNET"}, {"direct:stun", "STUN"}, {"turn:node-1", "TURN"}, {"unknown", "RELAY"}, {"192.168.1.20", "LAN"},
 		} {
-			via = step.via // the session moved
+			via.set(step.via) // the session moved
 			tt.Frame()
 			if !has("Connection: "+step.word) || !says(step.word) {
 				t.Fatalf("on %q the corner says %q", step.via, tt.Texts())
@@ -183,7 +194,7 @@ func TestConnectionSaysWhyItIsOnTheRelay(t *testing.T) {
 		if sw.kind == sourceOwn {
 			return // it wears no badge
 		}
-		via := ""
+		var via toldVia
 		for _, held := range []string{"old-mac", "unproved", "unpaired", "sealing", "ice", "", "something new"} {
 			s.src, s.Link = toldMac{&sharpMac{Source: s.src, far: true}, &via, held}, "live"
 			want, known := p7HeldSentences[held]
@@ -198,7 +209,7 @@ func TestConnectionSaysWhyItIsOnTheRelay(t *testing.T) {
 				t.Errorf("held %q: the sheet says %q", held, tt.Texts())
 			}
 		}
-		via = "192.168.1.20"
+		via.set("192.168.1.20")
 		s.src = toldMac{&sharpMac{Source: s.src, far: true}, &via, "ice"}
 		if got := s.pathView(); got.sentence != p7PathSentences["LAN"] {
 			t.Errorf("on a direct line: %q", got.sentence)
@@ -236,7 +247,8 @@ func TestTheBadgeFollowsTheLine(t *testing.T) {
 	}
 
 	s := &Store{src: src, PathRelayed: true, Link: "live"}
-	at := "192.168.1.20"
+	var at toldVia
+	at.set("192.168.1.20")
 	s.cast = &castView{line: toldLine{via: &at, trip: 45 * time.Millisecond}}
 	if got := s.pathView().latencyMs; got == nil || *got != 45 {
 		t.Fatalf("round trip %v", got)
@@ -295,7 +307,8 @@ func TestTheLiveDotsPictures(t *testing.T) {
 	}
 	for name, line := range map[string]string{"relay": "", "lan": "192.168.1.20", "tailnet": "100.101.102.103", "turn": "turn:node-1"} {
 		for _, dark := range []bool{false, true} {
-			via := "direct:stun"
+			var via toldVia
+			via.set("direct:stun")
 			s, _ := nativeStore(t, "https://docs.example/start", nil)
 			mac := toldMac{&sharpMac{Source: s.src, far: true}, &via, ""}
 			s.src, s.Link, s.PathRelayed = mac, "live", true
@@ -308,7 +321,7 @@ func TestTheLiveDotsPictures(t *testing.T) {
 			v.meter.h264 = true
 			tt := ui.NewTester(func(c *ui.Context) { v.view(c, InkOf(s.Skin, false), "page", 368, 320) }, 368, 320)
 			look := name + map[bool]string{false: "-light", true: "-dark"}[dark]
-			via = line
+			via.set(line)
 			tt.Frame()
 			markShot(t, tt, look+"-1-moved")
 			tt.Advance(castMarkWordFor + time.Second)
@@ -321,7 +334,8 @@ func TestTheLiveDotsPictures(t *testing.T) {
 	for _, w := range []int{1180, 390} {
 		kind := map[int]string{1180: sourceConsole, 390: sourcePhone}[w]
 		sw := newSourceWorld(t, kind, w)
-		via := "192.168.1.20"
+		var via toldVia
+		via.set("192.168.1.20")
 		sw.s.src, sw.s.Link = toldMac{&sharpMac{Source: sw.s.src, far: true}, &via, ""}, "live"
 		sw.settle()
 		markShot(t, sw.tt, fmt.Sprintf("header-lan-%d", w))
@@ -329,10 +343,10 @@ func TestTheLiveDotsPictures(t *testing.T) {
 		sw.settle()
 		markShot(t, sw.tt, fmt.Sprintf("header-lan-%d-more", w))
 		sw.s.openConnection()
-		sw.s.pathTrip = pathTrip{via, 12}
+		sw.s.pathTrip = pathTrip{via.String(), 12}
 		sw.settle()
 		markShot(t, sw.tt, fmt.Sprintf("header-lan-%d-connection", w))
-		via = ""
+		via.set("")
 		for _, held := range []string{"ice", "unpaired", "sealing"} {
 			sw.s.src = toldMac{&sharpMac{Source: sw.s.src, far: true}, &via, held}
 			sw.settle()

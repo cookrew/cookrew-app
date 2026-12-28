@@ -17,7 +17,7 @@ func TestTheWatchTellsAStillPageFromNoPicture(t *testing.T) {
 	after := func(d time.Duration) time.Time { return at.Add(d) }
 	says := func(w *castWatch, d time.Duration, waiting, ask, rebuild, giveUp bool) {
 		t.Helper()
-		a, b, c, d2 := w.look(after(d))
+		a, b, c, d2 := w.look(after(d), castPaceNow())
 		if a != waiting || b != ask || c != rebuild || d2 != giveUp {
 			t.Errorf("after %v: waiting %v ask %v rebuild %v give up %v, want %v %v %v %v", d, a, b, c, d2, waiting, ask, rebuild, giveUp)
 		}
@@ -51,6 +51,29 @@ func TestTheWatchTellsAStillPageFromNoPicture(t *testing.T) {
 	}
 	owed.made()
 	says(owed, 5*castRebuildFor, false, false, false, false)
+}
+
+// A view takes the watch's waits and the decoder maker when it opens, and one that stands for
+// another keeps that one's: their goroutines run on beside a test that sets the package's.
+func TestAViewKeepsWhatItOpenedWith(t *testing.T) {
+	every, made := castWatchEvery, newCastDecoder
+	t.Cleanup(func() { castWatchEvery, newCastDecoder = every, made })
+	castWatchEvery, newCastDecoder = 7*time.Millisecond, func() (h264dec.Decoder, error) { return muteDec{}, nil }
+	first := &castView{pace: castPaceFor(nil), decoder: castDecoderFor(nil)}
+	castWatchEvery, newCastDecoder = 9*time.Millisecond, func() (h264dec.Decoder, error) { return nil, nil }
+	next := &castView{pace: castPaceFor(first), decoder: castDecoderFor(first)}
+	if first.pace.every != 7*time.Millisecond || next.pace != first.pace {
+		t.Errorf("the first view looks every %v, the one that stands for it every %v", first.pace.every, next.pace.every)
+	}
+	if d, _ := next.decoder(); d != (muteDec{}) {
+		t.Error("the view that stands for another makes its decoders with the package's maker")
+	}
+	if d, _ := next.newVideo().newDecoder(); d != (muteDec{}) {
+		t.Error("its receiver is made with the package's maker")
+	}
+	if fresh := castPaceFor(&castView{}); fresh.every != 9*time.Millisecond {
+		t.Errorf("a view that stands for one that never streamed looks every %v", fresh.every)
+	}
 }
 
 // Over its last picture a page watched from afar says that the line is dialled again, or that the
@@ -243,7 +266,7 @@ func TestTheOldPicturesPictures(t *testing.T) {
 		t.Skip("COOKREW_MARK_SHOTS=<folder> to draw them")
 	}
 	for _, dark := range []bool{false, true} {
-		via := ""
+		var via toldVia
 		s, _ := nativeStore(t, "https://docs.example/start", nil)
 		mac := toldMac{&sharpMac{Source: s.src, far: true}, &via, ""}
 		s.src, s.Link, s.PathRelayed = mac, "live", true
