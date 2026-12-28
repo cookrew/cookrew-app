@@ -498,6 +498,8 @@ export function waitChoiceOfScreen(screen: string): WaitChoice | null {
 
 /** Claude's foot of a question it draws over a half-written message (2.1.358). */
 const BEHIND_DRAFT_RE = /^\s*send or clear your message to answer\b/i
+/** Its foot for a second or so once the box is free, before it takes keys; the box is empty by then. */
+const IN_A_MOMENT_RE = /^\s*you can answer in a moment\b/i
 
 /**
  * A question drawn over the person's own unsent words, as the screen would be without them; null when
@@ -507,17 +509,22 @@ const BEHIND_DRAFT_RE = /^\s*send or clear your message to answer\b/i
  */
 export function menuBehindDraft(screen: string): string | null {
   const lines = stripTermNoise(screen).split('\n').map((line) => line.trimEnd())
-  const foot = lines.findLastIndex((line) => BEHIND_DRAFT_RE.test(line))
+  const foot = lines.findLastIndex((line) => BEHIND_DRAFT_RE.test(line) || IN_A_MOMENT_RE.test(line))
   if (foot < 0) return null
   const under = lines.slice(foot + 1)
   const rule = under.findIndex((line) => FRAME_RE.test(line))
   // The foot itself may wrap once on a narrow pane.
-  if (rule < 0 || rule > 2 || !/^\s*[❯>]\s*\S/.test(under[rule + 1] ?? '')) return null
+  const box = IN_A_MOMENT_RE.test(lines[foot]) ? /^\s*[❯>]/ : /^\s*[❯>]\s*\S/
+  if (rule < 0 || rule > 2 || !box.test(under[rule + 1] ?? '')) return null
   // Claude rules a question off from the transcript; what a reply says stands under its own ⏺.
   const top = lines.slice(0, foot).findLastIndex((line) => FRAME_RE.test(line))
   if (top < 0 || lines.slice(top, foot).some((line) => ENTRY_RE.test(line))) return null
   return [...lines.slice(0, foot), '  Esc to cancel'].join('\n')
 }
+
+/** Is it the draft that keeps the question from taking keys? Not in the moment after, when there is only to wait. */
+export const draftHoldsMenu = (screen: string): boolean =>
+  menuBehindDraft(screen) !== null && !stripTermNoise(screen).split('\n').some((line) => IN_A_MOMENT_RE.test(line))
 
 /** A menu is up for its person: held, or behind their draft. Keys reach it only when it is held (menuHeldOnScreen). */
 export const menuUpOnScreen = (screen: string): boolean => {

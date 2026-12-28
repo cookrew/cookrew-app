@@ -1,4 +1,4 @@
-import { answerKeys, choiceId, menuBehindDraft, menuHeldOnScreen, MENU_KEYS, waitChoiceOfScreen, type MenuAct, type WaitChoice } from '../shared/wait-choice'
+import { answerKeys, choiceId, draftHoldsMenu, menuBehindDraft, menuHeldOnScreen, MENU_KEYS, waitChoiceOfScreen, type MenuAct, type WaitChoice } from '../shared/wait-choice'
 import { briefId } from '../shared/wait-about'
 
 /**
@@ -104,8 +104,8 @@ export function createMenuAnswerer(deps: MenuAnswerDeps): (terminalId: string, r
   }
 
   /** The draft out of the question's way: the same question, now taking keys. */
-  const opened = async (terminalId: string, choice: WaitChoice, request: MenuAnswerRequest): Promise<{ screen: string; choice: WaitChoice } | 'refused' | 'moved'> => {
-    if (!deps.draftAside?.(terminalId, request.act.kind === 'words' ? 'clear' : 'stash')) return 'refused'
+  const opened = async (terminalId: string, behind: string, choice: WaitChoice, request: MenuAnswerRequest): Promise<{ screen: string; choice: WaitChoice } | 'refused' | 'moved'> => {
+    if (draftHoldsMenu(behind) && !deps.draftAside?.(terminalId, request.act.kind === 'words' ? 'clear' : 'stash')) return 'refused'
     for (let beat = 0; beat < OPEN_BEATS; beat += 1) {
       await sleep(GAP_MS)
       const screen = await deps.screen(terminalId)
@@ -126,7 +126,7 @@ export function createMenuAnswerer(deps: MenuAnswerDeps): (terminalId: string, r
     }
     const held = await after(terminalId, first, seen, request.menu)
     if (!held) return { ok: false, reason: 'moved' }
-    const ready = menuBehindDraft(held.screen) === null ? held : await opened(terminalId, held.choice, request)
+    const ready = menuBehindDraft(held.screen) === null ? held : await opened(terminalId, held.screen, held.choice, request)
     if (ready === 'moved' || ready === 'refused') return { ok: false, reason: ready }
     const { screen, choice } = ready
     // Keys into a held menu skip the input box's guards, so it must still stand

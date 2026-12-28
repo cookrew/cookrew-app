@@ -13,11 +13,12 @@ import type { PtySession } from '../src/main/pty'
 import { StashedDrafts } from '../src/main/stashed-draft'
 import { TurnTracker } from '../src/main/turn-tracker'
 import { briefId } from '../src/shared/wait-about'
-import { choiceId, menuBehindDraft, menuHeldOnScreen, menuUpOnScreen, waitChoiceOfScreen, type MenuAct } from '../src/shared/wait-choice'
+import { choiceId, draftHoldsMenu, menuBehindDraft, menuHeldOnScreen, menuUpOnScreen, waitChoiceOfScreen, type MenuAct } from '../src/shared/wait-choice'
 
 const shot = (name: string): string => readFileSync(path.join(__dirname, 'fixtures/wait-choice', `${name}.txt`), 'utf8')
 const ASK = shot('claude-ask-over-draft')
 const ASK_OPEN = shot('claude-ask-draft-stashed')
+const MOMENT = shot('claude-ask-in-a-moment')
 const BASH = shot('claude-bash-over-draft')
 const RULE = '─'.repeat(60)
 const HINT = '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
@@ -32,6 +33,15 @@ describe('the question is read behind the draft', () => {
     expect(menuUpOnScreen(ASK)).toBe(true)
     // Keys would go into the box, so nothing may take it for a menu that holds them.
     expect(menuHeldOnScreen(ASK)).toBe(false)
+  })
+
+  it('is still up in the moment before it takes keys, its box empty already', () => {
+    expect(MOMENT).toContain('You can answer in a moment')
+    expect(menuUpOnScreen(MOMENT)).toBe(true)
+    expect(menuHeldOnScreen(MOMENT)).toBe(false)
+    expect(draftHoldsMenu(ASK)).toBe(true)
+    expect(draftHoldsMenu(MOMENT)).toBe(false)
+    expect(choiceId(waitChoiceOfScreen(MOMENT)!)).toBe(choiceId(waitChoiceOfScreen(ASK)!))
   })
 
   it('a permission too, with the command it is about', () => {
@@ -67,6 +77,19 @@ describe('an answer to it', () => {
     const w = world(ASK, ASK_OPEN)
     expect(await w.ask({ kind: 'row', index: 1 })).toEqual({ ok: true })
     expect(w.did).toEqual(['stash', 'menu:2'])
+  })
+
+  it('only waits when the draft is out of the way already', async () => {
+    let looks = 0
+    const did: string[] = []
+    const answer = createMenuAnswerer({
+      screen: async () => ((looks += 1) < 4 ? MOMENT : ASK_OPEN),
+      send: (_id, keys) => (did.push(keys), true),
+      draftAside: () => (did.push('aside'), true),
+      sleep: async () => undefined
+    })
+    expect(await answer('t1', { menu: choiceId(waitChoiceOfScreen(ASK)!), act: { kind: 'row', index: 1 } })).toEqual({ ok: true })
+    expect(did).toEqual(['2'])
   })
 
   it('clears it when the words themselves are the answer', async () => {
@@ -108,8 +131,20 @@ describe('the draft put aside', () => {
     w.ticks(5)
     expect(w.presses()).toBe(1)
     w.show(box('half a thought'))
-    w.ticks(1)
+    w.ticks(3)
     expect([w.presses(), w.waiting()]).toEqual([1, 0])
+  })
+
+  // On the installed 0.8.438 the draft was put back in that moment, and the answer never went in (12-29).
+  it('is not given back in the moment before the question takes keys, nor over one frame without it', () => {
+    const w = world()
+    w.show(MOMENT)
+    w.ticks(20)
+    w.show(box(''))
+    w.ticks(2)
+    w.show(ASK_OPEN)
+    w.ticks(20)
+    expect([w.presses(), w.waiting()]).toEqual([0, 1])
   })
 
   it("waits past Claude's own hint in the box, and lets go once the person writes on", () => {

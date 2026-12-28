@@ -1,0 +1,36 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  group/smart with high effort · API Usage Billing
+ ▝▝   ▝▝   ~/workspace/cookrew-dev
+
+
+❯ This is a trial; change no files and add nothing to the TODO board. Reply with
+  exactly: ready
+
+⏺ ready
+
+✻ Churned for 4s · done 2:31 AM
+
+❯ Trial: first run the shell command 'sleep 10', then use your AskUserQuestion
+  tool once: question 'Which colour?', header 'Colour', options Red and Blue. After the answer
+  reply with exactly: picked <the answer>
+
+⏺ Bash(sleep 10)
+  ⎿  (No output)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour?
+    1. Red
+       Pick red
+    2. Blue
+       Pick blue
+    3. Type something else
+
+
+  You can answer in a moment
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← 9 agents      draft stashed
