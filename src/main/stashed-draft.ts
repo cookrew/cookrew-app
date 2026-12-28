@@ -13,6 +13,7 @@ const TICK_MS = 200
 /** A question tool can hold several questions, and the person may take their time over each. */
 const GIVE_UP_MS = 30 * 60_000
 const PRESS_MS = 2_000
+const GONE_TICKS = 3
 
 const squash = (text: string): string => text.replace(/\s+/g, '')
 
@@ -21,6 +22,8 @@ interface Held {
   /** Ticks left before it is given up, and before ctrl+s may be pressed again. */
   left: number
   pressed: number
+  /** Ticks running without the question on the screen: one frame without it is no end of it. */
+  gone: number
 }
 
 export interface StashedDraftDeps {
@@ -41,7 +44,7 @@ export class StashedDrafts {
 
   /** This agent's draft was put aside just now. */
   add(id: string): void {
-    this.held.set(id, { draft: this.deps.draft(id), left: GIVE_UP_MS / TICK_MS, pressed: 0 })
+    this.held.set(id, { draft: this.deps.draft(id), left: GIVE_UP_MS / TICK_MS, pressed: 0, gone: 0 })
     this.tick()
   }
 
@@ -63,7 +66,8 @@ export class StashedDrafts {
     if (one.left <= 0 || this.deps.draft(id) !== one.draft) return true
     const screen = this.deps.screen(id)
     const box = screen === null || menuUpOnScreen(screen) ? null : claudeBoxText(screen)
-    if (box === null) return false
+    one.gone = box === null ? 0 : one.gone + 1
+    if (box === null || one.gone < GONE_TICKS) return false
     // A hint of Claude's own may stand in an empty box: only the draft's words are the draft.
     if (box !== '' && squash(one.draft).includes(squash(box))) return true
     // Given time to show before it is pressed again: a second press would put it aside once more.
