@@ -2429,7 +2429,13 @@ export async function handleMobileApi(
     // shown it as final. Validate against the same projection as /turns, not
     // against the mirror that only persists the mark and updates live state.
     const [record] = await mobileTurnHistory(deps, id, named);
-    if (record === undefined || record.reply.trim() === "" || record.final !== true) {
+    // A turn cut off with its process has no end in its transcript and never gets one. Once its
+    // agent rests, those words are all it will say, and its person can read them.
+    const rests = (): boolean => {
+      const phase = turns.list().find((activity) => activity.terminalId === id)?.phase;
+      return phase === undefined || phase === "idle";
+    };
+    if (record === undefined || record.reply.trim() === "" || (record.final !== true && !rests())) {
       respondJson(response, 409, { error: "not a finished reply" });
       return true;
     }

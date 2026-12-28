@@ -99,6 +99,7 @@ interface Bed {
   /** The tracker stand-in, mutable so a test can hand the mirror a stale copy. */
   tracker: {
     history: (terminalId: string) => TurnRecord[]
+    list: () => Array<{ terminalId: string; phase: string }>
     markCheckpointSeen: (terminalId: string, identity: string, seenAt: number) => boolean
   }
   historyReads: () => number
@@ -154,6 +155,8 @@ describe('the five old routes, answered off the one reader', () => {
       // What the tracker's mirror holds: the records it read from this file.
       history: () => parseSessionTurns(lines).filter((record) =>
         options.missingMirrorUuid === undefined || record.uuid !== options.missingMirrorUuid),
+      // Its last turn is still running.
+      list: () => [{ terminalId: 't-adapt', phase: 'thinking' }],
       markCheckpointSeen: (
         _terminalId: string,
         identity: string,
@@ -303,6 +306,28 @@ describe('the five old routes, answered off the one reader', () => {
     const fresh = (await get(await fixture.port('stream'), '/turns')) as TurnRecord[]
     expect(fresh[2].seenAt).toBe(ok.body.seenAt)
     expect(fresh[1].seenAt).toBeUndefined()
+  })
+
+  it('takes a read of a turn cut off with its process once its agent rests, not before', async () => {
+    const fixture = bed(chainLines())
+    const port = await fixture.port('stream')
+    const open = ((await get(port, '/turns')) as TurnRecord[])[3]
+    expect(open.final).toBeUndefined()
+    const seen = async (): Promise<number> =>
+      (
+        await fetch(`http://127.0.0.1:${port}/api/terminal/t-adapt/reply-seen`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ uuid: open.uuid })
+        })
+      ).status
+    for (const phase of ['thinking', 'waiting', 'replied']) {
+      fixture.tracker.list = () => [{ terminalId: 't-adapt', phase }]
+      expect(await seen(), phase).toBe(409)
+    }
+    fixture.tracker.list = () => []
+    expect(await seen()).toBe(200)
+    expect(((await get(port, '/turns')) as TurnRecord[])[3].seenAt).toEqual(expect.any(Number))
   })
 
   it('asks the transcript when the mirror holds the named reply only as an open copy', async () => {
