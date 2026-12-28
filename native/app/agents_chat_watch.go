@@ -1,11 +1,15 @@
 package app
 
-import "github.com/egoist/mygo/ui"
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // THE ACTIVE FEED'S WATCH WORDS (owner 12-10: monitoring和shell做成和agent fullview视图中agent avatar
-// 边上的monitoring状态一样可以点击). A block whose agent watches through a monitor or runs a shell in
+// 边上的monitoring状态一样可以点击). A message whose agent watches through a monitor or runs a shell in
 // the background makes its state word and its "… monitoring" line buttons, as the full view's word is
-// (stage_watch.go · stateWordSized): a press opens the same panel (watchPanelBody) under the block, a
+// (stage_watch.go · stateWordSized): a press opens the same panel (watchPanelBody) under it, a
 // second press, ×, Esc or a press outside it closes it.
 
 // chatWatchToggle opens id's panel, or closes it when it is the open one.
@@ -18,11 +22,12 @@ func (s *Store) chatWatchToggle(id string) {
 	s.chatWatchOpen = id
 }
 
-// chatWatchPanel makes a's watch words pressable and, while open, draws its panel iw wide.
-func (s *Store) chatWatchPanel(c *ui.Context, k Ink, a FleetAgent, iw float32, head, caption ui.Element, captionOK bool) {
+// chatWatchPanel makes a's watch words pressable (its state word, then its line) and, while open,
+// draws its panel iw wide.
+func (s *Store) chatWatchPanel(c *ui.Context, k Ink, a FleetAgent, iw float32, words ...ui.Element) {
 	mons := s.monsOf(a.ID)
-	if len(mons) == 0 {
-		if s.chatWatchOpen == a.ID {
+	if len(mons) == 0 || len(words) == 0 {
+		if s.chatWatchOpen == a.ID && len(mons) == 0 {
 			s.chatWatchOpen = "" // the watch ended: nothing left to show
 		}
 		return
@@ -32,9 +37,12 @@ func (s *Store) chatWatchPanel(c *ui.Context, k Ink, a FleetAgent, iw float32, h
 		label = watchLabel(mons)
 	}
 	toggle := func() { s.chatWatchToggle(a.ID) }
-	tapFeel(head.Key("chat-watch-word").Label(label).OnClick(toggle), k.Ink, k.R(4))
-	if captionOK {
-		tapFeel(caption.Key("chat-watch-line").Label(label+" (line)").OnClick(toggle), k.Ink, k.R(4))
+	for i, w := range words {
+		if i == 0 {
+			tapFeel(w.Key("chat-watch-word").Label(label).OnClick(toggle), k.Ink, k.R(4))
+			continue
+		}
+		tapFeel(w.Key("chat-watch-line").Label(label+" (line)").OnClick(toggle), k.Ink, k.R(4))
 	}
 	if s.chatWatchOpen != a.ID {
 		return
@@ -49,7 +57,7 @@ func (s *Store) chatWatchPanel(c *ui.Context, k Ink, a FleetAgent, iw float32, h
 		s.watchPanelBody(c, k, a.ID, max(1, pw-24), func() { s.chatWatchOpen = "" })
 	})
 	// As the full view's: a press outside closes it, but not one on the words, which toggle it themselves.
-	onWord := head.PressedInside() || (captionOK && caption.PressedInside())
+	onWord := slices.ContainsFunc(words, func(w ui.Element) bool { return w.PressedInside() })
 	if !onWord && panel.PressedOutside() {
 		s.chatWatchOpen = ""
 	}

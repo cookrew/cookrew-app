@@ -14,14 +14,16 @@ import (
 type pagedTails struct {
 	mu   sync.Mutex
 	tags []string
+	who  []string                 // whose page each ask was for
 	now  source.ValidatedTurnTail // the page as the machine has it
 	err  error
 	gate chan struct{}
 }
 
-func (p *pagedTails) RevalidateTurnTail(_ context.Context, _ string, _ int, tag string) (source.ValidatedTurnTail, error) {
+func (p *pagedTails) RevalidateTurnTail(_ context.Context, id string, _ int, tag string) (source.ValidatedTurnTail, error) {
 	p.mu.Lock()
 	p.tags = append(p.tags, tag)
+	p.who = append(p.who, id)
 	p.mu.Unlock()
 	<-p.gate
 	p.mu.Lock()
@@ -37,6 +39,19 @@ func (p *pagedTails) RevalidateTurnTail(_ context.Context, _ string, _ int, tag 
 
 func (p *pagedTails) WholeTurn(context.Context, string, int) (source.TurnRecord, error) {
 	return source.TurnRecord{}, errors.New("not asked here")
+}
+
+// askedFor is the tags agent id's page was asked with, in order.
+func (p *pagedTails) askedFor(id string) []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var tags []string
+	for i, who := range p.who {
+		if who == id {
+			tags = append(tags, p.tags[i])
+		}
+	}
+	return tags
 }
 
 func (p *pagedTails) asked() []string {
@@ -156,7 +171,7 @@ func TestAFirstPageIsAskedForOnceOnEverySource(t *testing.T) {
 		s.slips.jump = a.ID
 		s.src = pagedAnywhere{failingAnywhere{remoteLike{&accountSource{fx: loadFixture(t)}}, nil}, src}
 		sw.settle()
-		cold := len(src.asked())
+		cold, own := len(src.asked()), len(src.askedFor(a.ID))
 		s.putActivity(act)
 		sw.settle()
 		if got := src.asked(); cold == 0 || len(got) != cold {
@@ -170,9 +185,11 @@ func TestAFirstPageIsAskedForOnceOnEverySource(t *testing.T) {
 		if !strings.Contains(strings.Join(tt.Texts(), "\n"), "answer 3") {
 			t.Fatalf("the page did not come: %q, %q", src.asked(), tt.Texts())
 		}
-		for _, tag := range src.asked()[cold:] {
+		// Its own page, that is: an agent of another workspace that waited for those in sight
+		// (slip_view.go) asks for its first page after them, and holds no tag yet.
+		for _, tag := range src.askedFor(a.ID)[own:] {
 			if tag != "one" {
-				t.Fatalf("asked without the tag it holds: %q", src.asked())
+				t.Fatalf("asked without the tag it holds: %q", src.askedFor(a.ID))
 			}
 		}
 	})

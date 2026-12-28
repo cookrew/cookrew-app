@@ -266,12 +266,13 @@ func TestACutPromptOpensWholeOnEverySource(t *testing.T) {
 			w.gate <- struct{}{}
 			s.src = cutAnywhere{s.src, w}
 			a := chatAgentNamed(t, s, "Checker")
+			now := nowMs() // said last: its prompt is the feed's last
 			for i := range s.openWorkspace().Agents {
 				if x := &s.openWorkspace().Agents[i]; x.ID == a.ID {
 					x.Phase = "replied"
 				}
 			}
-			s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{{Index: 7, Prompt: v.Cut, PromptCut: v.Said, Reply: heldReply, StartedAt: 1, EndedAt: 2, UUID: "u", Final: true}}}}
+			s.slips.hist = map[string]*slipHist{a.ID: {at: "-", records: []source.TurnRecord{{Index: 7, Prompt: v.Cut, PromptCut: v.Said, Reply: heldReply, StartedAt: now - 2000, EndedAt: now - 1000, UUID: "u", Final: true}}}}
 			s.slips.jump = a.ID
 			sw.settle()
 			sw.settle()
@@ -283,6 +284,11 @@ func TestACutPromptOpensWholeOnEverySource(t *testing.T) {
 			}
 			if label == "" || !tt.HasText("Show all") {
 				t.Fatalf("no folded prompt: %q", tt.Texts())
+			}
+			// The jump stands on the agent's last message, its reply: the prompt it answers is over it.
+			if r, ok := tt.Find(label); ok && r.Y < 120 {
+				s.chatScroll.Y = max(0, s.chatScroll.Y+r.Y-120)
+				sw.settle()
 			}
 			must(t, tt.Click(label))
 			sw.settle()

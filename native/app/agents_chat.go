@@ -672,9 +672,13 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				tail += "/" + strconv.Itoa(len(s.pr.shown))
 			}
 		}
+		items := s.chatFeedItems(lanes) // every message, in the order it was said (chat_timeline.go)
 		if n := len(lanes.feed); n > 0 {
 			a := lanes.feed[n-1]
 			tail += fmt.Sprintf("/%s/%v", a.ID, s.chatAt(a))
+		}
+		if n := len(items); n > 0 {
+			tail += fmt.Sprintf("/%d/%s", n, items[n-1].key)
 		}
 		atFoot := s.chatScroll.Y >= s.chatScroll.MaxY-32
 		if s.chatAway {
@@ -733,31 +737,33 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 				bottom := at + s.chatViewH + 200
 				y, last := 0.0, 0.0
 				inSight, laid := map[string]bool{}, s.chatViewH > 0
-				for _, a := range lanes.feed {
-					// A line where the day changes; a block's own order may run a little back.
-					if said := s.chatAtOf(a); said > last {
-						if day := chatDayLine(last, said); day != "" {
+				for _, it := range items {
+					// A line where the day changes.
+					if it.at > last {
+						if day := chatDayLine(last, it.at); day != "" {
 							line := chatTimeRule(c, k, "chat-day-"+day, day)
 							y += float64(max(line.Bounds().H, 20)) + 10
 						}
-						last = said
+						last = it.at
 					}
-					h := float64(s.chatRowH[a.ID])
+					h := float64(s.chatRowH[it.key])
 					if y < at+s.chatViewH && y+h > at {
-						inSight[a.ID] = true
+						inSight[it.a.ID] = true
 					}
-					if h > 0 && !s.chatRowNew[a.ID] && (y+h < top || y > bottom) {
-						ui.Box(c).Height(float32(h)) // in sight: a placeholder keeps the flow
+					// One a jump is going to is built wherever it stands: it is what brings it into sight.
+					jumped := it.tail && s.slips.jump == it.a.ID
+					if h > 0 && !jumped && !s.chatRowNew[it.key] && (y+h < top || y > bottom) {
+						ui.Box(c).Height(float32(h)) // out of sight: a placeholder keeps the flow
 						y += h + 10
 						continue
 					}
-					row := s.chatMessage(c, k, ws, a, arts.byAgent[a.ID], max(1, width-2*pad))
+					row := s.chatFeedItem(c, k, ws, it, arts, max(1, width-2*pad))
 					if b := row.Bounds(); b.H > 0 {
-						if s.chatRowH == nil {
-							s.chatRowH = map[string]float32{}
+						if s.chatRowH == nil || len(s.chatRowH) > 4*len(items)+64 {
+							s.chatRowH = map[string]float32{} // heights of messages long gone
 						}
-						s.chatRowH[a.ID] = b.H
-						delete(s.chatRowNew, a.ID)
+						s.chatRowH[it.key] = b.H
+						delete(s.chatRowNew, it.key)
 						y += float64(b.H) + 10
 					} else {
 						// Measured on the next frame, so it is built then too, in sight or not: left out, it
@@ -765,7 +771,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 						if s.chatRowNew == nil {
 							s.chatRowNew = map[string]bool{}
 						}
-						s.chatRowNew[a.ID] = true
+						s.chatRowNew[it.key] = true
 						y += 200
 						laid = false
 					}
@@ -889,70 +895,6 @@ func chatHitlWords(hitl []FleetAgent) string {
 	return strings.Join(parts, " · ")
 }
 
-func (s *Store) chatMessage(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32) ui.Element {
-	status, watching := s.chatBlockStatus(a)
-	unread := s.chatUnread(a)
-	if s.chatShown == nil {
-		s.chatShown = map[string]bool{}
-	}
-	s.chatShown[a.ID] = true
-	if s.chatClearPending(a.ID) {
-		return s.chatClearedLine(c, k, a, width)
-	}
-	read, reply := chatActions(status, unread)
-	if shelfTouch(c) && (read || reply) {
-		return s.chatSwipeBlock(c, k, a, read, reply, width, func() ui.Element {
-			return s.chatBlock(c, k, ws, a, artifacts, width, status, watching, read, reply)
-		})
-	}
-	return s.chatBlock(c, k, ws, a, artifacts, width, status, watching, read, reply)
-}
-
-// chatBlock is an agent's block in the feed: its face, its head and words, and its acts.
-func (s *Store) chatBlock(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, artifacts []FleetAttachment, width float32, status string, watching, read, reply bool) ui.Element {
-	turn := TurnViewOf(s.activityOf(a))
-	row := ui.Row(c.Key("chat-agent-" + a.ID)).Width(width).AlignItems(ui.Start).Gap(9).
-		Transition(slipIn)
-	if s.gulp.id == a.ID {
-		if b := row.Bounds(); b.W > 0 && b.H > 0 {
-			s.gulp.row = b
-		}
-	}
-	if s.slips.jump == a.ID {
-		row.ScrollIntoView()
-		s.slips.jump = ""
-	}
-	if s.slips.flash == a.ID && time.Now().Before(s.chatFlashUntil) {
-		row = row.Radius(k.R(10)).InsetShadow(0, 0, 0, 1, k.Seal)
-	}
-	if k.sorbet != nil {
-		row.Padding(3, 0)
-	}
-	size := float32(32)
-	if k.sorbet != nil {
-		size = sorbetAgentFace
-	}
-	inner := max(1, width-size-9)
-	row.Children(func() {
-		s.chatFace(c, k, a, s.chatFaceStatus(a, status, watching), size, func() { s.chatFull(a) })
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			word, tone := s.shownWord(a.ID, status, agentWord(a, status))
-			if watching {
-				word, tone = s.chatWatchWords(a)
-			}
-			col, weight := stateColor(k, status)
-			head := s.slipHead(c, k, a, word, toneColor(k, tone, col), weight, turn)
-			caption, captionOK := s.chatWords(c, k, ws, a, status, turn, inner)
-			s.chatWatchPanel(c, k, a, inner, head, caption, captionOK)
-			s.chatQuestion(c, k, a, inner)
-			s.chatAttachments(c, k, artifacts, true, inner)
-			s.chatActionRow(c, k, a, read, reply)
-			s.chatActLine(c, k, a, inner) // who answered or stopped it, in a sandbox (room_turn_acts.go)
-		})
-	})
-	return row
-}
-
 // chatFaceStatus is the state a timeline face is inked in. An agent watching through a monitor
 // or its subagents wears the bench's own resting face, not a working lap: one agent, one status
 // icon across the room (owner 12-12: 两个agent status图标不统一).
@@ -1057,51 +999,6 @@ func (s *Store) chatFind(a FleetAgent) {
 		// Waiting or replied: the box over the composer takes it (its question, rows, or reply).
 		s.chatPick(a, a.Phase == "waiting")
 	}
-}
-
-// chatWords is an agent's message: every prompt of its round, then — only a reply in a bubble
-// (owner 12-10: 没产生回复前的thinking和tool_call可以不要气泡，回复才要气泡). While it works, what it
-// thinks, the tool it is on and what it is watching are plain lines, so the block says what it does.
-// It gives back the line saying what it watches, if it drew one, so the block can make it pressable.
-func (s *Store) chatWords(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, status string, turn TurnView, width float32) (watch ui.Element, ok bool) {
-	replies := s.chatReplies(a, turn)
-	s.chatReplyBubbles(c, k, ws, a, replies, width, func() {
-		for _, p := range s.chatCurrentPrompts(a, status, turn, replies) {
-			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
-		}
-		if q := turn.PendingInput; q != nil && strings.TrimSpace(*q) != "" {
-			for _, p := range s.loosePrompts(a, roundPrompt{text: strings.TrimSpace(*q)}) {
-				s.chatPromptBubble(c, k, ws, a, p, width*0.8, true)
-			}
-		}
-	})
-	if status == "working" {
-		said := ""
-		if turn.Latest != nil && turn.Latest.Tone == "working" {
-			if t := strings.TrimSpace(turn.Latest.Text); t != "Working…" {
-				said = t
-			}
-		}
-		// The line keeps its place while the agent works, said or not: it came and went every few
-		// seconds ("Beaming_ (50s · 96 tokens)"), and Reply and Stop under it jumped ~23 px, so a
-		// press aimed at Stop landed on the feed (QA 0.8.218: a member's Stop "did nothing").
-		if said == "" {
-			said = " "
-		}
-		ui.Text(c.Key("chat-working-"+a.ID), said).FontSize(13.5).TextColor(k.InkSoft).Wrap().MaxLines(3)
-		if n := len(turn.Tools); n > 0 {
-			chatCaption(c, k, "›_ "+turn.Tools[n-1], k.Muted)
-		}
-		if w, _ := s.chatWatchWords(a); w != "" {
-			// What it is watching, not only that it watches (owner 12-10: 不知道agent在做什么).
-			line := "… " + w
-			if what := s.chatWatchingWhat(a); what != "" {
-				line += " · " + what
-			}
-			return chatCaption(c, k, line, k.Watch), true
-		}
-	}
-	return ui.Element{}, false
 }
 
 // chatCurrentPrompts is the round the agent is in, drawn after the replies it has given: while it

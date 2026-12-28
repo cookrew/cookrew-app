@@ -68,7 +68,7 @@ type gulpState struct {
 	host, words ui.Rect
 	// pillX is the pill's left in the stage: the capsule's lists rise from it on a desk.
 	pillX float32
-	// row is the latest message row of the @'d agent in the feed, in window DIPs (chatBlock).
+	// row is the latest message row of the @'d agent in the feed, in window DIPs (chat_timeline.go).
 	row ui.Rect
 }
 

@@ -978,7 +978,7 @@ func TestPaneReadGlanceReachesTheChatLine(t *testing.T) {
 }
 
 // The same seam, in the real chat page: a restart's pane read is what puts the
-// thinking line and the tool line in the block.
+// thinking words and the tool in the agent's line.
 func TestChatShowsThePaneReadsThinkingLine(t *testing.T) {
 	s, tt, cancel := slipsStore(t)
 	defer cancel()
@@ -991,10 +991,8 @@ func TestChatShowsThePaneReadsThinkingLine(t *testing.T) {
 	act.Lines = []string{"⏺ Bash(ls)"}
 	s.putActivity(act)
 	settle(tt)
-	if !tt.HasText("Forging… (44m 28s · ↓ 55.1k tokens)") {
-		t.Fatalf("the pane read's thinking line is not on the chat page: %q", tt.Texts())
-	}
-	if !tt.HasText("›_ Bash(ls)") {
-		t.Fatalf("the pane read's tool line is not on the chat page: %q", tt.Texts())
+	// One line under the prompt it works on: what it says of its work, then the tool it is in.
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "Forging… (44m 28s · ↓ 55.1k tokens) · Bash(ls)") {
+		t.Fatalf("the pane read's thinking and tool are not on the chat page: %q", tt.Texts())
 	}
 }
