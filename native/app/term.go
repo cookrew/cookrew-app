@@ -128,6 +128,7 @@ type liveTerm struct {
 	seed p4Seed // the live view's own history (p4_live_scroll.go)
 
 	said     func(string) // what the view did, said under its head ("Copied"); nil: not said
+	failed   func(error)  // why a paste or a drop here typed nothing, told from its own goroutine; nil: not told
 	shell    bool         // a shell's: a press in it is a use of it (pressed)
 	ran      bool         // a shell seen running in this view (shell_card.go · shellEnded)
 	hasKeys  bool         // the view had the keyboard when last built; wantKeys: it takes it at the next
