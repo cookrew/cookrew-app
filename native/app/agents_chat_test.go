@@ -795,8 +795,7 @@ func TestChatPhoneStations(t *testing.T) {
 	if findPrefix(tt, "Bench · ") || findPrefix(tt, "Shelf · ") {
 		t.Fatalf("station tabs over the chat: %q", tt.Texts())
 	}
-	// The phone's head is the Active card: the agent the feed shows, and which of the three.
-	if heroLabel(tt) == "" || !strings.HasSuffix(heroLabel(tt), " of 3 active. Next active agent") {
+	if !s.agentsChatOn() || s.chatSheet != "" || !tt.HasText("Planner") {
 		t.Fatalf("the chat is not the page: %q", tt.Texts())
 	}
 	saveShot("bench-phone-chat.png")
@@ -832,7 +831,7 @@ func TestChatPhoneStations(t *testing.T) {
 	saveShot("bench-phone-bench.png")
 	must(t, tt.Click("Back to the chat"))
 	settle(tt)
-	if s.chatSheet != "" || heroLabel(tt) == "" {
+	if s.chatSheet != "" || !tt.HasText("Planner") {
 		t.Fatalf("no way back to the chat: %q", tt.Texts())
 	}
 

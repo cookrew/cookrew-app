@@ -19,12 +19,6 @@ const (
 	sorbetHeavy     = "SF Pro Rounded, Nunito Extra, Nunito, Inter"
 	sorbetFace      = "SF Pro Rounded, Nunito, Inter"
 	sorbetMargin    = 20
-	tiltMargin      = 22
-	tiltRadius      = 26
-	tiltAngle       = -4
-	tiltOffset      = 5
-	tiltGap         = 26
-	sorbetDisplay   = 29
 	sorbetTitle     = 16
 	sorbetBody      = 16
 	sorbetMeta      = 13
@@ -40,9 +34,6 @@ const (
 	sorbetBarH      = sorbetTabH + 2*sorbetBarPad
 	sorbetBarGap    = 10
 	sorbetBarLift   = sorbetBarH + sorbetBarGap
-	// tiltCorner is how far the ghost card's corners peek out (the phone's −4° on a 358 card):
-	// a wider card tilts less, so a desk's shows the same sliver and not a wedge.
-	tiltCorner = 12.5
 )
 
 type sorbetPalette struct {

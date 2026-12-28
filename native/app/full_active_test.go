@@ -330,7 +330,8 @@ func TestCapsuleWearsTheAgentInFull(t *testing.T) {
 			}
 			return ui.AccessInfo{}, false
 		}
-		if n, ok := icon(); !ok || strings.Contains(n.Name, "in view") {
+		// The chat page's own icon, where it has one: beside the Bench only for agents elsewhere.
+		if n, ok := icon(); ok != s.agentsHalfOn(s.dockPending()) || strings.Contains(n.Name, "in view") {
 			t.Fatalf("w %d: the chat page's agents icon %q", w, n.Name)
 		}
 		s.openFull(a.ID)
@@ -354,7 +355,7 @@ func TestCapsuleWearsTheAgentInFull(t *testing.T) {
 		settle()
 		s.closeFull()
 		settle()
-		if n, ok := icon(); !ok || strings.Contains(n.Name, "in view") {
+		if n, ok := icon(); ok != s.agentsHalfOn(s.dockPending()) || strings.Contains(n.Name, "in view") {
 			t.Errorf("w %d: back on the chat page the icon still wears an agent: %q", w, n.Name)
 		}
 	}

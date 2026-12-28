@@ -52,20 +52,21 @@ func TestAgentTuneLineOpensTheTune(t *testing.T) {
 		s.cards.tags[x.ID] = state.Tuning
 		s.cards.tuning[x.ID] = &cardTuning{state: &state, phase: s.phaseOf(x.ID), read: true}
 	}
-	s.chatScroll.Y = 1 << 20
 	settle(tt)
-	settle(tt)
-	// The last head in view: its line reads the model.
-	var label string
-	var a FleetAgent
-	for _, x := range ws.Agents {
-		want := "Model and effort: " + agentMetaWords(x.Harness, state.Tuning)
-		if r, ok := tt.Find(want); ok && r.H > 0 && r.Y > 60 && r.Y+r.H < 760 && strings.Contains(want, "opus") {
-			label, a = want, x
+	// The conversation says who and how they are, not what they run (owner 12-28: one simple page).
+	for _, n := range tt.AccessAll() {
+		if strings.HasPrefix(n.Name, "Model and effort: ") {
+			t.Fatalf("the feed still carries the model's line: %q", n.Name)
 		}
 	}
-	if label == "" {
-		t.Fatalf("no line beside an agent reads its model: %q", tt.Texts())
+	// In full, the agent's head reads the model.
+	a := ws.Agents[0]
+	s.openFull(a.ID)
+	settle(tt)
+	settle(tt)
+	label := "Model and effort: " + agentMetaWords(a.Harness, state.Tuning)
+	if r, ok := tt.Find(label); !ok || r.H <= 0 {
+		t.Fatalf("the head in full does not read its model: %q", tt.Texts())
 	}
 	must(t, tt.Click(label))
 	for range 40 {
@@ -167,7 +168,7 @@ func TestAtInsertSpacing(t *testing.T) {
 	}
 }
 
-// On a desk, in the classic look, the line under an agent's name in the feed opens its tune too.
+// On a desk, in the classic look, the line in the head of an agent in full opens its tune too.
 func TestDeskAgentTuneLineOpensTheTune(t *testing.T) {
 	s, tt, settle := chatFullWorld(t, 1280)
 	var state AgentTuningState
@@ -182,16 +183,13 @@ func TestDeskAgentTuneLineOpensTheTune(t *testing.T) {
 		s.cards.tuning[x.ID] = &cardTuning{state: &state, phase: s.phaseOf(x.ID), read: true}
 	}
 	settle()
-	a := ws.Agents[len(ws.Agents)-1]
-	var label string
-	for _, x := range ws.Agents {
-		want := "Model and effort: " + agentMetaWords(x.Harness, state.Tuning)
-		if r, ok := tt.Find(want); ok && r.H > 0 {
-			label, a = want, x
-		}
-	}
-	if label == "" {
-		t.Fatalf("no tune line in the classic feed: %q", tt.Texts())
+	a := ws.Agents[0]
+	s.openFull(a.ID)
+	settle()
+	settle()
+	label := "Model and effort: " + agentMetaWords(a.Harness, state.Tuning)
+	if r, ok := tt.Find(label); !ok || r.H <= 0 {
+		t.Fatalf("no tune line in the classic head: %q", tt.Texts())
 	}
 	must(t, tt.Click(label))
 	settle()

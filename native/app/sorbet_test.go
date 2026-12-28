@@ -35,7 +35,7 @@ func asShipped(t *testing.T) {
 // firstWindowW is the width the app's first window opens at (native/main.go).
 const firstWindowW = 1180
 
-// The desk wears the phone's look: the Active card, the flat portraits and the one bar, one
+// The desk wears the phone's look: the flat portraits and the one bar, one
 // codebase at every width.
 func TestSorbetOnTheDesk(t *testing.T) {
 	sorbetOn(t)
@@ -46,9 +46,9 @@ func TestSorbetOnTheDesk(t *testing.T) {
 	s.shell.chatTour = "done"
 	tt.SetSize(1180, 760)
 	atRest(t, s, tt)
-	// The card names the agent in view (Planner, 1 of 3) rather than the old ACTIVE caption.
-	if !findPrefix(tt, "Checker, ") && !findPrefix(tt, "Planner, ") && !findPrefix(tt, "Reviewer, ") || tt.HasText("3 ACTIVE") {
-		t.Fatalf("no Active card on the desk: %q", tt.Texts())
+	// The page starts with the conversation: no card over it, no ACTIVE caption.
+	if tt.HasText("3 ACTIVE") || !tt.HasText("Planner") {
+		t.Fatalf("the desk's page does not start with its agents: %q", tt.Texts())
 	}
 	k := mobileInk(InkOf("ink", false), 1180)
 	if k.sorbet == nil {
@@ -60,15 +60,5 @@ func TestSorbetOnTheDesk(t *testing.T) {
 	shot(t, tt, "desk-flat.png")
 	if f := FaceOf("rr-planner", "claude", "waiting", false, "regular"); f == nil || !strings.Contains(f.Markup, `viewBox="0 0 108 108"`) {
 		t.Fatalf("the desk's face is not a flat portrait: %+v", f)
-	}
-}
-
-// The ghost card shows the same sliver at every width: −4° on a phone's card, less on a desk's.
-func TestSorbetTiltKeepsItsCorner(t *testing.T) {
-	if got := sorbetTilt(358); got < -4.01 || got > -3.9 {
-		t.Fatalf("phone tilt %v, want about −4", got)
-	}
-	if got := sorbetTilt(880); got < -1.7 || got > -1.5 {
-		t.Fatalf("desk tilt %v, want about −1.6", got)
 	}
 }
