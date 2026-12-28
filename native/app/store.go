@@ -414,7 +414,6 @@ type Store struct {
 	// chatAway stays set once the reader leaves the foot. Content that gets shorter can make
 	// an old scroll offset look "near the foot"; only reaching the real end clears it.
 	chatAway       bool
-	hero           chatHero // the agent the phone's Active card brought up (sorbet_hero.go)
 	chatBubbleOpen map[string]map[chatBubbleKey]bool
 	chatBubbleFit  map[chatBubbleShape]int
 	chatReveal     chatBubbleKey // the bubble just opened: its Less is brought into sight

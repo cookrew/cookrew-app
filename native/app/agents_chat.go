@@ -608,7 +608,7 @@ func (s *Store) stopAgentsChat(c *ui.Context, k Ink, ws *FleetWorkspace, w, h fl
 }
 
 // chatKeepFoot keeps what stood at the feed's foot there as its height changes (the keyboard,
-// the tray, the hero folding, the box growing), for a reader of older turns too: the turns move
+// the tray, the box growing), for a reader of older turns too: the turns move
 // up by what the keyboard took, as a chat's do (owner 12-19 L357: 「手机键盘popout需要把对话对应顶起」).
 // A reader at the end is pinned there by the tail; one scrolling keeps the finger's place.
 func (s *Store) chatKeepFoot(pinned bool) {
@@ -656,15 +656,13 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 	}
 	col.Children(func() {
 		_, height := innerSize(c)
-		if k.sorbet != nil {
-			compact := height <= 580 || s.pr.trayUp
-			s.sorbetHero(c, k, width, compact, lanes.feed, lanes.hitl)
-		} else {
+		// Sorbet's page starts with the conversation: each block says its own name and state.
+		if k.sorbet == nil {
 			s.chatFeedHeader(c, k, ws, lanes, arts)
 		}
 		s.looseRefresh(ws.ID, false)
 		tail := ws.ID + "/" + strconv.Itoa(len(s.loose.words))
-		// The keyboard coming up, the phone's tray, the box growing a line or the hero collapsing
+		// The keyboard coming up, the phone's tray or the box growing a line
 		// must keep readers who were at the end pinned there, in every look (owner 12-18 L322:
 		// 「手机输入时键盘出现，正文跟着走」). Leave readers of older turns alone.
 		tail += fmt.Sprintf("/%g/%g/%t/%g", width, height, s.pr.trayUp, s.pr.grow)
@@ -719,7 +717,7 @@ func (s *Store) chatFeed(c *ui.Context, k Ink, ws *FleetWorkspace, lanes chatSta
 			}
 			body := ui.Column(c.Key("chat-turns-body")).Width(width).Padding(10, pad, 12, pad).Gap(10)
 			if k.sorbet != nil {
-				body.Padding(0, pad, 14, pad)
+				body.Padding(sorbetMargin, pad, 14, pad)
 			}
 			body.Translate(0, s.chatBounceShift(c, body)).Children(func() {
 				if len(lanes.feed) == 0 && len(s.loose.words) == 0 && !starters {
