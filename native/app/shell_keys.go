@@ -61,8 +61,8 @@ func (s *Store) shellFoot(c *ui.Context, k Ink, a *FleetAgent, w, h float64) {
 	}
 	if !typing {
 		s.gulp.pillX = float32(x)
-		s.promptPill(c, k, x, y, false)
-		x, pw = x+pillW+pillGapNarrow, pw-pillW-pillGapNarrow
+		lead := s.promptPill(c, k, x, y, false) + pillGapNarrow
+		x, pw = x+lead, pw-lead
 	} else {
 		steadyGap(c)
 	}

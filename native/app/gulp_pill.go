@@ -28,7 +28,9 @@ import (
 const (
 	pillPad = 6
 	// pillW: the two icons, the seam (1, 3 each side) and the pill's inset.
-	pillW         = pillPad*2 + dockIconD*2 + 3*2 + 1
+	pillW = pillPad*2 + dockIconD*2 + 3*2 + 1
+	// pillLoneW: the artifacts alone, beside the Bench: as wide as it is tall.
+	pillLoneW     = promptBoxH
 	pillGap       = 8
 	pillGapNarrow = 6
 
@@ -185,18 +187,28 @@ func gulpPath(from, to ui.Point, u float32) (ui.Point, float32) {
 	return ui.Point{X: a*from.X + b*bend.X + c*to.X, Y: a*from.Y + b*bend.Y + c*to.Y}, 1 - 0.85*e
 }
 
-// promptPill is the pill at x, y in the stage (its row's left end), as tall as the box.
-func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) {
+// promptPill is the pill at x, y in the stage (its row's left end), as tall as the box. It gives
+// back its width: the box starts after it.
+func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) float64 {
+	d := s.dockPending()
+	both := s.agentsHalfOn(d)
+	w, label := float32(pillW), "Agents and artifacts"
+	if !both {
+		w, label = pillLoneW, "Artifacts"
+	}
 	t, on := s.gulpOn()
 	motion := on && !c.Preferences().ReduceMotion
 	// Over the box: the box's own words leave it through here.
-	host := ui.Box(c.Key("prompt-pill-host")).Size(pillW, promptBoxH).ZIndex(41)
+	host := ui.Box(c.Key("prompt-pill-host")).Size(w, promptBoxH).ZIndex(41)
 	s.gulp.host = host.Bounds()
 	At(host.Children(func() {
-		pill := ui.Row(c.Key("prompt-pill")).Size(pillW, promptBoxH).Padding(0, pillPad).Gap(3).AlignItems(ui.Center).
-			Radius(k.R(promptBoxH / 2)).Background(k.Card).Label("Agents and artifacts")
+		pill := ui.Row(c.Key("prompt-pill")).Size(w, promptBoxH).Padding(0, pillPad).Gap(3).AlignItems(ui.Center).Justify(ui.Center).
+			Radius(k.R(promptBoxH / 2)).Background(k.Card).Label(label)
 		// Two halves, as a capsule has: the agents' in the paper's second tone.
 		halves := func(p *ui.Painter, r ui.Rect) {
+			if !both {
+				return
+			}
 			rr := k.R(r.H / 2)
 			p.FillRadii(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, [4]float32{rr, 0, 0, rr}, k.Paper2)
 		}
@@ -213,7 +225,7 @@ func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) {
 			pill.TransformOrigin(0.5, 0.5).Scale(sx, sy)
 			c.AnimationFrame()
 		}
-		pill.Children(func() { s.dockIcons(c, k, s.dockPending(), true) })
+		pill.Children(func() { s.dockIcons(c, k, d, true) })
 		if motion {
 			s.gulpRing(c, k, t)
 			s.gulpGhosts(c, k, t)
@@ -223,6 +235,7 @@ func (s *Store) promptPill(c *ui.Context, k Ink, x, y float64, focused bool) {
 			steadyGap(c)
 		}
 	}), x, y)
+	return float64(w)
 }
 
 // gulpRing spreads once from the agents half as the first word lands.

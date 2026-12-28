@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -131,9 +132,17 @@ func (s *Store) dockCapsule(c *ui.Context, k Ink, d dockPendingData) {
 // dockIcons are the capsule's two icons, agents then artifacts with a seam between (owner 12-18:
 // agents left, artifacts right): in the folded capsule, or as the pill at the box's left
 // (gulp_pill.go), which is a card in every look.
+//
+// Beside the Bench the artifacts stand alone (agentsHalfOn). Words swallowed for an agent then wear
+// its face in that one place, so the box does not move while they land.
 func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData, pill bool) {
-	s.dockAgentsIcon(c, k, d, pill)
-	ui.Box(c).Size(1, 22).Background(k.Hair2).IgnoreInput(true)
+	if s.agentsHalfOn(d) {
+		s.dockAgentsIcon(c, k, d, pill)
+		ui.Box(c).Size(1, 22).Background(k.Hair2).IgnoreInput(true)
+	} else if s.gulpAgent() != nil {
+		s.dockAgentsIcon(c, k, d, pill)
+		return
+	}
 	n := len(d.asks) + len(d.items) + len(d.ritems)
 	arts := s.dockIcon(c, k, "artifacts", "notes", n, len(d.asks) > 0, dockArtifactsLabel(d), pill)
 	arts.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -144,6 +153,23 @@ func (s *Store) dockIcons(c *ui.Context, k Ink, d dockPendingData, pill bool) {
 	if files := arts.DroppedFiles(); files != nil {
 		s.keepDropped(files)
 	}
+}
+
+// benchBeside is whether the Bench stands at the left of what is on show: a desk's Agents page,
+// with no view over the whole stage.
+func (s *Store) benchBeside() bool { return s.deskPage() && s.chatPageOn() }
+
+// agentsHalfOn is whether the capsule has its agents half. Beside the Bench it would list the same
+// agents twice, so there it stands only for what the Bench does not say: an agent of another
+// workspace or machine that wants the person, or whom the box's words go to.
+func (s *Store) agentsHalfOn(d dockPendingData) bool {
+	if !s.benchBeside() || s.p6.pending == "agents" || s.newPickHarness() != "" || s.barAgent() != nil {
+		return true
+	}
+	ws := s.openWorkspace()
+	return slices.ContainsFunc(d.faces, func(f p6Face) bool {
+		return f.remote != nil || !slices.ContainsFunc(ws.Agents, func(a FleetAgent) bool { return a.ID == f.a.ID })
+	})
 }
 
 // dockAgentsIcon is the agents half: the agent glyph, or the face of the agent in full, or of the

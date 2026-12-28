@@ -117,10 +117,10 @@ func (s *Store) globalPrompt(c *ui.Context, k Ink, w, h, y float64) ui.Element {
 			gap = pillGapNarrow
 		}
 		s.gulp.pillX = float32(x)
-		s.promptPill(c, k, x, footY, focused)
-		x, pw = x+pillW+gap, pw-pillW-gap
+		lead := s.promptPill(c, k, x, footY, focused) + gap
+		x, pw = x+lead, pw-lead
 		if narrow {
-			p.overLead = float32(pillW + gap)
+			p.overLead = float32(lead)
 		}
 		s.gulp.words = p.inRef.Bounds(c)
 	} else {
