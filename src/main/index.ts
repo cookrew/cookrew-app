@@ -6741,7 +6741,8 @@ const agentNotices = new AgentNotices({
   restOf: (id) => {
     const phase = turns.phaseOf(id) ?? noteActivity.get(id)?.phase
     if (phase === 'waiting') return 'asking'
-    return phase === 'thinking' || dispatchService.hasOpenDispatch(id) ? 'working' : 'rest'
+    // Stopped by its person: no word from here sets it going again before theirs.
+    return phase === 'thinking' || dispatchService.hasOpenDispatch(id) || dispatchService.lineIsHeld(id) ? 'working' : 'rest'
   },
   send: async (id, text) => {
     const { status, body } = await dispatchService.dispatch(id, { text: signPrompt('Cookrew', text) })
@@ -6888,6 +6889,8 @@ function ownTurnMoving(agentId: string, prompt: string, armedAt: number): boolea
  * after the transcript has shown the prompt never landed, and it degrades to
  * "no fallback" whenever the agent has no live session to reattach.
  */
+/** How long after a person's Stop the agent's file may take to say its turn was interrupted. */
+const STOP_SEEN_MS = 60_000
 const dispatchService = new DispatchService({
   resolveAgent: (agentId) => {
     const hit = store.nodeAcrossWorkspaces(agentId)
@@ -6991,6 +6994,14 @@ const dispatchService = new DispatchService({
   ownerComposing: (agentId) => turns.ownerComposing(agentId),
   ownerWordsLeft: (agentId, screen) => turns.ownerWordsLeft(agentId, screen),
   dropOldDraftMark,
+  personStopped: (agentId) => paneInputs.brokeOff(agentId, STOP_SEEN_MS),
+  lineHeld: (agentId, waiting) => {
+    const hit = store.nodeAcrossWorkspaces(agentId)
+    if (!hit) return
+    store.withOpContext({ actor: 'agent' }, () =>
+      store.recordEventIn(hit.workspaceId, 'terminal.asks-held', agentId, hit.node.name, `${waiting === 1 ? 'A message from another agent waits' : `${waiting} messages from other agents wait`} until you write to it again.`)
+    )
+  },
   wake: async (agentId) => (await wakeAgent(agentId)) !== undefined,
   // Observer probation: a native-file acceptance must see its watch actually
   // reconcile; a path that never materializes interrupts at 60s, not 10min.
@@ -7114,6 +7125,7 @@ ptys.onBackendDeath = (why) => {
     defaultProducerLease().retire(node.id)
   }
 }
+turns.on('owner-sent', ({ terminalId }) => dispatchService.letLineGo(terminalId))
 // Owner typing into an agent mid-dispatch takes the agent over: the dispatch
 // is interrupted BEFORE the owner's turn opens, so exact-bytes identity can
 // never be asked to distinguish two producers on one conversation (Sol r3).

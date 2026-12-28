@@ -105,6 +105,71 @@ describe('a message waiting in line when the app restarts', () => {
     expect(view(run(dir, ledger).service, second)).toMatchObject({ state: 'queued', position: 1 })
   })
 
+  // The person pressed Stop, read "stopped", and the next ask in line went in the same moment (2026-12-25).
+  it("waits for the person's word once they stopped the agent, over a restart too", async () => {
+    const dir = freshDir()
+    const ledger: DispatchRecord[] = []
+    let byPerson = false
+    const held: Array<[string, number]> = []
+    const before = run(dir, ledger, { submitAgent: async () => 'submitted', personStopped: () => byPerson, lineHeld: (id, n) => held.push([id, n]) })
+    const first = await ask(before.service, 'first')
+    const second = await ask(before.service, 'second')
+    await before.service.settled(first)
+    byPerson = true
+    before.service.completeTurn(first, { turnIndex: 1, outcome: 'interrupted' })
+    await before.service.drainQueued()
+    await flush()
+    expect(view(before.service, second)).toMatchObject({ state: 'queued', position: 1, held: true })
+    expect(held).toEqual([['agent-1', 1]])
+    // A new ask of another agent waits as well, and is told why.
+    const third = await before.service.dispatch('agent-1', { text: 'third', queue: true, origin: 'asker-1' })
+    expect(third.body).toMatchObject({ queued: true, position: 2, held: true })
+    before.service.interruptAll('app quit')
+
+    const after = run(dir, ledger)
+    after.service.openQueue()
+    await flush()
+    expect(after.prompted).toEqual([])
+    expect(view(after.service, second)).toMatchObject({ state: 'queued', held: true })
+    after.service.letLineGo('agent-1')
+    await after.service.drainQueued()
+    await flush()
+    expect(after.prompted).toEqual(['second'])
+    // Let go is let go: the next run holds nothing back.
+    expect(createQueueStore(dir).load().map((one) => one.body?.held)).toEqual([undefined])
+  })
+
+  it("lets the person's own message in ahead of what they held back, and ends an hour's wait with its reason", async () => {
+    const world = run(freshDir(), [], { submitAgent: async () => 'submitted', personStopped: () => true })
+    const typed: string[] = []
+    ;(world.service as unknown as { deps: DispatchDeps }).deps.submitAgent = async (_name, prompt) => (typed.push(prompt), 'submitted')
+    const first = await ask(world.service, 'first')
+    const second = await ask(world.service, 'second')
+    await world.service.settled(first)
+    world.service.completeTurn(first, { turnIndex: 1, outcome: 'interrupted' })
+    await flush()
+    const said = await world.service.dispatch('agent-1', { text: 'do this instead', queue: true })
+    expect(said.body.queued).toBeUndefined()
+    await flush()
+    expect(typed).toEqual(['first', 'do this instead'])
+    // Stopped again, and left alone for an hour.
+    world.service.completeTurn(String(said.body.dispatchId), { turnIndex: 2, outcome: 'interrupted' })
+    world.clock.now = NOW + 61 * 60_000
+    await world.service.drainQueued()
+    expect(world.owed.find((r) => r.id === second)).toMatchObject({ state: 'failed', error: 'its person stopped the agent and has not spoken to it for an hour' })
+  })
+
+  it('goes on after a turn that nobody stopped', async () => {
+    const typed: string[] = []
+    const { service } = run(freshDir(), [], { submitAgent: async (_name, prompt) => (typed.push(prompt), 'submitted'), personStopped: () => false })
+    const first = await ask(service, 'first')
+    await ask(service, 'second')
+    await service.settled(first)
+    service.completeTurn(first, { turnIndex: 1, outcome: 'interrupted' })
+    await flush()
+    expect(typed).toEqual(['first', 'second'])
+  })
+
   it('keeps its hour from when it joined, and its asker is told', async () => {
     const dir = freshDir()
     const ledger: DispatchRecord[] = []

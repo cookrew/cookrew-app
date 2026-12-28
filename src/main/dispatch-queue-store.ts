@@ -27,6 +27,8 @@ export interface KeptBody {
   readonly consumer?: string
   /** It needed a check at its turn that only the run that took it could make; its words are not kept. */
   readonly checked?: boolean
+  /** The person stopped its agent: it waits until they speak to it. */
+  readonly held?: boolean
   /** It never went, for this reason, and its sender is still to be told. */
   readonly ended?: string
 }

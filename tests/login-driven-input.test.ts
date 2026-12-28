@@ -179,3 +179,19 @@ describe('the producers', () => {
     release()
   })
 })
+
+describe('a turn broken off by a person', () => {
+  it("is known by their Esc or Ctrl-C, not by an arrow, a word, or an agent's --raw", () => {
+    let clock = 0
+    const panes = new PaneInputs(() => clock)
+    for (const keys of ['\x1b[A', 'stop', '\r']) panes.noteKeyboard('t1', keys)
+    panes.drive('t1')
+    expect(panes.brokeOff('t1', 60_000)).toBe(false)
+    for (const [id, keys] of [['t1', '\x1b'], ['t2', '\x1b\x1b'], ['t3', '\x03']]) {
+      panes.noteKeyboard(id, keys)
+      expect(panes.brokeOff(id, 60_000)).toBe(true)
+    }
+    clock = 60_001
+    expect(panes.brokeOff('t1', 60_000)).toBe(false)
+  })
+})
