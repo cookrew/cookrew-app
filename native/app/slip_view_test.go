@@ -18,6 +18,13 @@ type gatedPages struct {
 	mu    sync.Mutex
 	asked []string
 	gates map[string]chan error
+	over  chan struct{} // closed when the test ends: a page still held is let go
+}
+
+func newGatedPages(t *testing.T) *gatedPages {
+	g := &gatedPages{gates: map[string]chan error{}, over: make(chan struct{})}
+	t.Cleanup(func() { close(g.over) })
+	return g
 }
 
 func (g *gatedPages) gate(id string) chan error {
@@ -34,11 +41,20 @@ func (g *gatedPages) RevalidateTurnTail(ctx context.Context, id string, _ int, _
 	g.mu.Lock()
 	g.asked = append(g.asked, id)
 	g.mu.Unlock()
-	select {
-	case err := <-gate:
-		return source.ValidatedTurnTail{TurnTail: source.TurnTail{Turns: ledgerOf(3), Total: 3}}, err
-	case <-ctx.Done():
-		return source.ValidatedTurnTail{}, ctx.Err()
+	for {
+		select {
+		case err := <-gate:
+			return source.ValidatedTurnTail{TurnTail: source.TurnTail{Turns: ledgerOf(3), Total: 3}}, err
+		case <-g.over:
+			return source.ValidatedTurnTail{}, context.Canceled
+		case <-ctx.Done():
+			if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return source.ValidatedTurnTail{}, ctx.Err()
+			}
+			// The request's own 15 s ran out, on a slow run: the test still holds the page, and
+			// a page that failed would hold no other back.
+			ctx = context.Background()
+		}
 	}
 }
 
@@ -73,7 +89,7 @@ func (p gatedAnywhere) WholeTurn(ctx context.Context, id string, i int) (source.
 func coldFeed(t *testing.T, sw *sourceWorld) (*gatedPages, []string) {
 	t.Helper()
 	s := sw.s
-	pages := &gatedPages{gates: map[string]chan error{}}
+	pages := newGatedPages(t)
 	s.src = gatedAnywhere{failingAnywhere{remoteLike{&accountSource{fx: loadFixture(t)}}, nil}, pages}
 	like := chatAgentNamed(t, s, "Checker")
 	ws := s.openWorkspace()
@@ -286,7 +302,7 @@ func TestFirstPageOrderingDoesNotHoldReadsOutsideTheFeed(t *testing.T) {
 		{name: "rest read", stop: StopAgents, rest: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			pages := &gatedPages{gates: map[string]chan error{}}
+			pages := newGatedPages(t)
 			s, _ := tailStore(t, gatedAnywhere{failingAnywhere{remoteLike{&accountSource{}}, nil}, pages})
 			s.PathRelayed, s.stop, s.chatSheet = true, tc.stop, tc.sheet
 			s.Machines = []Machine{{Local: true, Online: true, Snapshot: &FleetSnapshot{Workspaces: []FleetWorkspace{{ID: "w", State: "focused"}}}}}
@@ -344,7 +360,7 @@ func TestAWorkspaceSwitchWaitsForItsOwnLayoutOnEverySource(t *testing.T) {
 // first pages, even when the feed has not been laid out.
 func TestAPageAlreadyAskedForDoesNotWaitLikeAFirstPage(t *testing.T) {
 	holdFirstPages(t, time.Hour)
-	pages := &gatedPages{gates: map[string]chan error{}}
+	pages := newGatedPages(t)
 	s, _ := tailStore(t, gatedAnywhere{failingAnywhere{remoteLike{&accountSource{}}, nil}, pages})
 	s.PathRelayed, s.stop = true, StopAgents
 	s.Machines = []Machine{{Local: true, Online: true, Snapshot: &FleetSnapshot{Workspaces: []FleetWorkspace{{ID: "w", State: "focused"}}}}}
