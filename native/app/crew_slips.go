@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -517,10 +518,36 @@ func (s *Store) slipPrompt(a FleetAgent, p roundPrompt) roundPrompt {
 
 var mdHead = regexp.MustCompile(`(?m)^#{1,6}\s+`)
 
-// plainText is a reply without its markdown marks (QA 12-09: replies showed raw **bold**).
+var mdMarks = strings.NewReplacer("**", "", "__", "", "`", "")
+
+// plainMemoFrom is how long a text is before what it reads as is kept: the feed asks for every
+// unread reply's words each frame (chat_timeline.go), and a long reply's cost a pan its frames.
+const plainMemoFrom = 256
+
+var plainMemo struct {
+	mu    sync.Mutex
+	plain map[string]string
+	held  int
+}
+
+// plainText is a reply without its markdown marks (QA 12-09: replies showed raw **bold**), once
+// for the same long words.
 func plainText(s string) string {
-	s = strings.NewReplacer("**", "", "__", "", "`", "").Replace(s)
-	return mdHead.ReplaceAllString(s, "")
+	if len(s) < plainMemoFrom {
+		return mdHead.ReplaceAllString(mdMarks.Replace(s), "")
+	}
+	plainMemo.mu.Lock()
+	defer plainMemo.mu.Unlock()
+	if out, ok := plainMemo.plain[s]; ok {
+		return out
+	}
+	out := mdHead.ReplaceAllString(mdMarks.Replace(s), "")
+	if plainMemo.plain == nil || plainMemo.held+len(s) > parsedMost {
+		plainMemo.plain, plainMemo.held = map[string]string{}, 0
+	}
+	plainMemo.plain[s] = out
+	plainMemo.held += len(s)
+	return out
 }
 
 // slipRoundMax is how many of a round's prompts a slip keeps (the newest).
