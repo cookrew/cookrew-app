@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -385,13 +384,13 @@ func (s *Store) firstScreen(c *ui.Context, k Ink, w float32) {
 		}
 		ui.Text(c, "Folder").Font(Sans).FontSize(11.5).TextColor(k.Muted)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Text(c, filepath.Base(f.folder)).Font(Sans).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w - 160)
+			ui.Text(c, folderName(f.folder)).Font(Sans).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Width(w - 160)
 			ui.Text(c, f.folder).Font(Sans).FontSize(11).TextColor(k.Muted).SingleLine().Width(w - 160)
 		})
 		ui.Text(c, "Change").Font(Sans).FontSize(11.5).TextColor(k.Muted)
 	})
 	if f.folder != "" {
-		ui.Text(c, "This workspace is now called "+filepath.Base(f.folder)+".").Font(Sans).FontSize(12).TextColor(k.Muted).Margin(8, 0, 0, 0)
+		ui.Text(c, "This workspace is now called "+folderName(f.folder)+".").Font(Sans).FontSize(12).TextColor(k.Muted).Margin(8, 0, 0, 0)
 	}
 	problem := f.problem
 	if problem == "" && f.task != nil && f.task.State == "returned" && f.task.Why != nil {

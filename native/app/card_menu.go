@@ -96,17 +96,13 @@ func (m *cardMenu) goTo(mode string, n *Card) {
 	}
 }
 
+// shortDir is a folder by its last two names, in its own spelling (folder_name.go).
 func shortDir(dir string) string {
-	var parts []string
-	for _, p := range strings.Split(dir, "/") {
-		if p != "" {
-			parts = append(parts, p)
-		}
-	}
-	if len(parts) <= 2 {
+	names, between := folderNames(dir)
+	if len(names) <= 2 {
 		return dir
 	}
-	return "…/" + strings.Join(parts[len(parts)-2:], "/")
+	return "…" + between + strings.Join(names[len(names)-2:], between)
 }
 
 func laneSub(n *Card) string {
@@ -116,7 +112,7 @@ func laneSub(n *Card) string {
 	if n.LaneAutoLand {
 		return "auto-land on"
 	}
-	if strings.Contains(n.Cwd, "/.claude/worktrees/") {
+	if folderUnder(n.Cwd, ".claude/worktrees") {
 		return "in a lane"
 	}
 	return "shared tree"
