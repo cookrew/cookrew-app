@@ -231,10 +231,19 @@ func TestALongRoundIsDrawnFromOlderPagesOnEverySource(t *testing.T) {
 		}
 		s.slips.hist, s.slips.heard = nil, nil
 		s.slips.jump = a.ID
+		// Each reply of the round is a message of its own, and those out of sight are not built:
+		// the feed is read from its top to its end.
 		for range 20 {
 			sw.settle()
-			if strings.Contains(strings.Join(sw.tt.Texts(), "\n"), "the reply before all the watching") {
-				return
+			for y := float32(0); ; y += 300 {
+				s.chatScroll.Y = y
+				sw.settle()
+				if strings.Contains(strings.Join(sw.tt.Texts(), "\n"), "the reply before all the watching") {
+					return
+				}
+				if y > s.chatScroll.MaxY {
+					break
+				}
 			}
 		}
 		t.Fatalf("the round's reply did not come: %q", sw.tt.Texts())

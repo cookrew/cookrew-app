@@ -154,19 +154,6 @@ func (s *Store) chatReportedReply(a FleetAgent, act *Activity, turn TurnView, re
 	return reply, true
 }
 
-// Every unread reply stands under the prompts that produced it, each bubble folding and
-// unfolding on its own More or a press on it (owner 12-11).
-func (s *Store) chatReplyBubbles(c *ui.Context, k Ink, ws *FleetWorkspace, a FleetAgent, replies []chatReply, width float32, prompts func()) {
-	const padX = 10
-	for i, r := range replies {
-		for _, p := range r.prompts {
-			s.chatPromptBubble(c, k, ws, a, p, width*0.8, false)
-		}
-		s.chatAnswerBubble(c, k, a, r, i, len(replies), width, padX)
-	}
-	prompts()
-}
-
 // chatAnswerBubble is one reply: its words, folded at four lines with "Show all · +N lines"
 // inside it until a press on it opens them.
 func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply, i, n int, width, padX float32) {
@@ -198,15 +185,11 @@ func (s *Store) chatAnswerBubble(c *ui.Context, k Ink, a FleetAgent, r chatReply
 		})
 		s.holdSaid(c, k, bubble, a.ID, a.Name, chatSaidKey(id), r.text, true,
 			chatSaidPiece(c, chatAnswerBubble, text, r.text, max(1, width-2*padX)))
-		// Opened, its turn's own span; an earlier reply of the block, when it came (the newest is at the name).
-		said := ""
+		// Opened, its turn's own span (when it came is by its name).
 		if state.open {
-			said = chatSpan(r.from, r.at)
-		} else if i < n-1 {
-			said = chatWhen(r.at)
-		}
-		if said != "" {
-			chatTimeText(c, k, said).Key(chatBubbleKeyed("time", id)).Padding(0, padX)
+			if said := chatSpan(r.from, r.at); said != "" {
+				chatTimeText(c, k, said).Key(chatBubbleKeyed("time", id)).Padding(0, padX)
+			}
 		}
 		// Why the turn failed: said under the words, where a fold cannot hide it (turn_failure.go).
 		if notice := replyNotice(r); notice != "" {

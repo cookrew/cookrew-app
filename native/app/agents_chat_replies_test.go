@@ -426,8 +426,9 @@ func TestChatWordsTakenIntoARunningTurnKeepTheirBubble(t *testing.T) {
 	}
 }
 
-// A WORKING BLOCK'S ACTS DO NOT JUMP (QA 0.8.218): its status line came and went every few seconds
-// and moved Reply and Stop ~23 px, so presses missed. The line keeps its place, said or not.
+// A WORKING AGENT'S LINE DOES NOT COME AND GO (QA 0.8.218: a status line that came and went every
+// few seconds moved Stop ~23 px, so presses missed). The one line under its prompt is always there,
+// and one line tall whatever it says.
 func TestChatWorkingLineKeepsItsPlace(t *testing.T) {
 	a := FleetAgent{ID: "t-1", Name: "Credit Check", Phase: "thinking"}
 	s := &Store{}
@@ -436,7 +437,7 @@ func TestChatWorkingLineKeepsItsPlace(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			RegisterFonts()
 			ui.Column(c).Width(600).Children(func() {
-				s.chatWords(c, k, nil, a, "working", turn, 600)
+				s.chatLiveLine(c, k, a, turn, 600)
 				ui.Text(c, "MARK").Key("mark")
 			})
 		}, 700, 400)
@@ -449,8 +450,15 @@ func TestChatWorkingLineKeepsItsPlace(t *testing.T) {
 	}
 	quiet := markAt(TurnView{})
 	said := markAt(TurnView{Latest: &Latest{Text: "Beaming_ (50s · 96 tokens)", Tone: "working"}})
-	if quiet != said {
-		t.Fatalf("the acts under a working block move: %v without the line, %v with it", quiet, said)
+	long := markAt(TurnView{Latest: &Latest{Text: strings.Repeat("Reading every file of the repository. ", 12), Tone: "working"}, Tools: []string{"Bash go test ./..."}})
+	if quiet != said || quiet != long {
+		t.Fatalf("what stands under a working line moves: %v quiet, %v said, %v with a long line", quiet, said, long)
+	}
+	if got := s.chatLiveWords(a, TurnView{}); got != "Working…" {
+		t.Fatalf("a quiet turn's line reads %q", got)
+	}
+	if got := s.chatLiveWords(a, TurnView{Latest: &Latest{Text: "Reviewing… (38s)", Tone: "working"}, Tools: []string{"Bash git diff"}}); got != "Reviewing… (38s) · Bash git diff" {
+		t.Fatalf("the line reads %q", got)
 	}
 }
 

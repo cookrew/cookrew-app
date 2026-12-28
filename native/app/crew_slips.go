@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -329,10 +330,10 @@ func (s *Store) slipRole(id string) (string, bool) {
 var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.CubicBezier(0.2, 0.8, 0.2, 1), Colors: true,
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 
-// slipHead is the slip's first line: its name, its role, its state and how long it has been in it.
-// What it runs is told where it is changed, in its full view. It gives back the state word, so a
-// caller can make it pressable.
-func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, turn TurnView) ui.Element {
+// slipHead is the first line of an agent's message: its name, its role, its state (word; "" on a
+// message that is not its last) and when it was said. What it runs is told where it is changed, in
+// its full view. It gives back the state word, so a caller can make it pressable.
+func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, at float64) ui.Element {
 	var said ui.Element
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		name := ui.Text(c, a.Name).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1)
@@ -348,14 +349,15 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 				ui.Text(c, Caps(role)).Font(Mono).FontSize(9.5).LetterSpacing(0.8).TextColor(k.SealText).NoWrap()
 			})
 		}
-		said = ui.Text(c, word).Font(k.metaFace()).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
-		if k.sorbet != nil {
-			said.FontSize(12).FontWeight(700).Padding(1, 7).Radius(k.R(10)).Background(k.Paper2).TextColor(k.Ink)
-			if word == "needs you" {
-				said.Background(k.sorbet.butterA).TextColor(k.sorbet.black)
+		if word != "" {
+			said = ui.Text(c, word).Font(k.metaFace()).FontSize(11).FontWeight(weight).TextColor(col).NoWrap()
+			if k.sorbet != nil {
+				said.FontSize(12).FontWeight(700).Padding(1, 7).Radius(k.R(10)).Background(k.Paper2).TextColor(k.Ink)
+				if word == "needs you" {
+					said.Background(k.sorbet.butterA).TextColor(k.sorbet.black)
+				}
 			}
 		}
-		at := s.chatAtOf(a)
 		if at := chatWhen(at); at != "" {
 			chatTimeText(c, k, at) // when it was said (chat_times.go)
 		}
@@ -517,10 +519,36 @@ func (s *Store) slipPrompt(a FleetAgent, p roundPrompt) roundPrompt {
 
 var mdHead = regexp.MustCompile(`(?m)^#{1,6}\s+`)
 
-// plainText is a reply without its markdown marks (QA 12-09: replies showed raw **bold**).
+var mdMarks = strings.NewReplacer("**", "", "__", "", "`", "")
+
+// plainMemoFrom is how long a text is before what it reads as is kept: the feed asks for every
+// unread reply's words each frame (chat_timeline.go), and a long reply's cost a pan its frames.
+const plainMemoFrom = 256
+
+var plainMemo struct {
+	mu    sync.Mutex
+	plain map[string]string
+	held  int
+}
+
+// plainText is a reply without its markdown marks (QA 12-09: replies showed raw **bold**), once
+// for the same long words.
 func plainText(s string) string {
-	s = strings.NewReplacer("**", "", "__", "", "`", "").Replace(s)
-	return mdHead.ReplaceAllString(s, "")
+	if len(s) < plainMemoFrom {
+		return mdHead.ReplaceAllString(mdMarks.Replace(s), "")
+	}
+	plainMemo.mu.Lock()
+	defer plainMemo.mu.Unlock()
+	if out, ok := plainMemo.plain[s]; ok {
+		return out
+	}
+	out := mdHead.ReplaceAllString(mdMarks.Replace(s), "")
+	if plainMemo.plain == nil || plainMemo.held+len(s) > parsedMost {
+		plainMemo.plain, plainMemo.held = map[string]string{}, 0
+	}
+	plainMemo.plain[s] = out
+	plainMemo.held += len(s)
+	return out
 }
 
 // slipRoundMax is how many of a round's prompts a slip keeps (the newest).

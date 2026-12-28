@@ -26,22 +26,22 @@ func TestChatNewMessagePillWhenReadingOlder(t *testing.T) {
 	}
 	above := sc.Y
 
-	// A reply arrives in the feed (Checker's row gets a new time) while the reader is above.
+	// An agent starts work (Notes, at rest, comes into the feed at its end) while the reader is above.
 	ws := s.openWorkspace()
 	var target *FleetAgent
 	for i := range ws.Agents {
-		if ws.Agents[i].Name == "Checker" {
+		if ws.Agents[i].Name == "Notes" {
 			target = &ws.Agents[i]
 		}
 	}
 	if target == nil {
-		t.Fatal("no Checker in the fixture")
+		t.Fatal("no Notes in the fixture")
 	}
 	at := float64(time.Now().UnixMilli() + 5000)
 	target.Phase, target.PhaseSince = "thinking", &at
 	settle(tt)
 	if len(s.chatNewIds) == 0 {
-		t.Fatal("the new reply was not noticed while reading older messages")
+		t.Fatal("the new message was not noticed while reading older messages")
 	}
 	if sc.Y != above {
 		t.Fatalf("the feed moved while the reader read older messages: %v -> %v", above, sc.Y)
