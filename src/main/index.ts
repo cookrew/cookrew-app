@@ -362,6 +362,7 @@ import { harnessFor, namedLaunch, settlesFromFile, type Harness as HarnessEntry,
 import { harnessHas } from './harness-features'
 import { claudeBoxEmpty, inputFor } from './harness-input'
 import { StuckSends, leftWords } from './stuck-send'
+import { STASH, StashedDrafts } from './stashed-draft'
 import { boxTaken, dropOldMark } from './box-free'
 import { createQueueStore } from './dispatch-queue-store'
 import { HARNESS_CARDS, HARNESS_IDS, HARNESS_NAMES, isHarnessId } from '../shared/harness-catalog'
@@ -12513,6 +12514,12 @@ function registerIpc(handlers: RestoreHandlers): void {
   // Terminal stream bridging renderer xterm <-> PTY
   const inputRefusalAnnounced = new Map<string, number>()
   // An answer to a waiting agent's menu, checked against the screen (menu-answer.ts).
+  /** A draft put aside for a question comes back into the agent's box when it has gone (stashed-draft.ts). */
+  const stashedDrafts = new StashedDrafts({
+    screen: (id) => ptys.get(id)?.viewportText() ?? null,
+    draft: (id) => turns.draftOf(id),
+    press: (id) => ptys.get(id)?.write(STASH) === 'allow'
+  })
   const answerMenu = createMenuAnswerer({
     screen: async (terminalId) => {
       const session = ptys.get(terminalId)
@@ -12530,6 +12537,15 @@ function registerIpc(handlers: RestoreHandlers): void {
       // A card with no mirror wakes one, as for any key.
       if (waker.hold(terminalId, keys)) return true
       return session?.writeMenuKeys(keys, inMenu) === 'allow'
+    },
+    draftAside: (terminalId, how) => {
+      const session = ptys.get(terminalId)
+      if (!session) return false
+      // Backspaces enough for the words as counted; the ones over do nothing in an empty box.
+      const keys = how === 'stash' ? STASH : '\x7f'.repeat((turns.draftOf(terminalId).length || 2000) + 16)
+      if (session.write(keys) !== 'allow') return false
+      if (how === 'stash') stashedDrafts.add(terminalId)
+      return true
     },
     whole: withPaneBox,
     moved: (terminalId) => {

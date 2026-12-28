@@ -2,7 +2,7 @@
 
 import { nativeImage } from 'electron'
 import { nameFromPrompt } from '../shared/agent-name'
-import { menuHeldOnScreen } from '../shared/wait-choice'
+import { menuUpOnScreen } from '../shared/wait-choice'
 import type { CanvasNode, Connection } from '../shared/model'
 import type { BrowserInstance } from './browser-instance'
 import type { MobileEndpoint } from './mobile-endpoints'
@@ -90,7 +90,7 @@ export function createWatchHost(deps: WatchHostDeps): WatchHost {
     },
     menuOnScreen(terminalId) {
       const screen = deps.screen(terminalId)
-      return screen !== null && menuHeldOnScreen(screen)
+      return screen !== null && menuUpOnScreen(screen)
     },
     workspaces: deps.workspaces,
     accountKind: deps.accountKind,

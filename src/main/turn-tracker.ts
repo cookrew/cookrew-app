@@ -56,7 +56,7 @@ import {
   tailLines
 } from '../shared/turn'
 import { sentWordsInBox, type SentWords } from './unsent-words'
-import { menuAsksOnScreen, menuHeldOnScreen, waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
+import { menuAsksOnScreen, menuHeldOnScreen, menuUpOnScreen, waitChoiceOfScreen, type WaitChoice } from '../shared/wait-choice'
 import { aboutOfScreen, wholeBrief, type WaitAbout } from '../shared/wait-about'
 
 /** Output silence that counts as "the agent finished its turn". */
@@ -2537,7 +2537,7 @@ export class TurnTracker extends EventEmitter {
     const tail = this.histories.get(id)?.at(-1)
     if (tail === undefined || tail.final !== true || tail.endedAt < t.turnStartedAt) return false
     const screen = t.session.viewportText()
-    return !detectLiveWork(screen) && !menuHeldOnScreen(screen) && !detectAttention(cleanTurnLines(screen), tail.reply)
+    return !detectLiveWork(screen) && !menuUpOnScreen(screen) && !detectAttention(cleanTurnLines(screen), tail.reply)
   }
 
   /**
@@ -2907,7 +2907,7 @@ export class TurnTracker extends EventEmitter {
     const screen = t.session.viewportText()
     if (detectLiveWork(screen)) return false
     if (Date.now() - t.answeredAt >= ANSWER_GRACE_MS) return true
-    return detectAttention(cleanTurnLines(screen)) || menuHeldOnScreen(screen)
+    return detectAttention(cleanTurnLines(screen)) || menuUpOnScreen(screen)
   }
 
   /**
@@ -3033,7 +3033,9 @@ export class TurnTracker extends EventEmitter {
     if (pasteObserved) t.unprovenBox = true
     if (holdsBytes) this.lease.markOwnerEditing(terminalId)
     const menuAnswer =
-      t.agent && t.phase === 'waiting' && t.prompt !== null && fed.submitted.length > 0
+      t.agent && t.phase === 'waiting' && t.prompt !== null && fed.submitted.length > 0 &&
+      // Over a draft the question takes no key: the Enter sent the draft.
+      !(menuUpOnScreen(t.session.viewportText()) && !menuHeldOnScreen(t.session.viewportText()))
     if (fed.submitted.length > 0 && !menuAnswer) {
       // The observed-submit proof: the box was consumed wholesale. Bytes that
       // FOLLOWED the Enter in this same chunk re-open the buffer — typed ones
@@ -3176,6 +3178,11 @@ export class TurnTracker extends EventEmitter {
   ownerComposing(terminalId: string): boolean {
     if (this.lease.isOwnerEditing(terminalId)) return true
     return this.lease.holderOf(terminalId)?.kind === 'owner'
+  }
+
+  /** The keys typed here and not sent, as counted; '' with none, or no mirror to count at. */
+  draftOf(terminalId: string): string {
+    return this.tracked.get(terminalId)?.promptBuffer ?? ''
   }
 
   /** Are keys typed here, and not sent, counted as still in the box? An untracked pane has no count. */
@@ -3442,14 +3449,14 @@ export class TurnTracker extends EventEmitter {
       return
     }
     if (t?.phase !== 'waiting') return
-    this.noteMenu(t, menuHeldOnScreen(t.session.viewportText()))
+    this.noteMenu(t, menuUpOnScreen(t.session.viewportText()))
     t.outputRev += 1
     this.schedulePush(terminalId)
   }
 
   /** A menu held up for the owner to answer: no turn running, and no picker they opened themselves. */
   private menuWaits(screen: string): boolean {
-    return menuHeldOnScreen(screen) && !detectLiveWork(screen) && !uiCommandOpen(screen)
+    return menuUpOnScreen(screen) && !detectLiveWork(screen) && !uiCommandOpen(screen)
   }
 
   /** What this frame says of the menu: back, or missing since the last one. */
@@ -3476,7 +3483,7 @@ export class TurnTracker extends EventEmitter {
       t.menuLeaving = null
       if (this.tracked.get(t.session.terminalId) !== t || t.phase !== 'waiting') return
       t.outputRev += 1
-      if (menuHeldOnScreen(t.session.viewportText())) {
+      if (menuUpOnScreen(t.session.viewportText())) {
         this.schedulePush(t.session.terminalId)
         return
       }
@@ -3504,7 +3511,7 @@ export class TurnTracker extends EventEmitter {
     if (t.phase !== 'waiting') t.waitSeq += 1
     t.phase = 'waiting'
     this.forgetBox(t)
-    t.menuShown = menuHeldOnScreen(t.session.viewportText())
+    t.menuShown = menuUpOnScreen(t.session.viewportText())
     this.push(t)
   }
 
@@ -3617,7 +3624,7 @@ export class TurnTracker extends EventEmitter {
       // blocked, and no spinner runs, that is the same question. This frame may
       // be the last one: handleParsed reads the next.
       const screen = t.session.viewportText()
-      this.noteMenu(t, menuHeldOnScreen(screen))
+      this.noteMenu(t, menuUpOnScreen(screen))
       const sameQuestion = t.menuShown || agentStatus(t.session.sessionName) === 'blocked'
       if (!sameQuestion || detectLiveWork(data) || detectLiveWork(screen)) this.leaveWait(t)
     } else if (
@@ -3695,7 +3702,7 @@ export class TurnTracker extends EventEmitter {
       last?.finished === true &&
       last.text !== t.startStatus &&
       !detectLiveWork(screen) &&
-      !menuHeldOnScreen(screen) &&
+      !menuUpOnScreen(screen) &&
       this.fileClosedTurn(t, screen) === null
     if (!over) {
       t.endSeenAt = undefined
@@ -3948,7 +3955,7 @@ export class TurnTracker extends EventEmitter {
     // The host took the words and has not begun them: quiet is the queue, not the reply.
     if (this.hostQueuedPrompt(t)) return
     if (closing && (reported === 'blocked' || detectAttention(lines))) return
-    if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines, closed?.reply) || menuHeldOnScreen(t.session.viewportText())) {
+    if ((reported === 'blocked' && !this.blockedIsStale(t)) || detectAttention(lines, closed?.reply) || menuUpOnScreen(t.session.viewportText())) {
       // Blocked on the human — keep the poll alive; handleData resumes
       // 'thinking' when output flows again.
       this.raiseWait(t)
