@@ -1,3 +1,4 @@
+import { once, type EventEmitter } from 'node:events'
 import type { CloseOutcome } from './terminal-close'
 import net from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
@@ -1813,12 +1814,49 @@ function heardByAsker(dispatchId: string, request: CliRequest, deps: SocketServe
   }
 }
 
-function cmdCheck(request: CliRequest, deps: SocketServerDeps): string {
+/** How long `cookrew check` waits for a terminal attached a moment ago to show its screen. */
+export const CHECK_SHOWN_MS = 3000
+
+/**
+ * A terminal's screen, for `cookrew check`. A mirror is empty from its attach until its client's
+ * first frame is parsed, and this verb attaches one itself. Read at once, that screen was nothing,
+ * answered as success: the asker took the agent's pane for blank. So an empty screen that has held
+ * no words since its attach is waited for, and one that stays empty is said, not answered. A pane
+ * wiped after it had words is blank, and answers so at once.
+ */
+export async function screenToCheck(
+  session: Pick<PtySession, 'viewportText' | 'hasShown'> & EventEmitter,
+  name: string,
+  wait: number = CHECK_SHOWN_MS
+): Promise<string> {
+  const unread = (): boolean => session.viewportText() === '' && !session.hasShown()
+  const until = AbortSignal.timeout(wait)
+  while (unread() && !until.aborted) {
+    // Each frame parsed is looked at; the wait's end rejects, and leaves no listener behind.
+    await once(session, 'parsed', { signal: until }).catch(() => undefined)
+  }
+  if (unread()) {
+    throw new Error(`Agent '${name}': its terminal has shown nothing since it was attached. Ask again in a moment.`)
+  }
+  return session.viewportText()
+}
+
+export async function cmdCheck(request: CliRequest, deps: SocketServerDeps): Promise<string> {
   const [name] = request.args
   if (!name) throw new Error('Usage: cookrew check "Agent Name"')
   const target = reachCard(request, deps, name, 'terminal', 'check') as TerminalNodeData
   let session = deps.ptys.get(target.id)
   if (!session) {
+    // An agent that is not running has no screen, and a look is not what wakes it. The spawn
+    // below would start its process: four agents the idle sweep had ended were started again
+    // by four checks, each answered with nothing (2026-12-28). What it said last is on disk.
+    const entry = deps.agents.lookup(target.id)
+    if (entry && !entry.active) {
+      const resting = `Agent '${target.name}': ${rosterState(entry, true)}; it has no screen to read, and a check starts nothing.`
+      const reply = deps.turns.history(target.id).at(-1)?.reply.trim() ?? ''
+      if (reply === '') throw new Error(resting)
+      return `${resting} Its last reply, as its conversation keeps it:\n\n${reply}`
+    }
     // Cross-workspace / after reboot: the tmux session may be alive with its
     // PTY detached (workspace switch drops clients). Reattach through the
     // normal spawn path — tmux new-session -A rejoins, never restarts.
@@ -1831,7 +1869,7 @@ function cmdCheck(request: CliRequest, deps: SocketServerDeps): string {
   }
   // Still transient during a workspace switch (PTYs rebuilding) — retried once.
   if (!session) throw new RetryableDispatchError(`Agent '${target.name}' has no running terminal`)
-  return session.viewportText()
+  return screenToCheck(session, target.name)
 }
 
 /**
@@ -2916,7 +2954,7 @@ Usage (\`crew\` is the short name: \`crew list\` = \`cookrew list\`):
                                                 (asking, checking, reading a note or driving a browser by name
                                                 wires you to it if you were not already)
   cookrew ask "Agent" --raw "bytes"             Send raw input (\\n or \\r Enter, \\t Tab, \\e ESC, \\xNN byte)
-  cookrew check "Agent"                         Read the agent's current terminal output
+  cookrew check "Agent"                         Read the agent's screen; of one asleep, its last reply (starts nothing)
   cookrew ask "Agent" "prompt" --no-wait        Dispatch without blocking; prints a dispatchId
       --report                                  and one message to you when it ends, with the start of the reply: end
                                                 your turn meanwhile, do not poll (needs --no-wait)

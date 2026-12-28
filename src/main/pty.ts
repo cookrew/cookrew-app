@@ -521,6 +521,8 @@ export class PtySession extends EventEmitter {
   /** Turns the mirror back into ANSI for replayFrame(); see it for why. */
   private serializer: SerializeAddon
   private lastOutputAt = 0
+  /** Whether the screen has held words since the client now attached: a mirror begins empty. */
+  private shown = false
   private disposed = false
   /** A widen's dip (resize): one column narrower, then back. */
   private widenTimer: ReturnType<typeof setTimeout> | null = null
@@ -786,6 +788,7 @@ export class PtySession extends EventEmitter {
     })
     this.proc = proc
     this.attachOutputTail = ''
+    this.shown = false
     // What was written while the session came up, in the order it was written.
     for (const data of this.unsent.splice(0)) proc.write(data)
     this.attachSettled(true)
@@ -812,7 +815,10 @@ export class PtySession extends EventEmitter {
         this.lastOutputAt = Date.now()
         // Parsed later than this line: what reads the screen for its meaning
         // (a menu, main/turn-tracker.ts) waits for 'parsed', or it reads the last frame.
-        this.screen.write(data, () => this.emit('parsed'))
+        this.screen.write(data, () => {
+          if (!this.shown && this.viewportText() !== '') this.shown = true
+          this.emit('parsed')
+        })
         this.emit('data', data)
       } catch (error) {
         console.error('PTY data handling failed:', error)
@@ -1204,6 +1210,14 @@ export class PtySession extends EventEmitter {
   /** Milliseconds since the process last produced output. */
   idleFor(): number {
     return this.lastOutputAt === 0 ? Number.POSITIVE_INFINITY : Date.now() - this.lastOutputAt
+  }
+
+  /**
+   * True once the screen has held words since its client attached. Until then an empty viewport
+   * is a screen not read yet, not a blank pane (socket-server.ts · screenToCheck).
+   */
+  hasShown(): boolean {
+    return this.shown
   }
 
   /** Plain-text rendering of the current viewport (what `cookrew check` returns). */
