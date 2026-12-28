@@ -1,5 +1,6 @@
 // `cookrew check` READS A SCREEN: IT STARTS NO AGENT, AND NEVER ANSWERS THE EMPTINESS BEFORE A SCREEN
 // (socket-server.ts · cmdCheck, screenToCheck; pty.ts · hasShown).
+// See postmortem/2026-12-27-cookrew-check-printed-nothing-and-sleeping-agents-were-running-again.md.
 //
 // Seen 2026-12-28, by an orchestrator reading its teammates: 7 of 14 checks printed nothing and
 // ended as success. Two causes, one per half of this file:
