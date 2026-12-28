@@ -41,6 +41,9 @@ func m17BuildAttachmentPaste(paths []string) string {
 // the attach store under its pasted-image name (a stamp, -i past one), in order; any refusal
 // refuses the lot.
 func saveClipboardImages(ctx context.Context, pr source.Prompting, images [][]byte, stamp string) ([]string, error) {
+	if pr == nil {
+		return nil, errNoAttach
+	}
 	var paths []string
 	for i, b := range images {
 		st := stamp
@@ -59,19 +62,22 @@ func saveClipboardImages(ctx context.Context, pr source.Prompting, images [][]by
 // pasteImages is AttachButton.tsx · pasteClipboardImages for the terminal's own paste: the
 // pictures saved, then their paths pasted as one bracketed paste.
 func (t *termConn) pasteImages(images [][]byte) {
-	pr, ok := t.src.(source.Prompting)
-	if !ok || len(images) == 0 {
+	if len(images) == 0 {
 		return
 	}
+	pr, _ := t.src.(source.Prompting)
 	stamp := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	go func() {
 		// No time for the paste as a whole: each picture has what its bytes need (attachWithin).
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		if paths, err := saveClipboardImages(ctx, pr, images, stamp); err == nil {
-			if paste := m17BuildAttachmentPaste(paths); paste != "" {
-				t.input(paste)
-			}
+		paths, err := saveClipboardImages(ctx, pr, images, stamp)
+		if err != nil {
+			t.couldNot(err)
+			return
+		}
+		if paste := m17BuildAttachmentPaste(paths); paste != "" {
+			t.input(paste)
 		}
 	}()
 }
@@ -132,7 +138,7 @@ func (s *Store) fullDropped(id string, files []string) {
 		got, err := pathsForDropped(ctx, pr, files, remote)
 		s.update(func() {
 			if err != nil {
-				s.p2NoteClip(id, "Could not attach: "+err.Error())
+				s.couldNotAttach(err)
 				return
 			}
 			if paste := m17BuildAttachmentPaste(got); paste != "" {
@@ -152,10 +158,36 @@ func (t *termConn) dropFiles(paths []string) {
 		// As fullDropped: the drop has no time of its own.
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		if got, err := pathsForDropped(ctx, pr, paths, remote); err == nil {
-			if paste := m17BuildAttachmentPaste(got); paste != "" {
-				t.input(paste)
-			}
+		got, err := pathsForDropped(ctx, pr, paths, remote)
+		if err != nil {
+			t.couldNot(err)
+			return
+		}
+		if paste := m17BuildAttachmentPaste(got); paste != "" {
+			t.input(paste)
 		}
 	}()
+}
+
+// couldNot tells the view why a paste or a drop typed nothing, from the goroutine that tried. The React
+// terminal wrote it to the console, which no person reads: on a line that carried nothing they waited
+// for a path that never came.
+func (t *termConn) couldNot(err error) {
+	if t.failed != nil {
+		t.failed(err)
+	}
+}
+
+// couldNotAttach says why files given to a terminal were not typed into it, where the paperclip's
+// failure is said (attachInto): the box's line, which stays until it is closed. The note under the head
+// was one line for 1.6 s, drawn in the live look alone; the failure may come minutes after the give.
+// A shell on a desk has no box, and the line would open one under its terminal (shell_card.go ·
+// shellAlone): there it is said under the head, for as long as a refused answer's line stays.
+func (s *Store) couldNotAttach(err error) {
+	text := "Could not attach: " + err.Error()
+	if s.shellAlone() {
+		s.p2NoteClipFor(s.full, text, waitFailed)
+		return
+	}
+	s.promptError(text)
 }

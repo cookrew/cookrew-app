@@ -70,6 +70,7 @@ func (s *Store) termOfSkin(a *FleetAgent, k Ink, skin string) *liveTerm {
 	id := a.ID
 	s.term.wantKeys, s.shellFresh = s.shellFresh == id, ""
 	s.term.shell, s.term.said = s.recordless(a), func(words string) { s.p2NoteClip(id, words) }
+	s.term.failed = func(err error) { s.update(func() { s.couldNotAttach(err) }) }
 	return s.term
 }
 
