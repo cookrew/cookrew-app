@@ -330,7 +330,8 @@ var slipIn = ui.ElementTransition{Duration: 260 * time.Millisecond, Ease: ui.Cub
 	Enter: &ui.Motion{Y: -8, Opacity: 0}}
 
 // slipHead is the slip's first line: its name, its role, its state and how long it has been in it.
-// It gives back the state word, so a caller can make it pressable.
+// What it runs is told where it is changed, in its full view. It gives back the state word, so a
+// caller can make it pressable.
 func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui.Color, weight int, turn TurnView) ui.Element {
 	var said ui.Element
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -363,7 +364,6 @@ func (s *Store) slipHead(c *ui.Context, k Ink, a FleetAgent, word string, col ui
 			ui.Text(c, by).Font(k.metaFace()).FontSize(11).TextColor(k.SealText).SingleLine().Shrink(1)
 		}
 	})
-	s.agentTuneLine(c, k, a.ID, s.agentTuneWords(a.ID, a.Harness), func() { s.chatPick(a, true) })
 	return said
 }
 
