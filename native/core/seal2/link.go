@@ -404,10 +404,12 @@ func (l *Link) flush() {
 				l.ahead.taken(post.asked)
 			}
 			l.mu.Unlock()
+			// What waits leaves before a writer hears of the room. Told first, the writer now and then sealed
+			// a piece in time for this POST: a half then left in two, and no two runs over one line were alike.
+			l.flush()
 			if taken {
 				l.Conn.Drained()
 			}
-			l.flush()
 		}()
 	}
 }
