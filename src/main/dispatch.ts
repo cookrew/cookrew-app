@@ -376,6 +376,10 @@ export interface DispatchDeps {
    * dropped then, and true: ask again. Only a message that queues asks. Absent = never.
    */
   dropOldDraftMark?: (agentId: string) => Promise<boolean>
+  /** Was the turn that just ended broken off by a person (their Stop, or Esc)? Then the line waits for them. Absent = no. */
+  personStopped?: (agentId: string) => boolean
+  /** The person stopped this agent, and so many messages wait for their word. */
+  lineHeld?: (agentId: string, waiting: number) => void
   /**
    * Bring back an agent that is not running — slept by the idle sweep or
    * offline for any other reason (agent-wake.ts) — resolving true once its
@@ -1290,6 +1294,8 @@ export class DispatchService {
   /** Ended in line, the asker not yet told: kept on disk until then. */
   private readonly endsOwed = new Set<string>()
   private queueOpen = false
+  /** Agents their person stopped: nothing waiting in line goes in until the person speaks to them (letLineGo). */
+  private readonly stoppedAgents = new Set<string>()
   /** The app is going down: what waits stays in line for the next run. */
   private closing = false
   /** When a box behind a draft mark was last read for the queue (oldMarkDropped). */
@@ -1528,8 +1534,14 @@ export class DispatchService {
   async dispatch(agentId: string, input: DispatchInput): Promise<DispatchResponse> {
     // An idempotent retry has its own replay rules; it never queues.
     const queues = input.queue === true && input.idempotencyKey === undefined
+    // No agent sent it, so it is the person's own word to an agent they stopped: ahead of what they held back.
+    if (queues && input.origin === undefined && this.lineIsHeld(agentId)) {
+      this.letLineGo(agentId)
+      const said = await this.admit(agentId, input)
+      return said.status === 409 && WAITABLE.has(String(said.body.error)) ? this.enqueue(agentId, input) : said
+    }
     // Behind messages already waiting for this agent: order is kept.
-    if (queues && (this.waiting.get(agentId)?.length ?? 0) > 0) return this.enqueue(agentId, input)
+    if (queues && ((this.waiting.get(agentId)?.length ?? 0) > 0 || this.lineIsHeld(agentId))) return this.enqueue(agentId, input)
     const response = await this.admit(agentId, input)
     if (!queues || response.status !== 409 || !WAITABLE.has(String(response.body.error))) return response
     // A mark that was only old holds nothing; whatever holds the slot now, the queue waits for.
@@ -1561,7 +1573,32 @@ export class DispatchService {
     this.waiting.set(agentId, line)
     const kept = this.keepQueued(message, agentId)
     this.startQueueClock()
-    return { status: 202, body: { dispatchId: id, queued: true, position: line.length, ...(kept ? {} : { memoryOnly: true }) } }
+    return { status: 202, body: { dispatchId: id, queued: true, position: line.length, ...(kept ? {} : { memoryOnly: true }), ...(this.lineIsHeld(agentId) ? { held: true } : {}) } }
+  }
+
+  /**
+   * THE PERSON STOPPED IT, SO IT STAYS STOPPED (owner, 2026-12-29). The stopped turn gives its slot
+   * back, and the next message in line went in at that moment: the person read "stopped" and the
+   * agent was at work again. The line now waits for the person's next words to this agent, over a
+   * restart too. Its hour still runs.
+   */
+  private holdLine(agentId: string): void {
+    if (this.stoppedAgents.has(agentId)) return
+    this.stoppedAgents.add(agentId)
+    const line = this.waiting.get(agentId) ?? []
+    for (const message of line) this.keepQueued(message, agentId)
+    if (line.length > 0) this.deps.lineHeld?.(agentId, line.length)
+  }
+
+  /** Does what is said to this agent by others wait, since its person stopped it? */
+  lineIsHeld(agentId: string): boolean {
+    return this.stoppedAgents.has(agentId)
+  }
+
+  /** The person spoke to it. The line goes on by the clock: their own words are still on their way into the box. */
+  letLineGo(agentId: string): void {
+    if (!this.stoppedAgents.delete(agentId)) return
+    for (const message of this.waiting.get(agentId) ?? []) this.keepQueued(message, agentId)
   }
 
   private startQueueClock(): void {
@@ -1577,7 +1614,7 @@ export class DispatchService {
     if (!this.deps.queueStore) return true
     return this.deps.queueStore.put({
       id, agentId, at, ...(origin !== undefined ? { origin } : {}),
-      body: { ...words, ...(report ? { report } : {}), ...(consumer !== undefined ? { consumer } : {}), ...(ended !== undefined ? { ended } : {}) }
+      body: { ...words, ...(report ? { report } : {}), ...(consumer !== undefined ? { consumer } : {}), ...(this.lineIsHeld(agentId) ? { held: true } : {}), ...(ended !== undefined ? { ended } : {}) }
     })
   }
 
@@ -1608,6 +1645,7 @@ export class DispatchService {
         ...(origin !== undefined ? { origin } : {}), ...(body === null || body.report === true ? { report: true } : {}), queue: true
       }
       const message: QueuedMessage = { id, input, at, restored: true }
+      if (body?.held === true && body.ended === undefined) this.stoppedAgents.add(agentId)
       const why = body === null ? QUEUE_UNREADABLE : (body.ended ?? (body.checked === true ? QUEUE_UNCHECKED : null))
       if (why !== null) this.lostInRestart.push({ message, agentId, why })
       else this.waiting.set(agentId, [...(this.waiting.get(agentId) ?? []), message])
@@ -1639,9 +1677,11 @@ export class DispatchService {
           if (head.restored && !this.queueOpen) break
           if (this.now() - head.at > QUEUE_MAX_WAIT_MS) {
             this.leaveLine(line)
-            this.endQueued(head, agentId, 'waited more than an hour for the agent to be free')
+            this.endQueued(head, agentId, this.lineIsHeld(agentId) ? 'its person stopped the agent and has not spoken to it for an hour' : 'waited more than an hour for the agent to be free')
             continue
           }
+          // A removed agent hears no one: its messages end below, with that reason.
+          if (this.lineIsHeld(agentId) && this.deps.resolveAgent(agentId)) break
           // Its turn check is asked ahead and its answer used here, in the same tick as the
           // admission: an await between them would let the slot's state move under it.
           const check = this.turnCheck(head)
@@ -1719,7 +1759,7 @@ export class DispatchService {
       if (at === -1) continue
       if (requester !== 'owner' && line[at].input.consumer !== requester) return null
       const agentName = this.deps.resolveAgent(agentId)?.name
-      return { status: 200, body: { id: dispatchId, agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'queued', position: at + 1, createdAt: line[at].at } }
+      return { status: 200, body: { id: dispatchId, agentId, ...(agentName !== undefined ? { agentName } : {}), state: 'queued', position: at + 1, ...(this.lineIsHeld(agentId) ? { held: true } : {}), createdAt: line[at].at } }
     }
     const lost = this.lostInRestart.find((one) => one.message.id === dispatchId)
     const ended = lost ? { agentId: lost.agentId, consumer: lost.message.input.consumer, error: lost.why } : this.queuedEnds.get(dispatchId)
@@ -2408,6 +2448,8 @@ export class DispatchService {
     // answering record itself, interrupted included (Sol r4 P1) — it must
     // outrank any equal-state infrastructure guess parked beside it.
     if (outcome === 'interrupted') {
+      // Before the slot is given back, which sends the next one in.
+      if (this.deps.personStopped?.(record.agentId) === true) this.holdLine(record.agentId)
       this.update(
         dispatchId,
         { state: 'interrupted', ...identity, error: 'interrupted: the agent turn was interrupted' },

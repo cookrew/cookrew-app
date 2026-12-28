@@ -44,6 +44,8 @@ export class PaneInputs {
   private seals: ReadonlyMap<string, ReadonlySet<symbol>> = new Map()
   private drivenPanes: ReadonlySet<string> = new Set()
   private windowDrivenAt = Number.NEGATIVE_INFINITY
+  /** When a person last pressed Esc or Ctrl-C at each pane, by the keyboard or a Stop. */
+  private readonly brokeAt = new Map<string, number>()
   private readonly now: () => number
 
   constructor(now: () => number = Date.now) {
@@ -96,8 +98,14 @@ export class PaneInputs {
 
   /** A person pressed a key, unless these bytes are the terminal talking. */
   noteKeyboard(terminalId: string, data = ''): void {
+    if (/^(?:\x1b{1,2}|\x03)$/.test(data)) this.brokeAt.set(terminalId, this.now())
     if (data.startsWith('\x1b') || !this.drivenPanes.has(terminalId)) return
     this.drivenPanes = new Set([...this.drivenPanes].filter((id) => id !== terminalId))
+  }
+
+  /** Did a person press what stops a turn here in the last `ms`? An agent's `--raw` Esc is none. */
+  brokeOff(terminalId: string, ms: number): boolean {
+    return this.now() - (this.brokeAt.get(terminalId) ?? Number.NEGATIVE_INFINITY) <= ms
   }
 
   driven(terminalId: string): boolean {

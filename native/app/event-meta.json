@@ -386,6 +386,14 @@
 "toast": false,
 "verb": "lost keys"
 },
+"terminal.asks-held": {
+"hatch": false,
+"icon": "dot",
+"label": "Held back",
+"metric": null,
+"noun": "agent",
+"verb": "stays stopped"
+},
 "terminal.words-unsent": {
 "hatch": false,
 "icon": "close",
