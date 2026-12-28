@@ -158,13 +158,56 @@ func isPrivateHost(_ host: String) -> Bool {
 }
 
 /**
- * What a Mac signs to prove it holds this token AND is the machine at `host`, the address it was asked at
- * (src/main/watch-pairing.ts · watchProofAt). It signs for no address that is not its own now, so a machine that
- * has the Mac's old address and passes the question on gets nothing it can answer with.
+ * What a Mac signs to prove it holds this token, is the machine at `host`, the address it was asked at, and takes
+ * signed requests there (src/main/watch-pairing.ts · watchProofNow); `now` is its time, to sign them by. It signs for
+ * no address but the one it was asked on, so a machine that has the Mac's old address and passes the question on gets
+ * nothing it can answer with; and no older form is taken, so nobody can talk the watch into sending its token.
  */
-public func helloProof(token: String, nonce: String, host: String) -> String {
-  let code = HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/2 \(nonce) \(host)".utf8), using: SymmetricKey(data: Data(token.utf8)))
-  return base64urlEncoded(Data(code))
+public func helloProof(token: String, nonce: String, host: String, now: Int64) -> String {
+  base64urlEncoded(Data(HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-hello/3 \(nonce) \(host) \(now)".utf8), using: SymmetricKey(data: Data(token.utf8)))))
+}
+
+/** Where a signed request carries its signature (src/main/watch-signed.ts). */
+let watchSignedHeader = "x-cookrew-watch-signed"
+
+/**
+ * A REQUEST SIGNED WITH THE TOKEN, WHICH ITSELF STAYS HERE. On a direct road every request used to carry it, in the
+ * clear on plain HTTP: heard once, it was somebody else's for good. The signature is for this request, at this
+ * address, once, for a few minutes (src/main/watch-signed.ts · signedMac, byte for byte).
+ */
+func requestSignature(token: String, method: String, target: String, host: String, milliseconds: Int64, nonce: String, body: Data) -> String {
+  let digest = base64urlEncoded(Data(SHA256.hash(data: body)))
+  let words = ["cookrew-watch-request/1", method, target, host, String(milliseconds), nonce, digest].joined(separator: "\n")
+  let mac = base64urlEncoded(Data(HMAC<SHA256>.authenticationCode(for: Data(words.utf8), using: SymmetricKey(data: Data(token.utf8)))))
+  return "1 \(milliseconds) \(nonce) \(digest) \(mac) \(host)"
+}
+
+/**
+ * A key for one claim: the Mac seals the token and the address key to it (src/main/watch-pairing.ts · claimSealer), so
+ * nobody who listens at the pairing, the relay included, has them. An older Mac sends them open, as it always did.
+ */
+struct ClaimKey {
+  let key: Curve25519.KeyAgreement.PrivateKey
+  init(_ key: Curve25519.KeyAgreement.PrivateKey = .init()) { self.key = key }
+
+  var field: String { base64urlEncoded(key.publicKey.rawRepresentation) }
+
+  /** What the claim carries: the code, this key, and the watch's own when it can seal. */
+  func body(code: String, device: WatchDevice?) -> [String: Any] {
+    ["code": code, "ek": field].merging(device?.sealFields ?? [:]) { first, _ in first }
+  }
+
+  func reply(_ data: Data) throws -> ClaimReply {
+    guard var said = try JSONSerialization.jsonObject(with: data) as? [String: Any], let ek = said["ek"] as? String, let sealed = said["secrets"] as? String else {
+      return try JSONDecoder().decode(ClaimReply.self, from: data)
+    }
+    let shared = try key.sharedSecretFromKeyAgreement(with: .init(rawRepresentation: base64urlDecoded(ek)))
+    let secret = shared.withUnsafeBytes { HMAC<SHA256>.authenticationCode(for: Data("cookrew-watch-claim/1 \(field) \(ek)".utf8), using: SymmetricKey(data: Data($0))) }
+    let opened = try AES.GCM.open(.init(combined: base64urlDecoded(sealed)), using: SymmetricKey(data: Data(secret)))
+    guard let secrets = try JSONSerialization.jsonObject(with: opened) as? [String: Any] else { throw WatchError.unreachable }
+    said.merge(secrets) { _, inside in inside }
+    return try JSONDecoder().decode(ClaimReply.self, from: try JSONSerialization.data(withJSONObject: said))
+  }
 }
 
 /**

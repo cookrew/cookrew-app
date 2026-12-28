@@ -1,4 +1,4 @@
-import { answerKeys, choiceId, menuHeldOnScreen, MENU_KEYS, waitChoiceOfScreen, type MenuAct, type WaitChoice } from '../shared/wait-choice'
+import { answerKeys, choiceId, menuBehindDraft, menuHeldOnScreen, MENU_KEYS, waitChoiceOfScreen, type MenuAct, type WaitChoice } from '../shared/wait-choice'
 import { briefId } from '../shared/wait-about'
 
 /**
@@ -31,6 +31,11 @@ export interface MenuAnswerDeps {
   screen: (terminalId: string) => Promise<string | null>
   /** Write keys; false when they were refused. inMenu: a menu stands in the input box's place. */
   send: (terminalId: string, keys: string, inMenu: boolean) => boolean
+  /**
+   * The person's own unsent words stand before the question. Put aside (they come back once it has gone,
+   * stashed-draft.ts), or cleared when they are the answer; false when the keys were refused.
+   */
+  draftAside?: (terminalId: string, how: 'stash' | 'clear') => boolean
   /** The menu with its box whole, read now: a box taller than the screen keeps its top in the pane's history. */
   whole?: (terminalId: string, choice: WaitChoice) => Promise<WaitChoice | null>
   /** The client's brief is not the box that stands: what it shows should be read again. */
@@ -39,6 +44,8 @@ export interface MenuAnswerDeps {
 }
 
 const GAP_MS = 150
+/** How many beats a question behind a draft is given to take the keys, once the draft is out of its way. */
+const OPEN_BEATS = 20
 /** What a client's act may carry: a real answer is short, and this crosses the wire. */
 const MAX_WORDS = 4000
 const MAX_MENU = 16_000
@@ -96,6 +103,19 @@ export function createMenuAnswerer(deps: MenuAnswerDeps): (terminalId: string, r
     return now !== null && read && choiceId(read) === menu && briefId(read.about) === briefId(choice.about) ? { screen: now, choice: read } : null
   }
 
+  /** The draft out of the question's way: the same question, now taking keys. */
+  const opened = async (terminalId: string, choice: WaitChoice, request: MenuAnswerRequest): Promise<{ screen: string; choice: WaitChoice } | 'refused' | 'moved'> => {
+    if (!deps.draftAside?.(terminalId, request.act.kind === 'words' ? 'clear' : 'stash')) return 'refused'
+    for (let beat = 0; beat < OPEN_BEATS; beat += 1) {
+      await sleep(GAP_MS)
+      const screen = await deps.screen(terminalId)
+      const read = screen === null || !menuHeldOnScreen(screen) ? null : waitChoiceOfScreen(screen)
+      if (screen === null || !read) continue
+      return choiceId(read) === request.menu && briefId(read.about) === briefId(choice.about) ? { screen, choice: read } : 'moved'
+    }
+    return 'moved'
+  }
+
   const answer = async (terminalId: string, request: MenuAnswerRequest): Promise<MenuAnswerResult> => {
     const first = await deps.screen(terminalId)
     const seen = first === null ? null : waitChoiceOfScreen(first)
@@ -106,7 +126,9 @@ export function createMenuAnswerer(deps: MenuAnswerDeps): (terminalId: string, r
     }
     const held = await after(terminalId, first, seen, request.menu)
     if (!held) return { ok: false, reason: 'moved' }
-    const { screen, choice } = held
+    const ready = menuBehindDraft(held.screen) === null ? held : await opened(terminalId, held.choice, request)
+    if (ready === 'moved' || ready === 'refused') return { ok: false, reason: ready }
+    const { screen, choice } = ready
     // Keys into a held menu skip the input box's guards, so it must still stand
     // before each write: gone, an Enter would land in the box. Rows nothing
     // proves a menu just keep those guards.

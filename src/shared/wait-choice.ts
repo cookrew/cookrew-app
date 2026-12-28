@@ -484,10 +484,46 @@ function frameWidth(lines: readonly string[]): number | null {
  * last lines, cut to the TUI's frame. Null when it shows none.
  */
 export function waitChoiceOfScreen(screen: string): WaitChoice | null {
+  const behind = menuBehindDraft(screen)
+  if (behind !== null) {
+    const choice = waitChoiceOfScreen(behind)
+    // Drawn with no cursor; it stands on the first row once the draft is out of the way (measured).
+    return choice && { ...choice, cursor: choice.cursor ?? 0 }
+  }
   const asked = toolChoiceOfScreen(screen)
   if (asked) return asked
   const choice = parseWaitChoice(screenLines(screen))
   return choice && withAbout(choice, screen)
+}
+
+/** Claude's foot of a question it draws over a half-written message (2.1.358). */
+const BEHIND_DRAFT_RE = /^\s*send or clear your message to answer\b/i
+
+/**
+ * A question drawn over the person's own unsent words, as the screen would be without them; null when
+ * there is none. It takes no key until they are sent, cleared or stashed (main/menu-answer.ts), its rows
+ * have no cursor, and the box stands under it: read as it is, it was no menu, and the question was
+ * hidden from its person by their own draft (2026-12-25). Only over a box with words in it: a reply may quote that line.
+ */
+export function menuBehindDraft(screen: string): string | null {
+  const lines = stripTermNoise(screen).split('\n').map((line) => line.trimEnd())
+  const foot = lines.findLastIndex((line) => BEHIND_DRAFT_RE.test(line))
+  if (foot < 0) return null
+  const under = lines.slice(foot + 1)
+  const rule = under.findIndex((line) => FRAME_RE.test(line))
+  // The foot itself may wrap once on a narrow pane.
+  if (rule < 0 || rule > 2 || !/^\s*[❯>]\s*\S/.test(under[rule + 1] ?? '')) return null
+  // Claude rules a question off from the transcript; what a reply says stands under its own ⏺.
+  const top = lines.slice(0, foot).findLastIndex((line) => FRAME_RE.test(line))
+  if (top < 0 || lines.slice(top, foot).some((line) => ENTRY_RE.test(line))) return null
+  return [...lines.slice(0, foot), '  Esc to cancel'].join('\n')
+}
+
+/** A menu is up for its person: held, or behind their draft. Keys reach it only when it is held (menuHeldOnScreen). */
+export const menuUpOnScreen = (screen: string): boolean => {
+  if (menuHeldOnScreen(screen)) return true
+  const behind = menuBehindDraft(screen)
+  return behind !== null && menuHeldOnScreen(behind)
 }
 
 /** A question tool says what it asks in its question; a confirm has no box. */
@@ -550,7 +586,7 @@ export function dialogOnScreen(screen: string): boolean {
  * names it. It asks nothing; a question ends in one, or comes from a question tool.
  */
 export function menuAsksOnScreen(screen: string): boolean {
-  if (!menuHeldOnScreen(screen)) return false
+  if (!menuUpOnScreen(screen)) return false
   const choice = waitChoiceOfScreen(screen)
   if (!choice) return false
   if (choice.tool) return true

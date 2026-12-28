@@ -36,8 +36,8 @@
 // turns are read from the transcripts at every ask, as before.
 //
 // A LONGER FILE IS ASKED AGAIN WHETHER ITS LAST TURN IS OVER. That one answer
-// is read from a window measured back from the END of the file, and is not
-// read at all once the turn's own records pass 8 MiB (stream-finality.ts): so
+// is read from a window measured back from the END of the file, and from its
+// end alone once the turn's own records pass 8 MiB (stream-finality.ts): so
 // it can change with the length alone, by records that say nothing. The kept
 // answer notes which block was asked about and how many bytes it spanned; when
 // a transcript grew the same question is put again with the span it has now

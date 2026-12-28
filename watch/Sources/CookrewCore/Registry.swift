@@ -220,12 +220,13 @@ public final class HTTPRegistryAPI: RegistryAPI, @unchecked Sendable {
   }
 
   public func claim(relay: URL, code: String, token: String, device: WatchDevice?) async throws -> ClaimReply {
-    var request = try post(relay.appending(path: "api/watch/claim"), ["code": code].merging(device?.sealFields ?? [:]) { first, _ in first })
+    let key = ClaimKey()
+    var request = try post(relay.appending(path: "api/watch/claim"), key.body(code: code, device: device))
     request.setValue(token, forHTTPHeaderField: relaySessionHeader)
     let (data, status) = try await fetch(request)
     let reason = try? JSONDecoder().decode(Reason.self, from: data)
     switch status {
-    case 200: return try JSONDecoder().decode(ClaimReply.self, from: data)
+    case 200: return try key.reply(data)
     // The relay's refusal of the session. A Mac too old to know this route says
     // 401 as well, and that one is only a Mac saying no: the next may say yes.
     case 401 where reason?.error == "unauthenticated": throw RegistryError.signedOut

@@ -40,13 +40,19 @@
 //      only `endedAt` for them and never clears a finality already earned.
 //   4. Anything the window cannot show → OPEN.
 //
-// THE BYTE CAP, AND WHAT "UNKNOWN" MEANS. A span longer than
-// FINALITY_MAX_WINDOW_BYTES (8 MiB) is not read at all and the answer is
-// OPEN — not because the turn is running, but because we do not know and the
-// conservative direction is the one that costs a redundant refresh rather
-// than a card frozen mid-turn. The same answer covers a missing span (a
-// non-Claude parser, a replayed tail), which falls back to the fixed
-// FINALITY_TAIL_BYTES window T2 shipped.
+// THE BYTE CAP. A span longer than FINALITY_MAX_WINDOW_BYTES (8 MiB) is not
+// read whole. Until 2026-12-29 it was not read at all and the answer was OPEN
+// for good. Goals and QA rounds pass the cap in one turn (measured: 8 to 67
+// MiB), and a reply that never finishes cannot be marked read: the owner
+// pressed Got it, and the block came back. The caller asks about the stream's
+// LAST block, so a tail shorter than its span lies wholly inside it, and only
+// its opening record is missing from the window. A stand-in for that record is
+// put before the tail (`inside`) and the same rules read the rest: the file's
+// last records say whether the turn ended, however long it was.
+//
+// A missing span (a non-Claude parser, a replayed tail) falls back to the
+// fixed FINALITY_TAIL_BYTES window T2 shipped, with no stand-in: nothing says
+// that window lies inside the block.
 //
 // WHY A BOUNDED READ IS SOUND. The window is taken from the END of the file,
 // so the last record in it is always complete; only the FIRST can be torn,
@@ -74,7 +80,7 @@ export const FINALITY_TAIL_BYTES = 256 * 1024
  */
 export const FINALITY_SPAN_BACKOFF_BYTES = 64 * 1024
 
-/** Past this the finality read is not attempted at all: unknown → open. */
+/** Past this the block is not read whole: its end alone is (FINALITY_TAIL_BYTES). */
 export const FINALITY_MAX_WINDOW_BYTES = 8 * 1024 * 1024
 
 export interface FinalityDeps {
@@ -113,7 +119,7 @@ export async function readFileTail(
 
 /**
  * How many bytes to read for a block whose span the reader named, or null
- * when the answer is "do not read" — the documented unknown → open fallback.
+ * when the block is too long to read whole and its end is read instead.
  *
  * Exported so the cap is testable as arithmetic rather than as a file.
  */
@@ -147,11 +153,12 @@ export async function tailIsFinal(
 ): Promise<boolean> {
   if (block.final === true) return true
   if (kind !== 'claude' || file.length === 0) return false
-  const bytes = finalityWindowBytes(span, deps)
-  if (bytes === null) return false
+  const whole = finalityWindowBytes(span, deps)
+  const inside = whole === null
+  const bytes = whole ?? deps.tailBytes ?? FINALITY_TAIL_BYTES
   if (deps.readTail) {
     const window = await deps.readTail(file, bytes)
-    return window === null ? false : blockIsClosed(window, block.id)
+    return window === null ? false : blockIsClosed(window, block.id, inside)
   }
   // The same file, the same size and mtime, the same window: the same answer.
   // An idle agent's transcript does not change, and every stream request for
@@ -164,12 +171,12 @@ export async function tailIsFinal(
     console.error('stream finality: tail read failed:', error)
     return false
   }
-  const key = `${file}\u0000${block.id}\u0000${bytes}`
+  const key = `${file}\u0000${block.id}\u0000${bytes}\u0000${inside}`
   const known = finalityAnswers.get(key)
   if (known && known.size === info.size && known.mtimeMs === info.mtimeMs) return known.closed
   const window = await readFileTail(file, bytes, info.size)
   if (window === null) return false
-  const closed = blockIsClosed(window, block.id)
+  const closed = blockIsClosed(window, block.id, inside)
   rememberAnswer(key, { size: info.size, mtimeMs: info.mtimeMs, closed })
   return closed
 }
@@ -194,6 +201,10 @@ export function clearFinalityAnswers(): void {
   finalityAnswers.clear()
 }
 
+/** An opening record in place of one the window does not reach: the parser needs its identity alone. */
+const openingStandIn = (identity: string): string =>
+  JSON.stringify({ type: 'user', uuid: identity, message: { role: 'user', content: 'the prompt of this turn' } })
+
 /**
  * Pure half: within this window, is the exchange named by `identity` over?
  *
@@ -204,14 +215,19 @@ export function clearFinalityAnswers(): void {
  * not, and "the record I asked about is not last" is not evidence of
  * anything. A record of a LATER exchange after it is the next-user boundary
  * and closes this one; nothing found at all is OPEN.
+ *
+ * `inside`: the window begins within that exchange, past its opening record,
+ * which a stand-in takes the place of.
  */
 export function blockIsClosed(
   window: { text: string; fromStart: boolean },
-  identity: string
+  identity: string,
+  inside = false
 ): boolean {
   const lines = window.text.split('\n')
   // Mid-file windows open on a partial JSONL record the parser cannot use.
-  const usable = !window.fromStart && lines.length > 1 ? lines.slice(1) : lines
+  const held = !window.fromStart && lines.length > 1 ? lines.slice(1) : lines
+  const usable = inside ? [openingStandIn(identity), ...held] : held
   let records: ReturnType<typeof parseSessionTurns>
   try {
     records = parseSessionTurns(usable)

@@ -6,8 +6,10 @@
 // (watch-routes.ts · watchRouteAllowed), and forgetting the watch ends that
 // token and nothing else. What it does open is still real: it speaks to the
 // agents, and they act. It reaches no shell, no raw keys and no workspace, but
-// it is not a read-only token, and on a plain-HTTP address (the LAN, like a
-// phone there) it crosses that network in the clear.
+// it is not a read-only token. On a plain-HTTP address (the LAN, like a phone
+// there) the watch signs with it and does not send it (watch-signed.ts); what
+// is asked and answered still crosses that network in the clear, and a watch
+// built before that still sends the token itself.
 //
 // It is claimed with six digits, because six digits is what a wrist can type.
 // That is safe only because the code is short-lived (five minutes), single
@@ -21,7 +23,7 @@
 //
 // One watch at a time: a new claim replaces the old token.
 
-import { createCipheriv, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createCipheriv, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -86,11 +88,41 @@ export const watchProofAt = (token: string, nonce: string, host: string): string
  * in one, as CryptoKit reads them; byte for byte with the watch (Session.swift · openAddresses).
  */
 export function sealAddresses(addressKey: string, nonce: string, bases: readonly unknown[], iv: Buffer = randomBytes(12)): string {
-  const key = createHmac('sha256', addressKey).update(`cookrew-watch-addresses/1 ${nonce}`).digest()
+  return sealUnder(createHmac('sha256', addressKey).update(`cookrew-watch-addresses/1 ${nonce}`).digest(), bases, iv)
+}
+
+function sealUnder(key: Buffer, value: unknown, iv: Buffer = randomBytes(12)): string {
   const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const text = Buffer.concat([cipher.update(JSON.stringify(bases), 'utf8'), cipher.final()])
+  const text = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()])
   return Buffer.concat([iv, text, cipher.getAuthTag()]).toString('base64url')
 }
+
+/**
+ * THE CLAIM'S SECRETS, FOR THE WATCH THAT ASKED. The token and the address key crossed the network in the clear
+ * once, at the pairing, and whoever listened then had both. A watch now sends a key made for this one claim, and
+ * they come back sealed to it (X25519, AES-256-GCM). Against a listener; somebody who stands between at that very
+ * moment can still put a key of their own there, which only comparing words would show. Null: that is no key.
+ */
+export function claimSealer(watchKey: string): ((secrets: { token: string; addressKey: string | null }) => { ek: string; secrets: string }) | null {
+  try {
+    const theirs = createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x: watchKey }, format: 'jwk' })
+    const ours = generateKeyPairSync('x25519')
+    const ek = String(ours.publicKey.export({ format: 'jwk' }).x)
+    const shared = diffieHellman({ privateKey: ours.privateKey, publicKey: theirs })
+    const key = createHmac('sha256', shared).update(`cookrew-watch-claim/1 ${watchKey} ${ek}`).digest()
+    return (secrets) => ({ ek, secrets: sealUnder(key, secrets) })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The proof of a Mac that takes signed requests (watch-signed.ts), with its time, which the watch then signs by.
+ * A form of its own, so an answer of the older form cannot pass for it: the watch sends no token on such a road,
+ * whatever it is told there.
+ */
+export const watchProofNow = (token: string, nonce: string, host: string, now: number): string =>
+  createHmac('sha256', token).update(`cookrew-watch-hello/3 ${nonce} ${host} ${now}`).digest('base64url')
 
 /** A code as a person types it, as a code is kept: one case, no separators. */
 const plainCode = (code: string): string => code.replace(/[\s-]/g, '').toUpperCase()
@@ -174,6 +206,16 @@ export class WatchPairing {
   /** The proof for this nonce at this address, which the caller found to be this Mac's; null with no watch paired. */
   proofAt(nonce: string, host: string): string | null {
     return this.token === null ? null : watchProofAt(this.token, nonce, host)
+  }
+
+  /** The same, saying that signed requests are taken here, and the time to sign them by. */
+  proofNow(nonce: string, host: string, now: number): string | null {
+    return this.token === null ? null : watchProofNow(this.token, nonce, host, now)
+  }
+
+  /** The token held now, or the one it replaced while that is still taken, for which `signs` holds. */
+  tokenThat(signs: (token: string) => boolean): string | null {
+    return [this.token, this.previous].find((held): held is string => held !== null && signs(held) && this.accepts(held)) ?? null
   }
 
   /** Where this Mac is now, for the paired watch's eyes and this nonce; null with no address key to say it under. */

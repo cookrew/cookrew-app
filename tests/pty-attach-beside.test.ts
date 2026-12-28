@@ -11,21 +11,24 @@ interface Spawned {
   rows: number
   writes: string[]
   killed: number
+  /** The client's output, and its end. */
+  draw: (data: string) => void
+  end: (exitCode: number) => void
 }
 const spawned: Spawned[] = []
 
 vi.mock('node-pty', () => ({
   default: {
     spawn: (file: string, _args: string[], options: { cols: number; rows: number }) => {
-      const child: Spawned = { file, cols: options.cols, rows: options.rows, writes: [], killed: 0 }
+      const child: Spawned = { file, cols: options.cols, rows: options.rows, writes: [], killed: 0, draw: () => undefined, end: () => undefined }
       spawned.push(child)
       return {
         pid: 4242,
         write: (data: string) => void child.writes.push(data),
         resize: () => undefined,
         kill: () => void (child.killed += 1),
-        onData: () => undefined,
-        onExit: () => undefined
+        onData: (heard: (data: string) => void) => void (child.draw = heard),
+        onExit: (heard: (e: { exitCode: number }) => void) => void (child.end = (exitCode) => heard({ exitCode }))
       }
     }
   }
@@ -72,6 +75,7 @@ function session(mux: Multiplexer): PtySession {
   return new PtySession({ terminalId: 'term-1', command: 'claude', cwd: '/tmp', socketPath: '/tmp/cookrew-test.sock', cliDir: '/tmp' })
 }
 
+const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 beforeEach(() => {
@@ -100,13 +104,58 @@ describe('a session whose pane comes up beside the main thread', () => {
     boots[0].up()
     await turn()
     expect(spawned.map((child) => child.file)).toEqual(['/bin/beside'])
-    expect(spawned[0].writes).toEqual(['one', 'two'])
     expect(up).toBe(true)
     expect(s.attaching).toBe(false)
+    // Its terminal is still being set up: a Ctrl-U or a backspace now would edit an empty line there and be
+    // lost, and mode switches are no picture yet (2026-12-29).
+    spawned[0].draw('\x1b[?1049h\x1b[?1000l')
+    await drawn()
+    expect(spawned[0].writes).toEqual([])
+    spawned[0].draw('\x1b[2J\x1b[1;1H⏺ ready')
+    await drawn()
+    expect(spawned[0].writes).toEqual(['one', 'two'])
     s.write('three')
     expect(spawned[0].writes).toEqual(['one', 'two', 'three'])
     expect(await s.whenAttached()).toBe(true)
     s.dispose()
+  })
+
+  it('keeps the Enter of held words away from them, and lets keys through to a pane that draws nothing', async () => {
+    const { mux, boots } = besideBackend()
+    const s = session(mux)
+    boots[0].up()
+    await turn()
+    vi.useFakeTimers()
+    try {
+      s.write('words of a prompt')
+      s.write('\r')
+      s.write('more')
+      vi.advanceTimersByTime(5)
+      expect(spawned[0].writes).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+    spawned[0].draw('⏺ ready')
+    await drawn()
+    expect(spawned[0].writes).toEqual(['words of a prompt'])
+    await new Promise((resolve) => setTimeout(resolve, 220))
+    expect(spawned[0].writes).toEqual(['words of a prompt', '\r', 'more'])
+    s.dispose()
+
+    vi.useFakeTimers()
+    try {
+      const blank = besideBackend()
+      const quiet = session(blank.mux)
+      blank.boots[0].up()
+      await vi.advanceTimersByTimeAsync(10)
+      quiet.write('\x15')
+      expect(spawned[1].writes).toEqual([])
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(spawned[1].writes).toEqual(['\x15'])
+      quiet.dispose()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says whether the pane was there as soon as the backend knows, before the attach', async () => {

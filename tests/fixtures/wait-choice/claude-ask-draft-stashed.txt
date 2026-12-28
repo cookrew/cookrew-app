@@ -1,0 +1,36 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  group/smart with high effort · API Usage Billing
+ ▝▝   ▝▝   ~/workspace/cookrew-dev
+
+
+❯ This is a trial; change no files and add nothing to the TODO board. Reply with
+  exactly: ready
+▝▜██████▀  group/smart with high effort · API Usage Billing
+ ▝▝   ▝▝   ~/workspace/cookrew-dev
+
+
+❯ This is a trial; change no files and add nothing to the TODO board. Reply with
+  exactly: ready
+
+⏺ ready
+
+✻ Crunched for 4s · done 12:58 AM
+
+❯ Trial: first run the shell command 'sleep 12', then use your AskUserQuestion
+  tool once: question 'Which colour?', header 'Colour', options Red and Blue. After the answer
+  reply with exactly: picked <the answer>
+
+⏺ Bash(sleep 12)
+  ⎿  (No output)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colour
+
+  Which colour?
+  ❯ 1. Red
+       Pick red
+    2. Blue
+       Pick blue
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

@@ -145,7 +145,7 @@ describe('finalityWindowBytes — the byte cap, as arithmetic', () => {
     expect(finalityWindowBytes(big)).toBeLessThanOrEqual(FINALITY_MAX_WINDOW_BYTES)
   })
 
-  it('past the cap the answer is "do not read" — unknown, which reads as open', () => {
+  it('past the cap the block is not read whole', () => {
     expect(finalityWindowBytes(FINALITY_MAX_WINDOW_BYTES)).toBeNull()
     expect(finalityWindowBytes(FINALITY_MAX_WINDOW_BYTES * 4)).toBeNull()
   })
@@ -250,25 +250,38 @@ describe('tailIsFinal — the rule as the routes apply it', () => {
       expect(await tailIsFinal({ id: 'u2' }, file, 'claude', {}, spanOf(file, lines))).toBe(false)
     })
 
-    it('a span past the cap is not read at all — unknown reads as open', async () => {
-      const lines = heavy()
-      const file = bed(lines)
-      let reads = 0
-      const final = await tailIsFinal(
-        { id: 'u2' },
-        file,
-        'claude',
-        {
-          maxWindowBytes: 1024,
-          readTail: async (target, bytes) => {
-            reads += 1
+    // 2026-12-29: turns of 8 to 67 MiB were reported open for good, and Got it
+    // on their replies was refused each time it was pressed.
+    describe('past the cap', () => {
+      const capped = { maxWindowBytes: 1024, tailBytes: 4096 }
+
+      it('is FINAL by the file’s end, and no more than that end is read', async () => {
+        const lines = heavy()
+        const file = bed(lines)
+        const read: number[] = []
+        const deps = {
+          ...capped,
+          readTail: async (target: string, bytes: number) => {
+            read.push(bytes)
             return readFileTail(target, bytes)
           }
-        },
-        spanOf(file, lines)
-      )
-      expect(final).toBe(false)
-      expect(reads).toBe(0)
+        }
+        expect(await tailIsFinal({ id: 'u2' }, file, 'claude', deps, spanOf(file, lines))).toBe(true)
+        expect(read).toEqual([4096])
+        expect(await tailIsFinal({ id: 'u2' }, file, 'claude', capped, spanOf(file, lines))).toBe(true)
+      })
+
+      it('is open while the agent works on', async () => {
+        const lines = [...heavy(), ...toolCall('more', 100, T0 + 500)]
+        const file = bed(lines)
+        expect(await tailIsFinal({ id: 'u2' }, file, 'claude', capped, spanOf(file, lines))).toBe(false)
+      })
+
+      it('is open when the end holds no whole record that says so', async () => {
+        const lines = [...heavy().slice(0, -2), ...toolCall('last', 9_000, T0 + 500)]
+        const file = bed(lines)
+        expect(await tailIsFinal({ id: 'u2' }, file, 'claude', capped, spanOf(file, lines))).toBe(false)
+      })
     })
   })
 })

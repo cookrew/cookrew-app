@@ -1,5 +1,5 @@
 import { liveStatusOn, type TurnRecord } from '../shared/turn'
-import { menuHeldOnScreen } from '../shared/wait-choice'
+import { menuUpOnScreen } from '../shared/wait-choice'
 
 /**
  * A STOP THAT IS LOOKED AT. The Esc a person's Stop is can go to something
@@ -111,7 +111,7 @@ export function createTurnStopper(deps: StopDeps): (terminalId: string) => Promi
         const screen = await deps.screen(id)
         if (screen !== null) {
           live = liveStatusOn(screen)
-          gone = live || menuHeldOnScreen(screen) ? 0 : gone + 1
+          gone = live || menuUpOnScreen(screen) ? 0 : gone + 1
           if (wasLive && gone >= 2) return 'stopped'
         }
         // The next prompt went in: what runs now is not what was to be stopped.

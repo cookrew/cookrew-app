@@ -294,7 +294,7 @@ describe('the turns of an agent at rest', () => {
   /** What the reader counts of a line for its last block's span: the line and its newline. */
   const spanOf = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0)
 
-  it('say the last turn is open once resting lines carry it past what the finality read opens', async () => {
+  it('say the last turn is over still once resting lines carry it past what the finality read opens whole', async () => {
     const lines = twoTurns()
     // The last exchange fits the window by ten bytes; what is written after it does not.
     const b = bed({ maxWindowBytes: FINALITY_SPAN_BACKOFF_BYTES + spanOf(lines.slice(2)) + 10 })
@@ -302,17 +302,18 @@ describe('the turns of an agent at rest', () => {
     expect((await same(b)).records[1].final).toBe(true)
     b.append(atRest(400))
     const longer = await same(b)
-    expect(longer.read).toBeGreaterThan(0)
-    expect(longer.records[1].final).toBeUndefined()
+    expect(longer.read).toBe(0)
+    expect(longer.records[1].final).toBe(true)
   })
 
   it('count a longer transcript\'s last exchange as the reader does, to the byte', async () => {
     const lines = twoTurns()
     const rest = atRest(400)
     const after = spanOf(lines.slice(2)) + spanOf(rest)
-    // The window is exactly the exchange with its resting lines: one byte less and it is not opened.
+    // The window is exactly the exchange with its resting lines: one byte less and its end alone is
+    // read, here too short an end to hold the answer.
     for (const [spare, final, read] of [[0, true, 0], [-1, undefined, 1]] as const) {
-      const b = bed({ maxWindowBytes: FINALITY_SPAN_BACKOFF_BYTES + after + spare })
+      const b = bed({ maxWindowBytes: FINALITY_SPAN_BACKOFF_BYTES + after + spare, tailBytes: 64 })
       b.write(lines)
       await same(b)
       // An empty line between them is not a line to the reader, and adds nothing to the span.
