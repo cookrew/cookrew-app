@@ -85,7 +85,7 @@ import { canvasAnswer, taggedCanvasAnswer } from "./canvas-json";
 import { asksCanvasTag, holdsCanvas, tagged } from "./canvas-tag";
 import { BODIES_PARAM, asksLightCanvas, lightTagged, noteBodies } from "./canvas-light";
 import { asksCanvasChanges, canvasSeq, canvasTelling, type CanvasFrame } from "./canvas-changes";
-import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
+import { cardCheckpoint, handleWatchClaim, handleWatchHello, handleWatchRekey, handleWatchRoutes, signedWatchToken, watchRouteAllowed, watchTokenAccepted, watchTokenAcceptedOn, watchWriteRefusal } from "./watch-routes";
 import { handlePhoneInviteRoute } from "./phone-invite";
 import { handlePhonePairRoutes, phonePairHost } from "./phone-pairing";
 import { bridgeablePath, SOCKET_BRIDGE_MESSAGE_MAX, SOCKET_BRIDGE_PATH, SOCKET_BRIDGE_POST_MESSAGES, type SocketBridge } from "./socket-bridge";
@@ -105,6 +105,7 @@ import { ownerSubmit } from "./ask";
 import { fromTheMacsOwnPage, handleUseSourceRoutes, isUseSourceRoute } from "./use-source-routes";
 import { handleUnlockGrantRoutes, isUnlockGrantRoute } from "./unlock-grant-routes";
 import type { UnlockGrantDoor } from "./unlock-grant";
+import { WATCH_SIGNED_HEADER } from "./watch-signed";
 import { cameOverRelayLine, carriesSealProof, sealedDirectOf, sealedPeerOf, sealedV2Of } from "./seal-proof";
 import { layoutLineRefused } from "./layout/layout-line";
 import { DOOR_MARKER } from "../shared/remote-unlock";
@@ -937,6 +938,12 @@ export async function handleMobileApi(
   // "pairing" scope: an admitted phone is a paired phone, and the per-device
   // credential exists so forgetting one device ends that device's access
   // rather than nobody's.
+  // A watch on the home network signs its request instead of sending its token (watch-signed.ts). Taken only on a
+  // direct road and for a watch's own routes; from here on it is a request that brought the token.
+  if (request.headers[WATCH_SIGNED_HEADER] !== undefined && watchRouteAllowed(method, p) && !cameOverRelayLine(request) && request.headers[DOOR_MARKER] === undefined) {
+    const token = await signedWatchToken(request).catch(() => null);
+    if (token !== null) request.headers.authorization = `Bearer ${token}`;
+  }
   const rootNow = (): string | null =>
     deps.pairingTokenNow ? deps.pairingTokenNow() : deps.pairingToken ?? null;
   const ownerPairingNow = (): boolean => {

@@ -91,7 +91,8 @@ public func claimWatch(base: URL, code: String, device: WatchDevice? = nil, sess
   var request = URLRequest(url: base.appending(path: "api/watch/claim"), timeoutInterval: 12)
   request.httpMethod = "POST"
   request.setValue("application/json", forHTTPHeaderField: "content-type")
-  request.httpBody = try JSONSerialization.data(withJSONObject: ["code": code].merging(device?.sealFields ?? [:]) { first, _ in first })
+  let key = ClaimKey()
+  request.httpBody = try JSONSerialization.data(withJSONObject: key.body(code: code, device: device))
   let (data, response): (Data, URLResponse)
   do {
     (data, response) = try await session.data(for: request)
@@ -102,7 +103,7 @@ public func claimWatch(base: URL, code: String, device: WatchDevice? = nil, sess
     let reason = (try? JSONDecoder().decode(Refusal.self, from: data))?.reason
     throw WatchError.refused(reason ?? "wrong")
   }
-  return try JSONDecoder().decode(ClaimReply.self, from: data)
+  return try key.reply(data)
 }
 
 /** How long a road that proved itself is believed: a watch changes networks without a word. */
@@ -183,6 +184,8 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   /** When the Mac was last asked where it is, and on which road. */
   private var addressesAsked: (at: Date, on: URL)?
   private var proven: [URL: Date] = [:]
+  /** How far the Mac's clock is ahead of this one, by its last proof (milliseconds). */
+  private var clockAhead: Int64 = 0
 
   private let sealer: WatchSealer?
   /** It holds the Mac's key: a sealed-only Mac lets it in once the owner confirms the words there. */
@@ -288,7 +291,12 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
     let patience: TimeInterval = read ? (isPrivateHost(url.host() ?? "") ? 4 : 10) : 30
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: patience)
     request.httpMethod = method
-    request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    // Through the relay it goes with the session, over TLS. A direct road never sees it.
+    if onRelay(url) {
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+    } else {
+      request.setValue(signature(url, method, payload), forHTTPHeaderField: watchSignedHeader)
+    }
     if let tag { request.setValue(tag, forHTTPHeaderField: "if-none-match") }
     if let payload {
       request.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -299,6 +307,17 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
       request.setValue(relaySession, forHTTPHeaderField: relaySessionHeader)
     }
     return request
+  }
+
+  private func signature(_ url: URL, _ method: String, _ payload: Data?) -> String {
+    let parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+    let target = (parts?.percentEncodedPath ?? "") + (parts?.percentEncodedQuery.map { "?" + $0 } ?? "")
+    lock.lock()
+    let ahead = clockAhead
+    lock.unlock()
+    return requestSignature(
+      token: token, method: method, target: target, host: (url.host() ?? "").lowercased(),
+      milliseconds: Int64(Date().timeIntervalSince1970 * 1000) + ahead, nonce: freshNonce(), body: payload ?? Data())
   }
 
   private func exchange(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)? {
@@ -359,26 +378,31 @@ public final class HTTPWatchAPI: WatchAPI, @unchecked Sendable {
   private func freshNonce() -> String { base64urlEncoded(Data((0..<24).map { _ in UInt8.random(in: 0...255) })) }
 
   /**
-   * The machine at this address is the Mac, and showed it without being sent the token. An older Mac's proof names
-   * no address and is not taken: anybody could have passed it on. Such a Mac is reached by the relay until it updates.
+   * The machine at this address is the Mac, and showed it without being sent the token. An older Mac's proof does not
+   * say that it takes signed requests, and is not taken: somebody in between could answer with it to be sent the
+   * token. Such a Mac is reached by the relay until it updates.
    */
   private func proves(_ base: URL) async -> Bool {
     if let at = provenAt(base), Date().timeIntervalSince(at) < helloSeconds { return true }
     let nonce = freshNonce()
     let host = (base.host() ?? "").lowercased()
     var url = base.appending(path: "api/watch/hello")
-    url.append(queryItems: [URLQueryItem(name: "n", value: nonce), URLQueryItem(name: "at", value: host)])
+    url.append(queryItems: [URLQueryItem(name: "n", value: nonce), URLQueryItem(name: "at", value: host), URLQueryItem(name: "signs", value: "1")])
     let ask = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: helloPatience)
     struct Hello: Decodable {
-      let proofAt: String
+      let proofNow: String
+      let now: Int64
     }
     guard let body = await hello(ask),
       let answer = try? JSONDecoder().decode(Hello.self, from: body),
-      answer.proofAt == helloProof(token: token, nonce: nonce, host: host)
+      answer.proofNow == helloProof(token: token, nonce: nonce, host: host, now: answer.now)
     else {
       setProven(base, nil)
       return false
     }
+    lock.lock()
+    clockAhead = answer.now - Int64(Date().timeIntervalSince1970 * 1000)
+    lock.unlock()
     setProven(base, Date())
     return true
   }

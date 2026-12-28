@@ -141,7 +141,13 @@ export function tokenAccepted(
   return extra?.(candidate) ?? false
 }
 
+/** Bodies already read, to be checked against a signature (watch-signed.ts): the route reads them from here. */
+const heldBodies = new WeakMap<http.IncomingMessage, Buffer>()
+export const holdBody = (request: http.IncomingMessage, body: Buffer): void => void heldBodies.set(request, body)
+
 export function readBody(request: http.IncomingMessage, limit = 1_000_000): Promise<string> {
+  const held = heldBodies.get(request)
+  if (held) return held.length > limit ? Promise.reject(new Error('Body too large')) : Promise.resolve(held.toString('utf8'))
   return new Promise((resolve, reject) => {
     let data = ''
     request.on('data', (chunk) => {

@@ -28,7 +28,8 @@ import { crewRows, itemOf, itemsOfAgent, MAX_CREW, rowsOfWorkspace, watchCards, 
 import { addressFromTrustedName, parseAddress } from '../shared/reach-names'
 import { unmapIpv4 } from './tls-port-gate'
 import { hostKey } from './host-gate'
-import type { WatchPairing } from './watch-pairing'
+import { claimSealer, type WatchPairing } from './watch-pairing'
+import { SignedRequests } from './watch-signed'
 import type { ViewerWho } from '../shared/remote-access'
 import { createScreenLeases, type LeasedScreen } from './screen-lease'
 import type { ViewportMetrics } from '../shared/cast-viewport'
@@ -283,7 +284,13 @@ export async function handleWatchClaim(
   bridgedDeviceId: string | null = null
 ): Promise<boolean> {
   if (method !== 'POST' || path !== '/api/watch/claim' || !host) return false
-  const body = await readJson<{ code?: unknown; deviceId?: unknown; jwk?: unknown }>(request)
+  const body = await readJson<{ code?: unknown; deviceId?: unknown; jwk?: unknown; ek?: unknown }>(request)
+  // Read before the code is spent: a watch that asked for its secrets sealed never gets them open.
+  const sealSecrets = typeof body.ek === 'string' ? claimSealer(body.ek) : null
+  if (body.ek !== undefined && sealSecrets === null) {
+    respondJson(response, 400, { ok: false, reason: 'bad-key' })
+    return true
+  }
   const claim = host.pairing.claim(body.code, bridgedDeviceId)
   if (!claim.ok) {
     respondJson(response, claim.reason === 'paused' ? 429 : 403, { ok: false, reason: claim.reason })
@@ -294,7 +301,8 @@ export async function handleWatchClaim(
   const deviceId = typeof body.deviceId === 'string' ? body.deviceId.toLowerCase() : null
   const named = deviceId !== null && WATCH_ID.test(deviceId) && isDeviceKey(body.jwk) && (bridgedDeviceId === null || bridgedDeviceId === deviceId)
   const seal = named ? await host.seal?.offer(deviceId, { kty: 'OKP', crv: 'Ed25519', x: (body.jwk as DeviceKey).x }).catch(() => null) : null
-  respondJson(response, 200, { ok: true, token: claim.token, addressKey: host.pairing.addressKey, desktop: host.desktopName(), bases: host.bases(), ...(seal ? { seal } : {}) })
+  const secrets = { token: claim.token, addressKey: host.pairing.addressKey }
+  respondJson(response, 200, { ok: true, ...(sealSecrets ? sealSecrets(secrets) : secrets), desktop: host.desktopName(), bases: host.bases(), ...(seal ? { seal } : {}) })
   return true
 }
 
@@ -342,6 +350,15 @@ function cameInOn(at: string, arrivedAt: string | undefined): boolean {
   return address === null || (arrivedAt !== undefined && hostKey(address) === hostKey(unmapIpv4(arrivedAt)))
 }
 
+/** An address of this Mac's now, and the one it was asked at. */
+const askedHere = (at: string, arrivedAt: string | undefined): boolean =>
+  (host?.hosts().some((own) => hostKey(own) === hostKey(at)) ?? false) && cameInOn(at, arrivedAt)
+
+const signed = new SignedRequests({ tokenThat: (signs) => host?.pairing.tokenThat(signs) ?? null, askedHere })
+
+/** The watch's token, for a request it signed with it instead of sending it (watch-signed.ts); null for any other. */
+export const signedWatchToken = (request: http.IncomingMessage): Promise<string | null> => signed.tokenOf(request)
+
 /**
  * Open, like the claim: a watch asks this before its token goes anywhere near an
  * address it keeps. It answers only with a signature, so it gives away nothing
@@ -358,13 +375,14 @@ export function handleWatchHello(response: http.ServerResponse, url: URL, method
   }
   // The address the watch asked at, by its own word: whoever passed this on may have written the Host header anew.
   const at = url.searchParams.get('at')
-  if (at !== null && !(host.hosts().some((own) => hostKey(own) === hostKey(at)) && cameInOn(at, arrivedAt))) {
+  if (at !== null && !askedHere(at, arrivedAt)) {
     respondJson(response, 404, { error: 'That is no address of this computer.' })
     return true
   }
-  const proof = at === null ? host.pairing.proof(nonce) : host.pairing.proofAt(nonce, at)
+  const now = at !== null && url.searchParams.get('signs') === '1' ? Date.now() : null
+  const proof = at === null ? host.pairing.proof(nonce) : now === null ? host.pairing.proofAt(nonce, at) : host.pairing.proofNow(nonce, at, now)
   if (proof === null) respondJson(response, 404, { error: 'No watch is paired here.' })
-  else respondJson(response, 200, { ...(at === null ? { proof } : { proofAt: proof }), ...(url.searchParams.get('addresses') === '1' ? { addresses: host.pairing.addresses(nonce, host.bases()) } : {}) })
+  else respondJson(response, 200, { ...(at === null ? { proof } : now === null ? { proofAt: proof } : { proofNow: proof, now }), ...(url.searchParams.get('addresses') === '1' ? { addresses: host.pairing.addresses(nonce, host.bases()) } : {}) })
   return true
 }
 

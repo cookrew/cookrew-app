@@ -375,7 +375,7 @@ private final class Ticks: @unchecked Sendable {
   }
 
   @Test func testTheProofIsTheMacsByteForByte() {
-    #expect(helloProof(token: "mac-token", nonce: "nonce-0123456789abcdef", host: "192.168.2.40") == "S176X51LiXBJxKnJJgUtLMD78QSKViIQqLS2UtzADKE")
+    #expect(helloProof(token: "mac-token", nonce: "nonce-0123456789abcdef", host: "192.168.2.40", now: 1_800_000_000_000) == "H82TuSm4nRSj2u2HHlQ-isCttXxDckUOxevByTC8fEM")
   }
 }
 
@@ -406,10 +406,10 @@ private final class Scripted: URLProtocol, @unchecked Sendable {
     let host = request.url?.host() ?? ""
     if request.url?.path().hasSuffix("api/watch/hello") == true {
       let nonce = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "n" }?.value ?? ""
-      let proof = Self.strangers.contains(host) ? "nope" : helloProof(token: "mac-token", nonce: nonce, host: host)
+      let proof = Self.strangers.contains(host) ? "nope" : helloProof(token: "mac-token", nonce: nonce, host: host, now: 1_800_000_000_000)
       let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-      client?.urlProtocol(self, didLoad: Data(#"{"proofAt":"\#(proof)"}"#.utf8))
+      client?.urlProtocol(self, didLoad: Data(#"{"proofNow":"\#(proof)","now":1800000000000}"#.utf8))
       client?.urlProtocolDidFinishLoading(self)
       return
     }
@@ -467,6 +467,9 @@ private final class Pass: RelayPass, @unchecked Sendable {
     _ = try await line(Pass()).cards(tag: nil)
     #expect(relayed()[0].value(forHTTPHeaderField: "x-cookrew-session") == nil)
     #expect(relayed()[0].value(forHTTPHeaderField: "cookie") == nil)
+    // Nor is the Mac's token sent there: the request is signed with it (board L855).
+    #expect(relayed()[0].value(forHTTPHeaderField: "authorization") == nil)
+    #expect(relayed()[0].value(forHTTPHeaderField: watchSignedHeader)?.hasSuffix(" 192.168.2.40") == true)
 
     Scripted.seen = []
     Scripted.strangers = ["192.168.2.40"]
