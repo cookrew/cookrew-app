@@ -36,6 +36,7 @@ import { confinedSpawn } from './session-sandbox'
 import { cliCmdWrapper, cliWrapper, publishCliRuntime } from './cli-shim'
 import { cliPipeName } from './cli-transport'
 import { paneInputs } from './pane-input'
+import { submitDelayMs } from './ask'
 import { defaultProducerLease } from './producer-lease'
 import { PtyOwnership } from './pty-scope'
 import { defaultInputProvenance } from './input-provenance'
@@ -492,6 +493,9 @@ interface AttachRecovery {
   failed: IPty
 }
 
+/** A client that has drawn nothing by now has an empty pane to show, and hears. */
+const CLIENT_HEARS_MS = 3_000
+
 export class PtySession extends EventEmitter {
   readonly terminalId: string
   /** Harness launch command; submission policy may key on the proven adapter. */
@@ -510,6 +514,9 @@ export class PtySession extends EventEmitter {
   private proc: IPty | null = null
   /** What was written for the pane before its attach client was up, in order. */
   private unsent: string[] = []
+  /** The attach client takes keys (hear); and what waited for that is on its way in. */
+  private hearing = false
+  private letting = false
   /** Which attach this is: a later one (a recovery) makes an earlier answer stale. */
   private attachRun = 0
   /** Did the backend hold the session before the first attach? Null until it says. */
@@ -789,8 +796,10 @@ export class PtySession extends EventEmitter {
     this.proc = proc
     this.attachOutputTail = ''
     this.shown = false
-    // What was written while the session came up, in the order it was written.
-    for (const data of this.unsent.splice(0)) proc.write(data)
+    // What was written while the session came up goes in the order it was written, once the client hears it.
+    this.hearing = false
+    if (this.mux.prepareAttach === undefined) this.hear(proc)
+    else setTimeout(() => this.hear(proc), CLIENT_HEARS_MS).unref?.()
     this.attachSettled(true)
 
     if (recovering) {
@@ -817,6 +826,7 @@ export class PtySession extends EventEmitter {
         // (a menu, main/turn-tracker.ts) waits for 'parsed', or it reads the last frame.
         this.screen.write(data, () => {
           if (!this.shown && this.viewportText() !== '') this.shown = true
+          if (this.shown) this.hear(proc)
           this.emit('parsed')
         })
         this.emit('data', data)
@@ -833,7 +843,10 @@ export class PtySession extends EventEmitter {
         if (!this.disposed && this.scheduleAttachRecovery({
           exitCode,
           tail: this.attachOutputTail
-        }, proc)) return
+        }, proc)) {
+          this.hearing = false // what is written meanwhile waits for the client that comes next
+          return
+        }
 
         // A SERVED agent dying is a paying caller's crew going silent, and it
         // used to happen in total silence: the direct backend has no exit
@@ -889,10 +902,43 @@ export class PtySession extends EventEmitter {
     return true
   }
 
-  /** To the pane: now when its attach client is up, in order once it is when not. */
+  /** To the pane: now when its attach client takes keys, in order once it does when not. */
   private send(data: string): void {
-    if (this.proc !== null) this.proc.write(data)
+    if (this.proc !== null && this.hearing) this.proc.write(data)
     else this.unsent.push(data)
+  }
+
+  /**
+   * THE ATTACH CLIENT TAKES KEYS FROM HERE ON. herdr's is a program in a terminal of its own, and until it
+   * has set that terminal up the terminal's line editing is on: a Ctrl-U or a backspace written then
+   * edited an empty line and never reached the pane (8 of 8 lost, 2026-12-29; its first frame is 0.3 s
+   * away). So the first frame it draws lets the keys through, in the order they were written, and an
+   * Enter behind words keeps its distance from them, or the agent takes both for a paste.
+   */
+  private hear(proc: IPty): void {
+    if (this.hearing || this.letting || this.proc !== proc || this.disposed) return
+    this.letting = true
+    let words = 0
+    const next = (): void => {
+      if (this.proc !== proc || this.disposed) {
+        this.letting = false
+        return
+      }
+      for (let data = this.unsent[0]; data !== undefined; data = this.unsent[0]) {
+        if (words > 0 && /^[\r\n]+$/.test(data)) {
+          const wait = submitDelayMs(words)
+          words = 0
+          setTimeout(next, wait).unref?.()
+          return
+        }
+        this.unsent.shift()
+        proc.write(data)
+        words += data.length
+      }
+      this.letting = false
+      this.hearing = true
+    }
+    next()
   }
 
   /**
