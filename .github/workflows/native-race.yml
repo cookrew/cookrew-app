@@ -34,18 +34,28 @@ jobs:
     # 2026-12-28: the app's three processes were cut at 30 minutes each, with
     # single tests of several minutes among them. They have 60 now (the action).
     timeout-minutes: 120
+    outputs:
+      ran: ${{ steps.ran.outputs.ran }}
     steps:
+      # What the second try reads: a job that got a Mac says so.
+      - id: ran
+        run: echo "ran=yes" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-race
         with:
           pkg: ${{ inputs.pkg }}
           run: ${{ inputs.run }}
 
-  # GitHub gives a job up when no Mac takes it within 15 minutes: cancelled, with
-  # no step run. That is no result, so it is asked for once more.
+  # GitHub gives a job up when no Mac takes it within 15 minutes, with no step
+  # run. That is no result, so it is asked for once more. Told by the job's own
+  # word and not by its result: with needs.race.result == 'cancelled' this job
+  # was skipped each time it happened (the night of 2026-12-26 UTC, and twice
+  # by hand on -28, with !cancelled() and with always() before it).
+  # always(): a run a person cancels before a Mac took it asks once more too;
+  # cancel that one as well.
   again:
     needs: race
-    if: ${{ !cancelled() && needs.race.result == 'cancelled' }}
+    if: ${{ always() && needs.race.outputs.ran != 'yes' }}
     runs-on: macos-latest
     timeout-minutes: 120
     steps:

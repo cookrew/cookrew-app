@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { NATIVE } from '../scripts/ci-scope.mjs'
 
 const yaml = createRequire(import.meta.url)('js-yaml') as { load(text: string): unknown }
-type Step = { name?: string; run?: string; if?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
+type Step = { id?: string; name?: string; run?: string; if?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }
 type Entry = { mode: string; shard: number; of: number }
 type Job = { name: string; 'runs-on': string; strategy: { matrix: { include: unknown } }; steps: Step[] }
 const { native } = (yaml.load(readFileSync('.github/workflows/ci.yml', 'utf8')) as { jobs: Record<string, Job> }).jobs
@@ -49,7 +49,7 @@ describe('ci.yml native', () => {
 
 // Once a night, not on every release: it holds a Mac too long for that.
 describe('native-race.yml', () => {
-  const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; steps: Step[] }> }
+  const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; outputs?: Record<string, string>; steps: Step[] }> }
   const action = yaml.load(readFileSync('.github/actions/native-race/action.yml', 'utf8')) as { runs: { steps: Step[] } }
 
   it('runs on a schedule and by hand, never on a push', () => {
@@ -64,8 +64,13 @@ describe('native-race.yml', () => {
 
   it('asks once more when no Mac took the job, and only then', () => {
     expect(flow.jobs.again.needs).toBe('race')
-    expect(flow.jobs.again.if).toContain("needs.race.result == 'cancelled'")
-    expect(flow.jobs.again.steps).toEqual(flow.jobs.race.steps)
+    // By the first job's own word, set in its first step: its result does not say "cancelled"
+    // when GitHub gave it up, and the second try was skipped every time.
+    const [ran, ...rest] = flow.jobs.race.steps
+    expect(ran).toEqual({ id: 'ran', run: 'echo "ran=yes" >> "$GITHUB_OUTPUT"' })
+    expect(flow.jobs.race.outputs).toEqual({ ran: '${{ steps.ran.outputs.ran }}' })
+    expect(flow.jobs.again.if).toBe("${{ always() && needs.race.outputs.ran != 'yes' }}")
+    expect(flow.jobs.again.steps).toEqual(rest)
   })
 
   it('takes one package alone by hand, its name and pattern as variables, and the night stands aside', () => {
