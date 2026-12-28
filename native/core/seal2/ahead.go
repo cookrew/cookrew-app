@@ -152,7 +152,10 @@ func (a *ahead) room(now time.Time, backlog int) (piece int, wait time.Duration)
 			return 0, 0
 		}
 		a.owed = 0
-		if backlog > n/2+piece {
+		// Not while more than one half is out. The one that is out may be of a wider reading: measured by
+		// the number as it is now, it stood in the way until the line was empty, a trip of it idle, each time
+		// the reading fell by a fifth. What goes beside it is cut to the number below.
+		if backlog > max(n/2, a.half)+piece {
 			return 0, 0
 		}
 		// Two that left together would share the line, be answered together, and leave it idle for a

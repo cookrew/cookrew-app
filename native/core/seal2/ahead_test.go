@@ -172,6 +172,46 @@ func TestAHalfWaitsForMostOfTheOneBefore(t *testing.T) {
 	}
 }
 
+// A half sealed while the line read wider is one half still: once the one before it is answered the next
+// begins beside it, as far as the number goes. It was held until the line was empty, and a small request
+// beside the upload waited for a second answer (one run in 200 of TestASmallBodyIsSealedAfterOneAnswer).
+func TestAHalfSealedForAWiderLineIsStillOneHalf(t *testing.T) {
+	trip := 650 * time.Millisecond
+	a := told(trip, 56*kb, 56*kb) // the number is 92,400: two halves of 46 KB
+	backlog := 0
+	fill := func(now time.Time) (sealed int) {
+		for {
+			piece, _ := a.room(now, backlog)
+			if piece == 0 {
+				return sealed
+			}
+			a.sealed(piece + 33) // what sealing adds
+			backlog, sealed = backlog+piece+33, sealed+piece+33
+		}
+	}
+	first, second := fill(at(0)), fill(at(1000))
+	if first < 45*kb || second < 45*kb || backlog > a.number() {
+		t.Fatalf("two halves of %d and %d bytes, the number is %d", first, second, a.number())
+	}
+	// The line reads a quarter narrower: 69,300. With both halves on it nothing more is sealed.
+	a.speeds = []int64{42 * kb, 42 * kb}
+	if more := fill(at(2000)); more != 0 {
+		t.Errorf("%d bytes more with both halves on the line", more)
+	}
+	a.taken(first)
+	backlog -= first
+	more := fill(at(2000))
+	if more < 16*kb || backlog > a.number() {
+		t.Errorf("%d bytes beside the one half of %d on the line: %d sealed, the number is %d", more, second, backlog, a.number())
+	}
+	// And the next whole half when that one is answered.
+	a.taken(second)
+	backlog -= second
+	if next := fill(at(3000)); next < 33*kb || backlog > a.number() {
+		t.Errorf("then %d bytes: %d sealed, the number is %d", next, backlog, a.number())
+	}
+}
+
 func TestTheTurnsAreFairInBytes(t *testing.T) {
 	var q turns
 	sizes := map[uint32]int{1: 16_000, 3: 2_000} // what each has ready each time it is its turn
