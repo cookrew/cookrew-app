@@ -116,20 +116,36 @@ func TestHoldASentenceCopiesIt(t *testing.T) {
 
 // A tap outside the menu puts it away and presses nothing under it.
 func TestHoldMenuGoesOnATapOutside(t *testing.T) {
-	s, _, tt, _, a := phoneWithReply(t)
+	s, _, tt, _, _ := phoneWithReply(t)
 	holdReply(t, tt)
-	if s.sayHold == nil {
+	menu, ok := tt.Find("What was said")
+	if s.sayHold == nil || !ok {
 		t.Fatal("no menu")
 	}
-	face, ok := tt.Find(a.Name)
-	if !ok {
-		t.Fatal("no face")
+	// A block's own Reply, in sight and clear of the menu.
+	var under ui.Rect
+	for _, n := range tt.AccessAll() {
+		b := n.Bounds
+		if n.Name == "Reply" && b.Y > 60 && b.Y+b.H < 760 && (b.Y+b.H < menu.Y || b.Y > menu.Y+menu.H) {
+			under = b
+		}
 	}
-	tt.FingerDown(face.X+4, face.Y+4)
-	tt.FingerUp(face.X+4, face.Y+4)
-	settle(tt)
+	if under.H <= 0 {
+		t.Fatalf("no Reply clear of the menu %+v", menu)
+	}
+	x, y := under.X+under.W/2, under.Y+under.H/2
+	tap := func() {
+		tt.FingerDown(x, y)
+		tt.FingerUp(x, y)
+		settle(tt)
+	}
+	tap()
 	if s.sayHold != nil || s.full != "" {
 		t.Fatalf("held %+v, full %q", s.sayHold, s.full)
+	}
+	// With the menu gone the same tap is the button's.
+	if tap(); s.full == "" {
+		t.Fatal("the tap under the menu was on nothing: the check above proves nothing")
 	}
 }
 
