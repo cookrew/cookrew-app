@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -144,7 +143,7 @@ func (s *Store) workspaceDirectoriesView(c *ui.Context, k Ink, w, h float32) {
 									Children(func() { ui.Text(c, "☆").Font(Mono).FontSize(15).TextColor(k.Ink) })
 							}
 							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								ui.Text(c, path.Base(dir)).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
+								ui.Text(c, dirLabel(dir)).Font(Sans).FontSize(13).FontWeight(600).TextColor(k.Ink).SingleLine()
 								ui.Text(c, dir).Font(Mono).FontSize(10).TextColor(k.Muted).SingleLine()
 							})
 							gitChip(c, k, s.directoryGit(f, dir), true) // DirectoryManager: onCream

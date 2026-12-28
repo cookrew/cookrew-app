@@ -63,14 +63,8 @@ func normalizeDirs(dir string, dirs []string, hasDir bool) []string {
 	return out
 }
 
-// dirLabel is workspace-v2.ts · dirLabel.
-func dirLabel(path string) string {
-	parts := strings.Split(strings.TrimRight(path, "/"), "/")
-	if last := parts[len(parts)-1]; last != "" {
-		return last
-	}
-	return path
-}
+// dirLabel is workspace-v2.ts · dirLabel: a folder's own name, of whichever system (folder_name.go).
+func dirLabel(path string) string { return folderName(path) }
 
 // resolveRoleOption is role-option.ts: the node's role while it is still a saved role.
 func resolveRoleOption(nodeRole *string, roles []source.AgentRole) string {

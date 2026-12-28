@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -263,7 +262,7 @@ func (s *Store) useFolder(picked string) error {
 	if !ok1 || !ok2 || !ok3 {
 		return source.ErrDesktopOnly
 	}
-	verdict, err := create.CheckWorkspace(ctx, filepath.Base(picked), picked)
+	verdict, err := create.CheckWorkspace(ctx, folderName(picked), picked)
 	if err != nil {
 		return err
 	}
@@ -302,7 +301,7 @@ func (s *Store) useFolder(picked string) error {
 		return err
 	}
 	if meta.Name == "My Workspace" || meta.Name == s.firstAutoName {
-		name := filepath.Base(dir)
+		name := folderName(dir)
 		s.firstAutoName = name
 		wall.RenameWorkspace(ctx, meta.ID, name)
 	}
