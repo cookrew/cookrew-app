@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import path from 'node:path'
@@ -27,6 +27,8 @@ import { bypassConsentState } from './claude-consent'
 const PROBE_BUDGET_MS = 8_000
 const SHELL_BUDGET_MS = 3_000
 const PATH_MARK = '__COOKREW_PATH__'
+/** The marked line is the shell's last: the end of what it said is enough, whatever its start files print. */
+const SHELL_TAIL_CHARS = 64 * 1024
 
 export interface AgentFact {
   id: string
@@ -72,16 +74,51 @@ export function loginShellDirs(output: string): string[] {
  */
 const WINDOWS_PATH_SCRIPT = `[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false; '${PATH_MARK}' + [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')`
 
-export function readLoginShellDirs(timeoutMs = SHELL_BUDGET_MS): Promise<string[]> {
+/**
+ * What a shell says, asked in a session of its own. An interactive shell takes the
+ * terminal it finds: asked by a program that ran as a background job of a terminal, zsh
+ * made itself that terminal's foreground, and the terminal's own shell read end-of-file
+ * and left, the job with it (a pseudo terminal, 2026-12-29; bash did not). In a session
+ * of its own it finds none. `execFile` does not pass `detached` on, hence `spawn`. At the
+ * budget the whole group ends: what a start file left running would hold the pipe open.
+ */
+function shellSays(shell: string, args: readonly string[], budgetMs: number): Promise<string> {
+  return new Promise((resolve) => {
+    const child = spawn(shell, args, { detached: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    let tail = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      tail = (tail + chunk).slice(-SHELL_TAIL_CHARS)
+    })
+    const budget = setTimeout(() => {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // It ended by itself in this very moment.
+      }
+      child.stdout.destroy()
+      resolve(tail)
+    }, budgetMs)
+    const done = (): void => {
+      clearTimeout(budget)
+      resolve(tail)
+    }
+    child.on('error', done)
+    child.on('close', done)
+  })
+}
+
+/** The login shell's PATH. `shell` is the person's own, unless a test brings one. */
+export function readLoginShellDirs(timeoutMs = SHELL_BUDGET_MS, shell?: string): Promise<string[]> {
   return new Promise((resolve) => {
     if (process.platform === 'win32') {
       const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_PATH_SCRIPT]
       execFile(windowsPowerShell(process.env), args, { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' }, (_error, stdout) => resolve(loginShellDirs(String(stdout ?? '').replace(/\r/g, ''))))
       return
     }
-    const shell = userInfo().shell ?? process.env.SHELL
-    if (!shell) return resolve([])
-    execFile(shell, ['-ilc', `printf '\\n${PATH_MARK}%s\\n' "$PATH"`], { timeout: timeoutMs }, (_error, stdout) => resolve(loginShellDirs(String(stdout ?? ''))))
+    const asked = shell ?? userInfo().shell ?? process.env.SHELL
+    if (!asked) return resolve([])
+    resolve(shellSays(asked, ['-ilc', `printf '\\n${PATH_MARK}%s\\n' "$PATH"`], timeoutMs).then(loginShellDirs))
   })
 }
 
