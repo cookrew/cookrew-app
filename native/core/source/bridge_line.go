@@ -625,6 +625,18 @@ func (b *bridgeLine) clearPatience() {
 	}
 }
 
+// patienceOut is the end of a dial's patience, with the lock held. Stop cannot
+// hold back a timer that fired and waits for the lock: one taken away meanwhile
+// (the line came back, or is dialled anew) does nothing, where it dropped the
+// line that had just come back and dialled once more.
+func (b *bridgeLine) patienceOut(mine *time.Timer) {
+	if b.patience != mine {
+		return
+	}
+	b.patience = nil
+	b.lost()
+}
+
 // lost dials the line again, for as long as the budget lasts.
 func (b *bridgeLine) lost() {
 	if b.state != bridgeOpen {
@@ -668,12 +680,13 @@ func (b *bridgeLine) dial() {
 		return
 	}
 	b.listen(fmt.Sprintf("/api/socket-bridge?resume=%s&after=%d", url.QueryEscape(id), b.lastN))
-	b.patience = time.AfterFunc(bridgeDialPatience, func() {
+	var mine *time.Timer
+	mine = time.AfterFunc(bridgeDialPatience, func() {
 		b.mu.Lock()
 		defer b.unlock()
-		b.patience = nil
-		b.lost()
+		b.patienceOut(mine)
 	})
+	b.patience = mine
 	// A stream refused looks like any failed connect; a POST says whether the
 	// Mac still holds the session, so a restarted Mac costs one try.
 	painted := b.painted

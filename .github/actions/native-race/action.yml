@@ -33,9 +33,24 @@ runs:
 
     # Whatever the packages before it said: the two are judged apart.
     - name: native/app
+      id: app
       if: ${{ !cancelled() && inputs.pkg == '' }}
       shell: bash
-      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --timeout 60m --weights native/app/test-times.json
+      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --timeout 90m --weights native/app/test-times.json
+
+    # A red night is read from the processes' own logs: the step shows their last 80 lines.
+    - name: native/app's logs, when it failed
+      if: ${{ !cancelled() && steps.app.outcome == 'failure' }}
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/native-race-logs"
+        cp "${TMPDIR:-/tmp}"/native-shards-*/*.log "$RUNNER_TEMP/native-race-logs/"
+    - if: ${{ !cancelled() && steps.app.outcome == 'failure' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-race-app-logs-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/native-race-logs
+        retention-days: 7
 
     # The package and the pattern reach the shell as variables, never as its text.
     - name: go test -race, one package

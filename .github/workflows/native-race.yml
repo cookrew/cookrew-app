@@ -32,8 +32,9 @@ jobs:
   race:
     runs-on: macos-latest
     # 2026-12-28: the app's three processes were cut at 30 minutes each, with
-    # single tests of several minutes among them. They have 60 now (the action).
-    timeout-minutes: 120
+    # single tests of several minutes among them. At 60, the next night, two were
+    # cut again and the third took 59. They have 90 now (the action).
+    timeout-minutes: 150
     outputs:
       ran: ${{ steps.ran.outputs.ran }}
     steps:
@@ -52,12 +53,13 @@ jobs:
   # was skipped each time it happened (the night of 2026-12-26 UTC, and twice
   # by hand on -28, with !cancelled() and with always() before it).
   # always(): a run a person cancels before a Mac took it asks once more too;
-  # cancel that one as well.
+  # cancel that one as well. While it waits for a Mac a second cancel does not
+  # end it (2026-12-29, two tries); the run's force-cancel call does.
   again:
     needs: race
     if: ${{ always() && needs.race.outputs.ran != 'yes' }}
     runs-on: macos-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-race
