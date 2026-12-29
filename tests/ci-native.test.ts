@@ -49,7 +49,7 @@ describe('ci.yml native', () => {
 
 // Once a night, not on every release: it holds a Mac too long for that.
 describe('native-race.yml', () => {
-  const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; outputs?: Record<string, string>; steps: Step[] }> }
+  const flow = yaml.load(readFileSync('.github/workflows/native-race.yml', 'utf8')) as { on: Record<string, unknown>; jobs: Record<string, { if?: string; needs?: string; outputs?: Record<string, string>; 'timeout-minutes'?: number; steps: Step[] }> }
   const action = yaml.load(readFileSync('.github/actions/native-race/action.yml', 'utf8')) as { runs: { steps: Step[] } }
 
   it('runs on a schedule and by hand, never on a push', () => {
@@ -84,6 +84,32 @@ describe('native-race.yml', () => {
     for (const step of nights) expect(step.if).toContain("inputs.pkg == ''")
     for (const job of [flow.jobs.race, flow.jobs.again]) {
       expect(job.steps.at(-1)?.with).toEqual({ pkg: '${{ inputs.pkg }}', run: '${{ inputs.run }}' })
+    }
+  })
+
+  // The night of 2026-12-29 named five failed tests and kept nothing to read them by: the
+  // step shows each process's last 80 lines, and the logs went with the Mac.
+  it("keeps native/app's logs when it failed, where the upload finds them", () => {
+    const steps = action.runs.steps
+    const app = steps.find((s) => (s.run ?? '').includes('--pkg ./app --race')) as Step
+    expect(app.id).toBe('app')
+    const [keep, upload] = steps.slice(steps.indexOf(app) + 1)
+    for (const step of [keep, upload]) expect(step.if).toBe("${{ !cancelled() && steps.app.outcome == 'failure' }}")
+    const folder = /"\$RUNNER_TEMP\/([\w-]+)\/"\s*$/.exec(keep.run ?? '')?.[1]
+    expect(keep.run).toContain('native-shards-*/*.log')
+    expect(upload.uses).toMatch(/^actions\/upload-artifact@/)
+    expect(upload.with?.path).toBe(`\${{ runner.temp }}/${folder}`)
+  })
+
+  it('gives a job longer than its steps may take', () => {
+    const runs = action.runs.steps.map((s) => s.run ?? '').join('\n')
+    const others = Number(/-timeout (\d+)m -race \$\(go list/.exec(runs)?.[1])
+    const appProcess = Number(/--pkg \.\/app --race .*--timeout (\d+)m/.exec(runs)?.[1])
+    expect(others).toBeGreaterThan(0)
+    expect(appProcess).toBeGreaterThan(0)
+    for (const job of [flow.jobs.race, flow.jobs.again]) {
+      // The setup and the build of the race binary come on top: a quarter of an hour.
+      expect(job['timeout-minutes']).toBeGreaterThanOrEqual(others + appProcess + 15)
     }
   })
 })
