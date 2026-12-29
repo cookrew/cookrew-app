@@ -43,13 +43,13 @@ runs:
       if: ${{ !cancelled() && steps.app.outcome == 'failure' }}
       shell: bash
       run: |
-        mkdir -p "$RUNNER_TEMP/native-race-logs"
-        cp "${TMPDIR:-/tmp}"/native-shards-*/*.log "$RUNNER_TEMP/native-race-logs/"
+        mkdir -p "$RUNNER_TEMP/app-shard-logs"
+        cp "${TMPDIR:-/tmp}"/native-shards-*/*.log "$RUNNER_TEMP/app-shard-logs/"
     - if: ${{ !cancelled() && steps.app.outcome == 'failure' }}
       uses: actions/upload-artifact@v4
       with:
         name: native-race-app-logs-${{ github.run_attempt }}
-        path: ${{ runner.temp }}/native-race-logs
+        path: ${{ runner.temp }}/app-shard-logs
         retention-days: 7
 
     # The package and the pattern reach the shell as variables, never as its text.
