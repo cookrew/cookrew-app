@@ -130,7 +130,8 @@ async function runAll(bin, cwd, groups, timeout, dir, label) {
     const res = parseResults(text)
     Object.assign(passed, res.passed)
     failed.push(...res.failed)
-    process.stdout.write(`  ${label} process: ${r.names.length} tests, ${r.seconds.toFixed(0)} s, exit ${r.code}\n`)
+    // How far a process that was cut had come: its results so far, of the tests it was given.
+    process.stdout.write(`  ${label} process: ${r.names.length} tests (${Object.keys(res.passed).length} done, ${res.failed.length} failed), ${r.seconds.toFixed(0)} s, exit ${r.code}\n`)
     if (r.code !== 0) {
       process.stdout.write(failureExcerpt(text).replace(/^/gm, '    | ') + '\n')
       // Exit non-zero with no failed test named: a panic, a timeout, a crash.
