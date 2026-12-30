@@ -40,12 +40,13 @@ const (
 // readHandoffs asks the machine for its open handoffs once: a desktop hears
 // only changes after it (the stream of a phone starts with the list). A room
 // member's app has no such stream: it asks the room's door again every while.
-func (s *Store) readHandoffs(ctx context.Context) {
+// member is whether the store is a room member's, as whoever starts this read it.
+func (s *Store) readHandoffs(ctx context.Context, member bool) {
 	src, ok := s.src.(source.Handoffs)
 	if !ok || s.update == nil {
 		return
 	}
-	if s.member != nil {
+	if member {
 		s.pollMemberHandoffs(ctx, src)
 		return
 	}
@@ -123,6 +124,7 @@ func (s *Store) handBack(id, outcome string) {
 		ctx = context.Background()
 	}
 	signedIn, _ := s.Native.(NativeHandOver)
+	member := s.member != nil
 	go func() {
 		if signedIn != nil && outcome == handBackDone {
 			signedIn.HandOver(ctx, id)
@@ -131,7 +133,7 @@ func (s *Store) handBack(id, outcome string) {
 		defer cancel()
 		if err := src.HandBack(c, id, outcome); err != nil && ctx.Err() == nil {
 			log.Printf("cookrew: the card was not handed back: %v", err)
-			s.readHandoffs(ctx)
+			s.readHandoffs(ctx, member)
 		}
 	}()
 }

@@ -123,7 +123,8 @@ const oldLoginAsk = 5 * time.Minute
 const oldLoginRecoveryAsk = 20 * time.Second
 
 // runShell reads each part the source has, and asks the terminals' login again now and then.
-func (s *Store) runShell(ctx context.Context) {
+// owners is whether the store is its machine's owner's and no room member's, as Run saw it.
+func (s *Store) runShell(ctx context.Context, owners bool) {
 	src := s.src
 	if _, ok := src.(source.Routing); ok {
 		// Read at boot, as the renderer's useRouteState: the ⋯ menu offers Routing by it.
@@ -147,7 +148,6 @@ func (s *Store) runShell(ctx context.Context) {
 		})
 	}
 	// The owner's switches and notices (main/owner-routes.ts): a room's member has none to read.
-	owners := s.member == nil
 	if t, ok := src.(source.Telemetry); ok && owners {
 		ask(func(c context.Context) {
 			if st, err := t.TelemetryStatus(c); err == nil {
