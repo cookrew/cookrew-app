@@ -214,6 +214,8 @@ With `"ci": { "branches": ["dev", "main"] }` in `config.json`, each sweep also r
   uses, and it failed again, three times at most. "Not mine" ends it. A red older than a day is
   left alone;
 - a test ends being red only when a run shows it passing: `dev` runs the tests of what changed.
+  A race night whose `native/app` process ended before the end of its tests is no green night for
+  that package: the tests it never reached say nothing.
 
 What is known is in `ci-red.json` in the bridge's folder; delete it and the next sweep learns what is
 red to begin with, and tells nobody of that.

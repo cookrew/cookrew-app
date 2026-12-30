@@ -594,14 +594,19 @@ func TestAnUploadArrivesOverANarrowLine(t *testing.T) {
 	}
 }
 
-// Where the line carries it, nothing is cut and the POSTs are the ones there always were.
+// Where the line carries it, nothing is cut and the upload takes what it took before the link read
+// its line: 3.44 to 4.19 s then (0.8.423, 400 runs), 4.03 to 4.19 s now (1,200). A link that let the
+// line stand idle after every POST took 5.16 s at the least (400). How many POSTs it is depends on
+// which goroutine runs first at an instant: 8 to 10 then, 8 to 11 now, 12 to 14 for that link. So the
+// time is held, with a trip to spare, and of the POSTs only that they are not twice as many.
 func TestAnUploadOverAWideLineIsAsItWas(t *testing.T) {
 	onFarLine(t, far, func(t *testing.T, f *farLine, l *Link) {
 		f.setSpeed(2_000_000)
 		took := ask(t, l, "/sum", bytes.Repeat([]byte{5}, 3<<20))
 		t.Logf("3 MB at 2 MB/s: %v, %d POSTs", took.Round(10*time.Millisecond), f.count())
-		if cut, _ := f.cuts(); cut != 0 || f.count() > 10 {
-			t.Errorf("%d POSTs, %d cut", f.count(), cut)
+		const was = 4190 * time.Millisecond
+		if cut, _ := f.cuts(); cut != 0 || took > was+2*far || f.count() > 16 {
+			t.Errorf("%v where it was %v at the most, %d POSTs, %d cut", took, was, f.count(), cut)
 		}
 	})
 }
