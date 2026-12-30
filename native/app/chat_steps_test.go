@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/cookrew/cookrew-app/native/core/api"
 	"github.com/cookrew/cookrew-app/native/core/source"
@@ -123,6 +124,18 @@ func (sw *sourceWorld) press(t *testing.T, label string) {
 	r := keysOf(t, sw.tt, label)[label]
 	sw.tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 	sw.settle()
+}
+
+// until settles the page again while ready does not hold: what crosses a goroutine (a picture read
+// and decoded) lands in its own time, which one settle does not span on a busy machine.
+func (sw *sourceWorld) until(t *testing.T, what string, ready func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * testSlow * time.Second)
+	for sw.settle(); !ready(); sw.settle() {
+		if time.Now().After(deadline) {
+			t.Fatalf("waiting for %s: %q", what, sw.tt.Texts())
+		}
+	}
 }
 
 func wantTexts(t *testing.T, tt *ui.Tester, there bool, words ...string) {
