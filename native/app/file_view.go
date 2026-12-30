@@ -33,13 +33,48 @@ import (
 // fileViewMax is the most a phone fetches to show in a card; bigger files keep their face.
 const fileViewMax = 25 << 20
 
+// pictureType is the media type of a picture a card shows, by its name, or "". They are named
+// here and not asked of the system: what the system says of an extension is another program's
+// to change (on Windows it is the registry), and a web view draws an SVG under its own type alone.
+func pictureType(name string) string {
+	switch strings.ToLower(strings.TrimPrefix(filepath.Ext(name), ".")) {
+	case "svg":
+		return "image/svg+xml"
+	case "png":
+		return "image/png"
+	case "jpg", "jpeg":
+		return "image/jpeg"
+	case "gif":
+		return "image/gif"
+	case "webp":
+		return "image/webp"
+	case "bmp":
+		return "image/bmp"
+	case "ico":
+		return "image/x-icon"
+	case "avif":
+		return "image/avif"
+	}
+	return ""
+}
+
+// fileType is a file's media type by its name: a picture's own (pictureType), the system's
+// word for anything else, "" where it has none.
+func fileType(name string) string {
+	if mt := pictureType(name); mt != "" {
+		return mt
+	}
+	return mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+}
+
 // fileViewKind is how a file shows in its card: "html", "image", "text", or "" (its face).
 func fileViewKind(name string) string {
+	if pictureType(name) != "" {
+		return "image"
+	}
 	switch strings.ToLower(strings.TrimPrefix(filepath.Ext(name), ".")) {
 	case "html", "htm", "xhtml":
 		return "html"
-	case "svg", "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif":
-		return "image"
 	case "txt", "md", "markdown", "json", "log", "csv", "tsv", "yaml", "yml", "toml", "xml", "ini", "conf",
 		"go", "ts", "tsx", "js", "mjs", "jsx", "py", "sh", "rs", "java", "kt", "swift", "c", "h", "cpp", "css", "sql", "diff", "patch":
 		return "text"
@@ -289,7 +324,7 @@ func sayFetchError(err error) string {
 var handFile = func(here pulled, name string) {
 	switch {
 	case here.path == "":
-		_ = saveDownload(filepath.Base(name), mime.TypeByExtension(strings.ToLower(filepath.Ext(name))), here.data)
+		_ = saveDownload(filepath.Base(name), fileType(name), here.data)
 	case onPhone || runsWhenOpened(name):
 		_ = shareFile(here.path)
 	default:
@@ -434,7 +469,7 @@ func filePage(kind, name string, data []byte) string {
 	case "html":
 		return string(data)
 	case "image":
-		mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+		mt := fileType(name)
 		if mt == "" {
 			mt = "application/octet-stream"
 		}

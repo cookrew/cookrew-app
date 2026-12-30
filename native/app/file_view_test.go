@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,6 +204,33 @@ func TestFilePageSetsPicturesAndTextInAPage(t *testing.T) {
 	}
 	if p := filePage("text", "a.txt", []byte("<script>x</script>")); strings.Contains(p, "<script>x") || !strings.Contains(p, "&lt;script&gt;") {
 		t.Fatalf("text not escaped: %s", p)
+	}
+}
+
+// A picture is shown under its own type whatever the system says of its extension: the system's
+// word is another program's to change (the registry of a Windows PC), and a web view draws an SVG
+// under image/svg+xml alone.
+func TestAPictureIsShownUnderItsOwnTypeWhateverTheSystemSays(t *testing.T) {
+	// What an installed program can write of .svg, as Go's mime takes it from the registry.
+	if err := mime.AddExtensionType(".svg", "text/xml"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = mime.AddExtensionType(".svg", "image/svg+xml") })
+	own := map[string]string{
+		"a.svg": "image/svg+xml", "a.PNG": "image/png", "a.jpg": "image/jpeg", "a.jpeg": "image/jpeg", "a.gif": "image/gif",
+		"a.webp": "image/webp", "a.bmp": "image/bmp", "a.ico": "image/x-icon", "a.avif": "image/avif",
+	}
+	for name, want := range own {
+		if fileViewKind(name) != "image" {
+			t.Errorf("%s is not shown as a picture", name)
+		}
+		if p := filePage("image", name, []byte{1, 2}); !strings.Contains(p, "data:"+want+";base64,AQI=") {
+			t.Errorf("%s: no %s in %s", name, want, p)
+		}
+	}
+	// A file that is no picture keeps the system's word.
+	if got := fileType("notes.css"); !strings.HasPrefix(got, "text/css") {
+		t.Errorf("a file that is no picture: %q", got)
 	}
 }
 
