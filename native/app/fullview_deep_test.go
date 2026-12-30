@@ -415,13 +415,15 @@ func TestShellRunningPanel(t *testing.T) {
 	tt := ui.NewTester(s.View, 430, 860)
 	s.openFull("rr-checker")
 	pump("the transcript", func() bool { tt.Frame(); return s.chat != nil && s.chat.loaded })
-	s.deep.watch.mons["rr-checker"] = []MonitorInfo{{ID: "b7shell", Kind: "shell", Description: "Build the console", StartedAt: float64(time.Now().UnixMilli() - 22_000)}}
+	// An hour, five minutes and a second ago: its age's words stand for a minute, however long the
+	// frames take. "22s" was "23s" by the time it was looked for, under the race detector's load.
+	s.deep.watch.mons["rr-checker"] = []MonitorInfo{{ID: "b7shell", Kind: "shell", Description: "Build the console", StartedAt: float64(time.Now().UnixMilli() - 3_901_000)}}
 	tt.Frame()
 	if err := tt.Click("Background activity"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, text := range []string{"SHELL RUNNING · 1", "Build the console", "22s"} {
+	for _, text := range []string{"SHELL RUNNING · 1", "Build the console", "1h 05m"} {
 		if !tt.HasText(text) {
 			t.Errorf("missing %q in %q", text, tt.Texts())
 		}
