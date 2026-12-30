@@ -33,8 +33,9 @@ jobs:
     runs-on: macos-latest
     # 2026-12-28: the app's three processes were cut at 30 minutes each, with
     # single tests of several minutes among them. At 60, the next night, two were
-    # cut again and the third took 59. They have 90 now (the action).
-    timeout-minutes: 150
+    # cut again and the third took 59. At 90 all three ended, after 87, 77 and
+    # 60 minutes: split by count, not by time. They have 120 now (the action).
+    timeout-minutes: 180
     outputs:
       ran: ${{ steps.ran.outputs.ran }}
     steps:
@@ -59,7 +60,7 @@ jobs:
     needs: race
     if: ${{ always() && needs.race.outputs.ran != 'yes' }}
     runs-on: macos-latest
-    timeout-minutes: 150
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/native-race
