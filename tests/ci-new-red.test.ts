@@ -39,6 +39,15 @@ describe('readLog', () => {
     expect(got.failed.map((r) => r.key)).toEqual(['native/core/console TestLine', 'native/app TestA', 'native/app TestB'])
     expect(got.failed[0].file).toBe('native/core/console/line_test.go')
   })
+
+  it('does not take native/app for run when a process ended before the end of its tests', () => {
+    const tail = ['wall 3700 s (incl. compile), test time 9000 s; slowest:', 'FAIL TestA TestB']
+    const cut = readLog(log('  run process: 410 tests (251 done, 0 failed), 3601 s, exit 2', '  run process: 409 tests (407 done, 2 failed), 3559 s, exit 1', ...tail))
+    expect([...cut.ran]).toEqual(['native/app process'])
+    expect(cut.failed.map((r) => r.key)).toEqual(['native/app TestA', 'native/app TestB'])
+    const whole = readLog(log('  run process: 410 tests (410 done, 0 failed), 5221 s, exit 0', '  run process: 409 tests (407 done, 2 failed), 4647 s, exit 1', '  retry process: 2 tests (0 done, 2 failed), 81 s, exit 1', ...tail))
+    expect([...whole.ran]).toEqual(['native/app process', 'native/app'])
+  })
 })
 
 describe('foldRun', () => {
@@ -67,6 +76,16 @@ describe('foldRun', () => {
     const { fresh } = play([first, run(elsewhere()), run(red())])
     expect(words(fresh[2])).toEqual(['first seen: ubuntu tests/a.test.ts > works'])
     expect(fresh[2][0].after?.sha).toBe(first.sha)
+  })
+
+  // 12-30: a test the night before never reached, cut at its hour, was told as green in that night.
+  it('a race night cut before the end of its tests is no green night for the ones it never reached', () => {
+    const night = (ended: string, ...reds: string[]): [CiJob, string] => [job('race', 'failure'), log(ended, 'wall 9 s (incl. compile), test time 8 s; slowest:', `FAIL ${reds.join(' ')}`)]
+    const whole = run(night('  run process: 3 tests (2 done, 1 failed), 9 s, exit 1', 'TestOld'))
+    const cut = run(night('  run process: 3 tests (0 done, 1 failed), 9 s, exit 2', 'TestOld'))
+    const { fresh } = play([whole, cut, run(night('  run process: 3 tests (1 done, 2 failed), 9 s, exit 1', 'TestNeverReached', 'TestOld'))])
+    expect(words(fresh[2])).toEqual(['first seen: race native/app TestNeverReached'])
+    expect(fresh[2][0].after?.sha).toBe(whole.sha)
   })
 
   // 12-24: a type error stood five runs and hid the tests behind it.

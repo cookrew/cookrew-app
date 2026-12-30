@@ -12,7 +12,10 @@
 //     changed: a test that did not run says nothing, green or red;
 //   - a red is "new" when the run before it that ran the test had it green; it is
 //     "first seen" when no run looked at ever ran it green, and its range is wider;
-//   - a job no runner took, or a cancelled one, is no result.
+//   - a job no runner took, or a cancelled one, is no result;
+//   - a native/app process that ended before the end of its tests (its time ran
+//     out, a test panicked) leaves the package not run: a test it never reached
+//     was not green that night.
 
 import { execFileSync } from 'node:child_process'
 
@@ -41,6 +44,7 @@ export function readLog(log) {
   const failed = new Map()
   const red = (key, unit, file = null, names = []) => failed.has(key) || failed.set(key, { key, unit, file, ...(names.length ? { names } : {}) })
   let goTests = []
+  let cut = false
   for (const line of plain(log)) {
     let m
     if ((m = /^\s*(?:✓|❯)\s+(\S+\.test\.tsx?)\s+\(\d+ tests?\b/.exec(line))) ran.add(m[1])
@@ -57,9 +61,12 @@ export function readLog(log) {
         if (goTests.length === 0) red(`${m[2]} did not finish`, m[2])
       }
       goTests = []
+    } else if ((m = /^\s*\w+ process: (\d+) tests \((\d+) done, (\d+) failed\)/.exec(line))) {
+      // native-test-shards.mjs, of each process: how many of its tests came to an answer.
+      if (Number(m[2]) + Number(m[3]) < Number(m[1])) cut = true
     } else if ((m = /^FAIL (Test\w+(?: Test\w+)*)$/.exec(line))) {
       // native-test-shards.mjs's last line: what failed twice.
-      ran.add('native/app')
+      if (!cut) ran.add('native/app')
       for (const name of m[1].split(' ')) red(`native/app ${name}`, 'native/app')
     } else if (/^FAIL \(a process died/.test(line)) red('native/app a test process died', 'native/app process')
     else if (/^wall \d+ s \(incl\. compile\)/.test(line)) ran.add('native/app process')
