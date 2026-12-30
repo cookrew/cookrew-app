@@ -50,6 +50,14 @@ func (s *Store) readHandoffs(ctx context.Context, member bool) {
 		s.pollMemberHandoffs(ctx, src)
 		return
 	}
+	s.askHandoffs(ctx, src)
+}
+
+// askHandoffs reads the open handoffs once, trying again while nobody answers.
+func (s *Store) askHandoffs(ctx context.Context, src source.Handoffs) {
+	if s.update == nil {
+		return
+	}
 	for try := 0; try < handoffReadTries && ctx.Err() == nil; try++ {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		raw, err := src.Handoffs(c)
@@ -124,7 +132,6 @@ func (s *Store) handBack(id, outcome string) {
 		ctx = context.Background()
 	}
 	signedIn, _ := s.Native.(NativeHandOver)
-	member := s.member != nil
 	go func() {
 		if signedIn != nil && outcome == handBackDone {
 			signedIn.HandOver(ctx, id)
@@ -133,7 +140,9 @@ func (s *Store) handBack(id, outcome string) {
 		defer cancel()
 		if err := src.HandBack(c, id, outcome); err != nil && ctx.Err() == nil {
 			log.Printf("cookrew: the card was not handed back: %v", err)
-			s.readHandoffs(ctx, member)
+			// One read, in a room member's app too: it asks the door every while as it is, and
+			// each hand-back not taken started one more such asking, for as long as the room stood.
+			s.askHandoffs(ctx, src)
 		}
 	}()
 }
