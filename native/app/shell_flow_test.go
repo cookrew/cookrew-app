@@ -120,7 +120,7 @@ func shellTester(t *testing.T) (*Store, *shellFake, *ui.Tester, func(func() bool
 		{ID: "docs", Name: "Docs Site", Icon: "🗂", Dir: "~/docs-site"},
 		{ID: "side", Name: "Side 发布", Icon: "🚀", Dir: "~/side"},
 	}}
-	go s.runShell(ctx)
+	go s.runShell(ctx, true)
 	tt := ui.NewTester(s.View, 1180, 760)
 	wait := func(cond func() bool) {
 		t.Helper()

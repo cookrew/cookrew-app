@@ -100,9 +100,7 @@ func shotWorld(t *testing.T, sw *sourceWorld, old bool) (*shotSource, *picture) 
 	sw.settle()
 	sw.settle()
 	p := sw.s.deep.pictures.get(imageRefKey(source.ImageRef{TerminalID: "rr-reviewer", File: "s.jsonl", UUID: "p1"}))
-	if p.state != picShown {
-		t.Fatalf("the picture is not shown: %+v", p)
-	}
+	sw.until(t, "the row's picture", func() bool { return p.state == picShown })
 	return d, p
 }
 
@@ -121,7 +119,7 @@ func TestAPictureIsReadSmallAndWholeWhenOpened(t *testing.T) {
 			t.Fatalf("opened, it stands %v", small)
 		}
 		close(d.gate)
-		sw.settle()
+		sw.until(t, "the picture itself", func() bool { return !p.asking })
 		wantTexts(t, sw.tt, false, "Reading the picture…")
 		if whole := shotBox(sw); p.w != 1600 || !p.whole || whole != small {
 			t.Fatalf("the picture itself is %v by %v, at %v where the small one was at %v", p.w, p.h, whole, small)
@@ -151,8 +149,11 @@ func TestAPictureThatDoesNotComeLeavesTheSmallOne(t *testing.T) {
 	sw := newSourceWorld(t, sourcePhone, 420)
 	d, p := shotWorld(t, sw, false)
 	close(d.gate)
+	d.mu.Lock()
 	d.fails = true
+	d.mu.Unlock()
 	sw.press(t, "Image")
+	sw.until(t, "the read that fails", func() bool { return !p.asking })
 	if p.state != picShown || p.w != 336 || len(d.sides()) != 2 {
 		t.Fatalf("after a failure: %+v, asked %v", p, d.sides())
 	}
@@ -161,6 +162,7 @@ func TestAPictureThatDoesNotComeLeavesTheSmallOne(t *testing.T) {
 	d.mu.Unlock()
 	sw.press(t, "Image")
 	sw.press(t, "Image")
+	sw.until(t, "the picture itself", func() bool { return !p.asking })
 	if p.w != 1600 || len(d.sides()) != 3 {
 		t.Fatalf("opened again: %v by %v, asked %v", p.w, p.h, d.sides())
 	}

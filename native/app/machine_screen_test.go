@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -75,7 +77,14 @@ func TestAMachineScreenCardIsAWayInOnEverySource(t *testing.T) {
 func TestAMachineScreenHandedOverOpensInThatMachine(t *testing.T) {
 	s, desk, view, wait, other := guestFlow(t, "K-other", nil)
 	inner, _ := url.Parse(desk.srv.URL)
+	// What the machine was asked: its handler's goroutine writes it, the test reads it.
+	var mu sync.Mutex
 	var asked []string
+	askedNow := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
 	far := ""
 	for _, n := range s.Workspace.Nodes {
 		if n.Kind == "browser" {
@@ -85,7 +94,9 @@ func TestAMachineScreenHandedOverOpensInThatMachine(t *testing.T) {
 	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/use/sources/open" {
 			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
 			asked = append(asked, r.Header.Get("Authorization")+" "+string(body))
+			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprintf(w, `{"ok":true,"card":{"id":%q,"name":"Main display","url":"screen://main"}}`, far)
 			return
@@ -104,15 +115,16 @@ func TestAMachineScreenHandedOverOpensInThatMachine(t *testing.T) {
 	if s.item != "" || g.backTo != id {
 		t.Fatalf("the card %q is still open over the machine (back to %q)", s.item, g.backTo)
 	}
-	wait("its screen asked for and opened", func() bool { return len(asked) > 0 && g.st != nil && g.st.item == far })
+	wait("its screen asked for and opened", func() bool { return len(askedNow()) > 0 && g.st != nil && g.st.item == far })
 	var pick map[string]any
-	auth, body, _ := strings.Cut(asked[0], " {")
+	first := askedNow()[0]
+	auth, body, _ := strings.Cut(first, " {")
 	if json.Unmarshal([]byte("{"+body), &pick) != nil || pick["source"] != "screen:main" || auth != "Bearer K-other" {
-		t.Fatalf("asked %q", asked[0])
+		t.Fatalf("asked %q", first)
 	}
 	view.Frame()
-	if g.screenJump != "" || len(asked) != 1 {
-		t.Fatalf("asked %d times, jump %q", len(asked), g.screenJump)
+	if n := len(askedNow()); g.screenJump != "" || n != 1 {
+		t.Fatalf("asked %d times, jump %q", n, g.screenJump)
 	}
 	// Out of the machine, the card is open again.
 	s.leaveMachine()

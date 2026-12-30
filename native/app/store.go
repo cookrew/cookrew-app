@@ -519,7 +519,11 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	}
 	keepRevivable(src)
 	s.replica.on, s.replica.boot, s.replica.local, s.replica.fixture = p2ReplicaFlag()
-	if s.member == nil {
+	// Whose store this is stands before Run, and the goroutines started here that need it are
+	// told it: the field is the UI thread's, and the window's own store is wired there once
+	// more after Run has begun (main.go).
+	owners := s.member == nil
+	if owners {
 		// A room member's app reads the room's canvas and nothing of the sandbox's account,
 		// first run, watches or window picker (shared/room-guest-routes.ts · MEMBER_VIEW_ROUTES).
 		s.refreshAccount()
@@ -535,8 +539,8 @@ func (s *Store) Run(ctx context.Context, src source.Source, update Updater) {
 	if s.PathRelayed {
 		go followPath(ctx, src, update)
 	}
-	go s.runShell(ctx)
-	go s.readHandoffs(ctx)
+	go s.runShell(ctx, owners)
+	go s.readHandoffs(ctx, !owners)
 	go src.Follow(ctx, func(c source.Change) {
 		s.frames.hears(string(c.Kind))
 		if c.Kind == source.BrowserStepFrame {

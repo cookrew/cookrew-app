@@ -36,7 +36,7 @@ runs:
       id: app
       if: ${{ !cancelled() && inputs.pkg == '' }}
       shell: bash
-      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --timeout 90m --weights native/app/test-times.json
+      run: node scripts/native-test-shards.mjs --pkg ./app --race --shard 1/1 --procs 3 --retry-failed --timeout 120m --weights native/app/test-times.json
 
     # A red night is read from the processes' own logs: the step shows their last 80 lines.
     - name: native/app's logs, when it failed

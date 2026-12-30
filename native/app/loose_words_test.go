@@ -384,11 +384,25 @@ func TestRoomMemberStopAndWhoAnswered(t *testing.T) {
 // failingPresets is a machine whose preset list is refused (a room member's relay answers 404).
 type failingPresets struct {
 	*looseSource
-	asked *int32
+	asks *presetAsks
+}
+
+// presetAsks is when the preset list was asked for, each time.
+type presetAsks struct {
+	mu sync.Mutex
+	at []time.Time
+}
+
+func (a *presetAsks) times() []time.Time {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]time.Time(nil), a.at...)
 }
 
 func (f failingPresets) ListPresets(context.Context) ([]source.Preset, error) {
-	atomic.AddInt32(f.asked, 1)
+	f.asks.mu.Lock()
+	f.asks.at = append(f.asks.at, time.Now())
+	f.asks.mu.Unlock()
 	return nil, errors.New("api: 404 not_found")
 }
 
@@ -406,23 +420,30 @@ func (failingPresets) SaveAttachment(context.Context, string, []byte) (string, e
 func TestPresetsRefusedAreNotAskedEveryFrame(t *testing.T) {
 	s, src, tt, pump, cancel := looseStore(t)
 	defer cancel()
-	var asked int32
-	s.src = failingPresets{looseSource: src, asked: &asked}
+	asks := &presetAsks{}
+	s.src = failingPresets{looseSource: src, asks: asks}
 	s.pr.presetsAsked, s.pr.presetsAgain = false, time.Time{}
 	s.askPresets()
-	pump("the refusal", func() bool { return atomic.LoadInt32(&asked) == 1 && !s.pr.presetsAsked })
+	pump("the refusal", func() bool { return len(asks.times()) == 1 && !s.pr.presetsAsked })
 	for i := 0; i < 20; i++ {
 		s.askPresets()
 		tt.Frame()
 	}
-	if n := atomic.LoadInt32(&asked); n != 1 {
-		t.Fatalf("a refused preset list was asked %d times in 20 frames", n)
+	// Asked again no sooner than a presetsRetry after the ask before. Twenty frames last longer
+	// than that under the race detector, where it is asked a second time, and rightly.
+	at := asks.times()
+	for i := 1; i < len(at); i++ {
+		if gap := at[i].Sub(at[i-1]); gap < presetsRetry {
+			t.Fatalf("a refused preset list was asked again after %v: %d times in 20 frames", gap, len(at))
+		}
 	}
 	// A room member never asks: presets are no guest route.
+	pump("no ask on its way", func() bool { return !s.pr.presetsAsked })
+	asked := len(asks.times())
 	s.pr.presetsAgain = time.Time{}
 	s.member = &roomMember{owner: "anvztor", say: func(string, func(string)) {}}
 	s.askPresets()
-	if s.pr.presetsAsked || atomic.LoadInt32(&asked) != 1 {
+	if s.pr.presetsAsked || len(asks.times()) != asked {
 		t.Fatal("a room member asked for the preset list")
 	}
 }
