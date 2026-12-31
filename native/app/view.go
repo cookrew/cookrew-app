@@ -33,6 +33,9 @@ func (s *Store) viewSized(c *ui.Context, ww, wh float32) {
 	setFaceLook(k) // every face this frame wears the skin's face look (skin_poi.go · faceLook)
 	k.Clear = wearClear(c, k)
 	k.Solid = c.Preferences().ReduceTransparency
+	if s.isRemote() {
+		k.far = s // a link to the machine's own loopback is not this device's to open (far_link.go)
+	}
 	wearInk(c, k) // what names no color wears the skin's ink, not the system's (skin_theme.go)
 	s.keepPageSkin()
 	s.p7ChromeFrame(c, k) // the window's border and system menus dark or light (Windows: p7_win_caption.go)
