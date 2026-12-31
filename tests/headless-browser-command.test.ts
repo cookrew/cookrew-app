@@ -4,7 +4,7 @@ import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserNodeData, TerminalNodeData } from '../src/shared/model'
 import { WorkspaceStore } from '../src/main/store'
-import { HeadlessBrowserCommandEngine, machineCardWords } from '../src/main/headless-browser-command'
+import { HeadlessBrowserCommandEngine, PAGE_HTML_MAX, PAGE_TEXT_MAX, machineCardWords } from '../src/main/headless-browser-command'
 import type { HeadlessBrowserManager } from '../src/main/headless-browser-manager'
 import type { HeadlessInstance } from '../src/main/headless-chrome'
 
@@ -333,5 +333,46 @@ describe('every command on a card is the agent operating it', () => {
     await expect(e.run(['text', 'Shared'], terminal().id)).resolves.toBe('text')
     await vi.waitFor(() => expect(snapshot).toHaveBeenCalledTimes(1))
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+// What a read cuts, it says. An agent handed the first 20,000 characters of a longer page took
+// them for the page; the board read as JSON came back broken in its middle with nothing to tell why.
+describe('a read of a page that is cut says what it cut', () => {
+  const read = (command: 'text' | 'html', words: string): Promise<string> => {
+    const s = new WorkspaceStore(path.join(mkdtempSync(path.join(tmpdir(), 'cookrew-browser-cut-')), 'data'))
+    s.addNode(terminal())
+    s.addNode(browser())
+    // The script is run as the page runs it, on a page that holds these words.
+    const page = { querySelector: () => ({ innerText: words }), documentElement: { outerHTML: words } }
+    const inst = {
+      evaluate: vi.fn((script: string) => Promise.resolve(new Function('document', `return ${script}`)(page))),
+      snapshot: vi.fn(() => Promise.resolve(null)),
+      beginAgentViewportActivity: vi.fn(() => Promise.resolve(vi.fn())),
+      pageInfo: vi.fn(() => Promise.resolve({ url: 'https://example.test', title: '', viewport: '720x560' }))
+    } as unknown as HeadlessInstance
+    const e = new HeadlessBrowserCommandEngine({
+      store: s,
+      manager: { syncNode: vi.fn(() => Promise.resolve(inst)) } as unknown as HeadlessBrowserManager,
+      addNode: (node) => s.addNode(node),
+      updateNode: (id, patch) => s.updateNode(id, patch),
+      connectNodes: (a, b) => void s.connectAcross(a, b),
+      onUse: vi.fn(),
+      preview: { visible: () => false, send: vi.fn() }
+    })
+    return e.run([command, 'Shared'], terminal().id)
+  }
+
+  it.each([
+    ['text', PAGE_TEXT_MAX],
+    ['html', PAGE_HTML_MAX]
+  ] as const)('%s: whole when it fits, and cut with how much there was', async (command, max) => {
+    const fits = 'a'.repeat(max)
+    await expect(read(command, fits)).resolves.toBe(fits)
+    const long = 'a'.repeat(max) + 'Z'.repeat(345)
+    const got = await read(command, long)
+    expect(got.startsWith(fits + '\n[cut: the first ' + max + ' of ' + (max + 345) + ' characters. ')).toBe(true)
+    expect(got.endsWith(']')).toBe(true)
+    expect(got).not.toContain('Z')
   })
 })

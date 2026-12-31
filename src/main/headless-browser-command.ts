@@ -188,6 +188,19 @@ function selectorFor(selector: string): string {
   return `(() => { try { return document.querySelector(${JSON.stringify(selector)}) } catch { return null } })()`
 }
 
+/** The most of a page's words, and of its HTML, that one answer carries. */
+export const PAGE_TEXT_MAX = 20_000
+export const PAGE_HTML_MAX = 100_000
+
+/**
+ * A page script's expression for `value` cut to `max` characters, which says at its end what
+ * it cut. An agent handed the first 20,000 characters of a longer page took them for the page,
+ * and a board read as JSON came back broken in its middle with nothing to tell why. `how` is
+ * what to do about it, in words with no quote in them.
+ */
+export const cutTo = (value: string, max: number, how: string): string =>
+  `((all) => all.length <= ${max} ? all : all.slice(0, ${max}) + '\\n[cut: the first ${max} of ' + all.length + ' characters. ${how}]')(${value})`
+
 async function withElement(
   instance: Pick<PageDriver, 'evaluate'>,
   selector: string,
@@ -420,10 +433,14 @@ export class HeadlessBrowserCommandEngine {
           })()`)
         )
       case 'text':
-        return withElement(instance, params[0] ?? 'body', 'return el.innerText.slice(0, 20000)')
+        return withElement(
+          instance,
+          params[0] ?? 'body',
+          `return ${cutTo('el.innerText', PAGE_TEXT_MAX, 'Read a smaller part of the page, by its selector, to get it whole.')}`
+        )
       case 'html':
         return String(
-          await instance.evaluate('document.documentElement.outerHTML.slice(0, 100000)')
+          await instance.evaluate(cutTo('document.documentElement.outerHTML', PAGE_HTML_MAX, 'The rest was not sent.'))
         )
       case 'evaluate':
         return String(await instance.evaluate(params[0] ?? ''))
