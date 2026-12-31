@@ -127,7 +127,20 @@ func mdInlineIn(c *ui.Context, k Ink, t mdType, nodes []MdInline, font string, w
 		case "em":
 			mdInlineIn(c, k, t, n.Children, font, weight, true, color)
 		case "link":
-			link := ui.Link(c, "", n.Href).Font(font).FontSize(t.size).FontWeight(weight).TextColor(glowOf(k)).Underline()
+			href := n.Href
+			far, press := k.farLink(href)
+			if far && press == nil {
+				// The shown machine's own port, and no way to it from here: its words, with nothing to press.
+				mdInlineIn(c, k, t, n.Children, font, weight, italic, color)
+				continue
+			}
+			if far {
+				href = "" // not this device's port: the press is the plan's (far_link.go)
+			}
+			link := ui.Link(c, "", href).Font(font).FontSize(t.size).FontWeight(weight).TextColor(glowOf(k)).Underline()
+			if far {
+				link.OnClick(press)
+			}
 			if italic {
 				link.Italic()
 			}

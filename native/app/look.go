@@ -69,6 +69,9 @@ type Ink struct {
 	Skin  string
 	Face  string
 	VI    *skinVI
+	// far: the frame shows another machine, and this is its store. A link in its words to that
+	// machine's own loopback is the store's to open, never this device's port (far_link.go).
+	far *Store
 }
 
 type skinFile map[string]struct {
