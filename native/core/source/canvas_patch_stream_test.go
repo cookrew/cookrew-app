@@ -18,20 +18,28 @@ import (
 // patchMac is a machine that tells changes: its document is read once, and its stream carries the frames
 // the test hands it. A dial that comes back saying another document than the machine's, or none, is
 // sent the whole one.
+//
+// Each dial has frames of its own, and the test hands them to the newest dial: the stream the client holds.
+// A dial the client left stands until the machine hears of the close. With one channel for all of them it
+// stood first in line, and where it heard late it took the next frame and wrote it to nobody: on a rig made
+// to hear 8 ms late the second test was red 20 runs of 20, in the words a race night had (12-31).
 type patchMac struct {
 	mu     sync.Mutex
 	doc    string
 	tag    string
-	dials  []string // each dial's query
-	frames chan [2]string
+	dials  []string       // each dial's query
+	frames chan [2]string // the newest dial's
 	cut    chan struct{}
 }
 
 func (m *patchMac) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	doc, tag, cut := m.doc, m.tag, m.cut
+	var frames chan [2]string
 	if r.URL.Path == "/api/events" {
 		m.dials = append(m.dials, r.URL.RawQuery)
+		frames = make(chan [2]string)
+		m.frames = frames
 	}
 	m.mu.Unlock()
 	if r.URL.Path == "/api/workspace" {
@@ -50,7 +58,7 @@ func (m *patchMac) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.(http.Flusher).Flush()
 	for {
 		select {
-		case frame := <-m.frames:
+		case frame := <-frames:
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", frame[0], frame[1])
 			w.(http.Flusher).Flush()
 		case <-cut:
@@ -95,7 +103,7 @@ type patchWorld struct {
 }
 
 func followPatches(t *testing.T, tag, doc string) *patchWorld {
-	w := &patchWorld{t: t, mac: &patchMac{tag: tag, doc: doc, frames: make(chan [2]string), cut: make(chan struct{})}}
+	w := &patchWorld{t: t, mac: &patchMac{tag: tag, doc: doc, cut: make(chan struct{})}}
 	server := httptest.NewServer(w.mac)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); server.CloseClientConnections(); server.Close() })
@@ -146,8 +154,11 @@ func (w *patchWorld) wait(what string, ok func() bool) {
 // send hands the stream that is open a frame: a change, or a whole document.
 func (w *patchWorld) send(event, data string) {
 	w.t.Helper()
+	w.mac.mu.Lock()
+	open := w.mac.frames
+	w.mac.mu.Unlock()
 	select {
-	case w.mac.frames <- [2]string{event, data}:
+	case open <- [2]string{event, data}:
 	case <-time.After(5 * time.Second):
 		w.t.Fatalf("no stream took the frame; dials %q", w.mac.dialled())
 	}
