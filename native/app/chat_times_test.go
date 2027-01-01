@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,43 @@ func TestChatTimesReadAsAnIMsDo(t *testing.T) {
 	} {
 		if x.got != x.want {
 			t.Errorf("got %q, want %q", x.got, x.want)
+		}
+	}
+}
+
+// The first of January: yesterday is last year's. The time of a message a day old was written with
+// the year, "Dec 31, 2026 10:00", under a line that named its day with none, "Yesterday, Dec 31".
+// A time and the line of its day carry the year together, or neither does.
+func TestATimeOfYesterdayCarriesNoYearOnTheFirstOfJanuary(t *testing.T) {
+	zone := time.FixedZone("here", 8*3600)
+	defer func() { chatClock = time.Now }()
+	ms := func(y int, m time.Month, d, h, min int) float64 {
+		return float64(time.Date(y, m, d, h, min, 0, 0, zone).UnixMilli())
+	}
+	chatClock = func() time.Time { return time.Date(2027, 1, 1, 12, 0, 0, 0, zone) }
+	for _, x := range []struct{ got, want string }{
+		{chatWhen(ms(2026, 12, 31, 10, 0)), "Dec 31 10:00"},
+		{chatDayLine(0, ms(2026, 12, 31, 10, 0)), "Yesterday, Dec 31"},
+		{chatTurnLine(0, ms(2026, 12, 31, 9, 0)), "Dec 31 09:00"},
+		{chatSpan(ms(2026, 12, 31, 23, 50), ms(2027, 1, 1, 1, 0)), "Dec 31 23:50 – Jan 1 01:00 · 1h 10m"},
+		{chatWhen(ms(2026, 12, 30, 10, 0)), "Dec 30, 2026 10:00"},
+		{chatDayLine(0, ms(2026, 12, 30, 10, 0)), "Dec 30, 2026"},
+	} {
+		if x.got != x.want {
+			t.Errorf("on the first of January: got %q, want %q", x.got, x.want)
+		}
+	}
+	for _, now := range []time.Time{
+		time.Date(2026, 12, 31, 23, 30, 0, 0, zone), time.Date(2027, 1, 1, 0, 30, 0, 0, zone),
+		time.Date(2027, 1, 2, 12, 0, 0, 0, zone), time.Date(2028, 3, 1, 9, 0, 0, 0, zone),
+	} {
+		chatClock = func() time.Time { return now }
+		for days := 1; days <= 400; days++ {
+			at := now.AddDate(0, 0, -days)
+			year := at.Format(", 2006")
+			if stamp, day := chatStamp(at), chatDay(at); strings.Contains(stamp, year) != strings.Contains(day, year) {
+				t.Fatalf("at %s, %d days back: the time reads %q, its day %q", now.Format("2006-01-02 15:04"), days, stamp, day)
+			}
 		}
 	}
 }

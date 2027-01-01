@@ -23,13 +23,18 @@ func chatTime(ms float64) time.Time { return time.UnixMilli(int64(ms)).In(chatCl
 
 func sameDay(a, b time.Time) bool { return a.Year() == b.Year() && a.YearDay() == b.YearDay() }
 
-// chatStamp is a moment on the clock, with its date on any day but today: 14:05, Dec 22 14:05.
+// dayBefore says at is of the day before now's: yesterday, which on the first of January is last
+// year's. A time of it and the line of its day carry no year (chatStamp, chatDay).
+func dayBefore(now, at time.Time) bool { return sameDay(now.AddDate(0, 0, -1), at) }
+
+// chatStamp is a moment on the clock, with its date on any day but today, and its year when that
+// is another and the day is not yesterday: 14:05, Dec 22 14:05, Dec 22, 2025 14:05.
 func chatStamp(at time.Time) string {
 	now := chatClock()
 	switch {
 	case sameDay(now, at):
 		return at.Format("15:04")
-	case now.Year() == at.Year():
+	case now.Year() == at.Year(), dayBefore(now, at):
 		return at.Format("Jan 2 15:04")
 	}
 	return at.Format("Jan 2, 2006 15:04")
@@ -50,13 +55,13 @@ func chatWhen(ms float64) string {
 	return chatStamp(at)
 }
 
-// chatDay names a day: Today; Yesterday, Dec 22; Mon, Dec 21.
+// chatDay names a day: Today; Yesterday, Dec 22; Mon, Dec 21; Dec 21, 2025 in another year.
 func chatDay(at time.Time) string {
 	now := chatClock()
 	switch {
 	case sameDay(now, at):
 		return "Today"
-	case sameDay(now.AddDate(0, 0, -1), at):
+	case dayBefore(now, at):
 		return at.Format("Yesterday, Jan 2")
 	case now.Year() == at.Year():
 		return at.Format("Mon, Jan 2")
