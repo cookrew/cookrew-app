@@ -88,7 +88,7 @@ const QUESTION_REACH = 10
  * transcript (Claude's ⏺, Codex's •), a question tool's ☐ heading, a prompt
  * echo (❯ or › not before a number).
  */
-const STOP_RE = /^\s*(?:[╌┄┈─━-]{6,}|[⏺●•☐☒]\s|[❯›]\s+(?!\d{1,2}[.)]\s))/
+const STOP_RE = /^\s*(?:[╌┄┈─━▔▁-]{6,}|[⏺●•☐☒]\s|[❯›]\s+(?!\d{1,2}[.)]\s))/
 /** A question tool's tab row: "←  ☒ dns-edge  ☐ scope  ✔ Submit  →". */
 const TABS_RE = /^\s*←\s.*[☐☒].*→\s*$/
 /** The head of a question tool since 2.1.358: "Ask · Color", or its tabs, "Ask  Color ✔   Parts   Submit". */
@@ -104,7 +104,7 @@ const QUOTE_RE = /^\s*[│┃]\s?/
 const TOOL_QUESTION_REACH = 16
 /** How far up a screen a menu is looked for. */
 const SCREEN_TAIL = 80
-const FRAME_RE = /^[─━]{30,}/
+const FRAME_RE = /^[─━▔▁]{30,}/
 /** An entry of the transcript or a prompt echo: what came before this question. */
 const ENTRY_RE = /^\s*(?:[⏺●•]\s|[❯›]\s+(?!\d{1,2}[.)]\s))/
 const HEADING_RE = /^\s*[☐☒]\s*/
@@ -512,10 +512,10 @@ export function menuBehindDraft(screen: string): string | null {
   const foot = lines.findLastIndex((line) => BEHIND_DRAFT_RE.test(line) || IN_A_MOMENT_RE.test(line))
   if (foot < 0) return null
   const under = lines.slice(foot + 1)
-  const rule = under.findIndex((line) => FRAME_RE.test(line))
-  // The foot itself may wrap once on a narrow pane.
+  // The foot may wrap once or end with the panel's bottom edge. Find the rule by the box itself.
   const box = IN_A_MOMENT_RE.test(lines[foot]) ? /^\s*[❯>]/ : /^\s*[❯>]\s*\S/
-  if (rule < 0 || rule > 2 || !box.test(under[rule + 1] ?? '')) return null
+  const rule = under.slice(0, 3).findIndex((line, i) => FRAME_RE.test(line) && box.test(under[i + 1] ?? ''))
+  if (rule < 0) return null
   // Claude rules a question off from the transcript; what a reply says stands under its own ⏺.
   const top = lines.slice(0, foot).findLastIndex((line) => FRAME_RE.test(line))
   if (top < 0 || lines.slice(top, foot).some((line) => ENTRY_RE.test(line))) return null
