@@ -711,7 +711,7 @@ export function feedPromptBuffer(
 }
 
 /** Lines that are pure TUI chrome: box drawing, rules, empty input boxes. */
-const CHROME_RE = /^[\s─│┃╭╮╰╯┌┐└┘═║━┏┓┗┛┠┨┝┥├┤]+$/
+const CHROME_RE = /^[\s─▔▁│┃╭╮╰╯┌┐└┘═║━┏┓┗┛┠┨┝┥├┤]+$/
 const INPUT_BOX_RE = /^\s*[│┃]\s*>?\s*[│┃]?\s*$/
 const STATUS_RE =
   /esc to interrupt|\? for shortcuts|bypass(?:ing)? permissions|shift\+tab to cycle|for agents\b/i

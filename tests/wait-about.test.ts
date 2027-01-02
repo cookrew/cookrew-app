@@ -40,6 +40,26 @@ describe('a box that fits the screen', () => {
     expect(about.partial).toBe(false)
   })
 
+  it.each(['▔', '▁'])('reads the complete permission panel with a %s edge', (edge) => {
+    const screen = text('claude-bash')
+    const alternate = screen.replace(/^[─━]{30,}/gm, (rule) => edge.repeat(rule.length))
+    expect(alternate).not.toBe(screen)
+    const choice = read(alternate)
+    expect(choice.about).toMatchObject({ title: 'Create d1 directory', partial: false })
+    expect(briefId(choice.about)).toBe(briefId(read(screen).about))
+  })
+
+  it('keeps a question over a draft, even with a bottom edge before the composer', () => {
+    const screen = text('claude-ask-over-draft')
+    const edged = screen.replace(/^(.*ctrl\+s to stash.*)$/m, `$1\n${'▁'.repeat(60)}`)
+    expect(read(edged)).toEqual(read(screen))
+  })
+
+  it('does not include the new dividers in the text of an answer', () => {
+    const screen = text('claude-ask')
+    expect(read(screen.replace(/^[─━]{30,}/gm, (rule) => '▔'.repeat(rule.length)))).toEqual(read(screen))
+  })
+
   it('leaves the bar out of the sub too', () => {
     expect(read(text('claude-bash-dangerous-wide')).sub).toBe('Bash · cd /Users/anon/.cache/wc-fix-legal')
   })

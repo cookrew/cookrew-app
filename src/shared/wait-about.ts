@@ -51,7 +51,7 @@ interface Briefed {
  * frame and a rule in it would otherwise put its words over what really runs).
  */
 const RULE_RE = /^[╌┄┈]{6,}\s*$/
-const FRAME_RE = /^[─━]{6,}/
+const FRAME_RE = /^[─━▔▁]{6,}/
 /** An entry of the transcript or a prompt echo: nothing above it is the box's. */
 const ENTRY_RE = /^(?:[⏺●•]\s|[❯›]\s+(?!\d{1,2}[.)]\s))/
 const BAR_RE = /^\s?[│┃]\s?/
