@@ -33,21 +33,16 @@ func (s *Store) deadSandboxRows(c *ui.Context, k Ink) {
 	}
 	for _, m := range dead {
 		m := m
-		ui.Column(c.Key("cd-dead-"+m.ID)).FillWidth().Gap(6).Padding(10, 12).Radius(k.R(8)).Border(1, k.Hair2).
-			Label(m.nameOf() + ", not responding").Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.nameOf()).Font(k.face()).FontSize(14).FontWeight(600).TextColor(k.Ink).SingleLine().Shrink(1).MinWidth(0)
-				fleetTag(c, k, "not responding")
-				ui.Box(c).Grow(1).Height(1)
-				if p == nil {
-					return
-				}
-				if o := dockOrderFor(p, m.ID); o != nil {
-					label, key, disabled, click := s.dockOrderActOf(p, *o)
-					cdQuiet(c, k, label, disabled, click).Key("cd-" + key)
-				}
-			})
-			ui.Text(c, m.Says()).Font(k.face()).FontSize(13).LineHeight(1.45).TextColor(k.InkSoft).Wrap()
+		landingMachineRow(c, k, "cd-dead-"+m.ID, m.nameOf()+", not responding", m.nameOf(), m.Says(), func() {
+			fleetTag(c, k, "not responding")
+			ui.Box(c).Grow(1).Height(1)
+			if p == nil {
+				return
+			}
+			if o := dockOrderFor(p, m.ID); o != nil {
+				label, key, disabled, click := s.dockOrderActOf(p, *o)
+				cdQuiet(c, k, label, disabled, click).Key("cd-" + key)
+			}
 		})
 	}
 }
