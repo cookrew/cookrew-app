@@ -307,7 +307,8 @@ func (r *Runtime) askDoor(id string) {
 				return
 			}
 			if r.d.Gate.Get().Status == "open" {
-				r.door = &Door{Machine: id, State: "refused", Message: r.nameOf(id) + " did not take this browser’s pass. Sign out and in to prove it’s you again."}
+				// The level's own sentence for it (StandingOf): a page that shows one does not say the other beside it.
+				r.door = &Door{Machine: id, State: "refused", Message: copyReproof(r.nameOf(id))}
 			} else {
 				r.door = nil
 			}

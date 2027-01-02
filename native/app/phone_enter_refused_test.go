@@ -60,7 +60,9 @@ func (r *refusingRoad) asked(what string) int {
 	return n
 }
 
-// A phone that opens its last machine by itself is told what refused it: by the door it enters by, not by the level's reads.
+// A phone that opens its last machine by itself is told what refused it, whichever was refused first: the
+// door it enters by (the notice), or the level's read of the machine (its row on the page that then
+// stands, console_why_not.go). The read came first once in a hundred runs, and the page said nothing.
 func TestAPhoneThatEntersSaysWhatRefusedIt(t *testing.T) {
 	dockMergedOn = true
 	t.Cleanup(func() { dockMergedOn = false })
