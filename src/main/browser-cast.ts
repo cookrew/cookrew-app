@@ -12,6 +12,7 @@ import type { Duplex } from 'node:stream'
 import { DEFAULT_DRAIN_THRESHOLD } from './screencast-pace'
 import type { BrowserInstance } from './browser-instance'
 import { MAC_VIEWER, type ViewerWho } from '../shared/remote-access'
+import { dialledOffer } from '../shared/cast-viewport'
 import { CastViewer, type OutboundFrame, type ViewerSink } from './cast-viewer'
 import { RELAY_MARKER } from './canvas-bridge'
 import { DIRECT_LINE_MARKER } from './seal-proof'
@@ -185,6 +186,9 @@ export function createBrowserCast(deps: BrowserCastDeps): BrowserCast {
       client.close()
       return
     }
+    // How large the view shows the picture, said as it dialled: kept for the page, which is not here yet.
+    const offer = dialledOffer(url.searchParams)
+    if (offer) client.said(offer)
 
     void deps
       .getInstance(browserId)
@@ -239,6 +243,11 @@ class ClientConn {
 
   attach(instance: BrowserInstance): void {
     this.viewer.attach(instance)
+  }
+
+  /** What the view said in the address it dialled, as if it were its first message. */
+  said(message: unknown): void {
+    this.viewer.handleMessage(message)
   }
 
   fail(message: string): void {

@@ -53,7 +53,7 @@ type castView struct {
 	still      ui.ImageSource
 	asked      gridSize // the size last offered
 	pixels     float32  // this window's pixels to a point, as last drawn (0 before)
-	scaleMax   float64  // the sharpest the Mac lets this viewer ask, as it last said (0: it never did, 1)
+	scaleMax   float64  // the sharpest the Mac lets this viewer ask, as it last said (0: it has not yet)
 	askedScale float64  // the scale last offered
 	err        string
 	cancel     context.CancelFunc
@@ -105,6 +105,13 @@ type castView struct {
 	waiting   bool // the machine is there and its picture is not
 	// path is the badge of the line this page is watched over (pathView), set by the store.
 	path func() p7PathView
+	// What the view offers, for its line's dial (askAtDial): kept once its size has stood a moment
+	// (settleAsk), and askKnown closed with it (askTold). stood is its size at the last look, since stoodAt.
+	dialAsk  atomic.Pointer[source.CastAsk]
+	askKnown chan struct{}
+	askTold  bool
+	stood    gridSize
+	stoodAt  time.Time
 }
 
 type castOut struct{ line source.CastLine }
@@ -179,7 +186,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	v := &castView{id: id, tab: tab, cancel: cancel, src: s.src, meter: newCastMeter(nowMs()), screen: isScreenCard(s.itemCard(id)),
-		pace: castPaceFor(prev), decoder: castDecoderFor(prev)}
+		pace: castPaceFor(prev), decoder: castDecoderFor(prev), askKnown: make(chan struct{})}
 	v.overlay = func(c *ui.Context, fx, fy, fw, fh float32) { s.drawCursors(c, id, fx, fy, fw, fh) }
 	v.native = s.nativeFor(v)
 	v.path = s.pathView
@@ -229,6 +236,7 @@ func (s *Store) openCastAt(slot **castView, id, tab string, prev *castView) *cas
 		H264: h264dec.Available(),
 		// A picture of this screen kept from the line before is a better one to wait with than a small one.
 		Preview: v.screen && v.still == nil,
+		Ask:     v.askAtDial,
 		OnOpen: func() {
 			s.update(func() {
 				if *slot == v {
@@ -459,9 +467,14 @@ func (v *castView) take(m map[string]any, img ui.ImageSource, iw, ih float32) {
 		// (cast-viewer.ts · onMessage: no instance, nothing), which left the page at
 		// the card's size, letterboxed, and every input bound to a revision that was
 		// never painted. Offer the view's size again now that there is a page.
-		v.scaleMax, _ = num(m, "scaleMax")
+		// A Mac from before it said how sharp a viewer may ask (no scaleMax) allows 1.
+		if v.scaleMax, _ = num(m, "scaleMax"); v.scaleMax == 0 {
+			v.scaleMax = 1
+		}
 		if v.asked.cols > 0 && (v.asked.cols != v.w || v.asked.rows != v.h || v.scale() > 1) {
 			v.offer(false)
+		} else {
+			v.rescale() // it asked for its window's own before it was told, and is allowed less
 		}
 	case "video":
 		// An H.264 viewer on the relay may be sharper than a JPEG one, and back (cast-viewer.ts · allowedScale).
@@ -537,16 +550,77 @@ func (v *castView) offer(first bool) {
 	}
 	msg := map[string]any{"t": "viewport-offer", "width": v.asked.cols, "height": v.asked.rows, "mobile": false}
 	v.askedScale = v.scale()
-	if v.askedScale > 1 || v.screen && v.pixels > 0 {
+	if v.saysScale(v.askedScale) {
 		msg["scale"] = v.askedScale
 	}
 	v.meter.sharpness(float64(v.pixels), v.askedScale)
 	v.line.Send(msg)
 }
 
+// saysScale is whether an offer says this scale: a page's above 1, a screen's once its window is drawn.
+func (v *castView) saysScale(scale float64) bool { return scale > 1 || v.screen && v.pixels > 0 }
+
+// castSizeStood is how long a view's size has stood when its line's dial says it. A view is sized as it
+// is built and learns its window's pixels as it is drawn, both a moment after it opened its line
+// (openCastAt); and one still being laid out (its sheet opening, a keyboard leaving) would say a size it
+// does not keep, which the page would take before the next.
+const castSizeStood = 40 * time.Millisecond
+
+// settleAsk keeps what the view offers for its line's dial, once its size has stood castSizeStood: it
+// looks again until then. A view whose size keeps changing says nothing as it dials, and offers once
+// its line is open, as every view did.
+func (v *castView) settleAsk(c *ui.Context) {
+	if v.askTold || v.askKnown == nil || v.asked.cols == 0 {
+		return
+	}
+	now := c.Now()
+	if v.asked != v.stood {
+		v.stood, v.stoodAt = v.asked, now
+	}
+	if left := castSizeStood - now.Sub(v.stoodAt); left > 0 {
+		c.After(left)
+		return
+	}
+	ask := source.CastAsk{W: v.asked.cols, H: v.asked.rows}
+	if scale := v.scale(); v.saysScale(scale) {
+		ask.Scale = scale
+	}
+	v.dialAsk.Store(&ask)
+	v.askTold = true
+	close(v.askKnown)
+}
+
+// askAtDial is the view's first offer, said in the address its line dials (source.CastHandlers.Ask): the
+// machine makes the first picture for it. An offer on the open line comes a round trip later, after a
+// first picture at the size the page was left at: a key frame nobody keeps, and the one kept behind it.
+// It runs on the line's goroutine, and waits castSizeWait at most for the view's size to stand: a few
+// frames, against the round trip it saves.
+func (v *castView) askAtDial(ctx context.Context) source.CastAsk {
+	wait := time.NewTimer(v.pace.sizeWait)
+	defer wait.Stop()
+	select {
+	case <-v.askKnown:
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	if ask := v.dialAsk.Load(); ask != nil {
+		return *ask
+	}
+	return source.CastAsk{}
+}
+
+// castScaleMost is the sharpest a page is ever asked for (cast-viewport.ts · VIEWPORT_SCALE_MAX).
+const castScaleMost = 3
+
 // scale is the device pixels to a page point a view from afar asks for (useBrowserStream.ts ·
 // viewportAsk, browser-stream.ts · viewScale): its window's own in half steps, up to what the Mac
 // allows it. This Mac's own window asks none: its frames stay 1x.
+//
+// Until the Mac has said what it allows, the view asks for its window's own: the Mac holds every
+// ask to what it allows as it arrives (cast-viewer.ts · allowedScale). Asked at 1 until then, a
+// page the same phone had left sharp could be made plain and sharp again as its next view opened,
+// and every size a page takes is a key frame on the line (two offers and three key frames as five
+// views opened, cast-stats 2026-12-28 and 12-29).
 func (v *castView) scale() float64 {
 	if v.screen {
 		return v.shownScale()
@@ -554,7 +628,11 @@ func (v *castView) scale() float64 {
 	if r, ok := v.line.(interface{ Remote() bool }); !ok || !r.Remote() {
 		return 1
 	}
-	return max(1, min(v.scaleMax, math.Round(float64(v.pixels)*2)/2))
+	most := v.scaleMax
+	if most == 0 {
+		most = castScaleMost
+	}
+	return max(1, min(most, math.Round(float64(v.pixels)*2)/2))
 }
 
 // rescale offers the page again when the scale to ask is no longer the one asked.
@@ -673,6 +751,7 @@ func (v *castView) viewWith(c *ui.Context, k Ink, label string, w, h float32, ac
 func (v *castView) pageView(c *ui.Context, k Ink, label string, w, h float32) {
 	v.windowHidden(c.WindowHidden())
 	v.fit(w, h)
+	v.settleAsk(c)
 	v.flushCopy(c)
 	// The system's web view draws the page itself when it can; the line stays
 	// open under it (the viewport, the agents' hold, the fallback).

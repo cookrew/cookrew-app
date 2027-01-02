@@ -35,6 +35,17 @@ type CastHandlers struct {
 	// Preview is said with it by a view that has no picture of a screen to show meanwhile: it is
 	// sent a small one before the first key frame.
 	Preview bool
+	// Ask is how large and how sharp the view shows the picture, asked once as such a line is dialled and
+	// said in the address it dials: the machine makes its first picture for it. It may wait a moment for
+	// the view to know, and ends with ctx; nil, or an answer with no size, says nothing, as a view from
+	// before this.
+	Ask func(ctx context.Context) CastAsk
+}
+
+// CastAsk is a view's first viewport-offer: its box in points, and the scale the offer says (0: none).
+type CastAsk struct {
+	W, H  int
+	Scale float64
 }
 
 // CastLine is an open stream: what the view says to the page's cast.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -105,12 +106,21 @@ type bridgeLine struct {
 
 // castStreamPath is browser-stream.ts · streamPath with no desktop token: the Mac
 // adds the credential to the socket it dials, from the bridge's own request.
-func castStreamPath(browserID string, w, h int, h264, preview bool) string {
+func castStreamPath(browserID string, w, h int, h264, preview bool, ask CastAsk) string {
 	path := fmt.Sprintf("/api/browser/%s/stream?w=%d&h=%d", url.PathEscape(browserID), w, h)
 	if h264 {
 		path += "&h264=1" // a machine from before this is told by `codecs` once the line is open
 		if preview {
 			path += "&preview=1"
+		}
+	}
+	// The view's first offer (cast-viewport.ts · dialledOffer): the machine has it a round trip before the
+	// one said once the line is open, and one from before this takes no notice. Not w and h: every view
+	// dials with the same two there.
+	if ask.W > 0 && ask.H > 0 {
+		path += fmt.Sprintf("&vw=%d&vh=%d", ask.W, ask.H)
+		if ask.Scale > 0 {
+			path += "&vs=" + strconv.FormatFloat(ask.Scale, 'g', -1, 64)
 		}
 	}
 	return path
@@ -119,9 +129,21 @@ func castStreamPath(browserID string, w, h int, h264, preview bool) string {
 func openBridge(c *api.Client, browserID string, h CastHandlers) *bridgeLine {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := &bridgeLine{api: c, h: h, ctx: ctx, end: cancel, nextSeq: 1, lossHeard: -1, posts: map[*int]context.CancelFunc{}}
-	b.mu.Lock()
-	b.listen("/api/socket-bridge?path=" + url.QueryEscape(castStreamPath(browserID, bridgeDialW, bridgeDialH, h.H264, h.Preview)) + "&v=2")
-	b.unlock()
+	dial := func(ask CastAsk) {
+		b.mu.Lock()
+		defer b.unlock()
+		if b.state == bridgeClosed {
+			return // closed while the view was asked
+		}
+		b.listen("/api/socket-bridge?path=" + url.QueryEscape(castStreamPath(browserID, bridgeDialW, bridgeDialH, h.H264, h.Preview, ask)) + "&v=2")
+	}
+	if h.Ask == nil {
+		dial(CastAsk{})
+		return b
+	}
+	// The view is asked off the caller's goroutine: it opens its line while it is built, a moment before it
+	// knows its own size.
+	go func() { dial(h.Ask(ctx)) }()
 	return b
 }
 

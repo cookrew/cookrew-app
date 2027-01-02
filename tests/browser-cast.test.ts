@@ -672,3 +672,29 @@ describe('a page’s copy reaches the viewer who just acted (page-copy.ts)', () 
     expect(instance.copyListeners.size).toBe(0)
   })
 })
+
+// A view says how large it shows the page in the address it dials (cast-viewport.ts · dialledOffer): the page has
+// it before its first picture is made, a round trip sooner than the same offer on the open line.
+describe('the size a view says in the address it dials', () => {
+  async function dial(query: string): Promise<HeadlessInstance> {
+    const instance = fakeInstance()
+    createBrowserCast({ ...okDeps(), getInstance: vi.fn(() => Promise.resolve(instance)) }).upgrade(req(`/api/browser/abc/stream?${query}`), socketStub())
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(instance.registerViewportViewer).toHaveBeenCalledTimes(1)
+    return instance
+  }
+
+  it('is offered to the page as the viewer attaches, held to what this viewer may have', async () => {
+    const instance = await dial('w=1280&h=800&h264=1&vw=368&vh=638&vs=3&token=t')
+    expect(instance.offerViewport).toHaveBeenCalledTimes(1)
+    // This page's instance says no scale it can stream: the ask's 3 is held to 1.
+    expect(instance.offerViewport).toHaveBeenCalledWith(expect.any(String), { width: 368, height: 638, mobile: false })
+  })
+
+  it('is nothing for a view that says none, as every one before this: w and h are not a size to offer', async () => {
+    for (const query of ['w=1280&h=800&h264=1&token=t', 'w=1280&h=800&vw=abc&vh=638&token=t']) {
+      expect((await dial(query)).offerViewport, query).not.toHaveBeenCalled()
+    }
+  })
+})
