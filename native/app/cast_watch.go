@@ -33,12 +33,15 @@ var (
 	castWatchEvery = 500 * time.Millisecond // how often a view looks at its pictures
 	castOwedFor    = 2 * time.Second        // chunks came and no picture: said, and a key frame asked for
 	castRebuildFor = 6 * time.Second        // still none: the decoder is made anew, and again after as long
+	castSizeWait   = 120 * time.Millisecond // how long a line's dial waits for its view's size to stand (cast.go · askAtDial)
 )
 
-// castPace is those three as a view took them when it opened.
-type castPace struct{ every, owedFor, rebuildFor time.Duration }
+// castPace is those as a view took them when it opened.
+type castPace struct{ every, owedFor, rebuildFor, sizeWait time.Duration }
 
-func castPaceNow() castPace { return castPace{castWatchEvery, castOwedFor, castRebuildFor} }
+func castPaceNow() castPace {
+	return castPace{castWatchEvery, castOwedFor, castRebuildFor, castSizeWait}
+}
 
 // castPaceFor is the pace of a view that opens: the vars as they stand, or what the view it
 // stands for opened with.

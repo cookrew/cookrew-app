@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -143,5 +144,82 @@ func TestAViewSaysItTakesH264AsItDials(t *testing.T) {
 		}
 		line.Close()
 		srv.Close()
+	}
+}
+
+// A view says how large and how sharp it shows the picture in the address it dials: its first offer, which
+// the machine then has before its first picture. It is asked off the caller's goroutine, which opens the
+// line before it knows its size; one that says nothing dials as a view always did.
+func TestAViewSaysItsSizeAsItDials(t *testing.T) {
+	stream := "/api/browser/b/stream?w=1280&h=800"
+	for name, tc := range map[string]struct {
+		ask  CastAsk
+		want string
+	}{
+		"a page on a 3x phone": {CastAsk{W: 368, H: 638, Scale: 3}, stream + "&vw=368&vh=638&vs=3"},
+		"a half step":          {CastAsk{W: 368, H: 638, Scale: 2.5}, stream + "&vw=368&vh=638&vs=2.5"},
+		"no scale to say":      {CastAsk{W: 1200, H: 700}, stream + "&vw=1200&vh=700"},
+		"not sized in time":    {CastAsk{}, stream},
+		"half a size":          {CastAsk{W: 368, Scale: 2}, stream},
+	} {
+		dialled := make(chan string, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet {
+				dialled <- r.URL.Query().Get("path")
+			}
+			w.WriteHeader(404)
+		}))
+		c := api.NewConsole(nil)
+		c.Enter(api.Scope{Base: srv.URL})
+		asked := make(chan struct{})
+		line := (&Remote{API: c}).OpenCast("b", CastHandlers{Ask: func(context.Context) CastAsk {
+			<-asked // the view is sized after OpenCast is back
+			return tc.ask
+		}})
+		select {
+		case got := <-dialled:
+			t.Errorf("%s: dialled %q before the view was asked", name, got)
+		case <-time.After(30 * time.Millisecond):
+		}
+		close(asked)
+		select {
+		case got := <-dialled:
+			if got != tc.want {
+				t.Errorf("%s: dials %q, want %q", name, got, tc.want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: nothing was dialled", name)
+		}
+		line.Close()
+		srv.Close()
+	}
+}
+
+// A line closed while its view was asked dials nothing.
+func TestALineClosedBeforeItsViewAnswersDialsNothing(t *testing.T) {
+	dialled := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dialled <- r.URL.String()
+		w.WriteHeader(404)
+	}))
+	defer srv.Close()
+	c := api.NewConsole(nil)
+	c.Enter(api.Scope{Base: srv.URL})
+	ended := make(chan struct{})
+	line := (&Remote{API: c}).OpenCast("b", CastHandlers{Ask: func(ctx context.Context) CastAsk {
+		<-ctx.Done() // the line's end is the wait's end
+		close(ended)
+		return CastAsk{W: 368, H: 638}
+	}})
+	line.Close()
+	select {
+	case <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the view was asked on after the line closed")
+	}
+	select {
+	case got := <-dialled:
+		t.Errorf("a closed line dialled %q", got)
+	case <-time.After(100 * time.Millisecond):
 	}
 }

@@ -93,6 +93,20 @@ function metrics(raw: Record<string, unknown>): ViewportMetrics | null {
   return { width, height, mobile: raw.mobile, ...(scale > 1 ? { scale } : {}) }
 }
 
+/**
+ * A view's first offer, said in the address it dials: `vw` and `vh` its box, `vs` the scale an offer of
+ * its would say. The machine has it before it makes the first picture; an offer on the open line comes a
+ * round trip later, after a first picture at the size the page was left at. Not `w` and `h`: every view
+ * dials with the same two numbers there (bridge_line.go · bridgeDialW). Null for one that says none.
+ */
+export function dialledOffer(params: URLSearchParams): Record<string, unknown> | null {
+  const width = Number(params.get('vw') ?? '')
+  const height = Number(params.get('vh') ?? '')
+  if (!(width > 0) || !(height > 0)) return null
+  const scale = Number(params.get('vs') ?? '')
+  return { t: 'viewport-offer', width, height, mobile: false, ...(scale > 0 ? { scale } : {}) }
+}
+
 export function sanitizeViewportMessage(raw: unknown): ViewportWireMessage | null {
   if (typeof raw !== 'object' || raw === null) return null
   const msg = raw as Record<string, unknown>

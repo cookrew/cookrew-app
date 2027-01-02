@@ -119,16 +119,20 @@ describe('a page', () => {
   it('has nobody listening for its pictures while its viewer is out of sight; its viewport stays that viewer\'s', () => {
     const frameListeners = new Set<unknown>()
     let viewers = 0
+    const offered: unknown[] = []
     const page = {
       viewportState: { width: 390, height: 700, mobile: true, revision: 1, transitioning: false, agentHeld: false, owner: 'none' },
       frameListeners,
       registerViewportViewer: () => void (viewers += 1),
+      offerViewport: (_id: string, metrics: unknown) => void offered.push(metrics),
       unregisterViewportViewer: () => void (viewers -= 1),
       onViewportState: () => () => undefined,
       dispatchInput: async () => undefined
     } as unknown as BrowserInstance
     const phone = look(page)
     expect(frameListeners.size).toBe(1)
+    // The offer it made while its line opened is the page's as it attaches (cast-first-size.test.ts).
+    expect(offered).toEqual([{ width: 1000, height: 800, mobile: false }])
     phone.sight(true)
     phone.sight(true)
     expect([frameListeners.size, viewers]).toEqual([0, 1])

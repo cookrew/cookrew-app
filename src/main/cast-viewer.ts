@@ -198,13 +198,15 @@ export class CastViewer {
   private wantsVideo: boolean
   /** Its first key frame is not coming, or not soon: JPEG goes until one does. */
   private keyless = false
+  /** No H.264 for it on this Mac: no encoder for its pictures, none free, or one that failed. */
+  private videoRefused = false
   private keyTimer: ReturnType<typeof setTimeout> | null = null
   /** Its view is out of sight: its line stays up, and no picture is made or sent for it. */
   private unseen = false
   /** Whether the instance has it as looking: it is in sight, and has said how large it shows the picture. */
   private looking = false
-  /** Its offer from before the page was up: the first picture is made for it. */
-  private early: ViewportMetrics | null = null
+  /** Its offer from before the page was up, said as it dialled or on the open line: the first picture is made for it. */
+  private early: { metrics: ViewportMetrics; raw: unknown } | null = null
   private sized = false
   private sizeTimer: ReturnType<typeof setTimeout> | null = null
   /**
@@ -270,13 +272,31 @@ export class CastViewer {
   private allowedScale(): number {
     const tuning = castTuning()
     const ceiling = this.instance?.scaleCeiling ?? 1
-    const relay = this.video ? tuning.relayVideoScaleMax : tuning.relayScaleMax
+    const relay = this.videoComing() ? tuning.relayVideoScaleMax : tuning.relayScaleMax
     return Math.min(ceiling, this.options.relayed ? relay : tuning.scaleMax)
+  }
+
+  /**
+   * Its pictures are H.264, or will be: it said it decodes them and this Mac has not refused. A viewer told the
+   * JPEG's scale until its video had started asked for the page at that scale first and at the video's a moment
+   * later: a page the same phone had left at the video's changed size twice as its next view opened, and each
+   * size is a key frame. Five views across the relay opened with two offers and three key frames (cast-stats,
+   * 2026-12-28 and 12-29); cast-first-size.test.ts makes them.
+   */
+  private videoComing(): boolean {
+    return this.video !== null || (this.wantsVideo && !this.videoRefused && this.options.encoder !== undefined && castTuning().h264)
+  }
+
+  /** No H.264 for it after all: it is told what a viewer of JPEGs may ask, and the picture kept for the key frame goes. */
+  private noVideo(): void {
+    this.videoRefused = true
+    if (!this.closed) this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: null, scaleMax: this.allowedScale() })
+    this.withoutKey()
   }
 
   /** What this viewer's video can carry of a page this size: a picture sharper than that is captured for nothing. */
   private carried(page: ViewportMetrics): number {
-    return this.video ? carriedScale(page.width, page.height, this.videoAim().bitrate) : Infinity
+    return this.videoComing() ? carriedScale(page.width, page.height, this.videoAim().bitrate) : Infinity
   }
 
   private videoAim(): { bitrate: number; framerate: number } {
@@ -288,7 +308,8 @@ export class CastViewer {
   /**
    * The phone can decode H.264: from the next picture on it gets chunks
    * (cast-video.ts), if this Mac can encode them and the tuning has not turned
-   * them off. Anything short of that, and it keeps JPEG without being told.
+   * them off. Anything short of that, and it keeps JPEG: one that was told the
+   * video's scale is told the JPEG's (noVideo).
    */
   private async startVideo(): Promise<void> {
     const encoder = this.options.encoder
@@ -298,11 +319,11 @@ export class CastViewer {
     const ok = await encoder.supported(CAST_CODEC, VIDEO_CHECK_SIZE.width, VIDEO_CHECK_SIZE.height)
     const instance = this.instance
     if (this.closed || !instance) return
-    if (!ok) return this.withoutKey()
+    if (!ok) return this.noVideo()
     const aim = this.videoAim()
     const session = encoder.open({ codec: CAST_CODEC, ...aim })
     // As many encoders as the Mac will run are open: this viewer keeps JPEG.
-    if (!session) return this.withoutKey()
+    if (!session) return this.noVideo()
     this.video = new VideoOut({
       session,
       codec: CAST_CODEC,
@@ -351,8 +372,7 @@ export class CastViewer {
     this.instance?.takesNames?.(this.id, false)
     if (why === undefined) return
     console.error('The live view went back to JPEG:', why)
-    if (!this.closed) this.sink.sendControl({ t: VIDEO_ON_TYPE, codec: null, scaleMax: this.allowedScale() })
-    this.withoutKey()
+    this.noVideo()
   }
 
   get isClosed(): boolean {
@@ -372,12 +392,16 @@ export class CastViewer {
     this.leave = instance.enterViewer?.(this.id, this.who) ?? null
     // A screen's picture is made for its viewer's size, and every view says it as its line opens: the
     // first picture waits for that, or it goes out at a size a slow line pays for in seconds.
-    const wait = instance.sizedByViewers === true && this.early === null
+    const early = this.early
+    this.early = null
+    const wait = instance.sizedByViewers === true && early === null
     this.sized = !wait
     this.looking = this.sized && !this.unseen
     instance.registerViewportViewer(this.id, this.looking)
-    if (this.early && instance.sizedByViewers) instance.offerViewport(this.id, this.early)
-    this.early = null
+    // A page's too: asked for now, it changes before its first picture is made (an instance sends none while
+    // its viewport changes), where the same offer a round trip later found a key frame of the old size on the
+    // line, and its own behind it (cast-first-size.test.ts: 20 s to the picture kept, for 8, at 11 KB/s).
+    if (early) this.ask(instance, 'offer', early.metrics, early.raw)
     if (wait) this.sizeTimer = setTimeout(this.sizeKnown, SIZE_WAIT_MS)
     this.unsubscribeViewport = instance.onViewportState(this.viewportListener)
     const viewport = instance.viewportState
@@ -565,22 +589,12 @@ export class CastViewer {
     const instance = this.instance
     const viewportMessage = sanitizeViewportMessage(raw)
     if (!instance) {
-      if (viewportMessage?.type === 'offer') this.early = shownMetrics(viewportMessage.metrics, raw)
+      if (viewportMessage?.type === 'offer') this.early = { metrics: viewportMessage.metrics, raw }
       return
     }
     if (viewportMessage) {
       if (viewportMessage.type === 'release') instance.releaseViewport(this.id)
-      else if (instance.sizedByViewers) {
-        const metrics = shownMetrics(viewportMessage.metrics, raw)
-        this.countAsk(viewportMessage.type, metrics)
-        instance.offerViewport(this.id, metrics)
-        this.sizeKnown()
-      } else {
-        this.countAsk(viewportMessage.type, viewportMessage.metrics)
-        const metrics = capViewportScale(viewportMessage.metrics, Math.min(this.allowedScale(), this.carried(viewportMessage.metrics)))
-        if (viewportMessage.type === 'offer') instance.offerViewport(this.id, metrics)
-        else instance.claimViewport(this.id, metrics)
-      }
+      else this.ask(instance, viewportMessage.type, viewportMessage.metrics, raw)
       this.pushViewportState(instance.viewportState)
       return
     }
@@ -638,6 +652,21 @@ export class CastViewer {
     for (const command of commands) this.dispatch(instance, command)
     this.lastInputAt = Date.now()
     this.remember(raw as Record<string, unknown>, frameContext?.ctx ?? this.ctx)
+  }
+
+  /** What the viewer asks of the page's size: a screen is made as large as it is shown, a page is held to what it may have. */
+  private ask(instance: BrowserInstance, kind: 'offer' | 'claim', asked: ViewportMetrics, raw: unknown): void {
+    if (instance.sizedByViewers) {
+      const metrics = shownMetrics(asked, raw)
+      this.countAsk(kind, metrics)
+      instance.offerViewport(this.id, metrics)
+      this.sizeKnown()
+      return
+    }
+    this.countAsk(kind, asked)
+    const metrics = capViewportScale(asked, Math.min(this.allowedScale(), this.carried(asked)))
+    if (kind === 'offer') instance.offerViewport(this.id, metrics)
+    else instance.claimViewport(this.id, metrics)
   }
 
   /**
